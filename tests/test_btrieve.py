@@ -20,8 +20,8 @@ class BtrieveTests(unittest.TestCase):
                          (4096, 100, 5, 1, 1))
 
     def test_bad(self):
-        for bad in [b'', b'\x00' * 4096, header()[:100],
-                    header(ps=4097) if False else header().replace(b'\x46\x43', b'\x00\x00', 1)]:
+        for bad in [b'', b'\x00' * 4096, header()[:100], header(ps=4097),
+                    header().replace(b'\x46\x43', b'\x00\x00', 1)]:
             with self.subTest(len=len(bad)), self.assertRaises(ValueError):
                 census(bad)
 
