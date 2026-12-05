@@ -27,6 +27,18 @@ class ImporterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no journal rows"):
             import_exports(CHART, JOURNAL, date(2026, 12, 4))
 
+    def test_two_groups(self):
+        chart = CHART.replace("1250.00,0\n3000", "1500.00,0\n3000").replace(
+            "3000,Synthetic Capital,16,FALSE,,,-1250.00,0",
+            "3000,Synthetic Capital,16,FALSE,,,-1500.00,0")
+        journal = JOURNAL + (
+            "12/6/26,,,2,1000,Second funding,250.00,,FALSE,26,1,FALSE,0,0\n"
+            "12/6/26,,,2,3000,Second funding,-250.00,,FALSE,26,1,FALSE,0,0\n")
+        entries, tb = import_exports(chart, journal, date(2026, 12, 31))
+        self.assertEqual(len(entries), 2)
+        self.assertEqual([e.date.isoformat() for e in entries], ["2026-12-05", "2026-12-06"])
+        self.assertEqual((tb.total_debit, tb.total_credit), (Decimal("1500"), Decimal("1500")))
+
     def test_mismatch(self):
         bad = CHART.replace("-1250.00,0", "-1249.00,0")
         with self.assertRaisesRegex(ValueError, "differs|missing|net"):
