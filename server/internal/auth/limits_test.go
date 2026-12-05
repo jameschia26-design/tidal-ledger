@@ -205,15 +205,15 @@ func TestOIDCStartLimit(t *testing.T) {
 	e := newEnv(t, func(c *Config) { c.OIDCStartIP = Limit{3, time.Hour} })
 	b := e.browser()
 	for i := 0; i < 3; i++ {
-		if w := b.get("/api/v1/auth/google/start"); w.Code != 302 {
+		if w := b.gstart(""); w.Code != 200 {
 			t.Fatal(w.Code)
 		}
 	}
-	if w := b.get("/api/v1/auth/google/start"); w.Code != 429 || w.Header().Get("Retry-After") == "" {
+	if w := b.gstart(""); w.Code != 429 || w.Header().Get("Retry-After") == "" {
 		t.Fatal(w.Code)
 	}
 	e.clock.Add(time.Hour)
-	if w := b.get("/api/v1/auth/google/start"); w.Code != 302 {
+	if w := b.gstart(""); w.Code != 200 {
 		t.Fatal(w.Code)
 	}
 }
@@ -294,7 +294,7 @@ func TestLimiterAndBackendFailuresFailClosed(t *testing.T) {
 	for name, w := range map[string]int{
 		"login":  b.login("ann@example.test", pw).Code,
 		"verify": b.verify("123456").Code,
-		"oidc":   b.get("/api/v1/auth/google/start").Code,
+		"oidc":   b.gstart("").Code,
 	} {
 		if w != 503 {
 			t.Fatal(name, w)

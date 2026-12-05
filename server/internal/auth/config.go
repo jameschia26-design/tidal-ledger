@@ -13,12 +13,17 @@ import (
 
 // Hard ceilings from AUTH_DESIGN.md; deliberately not configurable.
 const (
-	SessionTTL   = 12 * time.Hour
-	ChallengeTTL = 10 * time.Minute
-	StateTTL     = 10 * time.Minute
-	InviteTTL    = 7 * 24 * time.Hour
-	MaxAttempts  = 5
-	GoogleIssuer = "https://accounts.google.com"
+	SessionTTL       = 12 * time.Hour
+	ChallengeTTL     = 10 * time.Minute
+	StateTTL         = 10 * time.Minute
+	InviteTTL        = 7 * 24 * time.Hour
+	MaxAttempts      = 5
+	GoogleIssuer     = "https://accounts.google.com" // canonical; Google also emits the bare form below
+	googleIssuerBare = "accounts.google.com"
+
+	// Narrowest trusted-proxy prefixes accepted. A broader range lets arbitrary clients forge
+	// X-Forwarded-For and so pick their own rate-limit identity.
+	minProxyBits4, minProxyBits6 = 8, 32
 )
 
 type Limit struct {
@@ -43,16 +48,17 @@ type Config struct {
 
 	// ponytail: ceilings below are the design's initial values; per-IP verify and global issuance
 	// numbers are placeholders until load-tested.
-	LoginAcct   Limit // 10 per 15m
-	LoginIP     Limit // 60 per h
-	CodeAcct    Limit // 5 per h
-	CodeCool    Limit // 1 per 60s
-	CodeIP      Limit
-	CodeGlobal  Limit
-	VerifyAcct  Limit
-	VerifyIP    Limit
-	OIDCStartIP Limit
-	InviteIP    Limit
+	LoginAcct    Limit // 10 per 15m, per (account, IP)
+	LoginAcctAll Limit // looser per-account cap across all IPs
+	LoginIP      Limit // 60 per h
+	CodeAcct     Limit // 5 per h
+	CodeCool     Limit // 1 per 60s
+	CodeIP       Limit
+	CodeGlobal   Limit
+	VerifyAcct   Limit
+	VerifyIP     Limit
+	OIDCStartIP  Limit
+	InviteIP     Limit
 }
 
 func DefaultConfig(origin string, csrfKey []byte) Config {
@@ -60,7 +66,7 @@ func DefaultConfig(origin string, csrfKey []byte) Config {
 		Origin: origin, CSRFKey: csrfKey,
 		Argon:      Argon2Params{Time: 2, MemoryKiB: 64 * 1024, Threads: 1},
 		MaxHashing: 4,
-		LoginAcct:  Limit{10, 15 * time.Minute}, LoginIP: Limit{60, time.Hour},
+		LoginAcct:  Limit{10, 15 * time.Minute}, LoginAcctAll: Limit{50, 15 * time.Minute}, LoginIP: Limit{60, time.Hour},
 		CodeAcct: Limit{5, time.Hour}, CodeCool: Limit{1, time.Minute},
 		CodeIP: Limit{20, time.Hour}, CodeGlobal: Limit{500, time.Hour},
 		VerifyAcct: Limit{10, 15 * time.Minute}, VerifyIP: Limit{120, time.Hour},
@@ -79,9 +85,15 @@ func (c Config) Validate() error {
 	if c.Argon.Time < 1 || c.Argon.MemoryKiB < 8 || c.Argon.Threads < 1 || c.MaxHashing < 1 {
 		return errors.New("invalid argon2 or hashing concurrency settings")
 	}
-	for _, l := range []Limit{c.LoginAcct, c.LoginIP, c.CodeAcct, c.CodeCool, c.CodeIP, c.CodeGlobal, c.VerifyAcct, c.VerifyIP, c.OIDCStartIP, c.InviteIP} {
+	for _, l := range []Limit{c.LoginAcct, c.LoginAcctAll, c.LoginIP, c.CodeAcct, c.CodeCool, c.CodeIP, c.CodeGlobal, c.VerifyAcct, c.VerifyIP, c.OIDCStartIP, c.InviteIP} {
 		if l.Max < 1 || l.Window <= 0 {
 			return errors.New("every rate limit must be set; none may be unlimited")
+		}
+	}
+	for _, n := range c.TrustedProxies {
+		ones, bits := n.Mask.Size()
+		if bits == 0 || ones < map[int]int{32: minProxyBits4, 128: minProxyBits6}[bits] {
+			return errors.New("trusted proxy range is too broad")
 		}
 	}
 	if (c.GoogleClientID == "") != (c.GoogleClientSecret == "") {

@@ -28,6 +28,8 @@ type Store interface {
 	// same purpose and creates the session. false if the challenge is gone or expired.
 	ConsumeChallenge(ctx context.Context, id string, now time.Time, s Session) (bool, error)
 	DeleteChallenge(ctx context.Context, id string) error
+	// DeleteUserChallenges removes every challenge of the user (password change, disable).
+	DeleteUserChallenges(ctx context.Context, userID string) error
 
 	PutOIDCState(ctx context.Context, st OIDCState) error
 	// ConsumeOIDCState atomically returns and deletes a live state; ErrNotFound otherwise.

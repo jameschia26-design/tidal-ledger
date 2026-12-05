@@ -214,12 +214,12 @@ func TestOIDCCallbackRace(t *testing.T) {
 func TestOIDCNoOpenRedirectAndUnavailable(t *testing.T) {
 	e, b := invitedGoogle(t)
 	for _, n := range []string{"https://evil.example", "//evil.example", "/\\evil", "/invitations/../x", "javascript:1"} {
-		if w := b.get("/api/v1/auth/google/start?next=" + n); w.Code != 400 {
+		if w := b.gstart("?next=" + n); w.Code != 400 {
 			t.Fatalf("next %q accepted: %d", n, w.Code)
 		}
 	}
 	f, w := b.startGoogle()
-	if w.Code != 302 || !strings.HasPrefix(w.Header().Get("Location"), "https://accounts.invalid/") {
+	if w.Code != 200 || !strings.HasPrefix(gurl(w), "https://accounts.invalid/") {
 		t.Fatal()
 	}
 	e.oidc.tokens["c"] = e.mint(e.key, jose.RS256, e.baseClaims("sub1", "ann@example.test", f.nonce))
@@ -228,14 +228,14 @@ func TestOIDCNoOpenRedirectAndUnavailable(t *testing.T) {
 	}
 	// Without a client configured the route is closed.
 	e2 := newEnv(t, func(c *Config) { c.GoogleClientID, c.GoogleClientSecret = "", "" })
-	if w := e2.browser().get("/api/v1/auth/google/start"); w.Code != 503 {
+	if w := e2.browser().gstart(""); w.Code != 503 {
 		t.Fatal(w.Code)
 	}
 }
 
 func TestOIDCNextInvitationsAllowed(t *testing.T) {
 	e, b := invitedGoogle(t)
-	if w := b.get("/api/v1/auth/google/start?next=/invitations"); w.Code != 302 {
+	if w := b.gstart("?next=/invitations"); w.Code != 200 {
 		t.Fatal(w.Code)
 	}
 	_ = e
@@ -321,8 +321,9 @@ func TestOIDCStorageAndRandomFailClosed(t *testing.T) {
 	}
 	t.Run("random", func(t *testing.T) {
 		e, b := invitedGoogle(t)
+		b.csrf() // pre-auth cookie needs randomness too; obtain it first
 		e.rnd.fail = true
-		if w := b.get("/api/v1/auth/google/start"); w.Code != 503 {
+		if w := b.gstart(""); w.Code != 503 {
 			t.Fatal(w.Code)
 		}
 	})

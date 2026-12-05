@@ -39,11 +39,14 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Unknown accounts count too: limits are keyed on the submitted address, not on existence.
+	// The tight bucket is (account, IP) so junk from one address cannot lock the real user out; the
+	// looser per-account cap bounds distributed guessing. Per-(account, IP) is checked first so one IP
+	// cannot burn the global per-account budget beyond its own bucket.
 	// ponytail: counts every attempt, not only failures (stricter); add success credit if lockouts hurt.
 	for _, c := range []struct {
 		n, k string
 		l    Limit
-	}{{"login-acct", email, s.cfg.LoginAcct}, {"login-ip", ip, s.cfg.LoginIP}} {
+	}{{"login-acct-ip", email + "\x00" + ip, s.cfg.LoginAcct}, {"login-ip", ip, s.cfg.LoginIP}, {"login-acct-all", email, s.cfg.LoginAcctAll}} {
 		if err := s.limit(ctx, c.n, c.k, c.l); err != nil {
 			s.fail(w, err)
 			return
@@ -200,8 +203,12 @@ func (s *Service) handleLoginVerify(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, errInvalidCred)
 		return
 	}
+	if err := s.revokePresented(r); err != nil {
+		s.fail(w, errUnavailable)
+		return
+	}
 	s.setCookie(w, cookieChallenge, "", 0)
-	s.issueCookie(w, tok)
+	s.issueCookie(w, tok, SessionTTL)
 	writeJSON(w, 200, map[string]string{"status": "signed_in"})
 }
 

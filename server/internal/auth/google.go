@@ -30,6 +30,10 @@ func (s *Service) handleGoogleStart(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	if err := s.guard(r); err != nil { // unsafe: stores state and sets a cookie
+		s.fail(w, err)
+		return
+	}
 	next := r.URL.Query().Get("next")
 	if next == "" {
 		next = "/"
@@ -53,7 +57,8 @@ func (s *Service) handleGoogleStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.setCookie(w, cookieOIDC, binding, StateTTL)
-	http.Redirect(w, r, s.d.OIDC.AuthURL(state, nonce, base64.RawURLEncoding.EncodeToString(cs[:])), http.StatusFound)
+	// JSON, not 302: the client sends a CSRF header via fetch, then navigates to the URL itself.
+	writeJSON(w, 200, map[string]string{"url": s.d.OIDC.AuthURL(state, nonce, base64.RawURLEncoding.EncodeToString(cs[:]))})
 }
 
 // handleGoogleCallback is the one cross-site GET exception. It only consumes single-use state and
@@ -100,7 +105,11 @@ func (s *Service) handleGoogleCallback(w http.ResponseWriter, r *http.Request) {
 		s.googleFail(w, r)
 		return
 	}
-	s.issueCookie(w, tok)
+	if s.revokePresented(r) != nil {
+		s.googleFail(w, r)
+		return
+	}
+	s.issueCookie(w, tok, SessionTTL)
 	dest, _ := url.JoinPath(s.cfg.Origin, st.Next)
 	http.Redirect(w, r, dest, http.StatusFound)
 }

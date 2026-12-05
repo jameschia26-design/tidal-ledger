@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"net/http"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -42,8 +43,9 @@ type idTokenVerifier struct {
 // clock. keys is the trusted key set (Google JWKS in production, a static set in tests).
 func NewIDTokenVerifier(keys oidc.KeySet, clientID string, now func() time.Time) OIDCVerifier {
 	return &idTokenVerifier{
+		// Issuer is checked in Verify: Google emits both issuer forms and go-oidc accepts only one.
 		v: oidc.NewVerifier(GoogleIssuer, keys, &oidc.Config{
-			ClientID: clientID, SupportedSigningAlgs: []string{oidc.RS256}, Now: now,
+			ClientID: clientID, SupportedSigningAlgs: []string{oidc.RS256}, Now: now, SkipIssuerCheck: true,
 		}),
 		clientID: clientID, now: now,
 	}
@@ -52,6 +54,9 @@ func NewIDTokenVerifier(keys oidc.KeySet, clientID string, now func() time.Time)
 func (t *idTokenVerifier) Verify(ctx context.Context, raw string) (Claims, error) {
 	idt, err := t.v.Verify(ctx, raw)
 	if err != nil {
+		return Claims{}, errors.New("id token rejected")
+	}
+	if idt.Issuer != GoogleIssuer && idt.Issuer != googleIssuerBare {
 		return Claims{}, errors.New("id token rejected")
 	}
 	var c struct {
@@ -71,7 +76,7 @@ func (t *idTokenVerifier) Verify(ctx context.Context, raw string) (Claims, error
 	if c.IAT == 0 || time.Unix(c.IAT, 0).After(t.now().Add(clockSkew)) {
 		return Claims{}, errors.New("id token rejected")
 	}
-	return Claims{Issuer: idt.Issuer, Subject: idt.Subject, Email: c.Email, Nonce: c.Nonce, EmailVerified: c.EmailVerified}, nil
+	return Claims{Issuer: GoogleIssuer, Subject: idt.Subject, Email: c.Email, Nonce: c.Nonce, EmailVerified: c.EmailVerified}, nil
 }
 
 // GoogleClient is the production OIDCClient and OIDCVerifier. Building it contacts Google (discovery),
@@ -79,24 +84,39 @@ func (t *idTokenVerifier) Verify(ctx context.Context, raw string) (Claims, error
 type GoogleClient struct {
 	oauth    oauth2.Config
 	verifier OIDCVerifier
+	http     *http.Client
 }
+
+// googleHTTPTimeout bounds every outbound call (discovery, token exchange, key fetch).
+const googleHTTPTimeout = 10 * time.Second
+
+func newOutboundClient() *http.Client { return &http.Client{Timeout: googleHTTPTimeout} }
 
 func NewGoogleClient(ctx context.Context, cfg Config, now func() time.Time) (*GoogleClient, error) {
 	if cfg.GoogleClientID == "" || cfg.GoogleClientSecret == "" {
 		return nil, errors.New("google sign-in is not configured")
 	}
-	p, err := oidc.NewProvider(ctx, GoogleIssuer)
+	hc := newOutboundClient()
+	p, err := oidc.NewProvider(oidc.ClientContext(ctx, hc), GoogleIssuer)
 	if err != nil {
 		return nil, err
 	}
+	return buildGoogleClient(cfg, p.Endpoint(), hc, now), nil
+}
+
+func buildGoogleClient(cfg Config, ep oauth2.Endpoint, hc *http.Client, now func() time.Time) *GoogleClient {
+	// The key set outlives the startup ctx (it fetches keys lazily for the process lifetime), so it
+	// gets its own context that carries only the timeout-bound client.
+	keys := oidc.NewRemoteKeySet(oidc.ClientContext(context.Background(), hc), googleJWKS)
 	return &GoogleClient{
 		oauth: oauth2.Config{
 			ClientID: cfg.GoogleClientID, ClientSecret: cfg.GoogleClientSecret,
 			RedirectURL: cfg.Origin + "/api/v1/auth/google/callback",
-			Endpoint:    p.Endpoint(), Scopes: []string{oidc.ScopeOpenID, "email"},
+			Endpoint:    ep, Scopes: []string{oidc.ScopeOpenID, "email"},
 		},
-		verifier: NewIDTokenVerifier(oidc.NewRemoteKeySet(ctx, googleJWKS), cfg.GoogleClientID, now),
-	}, nil
+		verifier: NewIDTokenVerifier(keys, cfg.GoogleClientID, now),
+		http:     hc,
+	}
 }
 
 func (g *GoogleClient) AuthURL(state, nonce, challenge string) string {
@@ -107,7 +127,7 @@ func (g *GoogleClient) AuthURL(state, nonce, challenge string) string {
 }
 
 func (g *GoogleClient) Exchange(ctx context.Context, code, verifier string) (string, error) {
-	tok, err := g.oauth.Exchange(ctx, code, oauth2.VerifierOption(verifier))
+	tok, err := g.oauth.Exchange(context.WithValue(ctx, oauth2.HTTPClient, g.http), code, oauth2.VerifierOption(verifier))
 	if err != nil {
 		return "", errors.New("exchange failed")
 	}

@@ -40,6 +40,9 @@ type Service struct {
 	d      Deps
 	hasher *Hasher
 	dummy  string // valid Argon2id hash used when the account does not exist
+	// rateKey keys the HMAC over rate-limit subjects, so a leaked limiter table cannot be reversed
+	// into emails or IPs by dictionary. Derived from CSRFKey (shared by all instances) with a label.
+	rateKey []byte
 }
 
 const (
@@ -63,6 +66,9 @@ func NewService(cfg Config, d Deps) (*Service, error) {
 	// Password sign-in needs delivery; without a mailer it stays disabled, never simulated.
 	cfg.PasswordLogin = cfg.PasswordLogin && d.Mailer != nil
 	s := &Service{cfg: cfg, d: d, hasher: NewHasher(cfg.Argon, cfg.MaxHashing, d.Rand)}
+	rk := hmac.New(sha256.New, cfg.CSRFKey)
+	rk.Write([]byte("sage rate key v1"))
+	s.rateKey = rk.Sum(nil)
 	junk, err := s.token()
 	if err != nil {
 		return nil, err
@@ -175,7 +181,7 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/auth/csrf", s.handleCSRF)
 	mux.HandleFunc("POST /api/v1/auth/login", s.handleLogin)
 	mux.HandleFunc("POST /api/v1/auth/login/verify", s.handleLoginVerify)
-	mux.HandleFunc("GET /api/v1/auth/google/start", s.handleGoogleStart)
+	mux.HandleFunc("POST /api/v1/auth/google/start", s.handleGoogleStart)
 	mux.HandleFunc("GET /api/v1/auth/google/callback", s.handleGoogleCallback)
 	mux.HandleFunc("POST /api/v1/auth/logout", s.handleLogout)
 	mux.HandleFunc("GET /api/v1/auth/me", s.handleMe)
@@ -206,7 +212,7 @@ func (s *Service) clientIP(r *http.Request) (string, error) {
 		return "", errBadRequest
 	}
 	if !s.trusted(peer) {
-		return peer.String(), nil
+		return rateIP(peer), nil
 	}
 	parts := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
 	for i := len(parts) - 1; i >= 0; i-- {
@@ -215,10 +221,19 @@ func (s *Service) clientIP(r *http.Request) (string, error) {
 			return "", errBadRequest
 		}
 		if !s.trusted(ip) {
-			return ip.String(), nil
+			return rateIP(ip), nil
 		}
 	}
-	return peer.String(), nil
+	return rateIP(peer), nil
+}
+
+// rateIP is the limiter identity of a client: IPv4-mapped IPv6 collapses to IPv4, and any other IPv6
+// address collapses to its /64, because one subscriber routinely controls a whole /64.
+func rateIP(ip net.IP) string {
+	if v4 := ip.To4(); v4 != nil {
+		return v4.String()
+	}
+	return ip.Mask(net.CIDRMask(64, 128)).String() + "/64"
 }
 
 func (s *Service) trusted(ip net.IP) bool {
@@ -232,7 +247,9 @@ func (s *Service) trusted(ip net.IP) bool {
 
 // limit counts one hit before expensive work. Store error => 503 (fail closed); over => 429.
 func (s *Service) limit(ctx context.Context, name, subject string, l Limit) error {
-	n, end, err := s.d.Store.RateHit(ctx, name+"|"+sha(subject), l.Window, s.d.Now())
+	m := hmac.New(sha256.New, s.rateKey)
+	m.Write([]byte(name + "\x00" + subject))
+	n, end, err := s.d.Store.RateHit(ctx, name+"|"+hex.EncodeToString(m.Sum(nil)), l.Window, s.d.Now())
 	if err != nil {
 		return errUnavailable
 	}
@@ -253,10 +270,28 @@ func (s *Service) csrfBinding(r *http.Request) string {
 	if c, err := r.Cookie(cookieSession); err == nil && c.Value != "" {
 		return "s|" + sha(c.Value)
 	}
-	if c, err := r.Cookie(cookiePre); err == nil && len(c.Value) >= 32 {
-		return "p|" + c.Value
+	if c, err := r.Cookie(cookiePre); err == nil {
+		if tok, ok := s.verifyPre(c.Value); ok {
+			return "p|" + tok
+		}
 	}
 	return ""
+}
+
+// The pre-auth cookie is "token.HMAC(token)": an unsigned or foreign value never becomes a binding,
+// so an attacker cannot fix a victim's CSRF binding by planting a cookie.
+func (s *Service) signPre(tok string) string {
+	m := hmac.New(sha256.New, s.cfg.CSRFKey)
+	m.Write([]byte("pre|" + tok))
+	return tok + "." + base64.RawURLEncoding.EncodeToString(m.Sum(nil))
+}
+
+func (s *Service) verifyPre(v string) (string, bool) {
+	tok, _, ok := strings.Cut(v, ".")
+	if !ok || len(tok) < 32 || !constEq(v, s.signPre(tok)) {
+		return "", false
+	}
+	return tok, true
 }
 
 func (s *Service) csrfToken(binding string) string {
@@ -267,8 +302,8 @@ func (s *Service) csrfToken(binding string) string {
 
 // guard enforces exact Origin and a valid CSRF token on an unsafe request.
 func (s *Service) guard(r *http.Request) error {
-	o := r.Header.Get("Origin")
-	if o == "" || o == "null" || o != s.cfg.Origin {
+	// Exactly one Origin header, byte-equal to the configured origin (no default-port or case folding).
+	if ov := r.Header.Values("Origin"); len(ov) != 1 || ov[0] != s.cfg.Origin {
 		return errForbidden
 	}
 	b := s.csrfBinding(r)
@@ -286,8 +321,9 @@ func (s *Service) handleCSRF(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, errUnavailable)
 			return
 		}
-		s.setCookie(w, cookiePre, pre, 24*time.Hour)
-		r.AddCookie(&http.Cookie{Name: cookiePre, Value: pre})
+		signed := s.signPre(pre)
+		s.setCookie(w, cookiePre, signed, 24*time.Hour)
+		r.AddCookie(&http.Cookie{Name: cookiePre, Value: signed})
 	}
 	writeJSON(w, 200, map[string]string{"csrf": s.csrfToken(s.csrfBinding(r))})
 }
@@ -313,14 +349,24 @@ func (s *Service) startSession(w http.ResponseWriter, userID string) (Session, s
 	return sess, tok, nil
 }
 
-func (s *Service) issueCookie(w http.ResponseWriter, tok string) {
-	s.setCookie(w, cookieSession, tok, SessionTTL)
+func (s *Service) issueCookie(w http.ResponseWriter, tok string, ttl time.Duration) {
+	s.setCookie(w, cookieSession, tok, ttl)
+}
+
+// revokePresented revokes the session the browser presented, if any. Called on every new login so a
+// fresh sign-in (same or different user) never leaves the old cookie usable.
+func (s *Service) revokePresented(r *http.Request) error {
+	if c, err := r.Cookie(cookieSession); err == nil && c.Value != "" {
+		return s.d.Store.RevokeSession(r.Context(), sha(c.Value))
+	}
+	return nil
 }
 
 // Principal is an authenticated, enabled user.
 type Principal struct {
 	User      User
 	TokenHash string
+	Session   Session
 }
 
 // Authenticate validates the session cookie server-side on every call.
@@ -351,7 +397,7 @@ func (s *Service) Authenticate(r *http.Request) (Principal, error) {
 	if u.Disabled {
 		return Principal{}, errUnauth
 	}
-	return Principal{User: u, TokenHash: h}, nil
+	return Principal{User: u, TokenHash: h, Session: sess}, nil
 }
 
 // RequireMember wraps a handler: valid session plus an active membership in {tid} (and role, if
@@ -446,7 +492,10 @@ func (s *Service) EnrollPassword(ctx context.Context, userID, password string) e
 	if err := s.d.Store.SetPasswordHash(ctx, userID, h); err != nil {
 		return err
 	}
-	return s.d.Store.RevokeUserSessions(ctx, userID)
+	if err := s.d.Store.RevokeUserSessions(ctx, userID); err != nil {
+		return err
+	}
+	return s.d.Store.DeleteUserChallenges(ctx, userID) // a code issued under the old password is void
 }
 
 // DisableUser disables the account and revokes its sessions.
@@ -454,7 +503,10 @@ func (s *Service) DisableUser(ctx context.Context, userID string) error {
 	if err := s.d.Store.SetDisabled(ctx, userID, true); err != nil {
 		return err
 	}
-	return s.d.Store.RevokeUserSessions(ctx, userID)
+	if err := s.d.Store.RevokeUserSessions(ctx, userID); err != nil {
+		return err
+	}
+	return s.d.Store.DeleteUserChallenges(ctx, userID)
 }
 
 func subtleEq(a, b []byte) bool { return subtle.ConstantTimeCompare(a, b) == 1 }

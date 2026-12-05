@@ -125,7 +125,7 @@ func TestNoStoreOnEveryResponse(t *testing.T) {
 	e, b, _ := sessEnv(t)
 	for _, w := range []interface{ Header() http.Header }{
 		b.me(), b.get("/api/v1/auth/csrf"), b.get("/api/v1/nonexistent"), e.browser().me(),
-		b.do("POST", "/api/v1/auth/logout", nil, nil), b.get("/api/v1/auth/google/start"),
+		b.do("POST", "/api/v1/auth/logout", nil, nil), b.gstart(""),
 		e.browser().get("/api/v1/auth/google/callback"),
 	} {
 		if w.Header().Get("Cache-Control") != "no-store" {

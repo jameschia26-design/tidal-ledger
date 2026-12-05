@@ -3,6 +3,7 @@ package auth
 import (
 	"errors"
 	"net/http"
+	"time"
 )
 
 type inviteReq struct {
@@ -134,12 +135,14 @@ func (s *Service) handleAccept(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, p.User.ID, "invitation.accept", id)
 	sess, tok, err := s.startSession(w, p.User.ID)
+	// Rotation must not extend the absolute 12h cap: carry over the old lifetime.
+	sess.CreatedAt, sess.ExpiresAt = p.Session.CreatedAt, p.Session.ExpiresAt
 	if err != nil || s.d.Store.CreateSession(ctx, sess) != nil || s.d.Store.RevokeSession(ctx, p.TokenHash) != nil {
 		// Membership exists; the old session is still valid, so the user is not locked out.
 		s.fail(w, errUnavailable)
 		return
 	}
-	s.issueCookie(w, tok)
+	s.issueCookie(w, tok, max(time.Second, p.Session.ExpiresAt.Sub(s.d.Now())))
 	writeJSON(w, 200, map[string]string{"tenant": m.TenantID, "role": m.Role})
 }
 

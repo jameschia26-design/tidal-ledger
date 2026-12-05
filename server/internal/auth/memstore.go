@@ -10,7 +10,7 @@ import (
 )
 
 // MemStore is the in-memory Store for tests. One mutex gives every method transaction semantics.
-// ponytail: rate windows are never evicted; the Postgres store must expire them.
+// Expired rate windows and OIDC states are evicted on write; Postgres needs a TTL job or index.
 type MemStore struct {
 	mu sync.Mutex
 	// FailOn, when set, is called with the method name and its error aborts that call (fault injection).
@@ -216,11 +216,34 @@ func (m *MemStore) DeleteChallenge(_ context.Context, id string) error {
 	return nil
 }
 
+func (m *MemStore) DeleteUserChallenges(_ context.Context, userID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.fail("DeleteUserChallenges"); err != nil {
+		return err
+	}
+	for id, c := range m.chal {
+		if c.UserID == userID {
+			delete(m.chal, id)
+		}
+	}
+	return nil
+}
+
 func (m *MemStore) PutOIDCState(_ context.Context, st OIDCState) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.fail("PutOIDCState"); err != nil {
 		return err
+	}
+	// Abandoned logins never come back to consume their state; the store has no clock, so the
+	// new state's own issue time is unknown. Entries expired relative to the newest expiry minus the
+	// TTL are dead.
+	cut := st.ExpiresAt.Add(-StateTTL)
+	for h, o := range m.states {
+		if !cut.Before(o.ExpiresAt) {
+			delete(m.states, h)
+		}
 	}
 	m.states[st.StateHash] = st
 	return nil
@@ -296,6 +319,11 @@ func (m *MemStore) RateHit(_ context.Context, key string, window time.Duration, 
 	defer m.mu.Unlock()
 	if err := m.fail("RateHit"); err != nil {
 		return 0, time.Time{}, err
+	}
+	for k, o := range m.rate {
+		if !now.Before(o.end) {
+			delete(m.rate, k)
+		}
 	}
 	w, ok := m.rate[key]
 	if !ok || !now.Before(w.end) {
@@ -493,6 +521,22 @@ func (m *MemStore) Dump() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%+v\n%+v\n%+v\n%+v\n%+v\n%+v\n%+v\n", m.users, m.chal, m.states, m.sess, m.mem, m.inv, m.audit)
 	return b.String()
+}
+
+func (m *MemStore) RateKeys() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []string
+	for k := range m.rate {
+		out = append(out, k)
+	}
+	return out
+}
+
+func (m *MemStore) OIDCStateCount() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.states)
 }
 
 func (m *MemStore) SessionCount() int {

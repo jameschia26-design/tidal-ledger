@@ -320,16 +320,27 @@ type flow struct {
 
 func (b *browser) startGoogle() (flow, *httptest.ResponseRecorder) {
 	b.e.t.Helper()
-	w := b.get("/api/v1/auth/google/start")
-	if w.Code != 302 {
+	w := b.gstart("")
+	if w.Code != 200 {
 		return flow{}, w
 	}
-	u, _ := url.Parse(w.Header().Get("Location"))
+	u, _ := url.Parse(gurl(w))
 	q := u.Query()
 	if q.Get("code_challenge_method") != "S256" || q.Get("state") == "" || q.Get("nonce") == "" {
 		b.e.t.Fatal("authorization URL missing state, nonce or S256 PKCE")
 	}
 	return flow{q.Get("state"), q.Get("nonce"), q.Get("code_challenge")}, w
+}
+
+// gstart is the CSRF-protected POST that begins Google sign-in.
+func (b *browser) gstart(query string) *httptest.ResponseRecorder {
+	return b.post("/api/v1/auth/google/start"+query, nil)
+}
+
+func gurl(w *httptest.ResponseRecorder) string {
+	var o map[string]string
+	_ = json.Unmarshal(w.Body.Bytes(), &o)
+	return o["url"]
 }
 
 func (b *browser) callback(state, code string) *httptest.ResponseRecorder {
