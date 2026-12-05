@@ -1,9 +1,10 @@
-"""Compare one observed synthetic fixture, not CSV import, reconciliation or parity."""
+"""Reconcile one observed synthetic fixture across chart/journal exports."""
 
 import unittest
 from datetime import date
 from decimal import Decimal
 
+from chart_of_accounts_csv import parse as parse_chart
 from general_journal_csv import HEADER, Row, parse
 from journal import Line, PostedEntry, Side
 from trial_balance import trial_balance
@@ -37,8 +38,18 @@ class SyntheticFixtureTests(unittest.TestCase):
 
     def test_observed_chart_and_trial_balance(self):
         # docs/CSV_EXPORT_INVESTIGATION.md: observed chart balances, signed debit-positive.
-        chart = {"1000": Decimal("1250.00"), "3000": Decimal("-1250.00"),
-                 "3100": Decimal("0.00")}
+        # Literal transcribed from the observed header and rows, not an exported file.
+        accounts = parse_chart("""Account ID,Account Description,Account Type,Inactive,Tax Code,Next Check Number,Current Balance,1099 Settings
+1000,Synthetic Cash,0,FALSE,,,1250.00,0
+3000,Synthetic Capital,16,FALSE,,,-1250.00,0
+3100,Synthetic Retained Earnings,18,FALSE,,,0.00,0
+""")
+        chart = {a.id: a.balance for a in accounts}
+        self.assertEqual([(a.id, a.description, a.balance) for a in accounts], [
+            ("1000", "Synthetic Cash", Decimal("1250.00")),
+            ("3000", "Synthetic Capital", Decimal("-1250.00")),
+            ("3100", "Synthetic Retained Earnings", Decimal("0.00")),
+        ])
         # Literal transcribed from the observed header and rows, not an exported file.
         rows = parse("""Date,Reference,Date Clear in Bank Rec,Number of Distributions,G/L Account,Description,Amount,Job ID,Used for Reimbursable Expenses,Transaction Period,Transaction Number,Consolidated Transaction,Recur Number,Recur Frequency
 12/5/26,,,2,1000,Synthetic funding,1250.00,,FALSE,26,1,FALSE,0,0
