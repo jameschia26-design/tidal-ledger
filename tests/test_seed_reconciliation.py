@@ -28,6 +28,9 @@ SEED = {
         {"id": "1000", "desc": "Cash", "type": "Cash", "balance": 1250.0},
         {"id": "1100", "desc": "Accounts Receivable", "type": "Accounts Receivable", "balance": 600.0},
         {"id": "3000", "desc": "Owner Capital", "type": "Equity", "balance": -1850.0},
+        {"id": "2200", "desc": "Sales Tax Payable", "type": "Sales Tax"},
+        {"id": "4000", "desc": "Sales Income", "type": "Income"},
+        {"id": "5000", "desc": "Operating Expenses", "type": "Expenses"},
     ],
     "customers": [{"id": "CUST-9", "name": "Sample Customer", "balance": 600.0}],
     "vendors": [{"name": "Sample Vendor"}],
@@ -147,6 +150,26 @@ class SeedReconciliation(unittest.TestCase):
         page.close()
         self.assertIn('12/15/2026', text)
         self.assertIn('250', text)
+
+    def test_saving_an_invoice_posts_a_balanced_entry(self):
+        page = self.demo()
+        page.get_by_text('Customers & Sales').first.click()
+        page.wait_for_timeout(300)
+        page.locator('.tile', has_text='Sales Invoices').first.click()
+        page.wait_for_timeout(400)
+        page.get_by_label('Line 1 quantity').fill('2')
+        page.get_by_label('Line 1 price').fill('50')
+        page.get_by_role('button', name='Save invoice').click()
+        page.wait_for_timeout(400)
+        status = page.locator('.workarea [role=status]').last.inner_text()
+        self.assertIn('Posted', status)
+        page.get_by_role('button', name='Tasks', exact=True).click()
+        page.get_by_role('menuitem', name='General Journal Entry').first.click()
+        page.wait_for_timeout(400)
+        text = page.locator('.workarea').inner_text()
+        page.close()
+        self.assertIn('INV', text)
+        self.assertIn('100.00', text)
 
     def test_item_list_shows_imported_items(self):
         page = self.demo()

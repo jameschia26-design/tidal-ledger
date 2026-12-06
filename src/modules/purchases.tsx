@@ -6,24 +6,29 @@ import { VendorLedgerView } from './ar';
 import { LineDraft, LineEditor, blankDocLine, docLinesOf } from './sales';
 import { FindBox } from '../ui/common';
 
-export function PurchaseWorkspace({ initialTab }: { initialTab?: string } = {}) {
+type PostFn = (kind: 'bill' | 'payment', doc: VendorBill | VendorPayment) => string;
+
+export function PurchaseWorkspace({ initialTab, onPost }: { initialTab?: string; onPost?: PostFn } = {}) {
   const [tab, setTab] = useState(initialTab ?? 'Purchase Orders');
   const [pos, setPos] = useState<PurchaseOrder[]>(PURCHASE_ORDERS);
   const [grs, setGrs] = useState<GoodsReceipt[]>(GOODS_RECEIPTS);
   const [bills, setBills] = useState<VendorBill[]>(VENDOR_BILLS);
   const [payments, setPayments] = useState<VendorPayment[]>(VENDOR_PAYMENTS);
+  const [postMsg, setPostMsg] = useState('');
   const docs: SalesPurchDocs = { quotes: [], orders: [], invoices: [], receipts: [], pos, grs, bills, payments };
   function receivedFor(poId: string, item: string) { return grs.filter(g => g.po === poId).flatMap(g => g.lines).filter(l => l.item === item).reduce((n, l) => n + l.qty, 0); }
   function convertPo(po: PurchaseOrder) {
     if (bills.some(b => b.po === po.id)) { setTab('Vendor Bills'); return; }
     const id = `BILL${String(bills.length + 1).padStart(3, '0')}`;
     const lines = po.lines.map(l => ({ ...l }));
-    setBills(ls => [...ls, { id, vendor: po.vendor, invoiceNo: `PO-${po.id}`, date: '2026-12-05', amount: docTotal(lines), po: po.id, lines }]);
+    const doc = { id, vendor: po.vendor, invoiceNo: `PO-${po.id}`, date: '2026-12-05', amount: docTotal(lines), po: po.id, lines };
+    setBills(ls => [...ls, doc]);
+    setPostMsg(onPost?.('bill', doc) ?? 'Nothing posted.');
     if (po.lines.every(l => receivedFor(po.id, l.item) >= l.qty)) setPos(ls => ls.map(x => (x.id === po.id ? { ...x, status: 'Received' } : x)));
     setTab('Vendor Bills');
   }
   return <div>
-    <div className="page-heading"><div className="eyebrow">TASKS</div><h1>Vendors &amp; Purchases</h1><p>Preview with synthetic data. Changes stay in this session and are lost on reload; nothing posts.</p></div>
+    <div className="page-heading"><div className="eyebrow">TASKS</div><h1>Vendors &amp; Purchases</h1><p>Preview with synthetic data. Changes stay in this session and are lost on reload. Bills and payments post to the general journal.</p></div>
     <div className="taskmap" aria-label="Vendors and purchases tasks">
       {[
         [['Purchase Orders', 'Enter a purchase order']],
@@ -38,9 +43,10 @@ export function PurchaseWorkspace({ initialTab }: { initialTab?: string } = {}) 
     <p className="muted" aria-live="polite">Current task: <strong>{tab}</strong></p>
     {tab === 'Purchase Orders' && <PurchaseOrderList pos={pos} grs={grs} billed={bills.map(b => b.po ?? '')} onAdd={p => setPos(ls => [...ls, p])} onToBill={convertPo} />}
     {tab === 'Receive Inventory' && <ReceiveGoodsList grs={grs} pos={pos} onAdd={g => setGrs(ls => [...ls, g])} onToBill={convertPo} />}
-    {tab === 'Vendor Bills' && <VendorBillList bills={bills} payments={payments} onAdd={b => setBills(ls => [...ls, b])} />}
-    {tab === 'Pay Bills' && <PayBillList payments={payments} bills={bills} onAdd={p => setPayments(ls => [...ls, p])} />}
-    {tab === 'Apply Payment' && <ApplyPaymentPane bills={bills} payments={payments} onAdd={p => setPayments(ls => [...ls, p])} />}
+    {postMsg && <p className="ok" role="status">{postMsg}</p>}
+    {tab === 'Vendor Bills' && <VendorBillList bills={bills} payments={payments} onAdd={b => { setBills(ls => [...ls, b]); setPostMsg(onPost?.('bill', b) ?? ''); }} />}
+    {tab === 'Pay Bills' && <PayBillList payments={payments} bills={bills} onAdd={p => { setPayments(ls => [...ls, p]); setPostMsg(onPost?.('payment', p) ?? ''); }} />}
+    {tab === 'Apply Payment' && <ApplyPaymentPane bills={bills} payments={payments} onAdd={p => { setPayments(ls => [...ls, p]); setPostMsg(onPost?.('payment', p) ?? ''); }} />}
     {tab === 'Vendor Ledgers' && <VendorLedgerView docs={docs} />}
   </div>;
 }
@@ -553,7 +559,7 @@ function PayBillList({ payments, bills, onAdd }: { payments: VendorPayment[]; bi
     {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
     <div className="entry-card"><h2 className="h2">Select Bills for Payment</h2><div className="form"><label className="fld"><span>Vendor ID</span><select value={vendor} onChange={e => { setVendor(e.target.value); setAmounts({}); setDiscounts({}); }}>{VENDORS.map(v => <option key={v.id} value={v.id}>{v.id} — {v.name}</option>)}</select></label><label className="fld"><span>Payment date</span><input type="date" value={date} onChange={e => setDate(e.target.value)} /></label></div>
       {open.length ? <table className="grid"><thead><tr><th>Bill</th><th>Vendor invoice</th><th>Date</th><th>Due date</th><th className="num">Amount due</th><th className="num">Discount</th><th className="num">Pay</th></tr></thead><tbody>{open.map(b => <tr key={b.id}><td>{b.id}</td><td>{b.invoiceNo}</td><td>{fmtDate(b.date)}</td><td>{fmtDate(addDays(b.date, 30))}</td><td className="num">{billBalance(b, payments).toFixed(2)}</td><td><input className="num" type="number" min="0" step="0.01" max={billBalance(b, payments).toFixed(2)} value={discounts[b.id] ?? ''} onChange={e => setDiscounts(m => ({ ...m, [b.id]: e.target.value }))} aria-label={`Discount for ${b.id}`} /></td><td><input className="num" type="number" min="0" step="0.01" max={billBalance(b, payments).toFixed(2)} placeholder={billBalance(b, payments).toFixed(2)} value={amounts[b.id] ?? ''} onChange={e => setAmounts(m => ({ ...m, [b.id]: e.target.value }))} aria-label={`Payment for ${b.id}`} /></td></tr>)}</tbody></table> : <p className="muted">No open bills for this vendor.</p>}
-      <p className="muted">Selected payments reduce balances in this session. A discount entered here is added to the recorded payment so the bill clears; cash and discount are not stored separately. Nothing writes a check or posts.</p><div className="row-end wrap"><strong>Total selected {total.toFixed(2)}</strong><span className="spacer" /><button className="btn sm" onClick={payAll}>Pay all open bills</button><button className="btn primary" onClick={save} disabled={!open.length}>Record payment</button></div></div>
+      <p className="muted">Selected payments reduce balances in this session. A discount entered here is added to the recorded payment so the bill clears; cash and discount are not stored separately. Payments post to the general journal; no check is printed.</p><div className="row-end wrap"><strong>Total selected {total.toFixed(2)}</strong><span className="spacer" /><button className="btn sm" onClick={payAll}>Pay all open bills</button><button className="btn primary" onClick={save} disabled={!open.length}>Record payment</button></div></div>
     <table className="grid"><thead><tr><th>Payment</th><th>Vendor</th><th>Bill</th><th>Date</th><th className="num">Amount</th><th>Apply</th></tr></thead><tbody>{shown.map(p => <tr key={p.id}><td>{p.id}</td><td>{p.vendor}</td><td>{p.bill}</td><td>{fmtDate(p.date)}</td><td className="num">{p.amount.toFixed(2)}</td><td>{p.applyId || '—'}</td></tr>)}{!shown.length && <tr><td colSpan={6}>No payments match.</td></tr>}</tbody></table>
   </div>;
 }

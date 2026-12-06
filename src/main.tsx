@@ -5,7 +5,7 @@ import Inspector from './Inspector';
 import SignIn from './SignIn';
 import * as auth from './auth';
 import { sessionChecks } from './session-check';
-import { ACCOUNTS, REPORT_GROUPS, SEEDED, applySeed, balances, seedEntries } from './demo';
+import { ACCOUNTS, REPORT_GROUPS, SEEDED, applySeed, balances, documentEntry, seedEntries } from './demo';
 import type { JEntry, JLine, LocalSeed, ReportDef, ReportPreset } from './demo';
 import {
   AboutPanel, ChartList, CompanyWorkspace, CustomerDefaultsDialog, CustomerWorkspace, EmployeeWorkspace,
@@ -450,6 +450,14 @@ function App() {
   function addEntry(d: { date: string; ref: string; memo: string; posted: boolean; lines: JLine[] }) {
     setEntries(es => [...es, { id: es.length + 1, ...d }]);
   }
+  // Business documents become posted journal entries; the screen reports the outcome
+  // rather than claiming a post that the chart could not carry.
+  function postDocument(kind: 'invoice' | 'receipt' | 'bill' | 'payment', doc: unknown): string {
+    const out = documentEntry(kind, doc as never);
+    if ('reason' in out) return out.reason;
+    addEntry(out.entry);
+    return `Posted ${out.entry.ref} to the general journal.`;
+  }
   function togglePost(id: number) {
     setEntries(es => es.map(e => (e.id === id ? { ...e, posted: !e.posted } : e)));
   }
@@ -511,7 +519,7 @@ function App() {
       );
     }
     if (view.name === 'customers') return <CustomerWorkspace />;
-    if (view.name === 'sales') return <SalesWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
+    if (view.name === 'sales') return <SalesWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onPost={postDocument} />;
     if (view.name === 'vendors-home') {
       return (
         <ModuleHome title="Vendors & Purchases" intro="Vendors, purchase orders, receiving, bills and payments."
@@ -527,7 +535,7 @@ function App() {
       );
     }
     if (view.name === 'vendors') return <VendorWorkspace />;
-    if (view.name === 'purchases') return <PurchaseWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
+    if (view.name === 'purchases') return <PurchaseWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onPost={postDocument} />;
     if (view.name === 'inventory') {
       return (
         <ModuleHome title="Inventory & Services" intro="Items, item prices, assemblies, price levels and jobs."

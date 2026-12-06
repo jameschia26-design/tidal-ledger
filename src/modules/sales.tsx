@@ -109,7 +109,9 @@ function DocHeader({
   );
 }
 
-export function SalesWorkspace({ initialTab }: { initialTab?: string } = {}) {
+type PostFn = (kind: 'invoice' | 'receipt', doc: InvoiceX | Receipt) => string;
+
+export function SalesWorkspace({ initialTab, onPost }: { initialTab?: string; onPost?: PostFn } = {}) {
   const [tab, setTab] = useState(initialTab ?? 'Quotes');
   const [quotes, setQuotes] = useState<QuoteX[]>(QUOTES);
   const [orders, setOrders] = useState<OrderX[]>(SALES_ORDERS);
@@ -133,24 +135,26 @@ export function SalesWorkspace({ initialTab }: { initialTab?: string } = {}) {
   function convertQuoteDirect(q: QuoteX) {
     const id = nextNo('INV', invoices);
     if (!window.confirm(`Create invoice ${id} from quote ${q.id} directly? Fig Tree normally routes through a sales order.`)) return;
-    setInvoices(ls => [...ls, { id, customer: q.customer, date: TODAY, quote: q.id, tax: 0, lines: q.lines.map(l => ({ ...l })), ...carry(q) }]);
+    const doc = { id, customer: q.customer, date: TODAY, quote: q.id, tax: 0, lines: q.lines.map(l => ({ ...l })), ...carry(q) };
+    setInvoices(ls => [...ls, doc]);
     setQuotes(ls => ls.map(x => (x.id === q.id ? { ...x, status: 'Accepted' } : x)));
     setTab('Sales Invoices');
-    setMsg(`Invoice ${id} created from quote ${q.id}. Preview only — nothing posts.`);
+    setMsg(`Invoice ${id} created from quote ${q.id}. ${onPost?.('invoice', doc) ?? 'Nothing posted.'}`);
   }
   function convertOrder(o: OrderX) {
     const id = nextNo('INV', invoices);
     if (!window.confirm(`Convert sales order ${o.id} for ${custName(o.customer)} to invoice ${id}? The order will be marked Fulfilled.`)) return;
-    setInvoices(ls => [...ls, { id, customer: o.customer, date: TODAY, quote: o.quote ?? '', order: o.id, tax: 0, lines: o.lines.map(l => ({ ...l })), ...carry(o) }]);
+    const doc = { id, customer: o.customer, date: TODAY, quote: o.quote ?? '', order: o.id, tax: 0, lines: o.lines.map(l => ({ ...l })), ...carry(o) };
+    setInvoices(ls => [...ls, doc]);
     setOrders(ls => ls.map(x => (x.id === o.id ? { ...x, status: 'Fulfilled' } : x)));
     setTab('Sales Invoices');
-    setMsg(`Invoice ${id} created from sales order ${o.id}. Order marked Fulfilled. Preview only — nothing posts.`);
+    setMsg(`Invoice ${id} created from sales order ${o.id}. Order marked Fulfilled. ${onPost?.('invoice', doc) ?? 'Nothing posted.'}`);
   }
   const flow = ['Quotes', 'Sales Orders', 'Sales Invoices', 'Receive Money', 'Apply Receipts', 'Customer Ledgers'];
   return (
     <div>
       <div className="page-heading"><div className="eyebrow">TASKS</div><h1>Customers &amp; Sales</h1>
-        <p>Reference task order: Quotes → Sales Orders → Sales Invoices → Receive Money, with Apply Receipts and Customer Ledgers alongside. Synthetic preview; session-only, lost on reload, nothing posts.</p></div>
+        <p>Reference task order: Quotes → Sales Orders → Sales Invoices → Receive Money, with Apply Receipts and Customer Ledgers alongside. Synthetic preview; session-only, lost on reload. Saved documents post to the general journal.</p></div>
       {msg && <p className="ok" role="status">{msg}</p>}
       <div className="tabs" role="tablist" aria-label="Sales views">
         {flow.map(t => (
@@ -159,8 +163,8 @@ export function SalesWorkspace({ initialTab }: { initialTab?: string } = {}) {
       </div>
       {tab === 'Quotes' && <QuoteList quotes={quotes} onAdd={q => setQuotes(ls => [...ls, q])} onToOrder={convertQuote} onToInvoice={convertQuoteDirect} />}
       {tab === 'Sales Orders' && <SalesOrderList orders={orders} onAdd={o => setOrders(ls => [...ls, o])} onToInvoice={convertOrder} />}
-      {tab === 'Sales Invoices' && <InvoiceList invoices={invoices} receipts={receipts} onAdd={i => setInvoices(ls => [...ls, i])} />}
-      {tab === 'Receive Money' && <ReceiveMoneyPane invoices={invoices} receipts={receipts} onAdd={r => setReceipts(ls => [...ls, r])} />}
+      {tab === 'Sales Invoices' && <InvoiceList invoices={invoices} receipts={receipts} onAdd={i => { setInvoices(ls => [...ls, i]); const m = onPost?.('invoice', i); if (m) setMsg(m); }} />}
+      {tab === 'Receive Money' && <ReceiveMoneyPane invoices={invoices} receipts={receipts} onAdd={r => { setReceipts(ls => [...ls, r]); const m = onPost?.('receipt', r); if (m) setMsg(m); }} />}
       {tab === 'Apply Receipts' && <ApplyReceiptPane invoices={invoices} receipts={receipts} onAdd={r => setReceipts(ls => [...ls, r])} />}
       {tab === 'Customer Ledgers' && <CustomerLedgerView docs={docs} />}
     </div>
@@ -308,7 +312,7 @@ function InvoiceList({ invoices, receipts, onAdd }: { invoices: InvoiceX[]; rece
         </div>
         <LineEditor lines={lines} onChange={setLines} taxable={custDetail(h.customer)?.taxable ?? true} />
         <div className="row-end"><button className="btn primary" onClick={save}>Save invoice</button></div>
-        <p className="muted">Preview: tax is a flat amount; invoice totals do not post to the ledger.</p>
+        <p className="muted">Tax is a flat amount, posted as its own line when the chart has a sales-tax account.</p>
       </div>
       <table className="grid">
         <thead><tr><th scope="col">Invoice #</th><th scope="col">Customer</th><th scope="col">Name</th><th scope="col">Date</th><th scope="col">From</th><th scope="col">PO</th><th scope="col" className="num">Total</th><th scope="col" className="num">Paid</th><th scope="col" className="num">Balance</th><th scope="col">Status</th></tr></thead>
@@ -359,7 +363,7 @@ function ReceiveMoneyPane({ receipts, invoices, onAdd }: { receipts: Receipt[]; 
       if (a > 0.004) onAdd({ id: `R${String(++base).padStart(3, '0')}`, customer: cust, invoice: i.id, date, amount: a });
     }
     setAmounts({}); setErrs([]);
-    setSaved(`Receipt recorded for ${sum.toFixed(2)} across ${open.filter(i => Number(amounts[i.id] || 0) > 0).length} invoice(s). Session only; nothing deposits.`);
+    setSaved(`Receipt recorded for ${sum.toFixed(2)} across ${open.filter(i => Number(amounts[i.id] || 0) > 0).length} invoice(s). Posted to the general journal; no bank transaction is created.`);
   }
   const shown = receipts.filter(r => !find || `${r.id} ${r.customer} ${r.invoice} ${custName(r.customer)}`.toLowerCase().includes(find.toLowerCase()));
   return (

@@ -561,7 +561,7 @@ function JournalList({ entries, onNew, onOpen, onClose }: {
           </table>
         </div>
       </div>
-      <div style={S.foot}>Preview: synthetic entries from this session only. Nothing is written, posted or reversed.</div>
+      <div style={S.foot}>Preview: entries live in this browser session; documents post here but nothing is written to a database.</div>
     </section>
   );
 }

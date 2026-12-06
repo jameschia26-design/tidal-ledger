@@ -912,3 +912,87 @@ export function download(name: string, text: string): void {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/* ---------------------------------------------------------------- posting engine
+   Business documents create posted journal entries through the double-entry layer.
+   Accounts are resolved from the company's own chart by type, never guessed from an
+   id; when a needed account is missing the document is saved but nothing posts, and
+   the caller tells the user why. Balances and reports read those entries. */
+
+export type PostKind = 'invoice' | 'receipt' | 'bill' | 'payment';
+
+export type PostOutcome = { entry: Omit<JEntry, 'id'> } | { reason: string };
+
+const byType = (...types: string[]): Account | undefined =>
+  ACCOUNTS.find(a => !a.inactive && types.some(t => a.type.toLowerCase() === t.toLowerCase()));
+
+export function postingAccounts() {
+  return {
+    cash: byType('Cash', 'Bank', 'Checking'),
+    ar: byType('Accounts Receivable'),
+    ap: byType('Accounts Payable'),
+    income: byType('Income', 'Sales', 'Revenue'),
+    expense: byType('Cost of Sales', 'Expenses', 'Expense', 'Purchases'),
+    tax: byType('Sales Tax', 'Tax Payable', 'Sales Taxes'),
+  };
+}
+
+const money = (n: number) => Math.round(n * 100) / 100;
+const itemDesc = (id: string) => ITEMS.find(i => i.id === id)?.desc ?? id;
+
+/** Entry for a business document, or the reason the chart cannot carry it. */
+export function documentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBill | VendorPayment): PostOutcome {
+  const a = postingAccounts();
+  const need = (acct: Account | undefined, what: string) => acct ?? (() => { throw new Error(`No ${what} account in this company's chart, so nothing posted.`); })();
+  try {
+    if (kind === 'invoice') {
+      const inv = doc as Invoice;
+      const net = money(docTotal(inv.lines));
+      const tax = money(inv.tax);
+      const total = money(net + tax);
+      if (total <= 0) return { reason: 'Invoice total is zero, so nothing posted.' };
+      const ar = need(a.ar, 'accounts receivable');
+      const income = need(a.income, 'income');
+      const lines: JLine[] = [{ account: ar.id, desc: `Invoice ${inv.id}`, debit: total, credit: 0 }];
+      for (const l of inv.lines) {
+        const amount = money(l.qty * l.price);
+        if (amount !== 0) lines.push({ account: income.id, desc: itemDesc(l.item), debit: 0, credit: amount });
+      }
+      if (tax !== 0) lines.push({ account: (a.tax ?? income).id, desc: `Sales tax, invoice ${inv.id}`, debit: 0, credit: tax });
+      return { entry: { date: inv.date, ref: inv.id, memo: `Sales invoice ${inv.id}`, posted: true, lines } };
+    }
+    if (kind === 'receipt') {
+      const r = doc as Receipt;
+      const amount = money(r.amount);
+      if (amount <= 0) return { reason: 'Receipt amount is zero, so nothing posted.' };
+      const cash = need(a.cash, 'cash');
+      const ar = need(a.ar, 'accounts receivable');
+      return { entry: { date: r.date, ref: r.id, memo: `Receipt ${r.id}, invoice ${r.invoice}`, posted: true, lines: [
+        { account: cash.id, desc: `Receipt ${r.id}`, debit: amount, credit: 0 },
+        { account: ar.id, desc: `Invoice ${r.invoice}`, debit: 0, credit: amount },
+      ] } };
+    }
+    if (kind === 'bill') {
+      const b = doc as VendorBill;
+      const amount = money(b.amount);
+      if (amount <= 0) return { reason: 'Bill amount is zero, so nothing posted.' };
+      const ap = need(a.ap, 'accounts payable');
+      const expense = need(a.expense, 'expense');
+      return { entry: { date: b.date, ref: b.id, memo: `Vendor bill ${b.invoiceNo || b.id}`, posted: true, lines: [
+        { account: expense.id, desc: `Bill ${b.invoiceNo || b.id}`, debit: amount, credit: 0 },
+        { account: ap.id, desc: `Vendor bill ${b.id}`, debit: 0, credit: amount },
+      ] } };
+    }
+    const p = doc as VendorPayment;
+    const amount = money(p.amount);
+    if (amount <= 0) return { reason: 'Payment amount is zero, so nothing posted.' };
+    const ap = need(a.ap, 'accounts payable');
+    const cash = need(a.cash, 'cash');
+    return { entry: { date: p.date, ref: p.id, memo: `Payment ${p.id}, bill ${p.bill}`, posted: true, lines: [
+      { account: ap.id, desc: `Bill ${p.bill}`, debit: amount, credit: 0 },
+      { account: cash.id, desc: `Payment ${p.id}`, debit: 0, credit: amount },
+    ] } };
+  } catch (err) {
+    return { reason: err instanceof Error ? err.message : 'Nothing posted.' };
+  }
+}
