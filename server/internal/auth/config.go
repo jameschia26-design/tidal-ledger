@@ -45,6 +45,9 @@ type Config struct {
 	MaxHashing     int // concurrent Argon2 operations
 
 	GoogleClientID, GoogleClientSecret string
+	// AllowedEmails, when non-empty, is the closed set of addresses admitted by Google sign-in.
+	// Empty keeps the previous behaviour (admission is controlled by membership/invitations).
+	AllowedEmails map[string]bool
 
 	// ponytail: ceilings below are the design's initial values; per-IP verify and global issuance
 	// numbers are placeholders until load-tested.
@@ -114,6 +117,16 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	c := DefaultConfig(getenv("SAGE_ORIGIN"), key)
 	c.GoogleClientID = getenv("SAGE_GOOGLE_CLIENT_ID")
 	c.GoogleClientSecret = getenv("SAGE_GOOGLE_CLIENT_SECRET")
+	if v := getenv("SAGE_ALLOWED_EMAILS"); strings.TrimSpace(v) != "" {
+		c.AllowedEmails = map[string]bool{}
+		for _, e := range strings.Split(v, ",") {
+			n, ok := NormalizeEmail(e)
+			if !ok {
+				return Config{}, errors.New("SAGE_ALLOWED_EMAILS has an invalid address")
+			}
+			c.AllowedEmails[n] = true
+		}
+	}
 	switch v := getenv("SAGE_PASSWORD_LOGIN"); v {
 	case "", "false":
 	case "true":

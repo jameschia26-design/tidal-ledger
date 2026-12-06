@@ -361,6 +361,39 @@ func (s *Store) AdmitGoogleUser(ctx context.Context, u auth.User, issuer, subjec
 	return err
 }
 
+// AttachGoogleIdentity links a verified Google identity to an existing enabled user who already
+// holds an active membership. Lock order: global epoch, user, sessions.
+func (s *Store) AttachGoogleIdentity(ctx context.Context, userID, issuer, subject string, sess auth.Session, generation, epoch int64) error {
+	if epoch <= 0 || sess.UserID != userID {
+		return auth.ErrNotFound
+	}
+	err := s.tx(ctx, func(tx pgx.Tx) error {
+		var current int64
+		if err := tx.QueryRow(ctx, `SELECT epoch FROM auth_security_epoch WHERE singleton = true FOR SHARE`).Scan(&current); err != nil {
+			return err
+		}
+		if epoch > current {
+			return auth.ErrNotFound
+		}
+		var id string
+		err := tx.QueryRow(ctx, `SELECT u.id FROM users u
+			WHERE u.id = $1 AND NOT u.disabled AND u.email_verified AND u.auth_generation = $2
+			  AND EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.active)
+			FOR UPDATE`, userID, generation).Scan(&id)
+		if err != nil {
+			return nf(err)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO identities (issuer, subject, user_id) VALUES ($1,$2,$3)`, issuer, subject, userID); err != nil {
+			return err
+		}
+		return putSession(ctx, tx, sess)
+	})
+	if isUnique(err) {
+		return auth.ErrConflict
+	}
+	return err
+}
+
 func (s *Store) CreateGoogleSession(ctx context.Context, sess auth.Session, generation, epoch int64) error {
 	if epoch <= 0 {
 		return auth.ErrNotFound

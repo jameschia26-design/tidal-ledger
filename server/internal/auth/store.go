@@ -48,6 +48,9 @@ type Store interface {
 	// Existing email or identity returns ErrConflict; all failures leave no changes.
 	// Revokes the presented session family atomically. Postgres uses its own wall clock.
 	AdmitGoogleUser(ctx context.Context, u User, issuer, subject string, session Session, startEpoch int64, previousHash string, now func() time.Time) error
+	// AttachGoogleIdentity links a verified Google identity to an existing enabled user with an
+	// active membership, then creates the session. ErrNotFound when any check fails.
+	AttachGoogleIdentity(ctx context.Context, userID, issuer, subject string, session Session, generation, startEpoch int64) error
 	// CreateGoogleSession checks start epoch and generation under the user lock.
 	CreateGoogleSession(ctx context.Context, s Session, generation, startEpoch int64) error
 	// CreateSessionAtGeneration checks enabled status and generation atomically with session creation.

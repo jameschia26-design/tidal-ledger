@@ -91,6 +91,9 @@ func (s *Service) handleGoogleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	email, okEmail := NormalizeEmail(cl.Email)
+	if okEmail && len(s.cfg.AllowedEmails) > 0 && !s.cfg.AllowedEmails[email] {
+		okEmail = false
+	}
 	if cl.Issuer != GoogleIssuer || cl.Subject == "" || !cl.EmailVerified || !okEmail || !constEq(cl.Nonce, st.Nonce) || st.Nonce == "" {
 		s.googleFail(w, r)
 		return
@@ -100,6 +103,37 @@ func (s *Service) handleGoogleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, err := s.d.Store.UserByIdentity(ctx, GoogleIssuer, cl.Subject)
+	if errors.Is(err, ErrNotFound) {
+		// An operator-provisioned account keeps its password and memberships; link the Google
+		// identity on first successful sign-in instead of colliding on the email address.
+		if existing, e := s.d.Store.UserByEmail(ctx, email); e == nil {
+			if existing.Disabled || !existing.EmailVerified {
+				s.googleFail(w, r)
+				return
+			}
+			sess, tok, sessionErr := s.startSession(w, existing.ID)
+			if sessionErr != nil {
+				s.googleFail(w, r)
+				return
+			}
+			aerr := s.d.Store.AttachGoogleIdentity(ctx, existing.ID, GoogleIssuer, cl.Subject, sess, existing.AuthGeneration, st.SecurityEpoch)
+			if aerr == nil {
+				if s.revokePresented(r) != nil {
+					s.googleFail(w, r)
+					return
+				}
+				s.issueCookie(w, tok, SessionTTL)
+				dest, _ := url.JoinPath(s.cfg.Origin, st.Next)
+				http.Redirect(w, r, dest, http.StatusFound)
+				return
+			}
+			if !errors.Is(aerr, ErrConflict) {
+				s.googleFail(w, r)
+				return
+			}
+			u, err = s.d.Store.UserByIdentity(ctx, GoogleIssuer, cl.Subject)
+		}
+	}
 	if errors.Is(err, ErrNotFound) {
 		id, tokenErr := s.token()
 		if tokenErr != nil {

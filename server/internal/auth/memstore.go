@@ -444,6 +444,42 @@ func (m *MemStore) AdmitGoogleUser(_ context.Context, u User, issuer, subject st
 	return nil
 }
 
+func (m *MemStore) AttachGoogleIdentity(_ context.Context, userID, issuer, subject string, sess Session, generation, epoch int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.fail("AttachGoogleIdentity"); err != nil {
+		return err
+	}
+	if epoch <= 0 || sess.UserID != userID || m.changed[userID] > epoch {
+		return ErrNotFound
+	}
+	u, ok := m.users[userID]
+	if !ok || u.Disabled || !u.EmailVerified || u.AuthGeneration != generation {
+		return ErrNotFound
+	}
+	active := false
+	for _, mb := range m.mem {
+		if mb.UserID == userID && mb.Active {
+			active = true
+			break
+		}
+	}
+	if !active {
+		return ErrNotFound
+	}
+	key := issuer + "\x00" + subject
+	if _, exists := m.ident[key]; exists {
+		return ErrConflict
+	}
+	if _, exists := m.sess[sess.TokenHash]; exists {
+		return ErrConflict
+	}
+	m.ident[key] = userID
+	m.sess[sess.TokenHash] = sess
+	m.family[sess.TokenHash] = sess.TokenHash
+	return nil
+}
+
 func (m *MemStore) CreateGoogleSession(_ context.Context, s Session, generation, epoch int64) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
