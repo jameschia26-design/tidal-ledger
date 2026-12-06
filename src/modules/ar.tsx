@@ -58,9 +58,9 @@ function Win({ title, caption, bar, foot, children }: {
       <div style={S.title}>
         <span aria-hidden="true">❖</span><span>{title}</span>
         <span style={{ flex: 1 }} />
-        <button style={S.tbBtn} disabled aria-label="Minimize" title="Preview: windows sit inside the page; there is nothing to minimise">_</button>
-        <button style={S.tbBtn} disabled aria-label="Maximize" title="Preview: windows sit inside the page; there is nothing to maximise">▢</button>
-        <button style={S.tbBtn} disabled aria-label="Close" title="Preview: an inner window of the preview; use the toolbar Close or the navigation">✕</button>
+        <button data-window="min" style={S.tbBtn} aria-label="Minimize" >_</button>
+        <button data-window="max" style={S.tbBtn} aria-label="Maximize" >▢</button>
+        <button data-window="close" style={S.tbBtn} aria-label="Close" >✕</button>
       </div>
       {caption && <div style={S.caption}>{caption}</div>}
       <div style={S.bar} role="toolbar" aria-label={`${title} toolbar`}>{bar}</div>
@@ -211,8 +211,15 @@ const VENDOR_TABS = ['General', 'Addresses', 'History', 'Purchase Info'];
 function PartyWorkspace({ kind }: { kind: 'Customer' | 'Vendor' }) {
   const seed = kind === 'Customer' ? CUSTOMERS : VENDORS;
   const [rows, setRows] = useState(seed);
-  const [sel, setSel] = useState(seed[0].id);
+  const [sel, setSel] = useState<string | null>(seed[0]?.id ?? null);
   const row = rows.find(p => p.id === sel) ?? rows[0];
+  if (!row) return (
+    <div>
+      <ListWindow kind={kind} rows={rows} sel={null} onOpen={setSel}
+        onNew={() => { const p: Party = { id: nextId(kind, rows), name: '', phone: '', balance: 0 }; setRows(ls => [...ls, p]); setSel(p.id); }} />
+      <p className="muted">No {kind.toLowerCase()} records in this company yet. Use New to add the first one.</p>
+    </div>
+  );
   const det = DETAILS[kind].find(d => d.id === row.id);
   return (
     <div>

@@ -78,7 +78,7 @@ TYPE_HINTS = (
     (('sales', 'revenue', 'turnover'), 'Income'),
     (('cash', 'bank'), 'Cash'),
     (('salary', 'rental', 'travelling', 'fee', 'expense', 'insurance', 'utilities', 'advertising',
-      'depreciation', 'subscription', 'professional'), 'Expenses'),
+      'depreciation', 'subscription', 'professional'), 'Expense'),
 )
 
 
@@ -151,20 +151,26 @@ def balances_from_csv(path: Path) -> dict[str, float]:
     balance_col = _pick(header, 'balance')
     if id_col is None or (balance_col is None and debit_col is None and credit_col is None):
         raise SystemExit('balances CSV needs an account ID column and a balance or debit/credit columns')
+    def cell(row: list[str], column: str | None, row_no: int) -> float:
+        raw = (dict(zip(header, row)).get(column) or '') if column is not None else ''
+        value = parse_money(raw)
+        if value is None:
+            if not raw.strip() or raw.strip() in {'-', '—'}:
+                return 0.0
+            raise SystemExit(f'balances CSV row {row_no} has an unreadable {column} cell')
+        return value
+
     out: dict[str, float] = {}
-    for row in rows[1:]:
+    for row_no, row in enumerate(rows[1:], start=2):
         cells = dict(zip(header, row))
         account = (cells.get(id_col) or '').strip()
         if not account:
             continue
         if balance_col is not None:
-            amount = parse_money(cells.get(balance_col) or '')
+            amount = cell(row, balance_col, row_no)
         else:
-            debit = parse_money(cells.get(debit_col) or '') or 0.0
-            credit = parse_money(cells.get(credit_col) or '') or 0.0
-            amount = round(debit - credit, 2)
-        if amount is not None:
-            out[account] = amount
+            amount = round(cell(row, debit_col, row_no) - cell(row, credit_col, row_no), 2)
+        out[account] = amount
     return out
 
 

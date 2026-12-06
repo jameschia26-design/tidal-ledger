@@ -19,7 +19,7 @@ const EXPENSE_ACCOUNTS = ['6100 — Synthetic Office Expense', '6200 — Synthet
 const INTEREST_ACCOUNTS = ['6300 — Synthetic Interest Income', '3000 — Synthetic Capital'];
 const CHARGE_ACCOUNTS = ['6200 — Synthetic Bank Charges', '3100 — Synthetic Retained Earnings'];
 
-export function ReconcileWorkspace({ initialTab }: { initialTab?: string } = {}) {
+export function ReconcileWorkspace({ initialTab, onReceiveMoney }: { initialTab?: string; onReceiveMoney?: () => void } = {}) {
   const [tab, setTab] = useState(initialTab ?? 'Banking Tasks');
   const [rows, setRows] = useState<BankTxn[]>(BANK_TXNS);
   const [deposits, setDeposits] = useState<DepositSlip[]>([]);
@@ -48,7 +48,7 @@ export function ReconcileWorkspace({ initialTab }: { initialTab?: string } = {})
         <h2 className="h2">Banking Tasks</h2>
         <p className="muted">Synthetic preview. Changes stay in this session and are lost on reload; nothing posts or saves reconciliation records.</p>
         <div className="tiles">
-          {[['Write Checks', 'Quick expense check'], ['Account Register', 'Cash account activity'], ['Select for Deposit', 'Group receipts into a ticket'], ['Receive Money', 'Record a customer receipt'], ['Account Reconciliation', 'Clear statement items']].map(([label, sub]) => <button key={label} className="tile" onClick={() => setTab(label === 'Receive Money' ? 'Select for Deposit' : label)}><span className="tile-label">{label}</span><span className="tile-sub">{sub}</span><span className="tile-arrow" aria-hidden="true">▾</span></button>)}
+          {[['Write Checks', 'Quick expense check'], ['Account Register', 'Cash account activity'], ['Select for Deposit', 'Group receipts into a ticket'], ['Receive Money', 'Record a customer receipt'], ['Account Reconciliation', 'Clear statement items']].map(([label, sub]) => <button key={label} className="tile" onClick={() => label === 'Receive Money' && onReceiveMoney ? onReceiveMoney() : setTab(label)}><span className="tile-label">{label}</span><span className="tile-sub">{sub}</span><span className="tile-arrow" aria-hidden="true">▾</span></button>)}
         </div>
         <p className="muted">Reports for this module are under Reports &amp; Forms; recurring transactions, budgets and online banking are not in scope in this preview.</p>
       </div>}
@@ -145,8 +145,8 @@ export function BankRegister({ rows, onToggleClear, onToggleVoid, account = '100
         <div style={BR.title}>
           <span aria-hidden="true">❖</span><span>Account Register</span>
           <span style={{ flex: 1 }} />
-          <button style={{ ...BR.titleBtn, cursor: 'default' }} disabled aria-label="Minimize">_</button>
-          <button style={{ ...BR.titleBtn, cursor: 'default' }} disabled aria-label="Maximize">▢</button>
+          <button data-window="min" style={{ ...BR.titleBtn, cursor: 'default' }} aria-label="Minimize">_</button>
+          <button data-window="max" style={{ ...BR.titleBtn, cursor: 'default' }} aria-label="Maximize">▢</button>
           <button style={BR.titleBtn} onClick={() => setClosed(true)} aria-label="Close">✕</button>
         </div>
         <div style={BR.menu}>
@@ -615,9 +615,9 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
       <div style={RC.title}>
         <span aria-hidden="true">❖</span><span>Account Reconciliation</span>
         <span style={{ flex: 1 }} />
-        <button style={RC.titleBtn} disabled aria-label="Minimize">_</button>
-        <button style={RC.titleBtn} disabled aria-label="Maximize">▢</button>
-        <button style={RC.titleBtn} disabled aria-label="Close">✕</button>
+        <button data-window="min" style={RC.titleBtn} aria-label="Minimize">_</button>
+        <button data-window="max" style={RC.titleBtn} aria-label="Maximize">▢</button>
+        <button data-window="close" style={RC.titleBtn} aria-label="Close">✕</button>
       </div>
       <div style={RC.menu}>
         {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} title="Menu shown for placement only in this preview">{m}</span>)}

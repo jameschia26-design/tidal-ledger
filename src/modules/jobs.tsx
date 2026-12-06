@@ -62,9 +62,9 @@ function Win({ title, bar, caption, onClose, children }: {
       <div style={JW.title}>
         <span aria-hidden="true">❖</span><span>{title}</span>
         <span style={{ flex: 1 }} />
-        <button type="button" style={JW.tbBtn} disabled aria-label="Minimize" title="Preview: windows sit inside the page; there is nothing to minimise">_</button>
-        <button type="button" style={JW.tbBtn} disabled aria-label="Maximize" title="Preview: windows sit inside the page; there is nothing to maximise">▢</button>
-        <button type="button" style={JW.tbBtn} disabled={!onClose} onClick={onClose} aria-label="Close"
+        <button data-window="min" type="button" style={JW.tbBtn} aria-label="Minimize" >_</button>
+        <button data-window="max" type="button" style={JW.tbBtn} aria-label="Maximize" >▢</button>
+        <button data-window="close" type="button" style={JW.tbBtn} disabled={!onClose} onClick={onClose} aria-label="Close"
           title={onClose ? 'Close: collapse this window on screen; nothing is stored' : 'Preview: use the toolbar Close or the module tabs'}>✕</button>
       </div>
       <div style={JW.menu} aria-hidden="true">
@@ -90,10 +90,11 @@ const JOB_NOTE = 'This tab was not captured in the reference window. The panel s
 export function JobWorkspace({ initialTab }: { initialTab?: string } = {}) {
   const [tab, setTab] = useState<'Jobs' | 'Phases' | 'Tickets' | 'Cost'>((initialTab as 'Jobs' | 'Phases' | 'Tickets' | 'Cost') ?? 'Jobs');
   const [jobs, setJobs] = useState<Job[]>(JOBS);
-  const [sel, setSel] = useState(JOBS[0].id);
+  const [sel, setSel] = useState(JOBS[0]?.id ?? '');
   const [find, setFind] = useState('');
   const shown = jobs.filter(j => !find || `${j.id} ${j.desc} ${j.customer}`.toLowerCase().includes(find.toLowerCase()));
   const job = jobs.find(j => j.id === sel) ?? jobs[0];
+  const draftJob: Job = job ?? { id: 'J001', desc: '', customer: '', status: 'Open', estimate: 0, actual: 0 };
   return (
     <div>
       <div className="page-heading"><div className="eyebrow">MAINTAIN</div><h1>Maintain Jobs</h1><p>Jobs, phases, time tickets and job cost. Synthetic data, session only.</p></div>
@@ -117,7 +118,7 @@ export function JobWorkspace({ initialTab }: { initialTab?: string } = {}) {
               {shown.length === 0 && <tr><td colSpan={7}>No jobs match. Clear the Find box.</td></tr>}
             </tbody>
           </table>
-          <JobMaintain key={job.id} job={job} jobIds={jobs.map(j => j.id)} onPick={setSel}
+          <JobMaintain key={draftJob.id} job={draftJob} jobIds={jobs.map(j => j.id)} onPick={setSel}
             onSave={p => { setJobs(ls => (ls.some(x => x.id === p.id) ? ls.map(x => (x.id === p.id ? p : x)) : [...ls, p])); }} />
         </div>
       )}
@@ -130,8 +131,8 @@ export function JobWorkspace({ initialTab }: { initialTab?: string } = {}) {
 
 function PhasePane() {
   const [phases, setPhases] = useState<JobPhase[]>(JOB_PHASES);
-  const [job, setJob] = useState(JOBS[0].id);
-  const [code, setCode] = useState(COST_CODES[0].code);
+  const [job, setJob] = useState(JOBS[0]?.id ?? '');
+  const [code, setCode] = useState(COST_CODES[0]?.code ?? '');
   const [desc, setDesc] = useState('');
   const [estimate, setEstimate] = useState('');
   const [err, setErr] = useState('');
@@ -168,14 +169,14 @@ function PhasePane() {
 function TicketPane({ onClose }: { onClose?: () => void } = {}) {
   const [tickets, setTickets] = useState<TimeTicket[]>(TIME_TICKETS);
   const [date, setDate] = useState('2026-12-05');
-  const [employee, setEmployee] = useState(EMPLOYEES[0].id);
-  const [job, setJob] = useState(JOBS[0].id);
+  const [employee, setEmployee] = useState(EMPLOYEES[0]?.id ?? '');
+  const [job, setJob] = useState(JOBS[0]?.id ?? '');
   const [hours, setHours] = useState('');
   const [desc, setDesc] = useState('');
   const [whose, setWhose] = useState<'Employee' | 'Vendor'>('Employee');
   const [appliedTo, setAppliedTo] = useState('To a Customer Invoice');
-  const [customer, setCustomer] = useState(JOBS[0].customer);
-  const [activity, setActivity] = useState(ITEMS[1].id);
+  const [customer, setCustomer] = useState(JOBS[0]?.customer ?? '');
+  const [activity, setActivity] = useState(ITEMS[1]?.id ?? ITEMS[0]?.id ?? '');
   const [timeMode, setTimeMode] = useState<'Enter time' | 'Calculate time'>('Enter time');
   const [billingStatus, setBillingStatus] = useState('Billable');
   const [billingType, setBillingType] = useState('Employee Rate');

@@ -8,7 +8,7 @@ import { decodeAccounts, decodeHeaders, decodeRows } from './btrieve';
 
 export type PtbEntry = { date: string; ref?: string; memo?: string; lines: { account: string; desc: string; debit: number; credit: number }[] };
 export type PtbCompany = {
-  accounts: { id: string; desc: string }[];
+  accounts: { id: string; desc: string; type?: string; typeCode?: string }[];
   customers: { name: string }[];
   vendors: { name: string }[];
   entries: PtbEntry[];
@@ -20,6 +20,7 @@ const EOCD = 0x06054b50;
 const CENTRAL = 0x02014b50;
 const LOCAL = 0x04034b50;
 const MAX_ENTRY = 128 * 1024 * 1024;
+const MAX_TOTAL = 512 * 1024 * 1024;
 
 type Entry = { name: string; method: number; csize: number; size: number; offset: number };
 
@@ -39,6 +40,7 @@ function entries(buf: ArrayBuffer): Entry[] {
   const count = v.getUint16(e + 10, true);
   let p = v.getUint32(e + 16, true);
   const out: Entry[] = [];
+  let total = 0;
   for (let i = 0; i < count; i++) {
     if (p + 46 > v.byteLength || v.getUint32(p, true) !== CENTRAL) throw new Error('Damaged backup directory.');
     const method = v.getUint16(p + 10, true);
@@ -50,6 +52,8 @@ function entries(buf: ArrayBuffer): Entry[] {
     const offset = v.getUint32(p + 42, true);
     const name = new TextDecoder('utf-8').decode(new Uint8Array(buf, p + 46, nlen));
     if (size > MAX_ENTRY) throw new Error('Backup member is too large to read safely.');
+    total += size;
+    if (total > MAX_TOTAL) throw new Error('Backup expands beyond the safe import limit.');
     out.push({ name, method, csize, size, offset });
     p += 46 + nlen + xlen + clen;
   }
@@ -61,13 +65,32 @@ async function inflate(buf: ArrayBuffer, e: Entry): Promise<Uint8Array> {
   if (v.getUint32(e.offset, true) !== LOCAL) throw new Error('Damaged backup member.');
   const nlen = v.getUint16(e.offset + 26, true);
   const xlen = v.getUint16(e.offset + 28, true);
+  const localCsize = v.getUint32(e.offset + 18, true);
   const start = e.offset + 30 + nlen + xlen;
+  if (localCsize !== e.csize) throw new Error('Backup directory and member disagree on size.');
   if (start + e.csize > buf.byteLength) throw new Error('Backup member runs past the file.');
   const slice = new Uint8Array(buf, start, e.csize);
-  if (e.method === 0) return slice;
+  if (e.method === 0) {
+    if (slice.length !== e.size) throw new Error('Backup member size does not match its directory entry.');
+    return slice;
+  }
   if (e.method !== 8) throw new Error('Unsupported compression in backup.');
   const stream = new Blob([slice]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    length += value.length;
+    if (length > e.size || length > MAX_ENTRY) { await reader.cancel(); throw new Error('Backup member expands beyond its declared size.'); }
+    chunks.push(value);
+  }
+  if (length !== e.size) throw new Error('Backup member size does not match its directory entry.');
+  const out = new Uint8Array(length);
+  let at = 0;
+  for (const c of chunks) { out.set(c, at); at += c.length; }
+  return out;
 }
 
 const RUN = /[ -~]{3,}/g;
@@ -113,9 +136,13 @@ export async function readPtb(file: File): Promise<PtbCompany> {
   if (!chart || !customer || !vendor) throw new Error('Backup lacks CHART.DAT, CUSTOMER.DAT or VENDOR.DAT.');
   const chartBytes = await inflate(buf, chart);
   let accounts = pairAccounts(runs(chartBytes));
+  let decodedAccounts: { id: string; desc: string; gl: number; type: string; typeCode: string }[] = [];
   try {
-    const decoded = decodeAccounts(chartBytes).map(a => ({ id: a.id, desc: a.desc }));
-    if (decoded.length) accounts = decoded;
+    decodedAccounts = decodeAccounts(chartBytes);
+    if (decodedAccounts.length) {
+      const printable = new Map(accounts.map(a => [a.id, a.desc]));
+      accounts = decodedAccounts.map(a => ({ id: a.id, desc: a.desc || printable.get(a.id) || `Account ${a.id}`, type: a.type || undefined, typeCode: a.typeCode }));
+    }
   } catch { /* printable headings remain the fallback */ }
   if (!accounts.length) throw new Error('No account headings found in the backup.');
 
@@ -127,23 +154,49 @@ export async function readPtb(file: File): Promise<PtbCompany> {
   if (headerEntry && rowEntry) {
     const headers = new Map(decodeHeaders(await inflate(buf, headerEntry)).map(h => [h.txn, h]));
     const rows = decodeRows(await inflate(buf, rowEntry));
+    // Journal rows carry the internal GL number; reports join on the chart's
+    // account ID, so translate before anything is imported.
+    const byGl = new Map<number, string>();
+    for (const a of decodedAccounts) {
+      const prev = byGl.get(a.gl);
+      if (prev && prev !== a.id) throw new Error('The backup chart maps two accounts to the same internal number, so its journal cannot be matched safely.');
+      byGl.set(a.gl, a.id);
+    }
+    if (rows.length && byGl.size === 0) throw new Error('The backup journal could not be matched to its chart, so nothing was imported.');
+    const unknown = new Set(rows.filter(r => !byGl.has(r.account)).map(r => r.account));
+    if (unknown.size) throw new Error(`${unknown.size} journal account${unknown.size === 1 ? '' : 's'} could not be matched to the chart (decoded ${decodedAccounts.length} chart accounts, ${byGl.size} internal mappings), so nothing was imported.`);
+    // Exact scaled-integer check: binary floating point loses cents on large values.
+    const totals = (group: typeof rows) => {
+      let debit = 0n, credit = 0n;
+      for (const r of group) {
+        if (r.units > 0n) debit += r.units;
+        else credit -= r.units;
+      }
+      return { debit, credit };
+    };
+    const validDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d);
     const byTxn = new Map<number, typeof rows>();
     for (const r of rows) {
       const arr = byTxn.get(r.txn);
       if (arr) arr.push(r); else byTxn.set(r.txn, [r]);
     }
-    journal = [...byTxn].sort((a, b) => a[0] - b[0]).map(([txn, group]) => {
+    const bad = [...byTxn.values()].filter(g => {
+      const { debit, credit } = totals(g);
+      return debit !== credit || !validDate(g[0].date);
+    }).length;
+    if (bad) throw new Error(`${bad} journal transaction${bad === 1 ? ' is' : 's are'} incomplete or out of balance, so nothing was imported.`);
+    journal = [...byTxn].filter(([, g]) => totals(g).debit > 0n).sort((a, b) => a[0] - b[0]).map(([txn, group]) => {
       const head = headers.get(txn);
       return {
         date: head?.date || group[0].date,
         ref: head?.ref || String(txn),
         memo: head?.source || '',
         lines: group.map(r => ({
-          account: String(r.account), desc: r.desc,
+          account: byGl.get(r.account)!, desc: r.desc,
           debit: r.amount > 0 ? r.amount : 0, credit: r.amount < 0 ? -r.amount : 0,
         })),
       };
-    }).filter(e => e.date && e.lines.length);
+    });
   }
 
   return {

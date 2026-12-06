@@ -134,6 +134,9 @@ func TestAcceptRequirements(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(body(w), id) {
 		t.Fatal(body(w))
 	}
+	if !strings.Contains(body(w), `"id":`) || strings.Contains(body(w), `"ID":`) {
+		t.Fatalf("invitation JSON field casing: %s", body(w))
+	}
 	if w := ob.me(); strings.Contains(body(w), "t1") {
 		t.Fatal("membership before acceptance")
 	}

@@ -98,8 +98,8 @@ export function WeeklyTimesheetWindow({ onClose }: { onClose?: () => void } = {}
     <section style={S.win} aria-label="Time Ticket Weekly Timesheet">
       <div style={S.title}>
         <span aria-hidden="true">◷</span><span>Time Ticket Weekly Timesheet Entry</span><span style={{ flex: 1 }} />
-        <button type="button" style={S.tbBtn} disabled aria-label="Minimize" title="Preview: windows sit inside the page; there is nothing to minimise">_</button>
-        <button type="button" style={S.tbBtn} disabled aria-label="Maximize" title="Preview: windows sit inside the page; there is nothing to maximise">▢</button>
+        <button data-window="min" type="button" style={S.tbBtn} aria-label="Minimize" >_</button>
+        <button data-window="max" type="button" style={S.tbBtn} aria-label="Maximize" >▢</button>
         <button type="button" style={S.tbBtn} onClick={close} aria-label="Close"
           title="Close: leave the weekly timesheet; nothing is stored">✕</button>
       </div>

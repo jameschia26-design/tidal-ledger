@@ -115,10 +115,10 @@ with tempfile.TemporaryDirectory() as profile, sync_playwright() as p:
                 assert page.evaluate("async () => (await fetch('/api/v1/auth/me')).status") == 401
         assert sum(url.startswith('https://accounts.google.com/o/oauth2/v2/auth?') for _, url in requests) == 3
         page.get_by_role('button', name='Enter demo only').click()
-        page.get_by_role('button', name='Explore the sample company').first.click()
+        page.get_by_role('button', name='Explore a sample company').first.click()
         page.get_by_role('button', name='Services', exact=True).click()
         page.get_by_role('menuitem', name='Local backup inspector…').click()
-        picker = page.locator('input[type=file]')
+        picker = page.get_by_label('Choose inspector backup')
         expect(picker).to_be_disabled()
         # Even if the disabled control is manipulated, the handler rejects the file.
         picker.evaluate('(el) => el.disabled = false')

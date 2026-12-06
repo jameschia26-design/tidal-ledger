@@ -5,15 +5,16 @@ import type { DocLine, GoodsReceipt, PurchaseOrder, SalesPurchDocs, VendorBill, 
 import { VendorLedgerView } from './ar';
 import { LineDraft, LineEditor, blankDocLine, docLinesOf } from './sales';
 import { FindBox } from '../ui/common';
+import { useSessionState } from '../session';
 
 type PostFn = (kind: 'bill' | 'payment', doc: VendorBill | VendorPayment) => string;
 
 export function PurchaseWorkspace({ initialTab, onPost }: { initialTab?: string; onPost?: PostFn } = {}) {
   const [tab, setTab] = useState(initialTab ?? 'Purchase Orders');
-  const [pos, setPos] = useState<PurchaseOrder[]>(PURCHASE_ORDERS);
-  const [grs, setGrs] = useState<GoodsReceipt[]>(GOODS_RECEIPTS);
-  const [bills, setBills] = useState<VendorBill[]>(VENDOR_BILLS);
-  const [payments, setPayments] = useState<VendorPayment[]>(VENDOR_PAYMENTS);
+  const [pos, setPos] = useSessionState<PurchaseOrder[]>('purchase.orders', PURCHASE_ORDERS);
+  const [grs, setGrs] = useSessionState<GoodsReceipt[]>('purchase.receipts', GOODS_RECEIPTS);
+  const [bills, setBills] = useSessionState<VendorBill[]>('purchase.bills', VENDOR_BILLS);
+  const [payments, setPayments] = useSessionState<VendorPayment[]>('purchase.payments', VENDOR_PAYMENTS);
   const [postMsg, setPostMsg] = useState('');
   const docs: SalesPurchDocs = { quotes: [], orders: [], invoices: [], receipts: [], pos, grs, bills, payments };
   function receivedFor(poId: string, item: string) { return grs.filter(g => g.po === poId).flatMap(g => g.lines).filter(l => l.item === item).reduce((n, l) => n + l.qty, 0); }
@@ -53,7 +54,7 @@ export function PurchaseWorkspace({ initialTab, onPost }: { initialTab?: string;
 
 function PurchaseOrderList({ pos, grs, billed, onAdd, onToBill }: { pos: PurchaseOrder[]; grs: GoodsReceipt[]; billed: string[]; onAdd: (p: PurchaseOrder) => void; onToBill: (p: PurchaseOrder) => void }) {
   const [find, setFind] = useState(''); const [listOpen, setListOpen] = useState(true); const [closed, setClosed] = useState(false);
-  const [vendor, setVendor] = useState(VENDORS[0].id); const [number, setNumber] = useState('');
+  const [vendor, setVendor] = useState(VENDORS[0]?.id ?? ''); const [number, setNumber] = useState('');
   const [date, setDate] = useState('2026-12-05'); const [goodThru, setGoodThru] = useState(addDays('2026-12-05', 30));
   const [terms, setTerms] = useState(''); const [shipVia, setShipVia] = useState(SHIP_VIA[0]);
   const [discount, setDiscount] = useState('0.00'); const [ap, setAp] = useState('2100');
@@ -109,8 +110,8 @@ function PurchaseOrderList({ pos, grs, billed, onAdd, onToBill }: { pos: Purchas
     <section style={S.win} aria-label="Purchase Orders">
       <div style={S.title}>
         <span aria-hidden="true">▤</span><span>Purchase Orders</span><span style={{ flex: 1 }} />
-        <button style={S.tbBtn} disabled aria-label="Minimize" title="Preview: the window sits inside the page; there is nothing to minimise">_</button>
-        <button style={S.tbBtn} disabled aria-label="Maximize" title="Preview: the window sits inside the page; there is nothing to maximise">▢</button>
+        <button data-window="min" style={S.tbBtn} aria-label="Minimize" >_</button>
+        <button data-window="max" style={S.tbBtn} aria-label="Maximize" >▢</button>
         <button style={S.tbBtn} onClick={() => setClosed(c => !c)} aria-label={closed ? 'Restore' : 'Close'} title={closed ? 'Reopen the purchase order window' : 'Close the purchase order window; saved orders stay listed below'}>{closed ? '▣' : '✕'}</button>
       </div>
       <div style={S.menus} aria-label="Purchase order menus">
@@ -300,16 +301,16 @@ const TERMS = ['Net 30', 'Net 15', '2% 10 Net 30', 'Due on receipt'];
 
 function ReceiveGoodsList({ grs, pos, onAdd, onToBill }: { grs: GoodsReceipt[]; pos: PurchaseOrder[]; onAdd: (g: GoodsReceipt) => void; onToBill: (p: PurchaseOrder) => void }) {
   const [find, setFind] = useState(''); const [listOpen, setListOpen] = useState(true); const [closed, setClosed] = useState(false);
-  const [vendor, setVendor] = useState(VENDORS[0].id); const [invoiceNo, setInvoiceNo] = useState('');
+  const [vendor, setVendor] = useState(VENDORS[0]?.id ?? ''); const [invoiceNo, setInvoiceNo] = useState('');
   const firstPo = pos.find(p => p.status !== 'Received')?.id ?? pos[0]?.id ?? '';
   const [date, setDate] = useState('2026-12-05'); const [po, setPo] = useState(firstPo);
   const [soNo, setSoNo] = useState(''); const [custInvNo, setCustInvNo] = useState('');
-  const [terms, setTerms] = useState(VENDOR_DETAILS.find(v => v.id === VENDORS[0].id)?.terms ?? 'Net 30');
+  const [terms, setTerms] = useState(VENDOR_DETAILS.find(v => v.id === VENDORS[0]?.id)?.terms ?? 'Net 30');
   const [shipVia, setShipVia] = useState(SHIP_VIA[0]);
   // Fig Tree defaults A/P to the vendor's payables account; this chart has no 2100, so blank.
   const [ap, setAp] = useState(ACCOUNTS.find(a => a.id === '2100')?.id ?? '');
   const [dropShip, setDropShip] = useState(false); const [waiting, setWaiting] = useState(false);
-  const [ship, setShip] = useState({ name: VENDORS[0].name, line1: VENDOR_DETAILS[0].address, line2: '', city: '', state: '', zip: '', country: 'United States' });
+  const [ship, setShip] = useState({ name: VENDORS[0]?.name ?? '', line1: VENDOR_DETAILS[0]?.address ?? '', line2: '', city: '', state: '', zip: '', country: 'United States' });
   const [lines, setLines] = useState<RcvLine[]>(() => linesForPo(firstPo)); const [paid, setPaid] = useState('0');
   const [errs, setErrs] = useState<string[]>([]); const [warn, setWarn] = useState('');
 
@@ -375,8 +376,8 @@ function ReceiveGoodsList({ grs, pos, onAdd, onToBill }: { grs: GoodsReceipt[]; 
     <section style={S.win} aria-label="Purchases/Receive Inventory">
       <div style={S.title}>
         <span aria-hidden="true">▤</span><span>Purchases/Receive Inventory</span><span style={{ flex: 1 }} />
-        <button style={S.tbBtn} disabled aria-label="Minimize" title="Preview: the window sits inside the page; there is nothing to minimise">_</button>
-        <button style={S.tbBtn} disabled aria-label="Maximize" title="Preview: the window sits inside the page; there is nothing to maximise">▢</button>
+        <button data-window="min" style={S.tbBtn} aria-label="Minimize" >_</button>
+        <button data-window="max" style={S.tbBtn} aria-label="Maximize" >▢</button>
         <button style={S.tbBtn} onClick={() => setClosed(c => !c)} aria-label={closed ? 'Restore' : 'Close'} title={closed ? 'Reopen the purchase window' : 'Close the purchase window; saved receipts stay listed below'}>{closed ? '▣' : '✕'}</button>
       </div>
       <div style={S.menus} aria-label="Purchase window menus">
@@ -513,7 +514,7 @@ function ReceiveGoodsList({ grs, pos, onAdd, onToBill }: { grs: GoodsReceipt[]; 
 }
 
 function VendorBillList({ bills, payments, onAdd }: { bills: VendorBill[]; payments: VendorPayment[]; onAdd: (b: VendorBill) => void }) {
-  const [find, setFind] = useState(''); const [vendor, setVendor] = useState(VENDORS[0].id); const [invoiceNo, setInvoiceNo] = useState('');
+  const [find, setFind] = useState(''); const [vendor, setVendor] = useState(VENDORS[0]?.id ?? ''); const [invoiceNo, setInvoiceNo] = useState('');
   const [date, setDate] = useState('2026-12-05'); const [terms, setTerms] = useState('Net 30'); const [shipVia, setShipVia] = useState(''); const [discount, setDiscount] = useState('0');
   const [lines, setLines] = useState<LineDraft[]>([blankDocLine()]); const [errs, setErrs] = useState<string[]>([]);
   const shown = bills.filter(b => !find || `${b.id} ${b.vendor} ${b.invoiceNo}`.toLowerCase().includes(find.toLowerCase()));
@@ -546,7 +547,7 @@ function VendorBillList({ bills, payments, onAdd }: { bills: VendorBill[]; payme
 }
 
 function PayBillList({ payments, bills, onAdd }: { payments: VendorPayment[]; bills: VendorBill[]; onAdd: (p: VendorPayment) => void }) {
-  const [find, setFind] = useState(''); const [vendor, setVendor] = useState(VENDORS[0].id); const [amounts, setAmounts] = useState<Record<string, string>>({}); const [date, setDate] = useState('2026-12-05'); const [discounts, setDiscounts] = useState<Record<string, string>>({}); const [errs, setErrs] = useState<string[]>([]);
+  const [find, setFind] = useState(''); const [vendor, setVendor] = useState(VENDORS[0]?.id ?? ''); const [amounts, setAmounts] = useState<Record<string, string>>({}); const [date, setDate] = useState('2026-12-05'); const [discounts, setDiscounts] = useState<Record<string, string>>({}); const [errs, setErrs] = useState<string[]>([]);
   const open = bills.filter(b => b.vendor === vendor && billBalance(b, payments) > 0.004); const total = open.reduce((n, b) => n + (Number(amounts[b.id]) || 0) + (Number(discounts[b.id]) || 0), 0);
   function save() { const e: string[] = []; if (!open.length) e.push('No open bills for this vendor.'); if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.');
     open.forEach(b => { const due = billBalance(b, payments), a = Number(amounts[b.id] || 0), d = Number(discounts[b.id] || 0); if (!Number.isFinite(a) || a < 0 || !Number.isFinite(d) || d < 0) e.push(`Payment and discount for ${b.id} must be zero or more.`); else if (a + d - due > .004) e.push(`Payment plus discount exceeds ${due.toFixed(2)} due on ${b.id}.`); });
@@ -565,7 +566,7 @@ function PayBillList({ payments, bills, onAdd }: { payments: VendorPayment[]; bi
 }
 
 function ApplyPaymentPane({ bills, payments, onAdd }: { bills: VendorBill[]; payments: VendorPayment[]; onAdd: (p: VendorPayment) => void }) {
-  const [vendor, setVendor] = useState(VENDORS[0].id); const [date, setDate] = useState('2026-12-05'); const [amounts, setAmounts] = useState<Record<string, string>>({}); const [errs, setErrs] = useState<string[]>([]); const [saved, setSaved] = useState('');
+  const [vendor, setVendor] = useState(VENDORS[0]?.id ?? ''); const [date, setDate] = useState('2026-12-05'); const [amounts, setAmounts] = useState<Record<string, string>>({}); const [errs, setErrs] = useState<string[]>([]); const [saved, setSaved] = useState('');
   const open = bills.filter(b => b.vendor === vendor && billBalance(b, payments) > .004); const total = open.reduce((n, b) => n + (Number(amounts[b.id]) || 0), 0);
   function applyAll() { setAmounts(Object.fromEntries(open.map(b => [b.id, billBalance(b, payments).toFixed(2)]))); }
   function save() { const e: string[] = []; if (!open.length) e.push('No open bills for this vendor in this session.'); if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.'); let sum = 0;

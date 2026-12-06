@@ -90,7 +90,11 @@ func (s *Service) handleListInvitations(w http.ResponseWriter, r *http.Request) 
 		s.fail(w, errUnavailable)
 		return
 	}
-	type o struct{ ID, Tenant, Role string }
+	type o struct {
+		ID     string `json:"id"`
+		Tenant string `json:"tenant"`
+		Role   string `json:"role"`
+	}
 	out := []o{}
 	for _, i := range invs {
 		out = append(out, o{i.ID, i.TenantID, i.Role})

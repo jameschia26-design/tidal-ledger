@@ -34,7 +34,7 @@ class Typing(unittest.TestCase):
             'Term loan': 'Long Term Liabilities',
             'Share capital': 'Equity',
             'Bank charges': 'Cash',
-            'Rental': 'Expenses',
+            'Rental': 'Expense',
         }
         for heading, expected in cases.items():
             self.assertEqual(si.infer_type(heading), expected, heading)
@@ -171,6 +171,20 @@ class Balances(unittest.TestCase):
         path = self._csv('Name,Amount\nCash,10\n')
         with self.assertRaises(SystemExit):
             si.balances_from_csv(path)
+
+    def test_unreadable_balance_cell_fails_closed(self):
+        path = self._csv('Account ID,Balance\n1000,not-money\n')
+        with self.assertRaises(SystemExit):
+            si.balances_from_csv(path)
+
+    def test_unreadable_debit_cell_fails_closed(self):
+        path = self._csv('Account ID,Debit,Credit\n1000,not-money,\n')
+        with self.assertRaises(SystemExit):
+            si.balances_from_csv(path)
+
+    def test_blank_amount_cells_are_zero(self):
+        path = self._csv('Account ID,Debit,Credit\n1000,,\n')
+        self.assertEqual(si.balances_from_csv(path), {'1000': 0.0})
 
 
 class Reconciliation(unittest.TestCase):

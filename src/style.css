@@ -101,6 +101,7 @@ h1,h2,h3{letter-spacing:-.01em}
   font-weight:700;padding:11px 16px;border-radius:15px 15px 0 0}
 .dialog-title .x{margin-left:auto;border:0;background:transparent;color:#fff;cursor:pointer;font-size:14px}
 .dialog p,.dialog .form,.dialog .row-end{padding:0 18px}
+.dialog > .fld{padding:0 18px}
 .dialog .form{margin-top:8px}
 .row-end{display:flex;gap:9px;justify-content:flex-end;margin-top:16px}
 .row-end.wrap{flex-wrap:wrap;align-items:center}
@@ -284,3 +285,7 @@ h1{font-size:30px;line-height:1.15;margin:8px 0 6px;color:var(--ink)}
 .hero-actions{display:flex;gap:10px;flex-wrap:wrap}
 .page-heading.compact h2{margin:2px 0 4px;font-size:20px}
 @media (max-width:820px){.hero{flex-direction:column;text-align:center}.hero-copy p{margin-inline:auto}}
+
+/* In-page windows: chrome controls resize the window inside the work area. */
+section.win-max{position:fixed!important;inset:10px!important;z-index:80;width:auto!important;height:auto!important;max-height:none!important;margin:0!important;overflow:auto!important;box-shadow:0 10px 40px rgba(0,0,0,.35)!important}
+section.win-min > *:not(:first-child){display:none!important}

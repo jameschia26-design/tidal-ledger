@@ -378,8 +378,9 @@ func (s *Store) AttachGoogleIdentity(ctx context.Context, userID, issuer, subjec
 		var id string
 		err := tx.QueryRow(ctx, `SELECT u.id FROM users u
 			WHERE u.id = $1 AND NOT u.disabled AND u.email_verified AND u.auth_generation = $2
+			  AND u.security_epoch <= $3
 			  AND EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.active)
-			FOR UPDATE`, userID, generation).Scan(&id)
+			FOR UPDATE`, userID, generation, epoch).Scan(&id)
 		if err != nil {
 			return nf(err)
 		}

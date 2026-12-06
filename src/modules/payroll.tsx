@@ -19,7 +19,7 @@ type PayPane = 'home' | 'Employees' | 'Pay Employees' | 'Check Register';
 export function EmployeeWorkspace({ initialTab }: { initialTab?: string } = {}) {
   const [pane, setPane] = useState<PayPane>((initialTab as PayPane) ?? 'home');
   const [employees, setEmployees] = useState<Employee[]>(EMPLOYEES);
-  const [sel, setSel] = useState(EMPLOYEES[0].id);
+  const [sel, setSel] = useState(EMPLOYEES[0]?.id ?? '');
   const [checks, setChecks] = useState<PayCheck[]>(PAY_CHECKS);
   function saveEmp(p: Employee, isNew: boolean) {
     setEmployees(ls => (isNew ? [...ls, p] : ls.map(e => (e.id === p.id ? p : e))));
@@ -188,9 +188,9 @@ function Win({ title, caption, bar, foot, children }: {
       <div style={ES.title}>
         <span aria-hidden="true">❖</span><span>{title}</span>
         <span style={{ flex: 1 }} />
-        <button style={ES.tbBtn} disabled aria-label="Minimize" title="Preview: windows sit inside the page; there is nothing to minimise">_</button>
-        <button style={ES.tbBtn} disabled aria-label="Maximize" title="Preview: windows sit inside the page; there is nothing to maximise">▢</button>
-        <button style={ES.tbBtn} disabled aria-label="Close" title="Preview: use the toolbar Close to discard edits, or the employee list above">✕</button>
+        <button data-window="min" style={ES.tbBtn} aria-label="Minimize" >_</button>
+        <button data-window="max" style={ES.tbBtn} aria-label="Maximize" >▢</button>
+        <button data-window="close" style={ES.tbBtn} aria-label="Close" >✕</button>
       </div>
       <div style={ES.menu} aria-hidden="true">
         {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} title="In-window menus are shown for placement only; the app menu bar above carries the working commands">{m}</span>)}
@@ -559,12 +559,12 @@ export function CheckRegister({ checks, onToggleVoid }: { checks: PayCheck[]; on
 }
 
 export function PayEntry({ checks, onAdd }: { checks: PayCheck[]; onAdd: (c: PayCheck) => void }) {
-  const [emp, setEmp] = useState(EMPLOYEES[0].id);
+  const [emp, setEmp] = useState(EMPLOYEES[0]?.id ?? '');
   const [checkDate, setCheckDate] = useState('2026-12-05');
   const [cash, setCash] = useState('1000');
   const [payEnd, setPayEnd] = useState('2026-12-05');
   const [manualNo, setManualNo] = useState('');
-  const [earns, setEarns] = useState<EarnRow[]>([{ level: 'Regular', hours: '40', rate: String(EMPLOYEES[0].rate) }]);
+  const [earns, setEarns] = useState<EarnRow[]>([{ level: 'Regular', hours: '40', rate: String(EMPLOYEES[0]?.rate ?? 0) }]);
   const [deds, setDeds] = useState<DedRow[]>([{ desc: 'Synthetic withholding', amount: '0' }]);
   const [taxes, setTaxes] = useState<TaxRow[]>(TAX_ROWS.map(t => ({ tax: t, amount: '0', employer: '0' })));
   const [preview, setPreview] = useState<PayCheck | null>(null);

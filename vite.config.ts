@@ -2,7 +2,10 @@ import { defineConfig } from 'vite';
 
 // Two deliberate chunks keep every file under the default warning limit:
 // the React runtime, and the synthetic demo dataset.
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  // Local dev serves public/ for the opt-in seed. Every build excludes it so an
+  // ignored private seed can never ship; approved assets come from src/.
+  publicDir: command === 'serve' ? 'public' : false,
   build: {
     // Single-page app; the app chunk is intentionally one file and gzips to about 110 kB.
     chunkSizeWarningLimit: 600,
@@ -17,4 +20,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

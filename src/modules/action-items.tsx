@@ -79,8 +79,8 @@ export function ActionItems() {
     <section style={S.win} aria-label="Action Items">
       <div style={S.title}>
         <span aria-hidden="true">❖</span><span>Action Items</span><span style={{ flex: 1 }} />
-        <button type="button" style={S.tbBtn} disabled aria-label="Minimize" title="Preview: windows sit inside the page; there is nothing to minimise">_</button>
-        <button type="button" style={S.tbBtn} disabled aria-label="Maximize" title="Preview: windows sit inside the page; there is nothing to maximise">▢</button>
+        <button data-window="min" type="button" style={S.tbBtn} aria-label="Minimize" >_</button>
+        <button data-window="max" type="button" style={S.tbBtn} aria-label="Maximize" >▢</button>
         <button type="button" style={S.tbBtn} onClick={() => setClosed(true)} aria-label="Close"
           title="Close: collapse this window on screen; nothing is stored">✕</button>
       </div>

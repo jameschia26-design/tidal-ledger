@@ -46,6 +46,8 @@ services:
       SAGE_BREVO_API_KEY: ${SAGE_BREVO_API_KEY:-}
       SAGE_GOOGLE_CLIENT_ID: ${SAGE_GOOGLE_CLIENT_ID:-}
       SAGE_GOOGLE_CLIENT_SECRET: ${SAGE_GOOGLE_CLIENT_SECRET:-}
+      SAGE_ALLOWED_EMAILS: ${SAGE_ALLOWED_EMAILS:-}
+      SAGE_MAX_HASHING: ${SAGE_MAX_HASHING:-}
     ports:
       # Bind locally; the reverse proxy (Traefik in Dokploy) terminates TLS.
       - "127.0.0.1:${APP_PORT:-8080}:8080"

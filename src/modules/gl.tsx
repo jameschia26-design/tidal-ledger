@@ -114,8 +114,8 @@ function MaintainChart({ accounts, entries, initial, canDelete, onSave, onDelete
       <div style={S.title}>
         <span aria-hidden="true">❖</span><span>Maintain Chart of Accounts</span>
         <span style={{ flex: 1 }} />
-        <button style={S.tbBtn} disabled aria-label="Minimize" title="Preview: windows sit inside the page; there is nothing to minimise">_</button>
-        <button style={S.tbBtn} disabled aria-label="Maximize" title="Preview: windows sit inside the page; there is nothing to maximise">▢</button>
+        <button data-window="min" style={S.tbBtn} aria-label="Minimize" >_</button>
+        <button data-window="max" style={S.tbBtn} aria-label="Maximize" >▢</button>
         <button style={S.tbBtn} onClick={onClose} aria-label="Close" title="Close this dialog and return to the Account List">✕</button>
       </div>
       <div style={{ ...S.search, gap: 12, padding: '2px 8px', fontSize: 11 }} aria-hidden="true">
@@ -273,9 +273,9 @@ export function ChartList({ entries, onClose }: { entries: JEntry[]; onClose?: (
       <div style={S.title}>
         <span aria-hidden="true">❖</span><span>Account List</span>
         <span style={{ flex: 1 }} />
-        <button style={S.tbBtn} disabled aria-label="Minimize" title="Preview: windows sit inside the page; there is nothing to minimise">_</button>
-        <button style={S.tbBtn} disabled aria-label="Maximize" title="Preview: windows sit inside the page; there is nothing to maximise">▢</button>
-        <button style={S.tbBtn} onClick={onClose} disabled={!onClose} aria-label="Close"
+        <button data-window="min" style={S.tbBtn} aria-label="Minimize" >_</button>
+        <button data-window="max" style={S.tbBtn} aria-label="Maximize" >▢</button>
+        <button data-window="close" style={S.tbBtn} onClick={onClose} disabled={!onClose} aria-label="Close"
           title={onClose ? 'Close the Account List' : 'Preview: this list opened from the menu; there is no window here to close'}>✕</button>
       </div>
       <div style={S.bar} role="toolbar" aria-label="Account List toolbar">
@@ -405,10 +405,10 @@ function TBtn({ icon, label, onClick, disabled, caret, title }: {
 const DATE_RANGES = ['This Period', 'This Month', 'This Year', 'All Dates'] as const;
 type DateRange = (typeof DATE_RANGES)[number];
 const SEARCH_FIELDS = ['Reference No.', 'Date', 'Amount', 'Period'];
-const CURRENT_PERIOD = PERIODS.find(p => p.status === 'Current') ?? PERIODS[PERIODS.length - 1];
+const currentPeriod = () => PERIODS.find(p => p.status === 'Current') ?? PERIODS[PERIODS.length - 1];
 
 function rangeFor(r: DateRange): { from: string; to: string } {
-  if (r === 'This Period') return { from: CURRENT_PERIOD.start, to: CURRENT_PERIOD.end };
+  if (r === 'This Period') { const p = currentPeriod(); return { from: p.start, to: p.end }; }
   if (r === 'This Month') return { from: '2026-12-01', to: '2026-12-31' };
   if (r === 'This Year') return { from: '2026-01-01', to: '2026-12-31' };
   return { from: '', to: '' };
@@ -466,9 +466,9 @@ function JournalList({ entries, onNew, onOpen, onClose }: {
       <div style={S.title}>
         <span aria-hidden="true">❖</span><span>General Journal List</span>
         <span style={{ flex: 1 }} />
-        <button style={S.tbBtn} disabled aria-label="Minimize" title="Preview: windows sit inside the page; there is nothing to minimise">_</button>
-        <button style={S.tbBtn} disabled aria-label="Maximize" title="Preview: windows sit inside the page; there is nothing to maximise">▢</button>
-        <button style={S.tbBtn} onClick={onClose} disabled={!onClose} aria-label="Close"
+        <button data-window="min" style={S.tbBtn} aria-label="Minimize" >_</button>
+        <button data-window="max" style={S.tbBtn} aria-label="Maximize" >▢</button>
+        <button data-window="close" style={S.tbBtn} onClick={onClose} disabled={!onClose} aria-label="Close"
           title={onClose ? 'Close the General Journal List' : 'Preview: this list opened from the menu; there is no window here to close'}>✕</button>
       </div>
       <div style={S.bar} role="toolbar" aria-label="General Journal List toolbar">
@@ -579,7 +579,7 @@ const padLines = (ls: DraftLine[]) => [...ls, ...Array.from({ length: Math.max(0
 
 function JournalEntryForm({ entries, onSave, draft, onBack }: {
   entries: JEntry[];
-  onSave: (e: { date: string; ref: string; memo: string; posted: boolean; lines: JLine[] }) => void;
+  onSave: (e: { id?: number; date: string; ref: string; memo: string; posted: boolean; lines: JLine[] }) => void;
   draft: JEntry | null;
   onBack: () => void;
 }) {
@@ -630,7 +630,7 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
     if (td === 0) errs.push('Total must be more than zero.');
     setErrors(errs);
     if (errs.length) return;
-    onSave({ date, ref: ref || `JE-${entries.length + 1}`, memo: parsed[0].desc, posted: draft?.posted ?? true, lines: parsed });
+    onSave({ id: draft?.id, date, ref: ref || `JE-${entries.length + 1}`, memo: parsed[0].desc, posted: draft?.posted ?? true, lines: parsed });
     blank();
   }
 
@@ -639,9 +639,9 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
       <div style={S.title}>
         <span aria-hidden="true">❖</span><span>General Journal Entry</span>
         <span style={{ flex: 1 }} />
-        <button style={S.tbBtn} disabled aria-label="Minimize" title="Preview: windows sit inside the page; there is nothing to minimise">_</button>
-        <button style={S.tbBtn} disabled aria-label="Maximize" title="Preview: windows sit inside the page; there is nothing to maximise">▢</button>
-        <button style={S.tbBtn} disabled aria-label="Close" title="Preview: use Close in the toolbar to return to the General Journal List">✕</button>
+        <button data-window="min" style={S.tbBtn} aria-label="Minimize" >_</button>
+        <button data-window="max" style={S.tbBtn} aria-label="Maximize" >▢</button>
+        <button data-window="close" style={S.tbBtn} aria-label="Close" >✕</button>
       </div>
       <div style={S.bar} role="toolbar" aria-label="General Journal Entry toolbar">
         <TBtn icon="✕" label="Close" onClick={onBack} title="Close the entry form and return to the General Journal List" />
@@ -726,14 +726,14 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
           <span style={{ width: 150 }} />
         </div>
       </div>
-      <div style={S.foot}>Preview: entries stay in memory until reload{draft ? '; saving adds a new entry, the opened entry is unchanged' : ''}. Nothing is posted or written.</div>
+      <div style={S.foot}>Preview: entries stay in memory until reload{draft ? '; saving updates this entry in place' : ''}. Nothing is posted or written.</div>
     </section>
   );
 }
 
 export function JournalScreen({ entries, onSave, onTogglePost, onClose }: {
   entries: JEntry[];
-  onSave: (e: { date: string; ref: string; memo: string; posted: boolean; lines: JLine[] }) => void;
+  onSave: (e: { id?: number; date: string; ref: string; memo: string; posted: boolean; lines: JLine[] }) => void;
   onTogglePost: (id: number) => void;
   onClose?: () => void;
 }) {
@@ -1325,9 +1325,11 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
     const exp = section(['Expense', 'Other Expense'], 1);
     const gross = { cur: rev.cur - cos.cur, ytd: rev.ytd - cos.ytd };
     fin = { rev, cos, exp, gross, net: { cur: gross.cur - exp.cur, ytd: gross.ytd - exp.ytd } };
-    criteria = SEEDED
+    const unclassified = ACCOUNTS.filter(a => a.type === 'Unclassified' && net(a.id, last.start, last.end) !== 0).length;
+    criteria = (SEEDED
       ? 'Income Statement. Imported balances where the export supplied them; accounts absent when the chart has none.'
-      : 'Income Statement. Synthetic journal only; accounts absent when the chart has none.';
+      : 'Income Statement. Synthetic journal only; accounts absent when the chart has none.')
+      + (unclassified ? ` ${unclassified} unclassified account${unclassified === 1 ? '' : 's'} with a balance are not shown; classify them in Maintain Chart to include them.` : '');
   } else if (kind === 'balance-sheet') {
     // p-91: assets, liabilities and capital as of the fiscal year end, straight from the journal.
     const bsEnd = PERIODS[PERIODS.length - 1].end;
@@ -1351,12 +1353,24 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
       bsGroup('Long-Term Liabilities', ['Long Term Liabilities'], -1),
     ];
     const capital = bsGroup('Capital', ['Equity', 'Equity-does not close', 'Equity-gets closed'], -1);
+    // Profit not yet closed to equity belongs in capital; otherwise an ordinary
+    // profitable period makes the statement fail to balance.
+    const earnings = ACCOUNTS.reduce((n, a) => {
+      const sign = ['Income', 'Other Income', 'Expense', 'Other Expense', 'Cost of Sales'].includes(a.type) ? -1 : 0;
+      return sign ? n + sign * balOf(a.id) : n;
+    }, 0);
+    if (Math.abs(earnings) >= 0.005) {
+      capital.lines.push({ desc: 'Current Earnings', amt: earnings });
+      capital.total += earnings;
+    }
     const totalAssets = assets.reduce((s, g) => s + g.total, 0);
     const totalLiabs = liabs.reduce((s, g) => s + g.total, 0);
     bs = { assets, totalAssets, liabs, totalLiabs, capital, totalLiabCapital: totalLiabs + capital.total };
-    criteria = SEEDED
+    const unclassified = ACCOUNTS.filter(a => a.type === 'Unclassified' && balOf(a.id) !== 0).length;
+    criteria = (SEEDED
       ? 'Balance Sheet. Imported balances where the export supplied them; accounts absent when the chart has none.'
-      : 'Balance Sheet. Synthetic journal only; accounts absent when the chart has none.';
+      : 'Balance Sheet. Synthetic journal only; accounts absent when the chart has none.')
+      + (unclassified ? ` ${unclassified} unclassified account${unclassified === 1 ? '' : 's'} with a balance are not shown; classify them in Maintain Chart to include them.` : '');
   } else {
     type P = { id: string; name: string; phone: string; bal: number };
     const pkind: 'Customer' | 'Vendor' = kind === 'customers' ? 'Customer' : 'Vendor';

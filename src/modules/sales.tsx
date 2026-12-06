@@ -9,6 +9,7 @@ import type { DocLine, Invoice, Quote, Receipt, SalesOrder, SalesPurchDocs } fro
 
 import { CustomerLedgerView } from './ar';
 import { FindBox } from '../ui/common';
+import { useSessionState } from '../session';
 
 const TODAY = '2026-12-05';
 
@@ -31,7 +32,7 @@ const invStatus = (i: Invoice, receipts: Receipt[]) => {
 };
 
 export type LineDraft = { item: string; qty: string; price: string };
-export const blankDocLine = (): LineDraft => ({ item: ITEMS[0].id, qty: '1', price: String(ITEMS[0].price) });
+export const blankDocLine = (): LineDraft => ({ item: ITEMS[0]?.id ?? '', qty: '1', price: String(ITEMS[0]?.price ?? 0) });
 
 export function LineEditor({ lines, onChange, taxable = true }: { lines: LineDraft[]; onChange: (ls: LineDraft[]) => void; taxable?: boolean }) {
   function set(i: number, patch: Partial<LineDraft>) {
@@ -114,10 +115,10 @@ type PostFn = (kind: 'invoice' | 'receipt', doc: InvoiceX | Receipt, cashId?: st
 
 export function SalesWorkspace({ initialTab, onPost }: { initialTab?: string; onPost?: PostFn } = {}) {
   const [tab, setTab] = useState(initialTab ?? 'Quotes');
-  const [quotes, setQuotes] = useState<QuoteX[]>(QUOTES);
-  const [orders, setOrders] = useState<OrderX[]>(SALES_ORDERS);
-  const [invoices, setInvoices] = useState<InvoiceX[]>(INVOICES);
-  const [receipts, setReceipts] = useState<Receipt[]>(RECEIPTS);
+  const [quotes, setQuotes] = useSessionState<QuoteX[]>('sales.quotes', QUOTES);
+  const [orders, setOrders] = useSessionState<OrderX[]>('sales.orders', SALES_ORDERS);
+  const [invoices, setInvoices] = useSessionState<InvoiceX[]>('sales.invoices', INVOICES);
+  const [receipts, setReceipts] = useSessionState<Receipt[]>('sales.receipts', RECEIPTS);
   const [msg, setMsg] = useState('');
   const [cash, setCash] = useState(() => cashAccounts()[0]?.id ?? '');
   const docs: SalesPurchDocs = {
@@ -167,19 +168,19 @@ export function SalesWorkspace({ initialTab, onPost }: { initialTab?: string; on
       {tab === 'Sales Orders' && <SalesOrderList orders={orders} onAdd={o => setOrders(ls => [...ls, o])} onToInvoice={convertOrder} />}
       {tab === 'Sales Invoices' && <InvoiceList invoices={invoices} receipts={receipts} onAdd={i => { setInvoices(ls => [...ls, i]); const m = onPost?.('invoice', i); if (m) setMsg(m); }} />}
       {tab === 'Receive Money' && <ReceiveMoneyPane invoices={invoices} receipts={receipts} cash={cash} onCash={setCash} onAdd={r => { setReceipts(ls => [...ls, r]); const m = onPost?.('receipt', r, cash); if (m) setMsg(m); }} />}
-      {tab === 'Apply Receipts' && <ApplyReceiptPane invoices={invoices} receipts={receipts} onAdd={r => setReceipts(ls => [...ls, r])} />}
+      {tab === 'Apply Receipts' && <ApplyReceiptPane invoices={invoices} receipts={receipts} cash={cash} onAdd={r => { setReceipts(ls => [...ls, r]); return onPost?.('receipt', r, cash) ?? ''; }} />}
       {tab === 'Customer Ledgers' && <CustomerLedgerView docs={docs} />}
     </div>
   );
 }
 
 function useDocHeader() {
-  const [cust, setCust] = useState(CUSTOMERS[0].id);
+  const [cust, setCust] = useState(CUSTOMERS[0]?.id ?? '');
   const det = custDetail(cust);
   const [date, setDate] = useState(TODAY);
   const [terms, setTerms] = useState(det?.terms ?? 'Net 30');
   const [shipTo, setShipTo] = useState(det?.address ?? '');
-  const [rep, setRep] = useState(EMPLOYEES[0].id);
+  const [rep, setRep] = useState(EMPLOYEES[0]?.id ?? '');
   const [po, setPo] = useState('');
   function onCustomer(id: string) {
     const d = custDetail(id);
@@ -334,7 +335,7 @@ function InvoiceList({ invoices, receipts, onAdd }: { invoices: InvoiceX[]; rece
    Fig Tree's Pay button fills the whole balance; a partial amount is allowed. */
 function ReceiveMoneyPane({ receipts, invoices, onAdd, cash, onCash }: { receipts: Receipt[]; invoices: InvoiceX[]; onAdd: (r: Receipt) => void; cash: string; onCash: (id: string) => void }) {
   const [find, setFind] = useState('');
-  const [cust, setCust] = useState(CUSTOMERS[0].id);
+  const [cust, setCust] = useState(CUSTOMERS[0]?.id ?? '');
   const [date, setDate] = useState(TODAY);
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [errs, setErrs] = useState<string[]>([]);
@@ -431,8 +432,8 @@ function ReceiveMoneyPane({ receipts, invoices, onAdd, cash, onCash }: { receipt
   );
 }
 
-function ApplyReceiptPane({ invoices, receipts, onAdd }: { invoices: InvoiceX[]; receipts: Receipt[]; onAdd: (r: Receipt) => void }) {
-  const [cust, setCust] = useState(CUSTOMERS[0].id);
+function ApplyReceiptPane({ invoices, receipts, cash, onAdd }: { invoices: InvoiceX[]; receipts: Receipt[]; cash: string; onAdd: (r: Receipt) => string }) {
+  const [cust, setCust] = useState(CUSTOMERS[0]?.id ?? '');
   const [date, setDate] = useState(TODAY);
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [errs, setErrs] = useState<string[]>([]);
@@ -457,12 +458,18 @@ function ApplyReceiptPane({ invoices, receipts, onAdd }: { invoices: InvoiceX[];
     if (e.length) { setSaved(''); return; }
     const applyId = `A${String(receipts.length + 1).padStart(3, '0')}`;
     const hit = open.filter(i => Number(amounts[i.id] || 0) > 0.004).length;
+    const failures: string[] = [];
     for (const i of open) {
       const a = Number(amounts[i.id] || 0);
-      if (a > 0.004) onAdd({ id: `${applyId}-${i.id}`, customer: cust, invoice: i.id, date, amount: a, applyId });
+      if (a > 0.004) {
+        const posted = onAdd({ id: `${applyId}-${i.id}`, customer: cust, invoice: i.id, date, amount: a, applyId });
+        if (posted) failures.push(posted);
+      }
     }
     setAmounts({}); setErrs([]);
-    setSaved(`Applied ${sum.toFixed(2)} as ${applyId} across ${hit} invoice(s). Posted to the general journal.`);
+    setSaved(failures.length
+      ? `Recorded ${applyId} across ${hit} invoice(s), but the journal posting failed: ${failures[0]}`
+      : `Applied ${sum.toFixed(2)} as ${applyId} across ${hit} invoice(s). Posted to the general journal.`);
   }
   return (
     <div>
@@ -495,7 +502,7 @@ function ApplyReceiptPane({ invoices, receipts, onAdd }: { invoices: InvoiceX[];
           </table>
         )}
         <div className="row-end wrap">
-          <span aria-live="polite"><strong>Total {total.toFixed(2)}</strong> (preview: each line caps at its invoice due; nothing deposits or posts)</span>
+          <span aria-live="polite"><strong>Total {total.toFixed(2)}</strong> (each line caps at its invoice due; recording posts to the general journal)</span>
           <span className="spacer" />
           <button className="btn primary" onClick={save} disabled={open.length === 0}>Record split receipt</button>
         </div>

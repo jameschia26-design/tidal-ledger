@@ -57,9 +57,9 @@ function Win({ title, bar, foot, children }: {
       <div style={S.title}>
         <span aria-hidden="true">❖</span><span>{title}</span>
         <span style={{ flex: 1 }} />
-        <button style={S.tbBtn} disabled aria-label="Minimize" title="Window chrome is placement only; this preview has one window per tab">_</button>
-        <button style={S.tbBtn} disabled aria-label="Maximize" title="Window chrome is placement only; this preview has one window per tab">▢</button>
-        <button style={S.tbBtn} disabled aria-label="Close" title="Use the module tab to leave this window; nothing is saved on close">✕</button>
+        <button data-window="min" style={S.tbBtn} aria-label="Minimize" >_</button>
+        <button data-window="max" style={S.tbBtn} aria-label="Maximize" >▢</button>
+        <button data-window="close" style={S.tbBtn} aria-label="Close" >✕</button>
       </div>
       <div style={S.menu} aria-hidden="true">
         {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m}>{m}</span>)}
@@ -79,7 +79,7 @@ export function ItemWorkspace({ initialTab }: { initialTab?: string } = {}) {
   const [adjustments, setAdjustments] = useState<StockAdjustment[]>([]);
   const [builds, setBuilds] = useState<AssemblyBuild[]>([]);
   const [serials, setSerials] = useState<SerialEntry[]>([]);
-  const [sel, setSel] = useState(ITEMS[0].id);
+  const [sel, setSel] = useState(ITEMS[0]?.id ?? '');
   const [find, setFind] = useState('');
   const [draft, setDraft] = useState(false);
   const eff = useMemo(() => {
@@ -90,7 +90,7 @@ export function ItemWorkspace({ initialTab }: { initialTab?: string } = {}) {
   const effective = (id: string) => (items.find(i => i.id === id)?.onHand ?? 0) + (eff.get(id) ?? 0);
   const shown = items.filter(i => !find || `${i.id} ${i.desc} ${i.cls}`.toLowerCase().includes(find.toLowerCase()));
   const item = items.find(i => i.id === sel) ?? items[0];
-  const idx = items.findIndex(i => i.id === item.id);
+  const idx = item ? items.findIndex(i => i.id === item.id) : -1;
   function save(patch: Item, isNew: boolean, previousId?: string) {
     // Change ID renames the record in place; without the previous id the row would vanish.
     const prior = previousId ?? patch.id;
@@ -118,11 +118,11 @@ export function ItemWorkspace({ initialTab }: { initialTab?: string } = {}) {
               {shown.length === 0 && <tr><td colSpan={8}>No inventory items match. Clear the Find box or add a new item.</td></tr>}
             </tbody>
           </table>
-          <ItemMaintain key={draft ? 'new' : item.id} item={draft ? { id: '', desc: '', cls: 'Stock', price: 0, cost: 0, onHand: 0, reorder: 0, inactive: false } : item}
+          {(draft || item) ? <ItemMaintain key={draft ? 'new' : item!.id} item={draft ? { id: '', desc: '', cls: 'Stock', price: 0, cost: 0, onHand: 0, reorder: 0, inactive: false } : item!}
             isNew={draft} existingIds={items.map(i => i.id)} onSave={save}
             onNew={() => setDraft(true)}
             onPrev={idx > 0 ? () => { setSel(items[idx - 1].id); setDraft(false); } : undefined}
-            onNext={idx >= 0 && idx < items.length - 1 ? () => { setSel(items[idx + 1].id); setDraft(false); } : undefined} />
+            onNext={idx >= 0 && idx < items.length - 1 ? () => { setSel(items[idx + 1].id); setDraft(false); } : undefined} /> : <p className="muted">No inventory items in this company yet. Use New Item to add the first one.</p>}
         </div>
       )}
       {tab === 'Adjustments' && <AdjustmentPane adjustments={adjustments} onAdd={a => setAdjustments(ls => [...ls, a])} />}
@@ -378,7 +378,7 @@ function BuildPane({ builds, onAdd, items = ITEMS }: {
 }
 
 function SerialPane({ serials, onAdd }: { serials: SerialEntry[]; onAdd: (s: SerialEntry) => void }) {
-  const [item, setItem] = useState(ITEMS[0].id);
+  const [item, setItem] = useState(ITEMS[0]?.id ?? '');
   const [serial, setSerial] = useState('');
   const [errs, setErrs] = useState<string[]>([]);
   function save() {

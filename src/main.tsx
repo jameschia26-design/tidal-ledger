@@ -5,7 +5,7 @@ import Inspector from './Inspector';
 import SignIn from './SignIn';
 import * as auth from './auth';
 import { sessionChecks } from './session-check';
-import { ACCOUNTS, REPORT_GROUPS, SEEDED, applySeed, balances, createBlankCompany, documentEntry, seedEntries } from './demo';
+import { ACCOUNTS, PERIODS, REPORT_GROUPS, SEEDED, applySeed, balances, createBlankCompany, documentEntry, restoreSyntheticCompany, seedEntries } from './demo';
 import type { JEntry, JLine, LocalSeed, ReportDef, ReportPreset } from './demo';
 import {
   AboutPanel, ChartList, CompanyWorkspace, CustomerDefaultsDialog, CustomerWorkspace, EmployeeWorkspace,
@@ -22,6 +22,7 @@ import { WeeklyTimesheetWindow } from './modules/timesheet';
 import { SelectForPurchaseOrders } from './modules/po-filter';
 import { CashFlowManager } from './modules/cash-flow';
 import { NewCompanyDialog } from './NewCompany';
+import { clearSessionState } from './session';
 import { readPtb } from './ptb';
 
 type MenuItem = { label: string; hint?: string; go?: () => void; sub?: MenuItem[]; sep?: boolean };
@@ -54,7 +55,7 @@ const NAV: { id: string; label: string; icon: string; views: View['name'][] }[] 
 const SHORTCUTS: { label: string; view: View }[] = [
   { label: 'Customers', view: { name: 'customers' } },
   { label: 'Sales Invoice', view: { name: 'sales' } },
-  { label: 'Receive Money From Customer', view: { name: 'sales' } },
+  { label: 'Receive Money From Customer', view: { name: 'sales', tab: 'Receive Money' } },
   { label: 'Bills - Pay Bill', view: { name: 'purchases' } },
   { label: 'Customer List', view: { name: 'customers' } },
   { label: 'Vendor List', view: { name: 'vendors' } },
@@ -105,6 +106,7 @@ function App() {
   const [coach, setCoach] = useState(true);
   const [seed, setSeed] = useState<{ company: string; balances?: string; employees?: boolean; items?: boolean; entries?: number } | null>(null);
   const [seedVersion, setSeedVersion] = useState(0);
+  const [periodVersion, setPeriodVersion] = useState(0);
   const [view, setView] = useState<View>({ name: 'business' });
   const [entries, setEntries] = useState<JEntry[]>(() => seedEntries());
   const [menu, setMenu] = useState<string | null>(null);
@@ -143,6 +145,7 @@ function App() {
   const go = (v: View) => { setView(v); setMenu(null); };
   const createCompany = (info: { name: string; address: string; phone: string; fiscalYear: string; method: string; posting: string }) => {
     createBlankCompany(info);
+    clearSessionState();
     setSeed(null); setImportMsg(''); setEntries([]); setCompany(info.name);
     setSeedVersion(v => v + 1); setNewCompany(false); go({ name: 'business' });
   };
@@ -150,6 +153,7 @@ function App() {
     setImportMsg('Reading backup…');
     try {
       const data = await readPtb(file);
+      clearSessionState();
       const name = file.name.replace(/\.ptb$/i, '').replace(/_/g, ' ').trim() || 'Imported company';
       applySeed({ company: name, accounts: data.accounts, customers: data.customers, vendors: data.vendors, entries: data.entries });
       setEntries(data.entries.map((e, i) => ({
@@ -165,7 +169,7 @@ function App() {
   const changeIdentity = (next: typeof identity) => {
     const key = (v: typeof identity) => typeof v === 'object' ? `user:${v.sessionBinding}` : v;
     if (key(identityRef.current) !== key(next)) {
-      setCompany(null); setOpenDlg(false); setEntries(seedEntries()); go({ name: 'business' });
+      clearSessionState(); setCompany(null); setOpenDlg(false); setEntries(seedEntries()); go({ name: 'business' });
     }
     identityRef.current = next;
     setIdentity(next);
@@ -466,6 +470,33 @@ function App() {
   }
 
   useEffect(() => {
+    const onChrome = (e: MouseEvent) => {
+      const b = (e.target as HTMLElement).closest('button[data-window]');
+      if (!b) return;
+      const sec = b.closest('section');
+      if (!sec) return;
+      const action = b.getAttribute('data-window');
+      if (action === 'max' || action === 'min') {
+        const cls = action === 'max' ? 'win-max' : 'win-min';
+        const on = sec.classList.toggle(cls);
+        if (action === 'max') sec.classList.remove('win-min');
+        if (action === 'min') sec.classList.remove('win-max');
+        b.setAttribute('aria-pressed', String(on));
+        return;
+      }
+      const nav = NAV.find(n => n.views.includes(view.name))?.id;
+      go(nav === 'Customers & Sales' ? { name: 'customers-home' }
+        : nav === 'Vendors & Purchases' ? { name: 'vendors-home' }
+        : nav === 'Inventory & Services' ? { name: 'inventory' }
+        : nav === 'Employees & Payroll' ? { name: 'payroll' }
+        : nav === 'Banking' ? { name: 'banking' }
+        : nav === 'Business Status' ? { name: 'business' } : { name: 'company' });
+    };
+    document.addEventListener('click', onChrome);
+    return () => document.removeEventListener('click', onChrome);
+  }, [view]);
+
+  useEffect(() => {
     if (!menu) return;
     const close = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(null); };
     const click = (e: MouseEvent) => { if (!menubar.current?.contains(e.target as Node)) setMenu(null); };
@@ -474,8 +505,10 @@ function App() {
     return () => { window.removeEventListener('keydown', close); window.removeEventListener('mousedown', click); };
   }, [menu]);
 
-  function addEntry(d: { date: string; ref: string; memo: string; posted: boolean; lines: JLine[] }) {
-    setEntries(es => [...es, { id: es.length + 1, ...d }]);
+  function addEntry(d: { id?: number; date: string; ref: string; memo: string; posted: boolean; lines: JLine[] }) {
+    setEntries(es => d.id
+      ? es.map(e => (e.id === d.id ? { ...e, ...d, id: e.id } : e))
+      : [...es, { ...d, id: es.reduce((n, e) => Math.max(n, e.id), 0) + 1 }]);
   }
   // Business documents become posted journal entries; the screen reports the outcome
   // rather than claiming a post that the chart could not carry.
@@ -597,7 +630,7 @@ function App() {
     if (view.name === 'customer-defaults') return <CustomerDefaultsDialog />;
     if (view.name === 'action-items') return <ActionItems />;
     if (view.name === 'payroll-setup') return <PayrollSetupWizard onClose={() => go({ name: 'payroll' })} />;
-    if (view.name === 'change-period') return <ChangeAccountingPeriod onClose={() => go({ name: 'company' })} />;
+    if (view.name === 'change-period') return <ChangeAccountingPeriod onClose={() => go({ name: 'company' })} onApply={() => setPeriodVersion(v => v + 1)} />;
     if (view.name === 'budgets') return <BudgetsWindow onClose={() => go({ name: 'business' })} />;
     if (view.name === 'sales-taxes') return <SalesTaxWizard onClose={() => go({ name: 'business' })} />;
     if (view.name === 'finance-charge') return <FinanceChargeDialog onClose={() => go({ name: 'customers' })} />;
@@ -638,7 +671,7 @@ function App() {
   if (identity === 'checking') return <main className="auth-page"><p>Checking session…</p></main>;
   if (identity === 'signed-out') return <SignIn message={authMessage} onOperation={active => { operation.current = active; if (active) checks.current?.begin(); else checks.current?.end(); }} onRecheck={() => checks.current?.request(true)} onEnter={user => { checks.current?.invalidate(); setAuthMessage(''); changeIdentity(user); }} onDemo={() => { checks.current?.invalidate(); setAuthMessage(''); changeIdentity('demo'); }} />;
 
-  if (view.name === 'settings') return <div className="app-shell" key={seedVersion}>
+  if (view.name === 'settings') return <div className="app-shell" key={`${seedVersion}-${periodVersion}`}>
     <div className="topmenu"><button type="button" className="topmenu-app" onClick={() => go({ name: 'business' })} title="Go to the main page"><BrandMark size={20} />Fig Tree</button><span className="spacer" /><span className="user-chip">{sessionLabel}</span><button className="menu-btn" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}</div>
     <main className="content settings-page"><div className="page-heading"><div className="eyebrow">SETTINGS</div><h1>Authentication</h1></div>
       <div className="entry-card"><p><strong>{identity === 'demo' ? 'Demo only — identity not checked for this preview' : authMessage ? 'Session status uncertain' : 'Server session confirmed'}</strong>.</p><p>Sign-in does not protect workspace screens or the local backup inspector. No backend accounting data exists.</p><button className="btn" onClick={() => go({ name: 'business' })}>Back to workspace</button></div>
@@ -647,7 +680,7 @@ function App() {
 
   if (!company) {
     return (
-      <div className="app-shell">
+      <div className="app-shell" key={`${seedVersion}-${periodVersion}`}>
         <div className="topmenu" ref={menubar} role="menubar" aria-label="Application menus">
           <span className="topmenu-app"><BrandMark size={18} />Fig Tree</span>
           {MENUS.map(m => (
@@ -666,9 +699,9 @@ function App() {
           ))}
         </div>
         <div className="session-bar"><span className="user-chip">{sessionLabel}</span><button className="link" onClick={() => go({ name: 'settings' })}>Settings</button><button className="link" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}</div>
-        <StartupScreen onOpen={() => setOpenDlg(true)} onCreate={() => setNewCompany(true)} onSample={() => setCompany('Synthetic Demo Co. — Dec 2026 (synthetic data only)')} />
+        <StartupScreen onOpen={() => setOpenDlg(true)} onCreate={() => setNewCompany(true)} onSample={() => { clearSessionState(); restoreSyntheticCompany(); setSeed(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany('Synthetic Demo Co. — Dec 2026 (synthetic data only)'); }} />
         <div className="statusbar" role="contentinfo"><span>No company open</span><span className="spacer" /><span>Synthetic data only in this preview</span></div>
-        {openDlg && <OpenDialog onClose={() => setOpenDlg(false)} onPick={name => { setCompany(name); setOpenDlg(false); }} />}
+        {openDlg && <OpenDialog onClose={() => setOpenDlg(false)} onPick={name => { clearSessionState(); restoreSyntheticCompany(); setSeed(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
         {importMsg && <div className="alert" role="status" style={{ margin: '10px 16px' }}>{importMsg}</div>}
         {newCompany && <NewCompanyDialog onClose={() => setNewCompany(false)} onCreate={createCompany} />}
         <input ref={backupInput} type="file" accept=".ptb" hidden aria-label="Choose a .ptb backup" onChange={e => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (f) void importBackup(f); }} />
@@ -679,9 +712,9 @@ function App() {
   const activeNav = NAV.find(n => n.views.includes(view.name))?.id ?? 'Business Status';
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" key={`${seedVersion}-${periodVersion}`}>
       <div className="topmenu" ref={menubar} role="menubar" aria-label="Application menus">
-        <span className="topmenu-app"><BrandMark size={18} />Fig Tree</span>
+        <button type="button" className="topmenu-app" onClick={() => go({ name: 'business' })} title="Go to the main page"><BrandMark size={20} />Fig Tree</button>
         {MENUS.map(m => (
           <div key={m.label} className="menu-wrap">
             <button className="menu-btn" aria-haspopup="true" aria-expanded={menu === m.label} onClick={() => setMenu(menu === m.label ? null : m.label)}>{m.label}</button>
@@ -770,9 +803,11 @@ function App() {
           </div>
         </aside>
       )}
+      {openDlg && <OpenDialog onClose={() => setOpenDlg(false)} onPick={name => { clearSessionState(); restoreSyntheticCompany(); setSeed(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
+      {newCompany && <NewCompanyDialog onClose={() => setNewCompany(false)} onCreate={createCompany} />}
       <input ref={backupInput} type="file" accept=".ptb" hidden aria-label="Choose a .ptb backup" onChange={e => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (f) void importBackup(f); }} />
       <div className="statusbar" role="contentinfo">
-        <span>{seed ? seed.company : company}</span><span className="spacer" /><span>{sessionLabel}</span><button className="link" onClick={() => go({ name: 'settings' })}>Settings</button><button className="link" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}<span>Demo date (fixed): 12/05/26</span><span>Demo period 12 — 12/01/26–12/31/26</span>
+        <span>{seed ? seed.company : company}</span><span className="spacer" /><span>{sessionLabel}</span><button className="link" onClick={() => go({ name: 'settings' })}>Settings</button><button className="link" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}<span>Demo date (fixed): 12/05/26</span><span>Demo period {PERIODS.find(p => p.status === 'Current')?.n ?? 12} — {PERIODS.find(p => p.status === 'Current') ? `${PERIODS.find(p => p.status === 'Current')!.start} to ${PERIODS.find(p => p.status === 'Current')!.end}` : '12/01/26–12/31/26'}</span>
       </div>
     </div>
   );

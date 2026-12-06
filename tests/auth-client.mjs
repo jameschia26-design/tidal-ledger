@@ -93,7 +93,7 @@ test('cookie-setting calls serialize across tabs through the origin-wide lock', 
 
 test('pending invitations use the absolute API path and accept sends the session binding', async () => {
   const calls = mock([
-    { body: { invitations: [{ id: 'inv-1', tenant_id: 't1', role: 'admin' }, { id: '', role: 'x' }] } },
+    { body: { invitations: [{ id: 'inv-1', tenant_id: 't1', role: 'admin' }] } },
     { body: { csrf: 'inv' } },
     { body: { tenant: 't1', role: 'admin' } },
     { body: { email: 'a@example.test', session_binding: 'binding-b' } },

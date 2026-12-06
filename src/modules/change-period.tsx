@@ -42,7 +42,7 @@ function Glyph({ icon, color }: { icon: string; color: string }) {
   return <span aria-hidden="true" style={{ ...S.glyph, color, display: 'inline-block', width: 18, textAlign: 'center' }}>{icon}</span>;
 }
 
-export function ChangeAccountingPeriod({ onClose }: { onClose?: () => void } = {}) {
+export function ChangeAccountingPeriod({ onClose, onApply }: { onClose?: () => void; onApply?: (n: number) => void } = {}) {
   const current = PERIODS.find(p => p.status === 'Current')?.n ?? ROWS[11].n;
   const [pick, setPick] = useState(current);
   const [applied, setApplied] = useState(current);
@@ -53,7 +53,16 @@ export function ChangeAccountingPeriod({ onClose }: { onClose?: () => void } = {
   // Cancel discards the pending pick; the close box leaves the window.
   const cancel = () => setPick(applied);
   const close = () => { setPick(applied); if (onClose) onClose(); else setClosed(true); };
-  const ok = () => setApplied(pick);
+  const ok = () => {
+    setApplied(pick);
+    // The shell, journal and company screen all read the shared period list.
+    for (const p of PERIODS) {
+      if (p.n === pick) p.status = 'Current';
+      else if (p.status === 'Current') p.status = 'Open';
+    }
+    onApply?.(pick);
+    onClose?.();
+  };
 
   if (closed) {
     return (

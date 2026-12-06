@@ -3,7 +3,7 @@
 Builds a synthetic .ptb (ZIP with printable chart/party records) so no real
 company data is stored in the repository. Requires dist/ and Playwright.
 """
-import http.server, os, shutil, socketserver, tempfile, threading, unittest, zipfile
+import http.server, os, shutil, socketserver, struct, tempfile, threading, unittest, zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST = os.path.join(ROOT, 'dist')
@@ -18,6 +18,17 @@ class _Quiet(http.server.SimpleHTTPRequestHandler):
         super().__init__(*a, directory=kw.pop('directory'), **kw)
 
     def log_message(self, *a): pass
+
+
+def make_forged_ptb(path):
+    good = path + '.good'
+    make_ptb(good)
+    data = bytearray(open(good, 'rb').read())
+    os.unlink(good)
+    for sig, size_at in ((b'PK\x03\x04', 22), (b'PK\x01\x02', 24)):
+        at = data.index(sig)
+        struct.pack_into('<I', data, at + size_at, 10)
+    open(path, 'wb').write(data)
 
 
 def make_ptb(path):
@@ -70,6 +81,60 @@ class NewCompanyAndImport(unittest.TestCase):
         self.page.get_by_role('menuitem', name='Chart of Accounts').click()
         self.page.wait_for_timeout(400)
         self.assertIn('No accounts match', self.page.locator('table').inner_text())
+
+    def test_blank_company_modules_do_not_crash(self):
+        errors = []
+        self.page.on('pageerror', lambda e: errors.append(str(e)))
+        self.page.get_by_role('button', name='Create a new company').click()
+        self.page.get_by_label('Company name').fill('Blank Modules Co')
+        self.page.get_by_role('button', name='Create Company').click()
+        self.page.wait_for_timeout(400)
+        for nav in ['Customers & Sales', 'Vendors & Purchases', 'Inventory & Services', 'Employees & Payroll', 'Banking', 'Company']:
+            self.page.get_by_role('button', name=nav, exact=True).click()
+            self.page.wait_for_timeout(200)
+        self.page.get_by_role('button', name='Inventory & Services', exact=True).click()
+        self.page.locator('.tile').filter(has_text='Jobs').first.click()
+        self.page.wait_for_timeout(300)
+        for tab in ['Phases', 'Tickets', 'Cost']:
+            self.page.get_by_role('tab', name=tab, exact=True).click()
+            self.page.wait_for_timeout(150)
+        self.assertEqual(errors, [])
+
+    def test_logo_file_dialogs_and_window_controls(self):
+        self.page.get_by_role('button', name='Explore a sample company').click()
+        self.page.wait_for_timeout(300)
+        self.assertEqual(self.page.locator('.topmenu-app').evaluate('(e) => e.tagName'), 'BUTTON')
+        self.page.get_by_role('button', name='Customers & Sales', exact=True).click()
+        self.page.locator('.tile').filter(has_text='Customers').first.click()
+        self.page.wait_for_timeout(300)
+        self.page.locator('button[data-window="max"]').first.click()
+        self.assertEqual(self.page.locator('section.win-max').count(), 1)
+        self.page.locator('button[data-window="min"]').first.click()
+        self.assertEqual(self.page.locator('section.win-min').count(), 1)
+        self.page.get_by_role('button', name='File', exact=True).click()
+        self.page.get_by_role('menuitem', name='New Company…').click()
+        self.assertEqual(self.page.get_by_role('dialog').count(), 1)
+        self.page.get_by_role('button', name='Cancel', exact=True).click()
+        self.page.locator('.topmenu-app').first.click()
+        self.assertEqual(self.page.locator('.hero').count(), 1)
+
+    def test_forged_zip_size_is_rejected(self):
+        forged = os.path.join(self.tmp, 'Forged Co.ptb')
+        make_forged_ptb(forged)
+        self.page.get_by_role('button', name='File', exact=True).click()
+        self.page.get_by_role('menuitem', name='Import Backup (.ptb)…').click()
+        self.page.set_input_files('input[aria-label="Choose a .ptb backup"]', forged)
+        self.page.wait_for_timeout(1500)
+        text = self.page.locator('.alert').first.inner_text()
+        self.assertTrue('size does not match' in text or 'beyond its declared size' in text, text)
+        self.assertNotIn('Forged Co', self.page.locator('.statusbar').inner_text())
+
+    def test_gutter_on_new_company(self):
+        self.page.get_by_role('button', name='Create a new company').click()
+        dialog = self.page.locator('.dialog').bounding_box()
+        field = self.page.get_by_label('Company name').bounding_box()
+        self.assertGreaterEqual(field['x'] - dialog['x'], 12)
+        self.assertGreaterEqual(dialog['x'] + dialog['width'] - (field['x'] + field['width']), 12)
 
     def test_ptb_import_fills_chart_and_parties(self):
         self.page.get_by_role('button', name='File', exact=True).click()

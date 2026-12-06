@@ -197,8 +197,8 @@ export function CashFlowManager({ onClose }: { onClose?: () => void } = {}) {
     <section style={S.win} aria-label="Cash Flow Manager" data-refresh={tick}>
       <div style={S.title}>
         <span aria-hidden="true">▦</span><span>Cash Flow Manager</span><span style={{ flex: 1 }} />
-        <button type="button" style={S.tbBtn} disabled aria-label="Minimize" title="Preview: the window sits inside the page; there is nothing to minimise">_</button>
-        <button type="button" style={S.tbBtn} disabled aria-label="Maximize" title="Preview: the window sits inside the page; there is nothing to maximise">▢</button>
+        <button data-window="min" type="button" style={S.tbBtn} aria-label="Minimize" >_</button>
+        <button data-window="max" type="button" style={S.tbBtn} aria-label="Maximize" >▢</button>
         <button type="button" style={S.tbBtn} onClick={close} aria-label="Close" title={`Close the Cash Flow Manager window; ${NOT_STORED}`}>✕</button>
       </div>
       <div style={S.menus} aria-label="Cash Flow Manager menus">

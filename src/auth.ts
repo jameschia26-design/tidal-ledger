@@ -94,9 +94,10 @@ export type PendingInvitation = { id: string; role: string };
 export async function pendingInvitations(): Promise<PendingInvitation[]> {
   const result = await request('/invitations');
   if (!Array.isArray(result.invitations)) throw new AuthError('Unexpected authentication response. Please try again.');
-  return result.invitations.flatMap((row: unknown) => {
+  return result.invitations.map((row: unknown) => {
     const item = row as { id?: unknown; role?: unknown };
-    return typeof item.id === 'string' && item.id ? [{ id: item.id, role: typeof item.role === 'string' ? item.role : '' }] : [];
+    if (typeof item?.id !== 'string' || !item.id) throw new AuthError('Unexpected authentication response. Please try again.');
+    return { id: item.id, role: typeof item.role === 'string' ? item.role : '' };
   });
 }
 

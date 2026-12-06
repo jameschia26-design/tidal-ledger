@@ -2,6 +2,34 @@
 // Everything here is invented demo data. No real company values.
 export type Account = { id: string; desc: string; type: string; typeCode: string; inactive?: boolean };
 
+// Heading hints mirror seed_import.py. Used only when an import carries no type;
+// anything unrecognised stays Unclassified rather than being invented.
+const TYPE_HINTS: [(string[]), string][] = [
+  [['accumulated depreciation'], 'Accumulated Depreciation'],
+  [['cost of', 'purchase', 'freight', 'cogs'], 'Cost of Sales'],
+  [['receivable', 'debtor', 'amount due from'], 'Accounts Receivable'],
+  [['payable', 'creditor', 'amount due to'], 'Accounts Payable'],
+  [['inventory', 'stock'], 'Inventory'],
+  [['retained earnings', 'share capital', 'capital', 'equity', 'reserves'], 'Equity'],
+  [['fixed asset', 'property', 'equipment', 'renovation', 'motor vehicle', 'furniture'], 'Fixed Assets'],
+  [['loan', 'deferred tax', 'provision'], 'Long Term Liabilities'],
+  [['tax'], 'Other Current Liabilities'],
+  [['sales', 'revenue', 'turnover'], 'Income'],
+  [['cash', 'bank'], 'Cash'],
+  [['salary', 'rental', 'travelling', 'fee', 'expense', 'insurance', 'utilities', 'advertising',
+    'depreciation', 'subscription', 'professional'], 'Expense'],
+];
+
+export function canonicalAccountType(type: string): string {
+  return type === 'Expenses' ? 'Expense' : type;
+}
+
+export function inferAccountType(desc: string): string {
+  const text = desc.toLowerCase();
+  for (const [words, type] of TYPE_HINTS) if (words.some(w => text.includes(w))) return type;
+  return 'Unclassified';
+}
+
 let ACCOUNT_DATA: Account[] = [
   { id: '1000', desc: 'Synthetic Cash', type: 'Cash', typeCode: '0' },
   // Receivable/payable accounts mirror the reference fixture; their type codes are
@@ -71,7 +99,7 @@ export let EMPLOYEES: Employee[] = [
 
 export type Job = { id: string; desc: string; customer: string; status: string; estimate: number; actual: number };
 
-export const JOBS: Job[] = [
+export let JOBS: Job[] = [
   { id: 'J001', desc: 'Synthetic Jobsite A', customer: 'C001', status: 'Open', estimate: 5000, actual: 1250 },
   { id: 'J002', desc: 'Synthetic Jobsite B', customer: 'C002', status: 'Closed', estimate: 3000, actual: 3000 },
   { id: 'J003', desc: 'Synthetic Admin Job', customer: '', status: 'Open', estimate: 0, actual: 0 },
@@ -86,31 +114,31 @@ export type JobPhase = { id: string; job: string; code: string; desc: string; es
 export type TimeTicket = { id: string; date: string; employee: string; job: string; hours: number; desc: string };
 export type JobCostRow = { job: string; desc: string; estimate: number; actual: number; ticketHours: number; ticketValue: number };
 
-export const ASSEMBLY_COMPONENTS: Record<string, { item: string; qty: number }[]> = {
+export let ASSEMBLY_COMPONENTS: Record<string, { item: string; qty: number }[]> = {
   I004: [{ item: 'I001', qty: 2 }, { item: 'I005', qty: 1 }],
 };
 
-export const COST_CODES: CostCode[] = [
+export let COST_CODES: CostCode[] = [
   { code: 'LAB', desc: 'Synthetic labor' },
   { code: 'MAT', desc: 'Synthetic materials' },
   { code: 'SITE', desc: 'Synthetic site work' },
   { code: 'ADMIN', desc: 'Synthetic admin' },
 ];
 
-export const JOB_PHASES: JobPhase[] = [
+export let JOB_PHASES: JobPhase[] = [
   { id: 'J001-01', job: 'J001', code: 'SITE', desc: 'Synthetic site prep', estimate: 2000, actual: 500 },
   { id: 'J001-02', job: 'J001', code: 'LAB', desc: 'Synthetic install labor', estimate: 3000, actual: 750 },
   { id: 'J002-01', job: 'J002', code: 'MAT', desc: 'Synthetic materials', estimate: 3000, actual: 3000 },
 ];
 
-export const TIME_TICKETS: TimeTicket[] = [
+export let TIME_TICKETS: TimeTicket[] = [
   { id: 'T001', date: '2026-12-04', employee: 'E001', job: 'J001', hours: 8, desc: 'Synthetic site work' },
   { id: 'T002', date: '2026-12-05', employee: 'E003', job: 'J001', hours: 4, desc: 'Synthetic install help' },
 ];
 
 export type Period = { n: number; start: string; end: string; status: string };
 
-export const PERIODS: Period[] = [
+export let PERIODS: Period[] = [
   { n: 1, start: '2026-01-01', end: '2026-01-31', status: 'Closed' },
   { n: 2, start: '2026-02-01', end: '2026-02-28', status: 'Closed' },
   { n: 3, start: '2026-03-01', end: '2026-03-31', status: 'Closed' },
@@ -127,7 +155,7 @@ export const PERIODS: Period[] = [
 
 export type BankTxn = { date: string; ref: string; desc: string; payment: number; deposit: number; cleared: boolean; void?: boolean; account?: string };
 
-export const BANK_TXNS: BankTxn[] = [
+export let BANK_TXNS: BankTxn[] = [
   { date: '2026-12-01', ref: 'DEP-101', desc: 'Synthetic receipt batch', payment: 0, deposit: 500, cleared: true },
   { date: '2026-12-03', ref: '101', desc: 'Synthetic vendor payment', payment: 200, deposit: 0, cleared: true },
   { date: '2026-12-05', ref: 'JE-1', desc: 'Synthetic funding', payment: 0, deposit: 1250, cleared: false },
@@ -140,7 +168,7 @@ export type CustomerDetail = {
   id: string; contact: string; address: string; terms: string; credit: number; taxable: boolean;
 };
 
-export const CUSTOMER_DETAILS: CustomerDetail[] = [
+export let CUSTOMER_DETAILS: CustomerDetail[] = [
   { id: 'C001', contact: 'Synthetic Contact A', address: '1 Synthetic Way', terms: 'Net 30', credit: 5000, taxable: true },
   { id: 'C002', contact: 'Synthetic Contact B', address: '2 Synthetic Way', terms: 'Net 15', credit: 2500, taxable: true },
   { id: 'C003', contact: 'Synthetic Contact C', address: '3 Synthetic Way', terms: 'Due on receipt', credit: 1000, taxable: false },
@@ -150,7 +178,7 @@ export type VendorDetail = {
   id: string; contact: string; address: string; terms: string; credit: number; form1099: string;
 };
 
-export const VENDOR_DETAILS: VendorDetail[] = [
+export let VENDOR_DETAILS: VendorDetail[] = [
   { id: 'V001', contact: 'Synthetic Buyer A', address: '4 Synthetic Way', terms: 'Net 30', credit: 5000, form1099: 'None' },
   { id: 'V002', contact: 'Synthetic Buyer B', address: '5 Synthetic Way', terms: 'Net 15', credit: 2500, form1099: 'MISC' },
 ];
@@ -173,7 +201,7 @@ export let SEEDED = false;
 
 export type LocalSeed = {
   company: string;
-  accounts: { id: string; desc: string; type?: string; balance?: number }[];
+  accounts: { id: string; desc: string; type?: string; typeCode?: string; balance?: number }[];
   customers: { name: string; id?: string; balance?: number }[];
   vendors: { name: string; id?: string; balance?: number }[];
   employees?: { id?: string; name: string; payMethod?: string }[];
@@ -186,37 +214,29 @@ export type LocalSeed = {
  *  appear only when the importer was given a list export; nothing is invented. */
 export function applySeed(seed: LocalSeed): void {
   SEEDED = true;
-  if (seed.accounts.length) {
-    ACCOUNTS = seed.accounts.map(a => ({ id: a.id, desc: a.desc, type: a.type ?? 'Unclassified', typeCode: '' }));
-    // List-export balances already include every posted transaction, so imported
-    // entries are subtracted to leave a true balance forward. Otherwise the same
-    // movements would count twice. ponytail: one cut-off for the whole import; a
-    // per-period split belongs with real transaction decoding.
-    const moved = new Map<string, number>();
-    for (const e of seed.entries ?? []) for (const l of e.lines) {
-      moved.set(l.account, (moved.get(l.account) ?? 0) + (l.debit ?? 0) - (l.credit ?? 0));
-    }
-    OPENING_BALANCES = new Map(seed.accounts.filter(a => typeof a.balance === 'number')
-      .map(a => [a.id, Math.round(((a.balance as number) - (moved.get(a.id) ?? 0)) * 100) / 100]));
+  // An import replaces the whole company, never merges with the previous one.
+  clearCompanyRecords();
+  ACCOUNTS = seed.accounts.map(a => ({ id: a.id, desc: a.desc, type: a.type ? canonicalAccountType(a.type) : inferAccountType(a.desc), typeCode: a.typeCode ?? '' }));
+  // List-export balances already include every posted transaction, so imported
+  // entries are subtracted to leave a true balance forward. Otherwise the same
+  // movements would count twice. ponytail: one cut-off for the whole import; a
+  // per-period split belongs with real transaction decoding.
+  const moved = new Map<string, number>();
+  for (const e of seed.entries ?? []) for (const l of e.lines) {
+    moved.set(l.account, (moved.get(l.account) ?? 0) + (l.debit ?? 0) - (l.credit ?? 0));
   }
-  if (seed.customers.length) {
-    CUSTOMERS = seed.customers.map((c, i) => ({ id: c.id || `C${String(i + 1).padStart(3, '0')}`, name: c.name, phone: '', balance: c.balance ?? 0 }));
-  }
-  if (seed.vendors.length) {
-    VENDORS = seed.vendors.map((v, i) => ({ id: v.id || `V${String(i + 1).padStart(3, '0')}`, name: v.name, phone: '', balance: v.balance ?? 0 }));
-  }
-  if (seed.employees?.length) {
-    EMPLOYEES = seed.employees.map((e, i) => ({
-      id: e.id || `E${String(i + 1).padStart(3, '0')}`, name: e.name,
-      payMethod: e.payMethod || 'Hourly', frequency: '', rate: 0, phone: '',
-    }));
-  }
-  if (seed.items?.length) {
-    ITEMS = seed.items.map(i => ({
-      id: i.id || '', desc: i.desc, cls: i.cls || '', price: i.price ?? 0,
-      cost: i.cost ?? 0, onHand: 0, reorder: 0, inactive: false,
-    }));
-  }
+  OPENING_BALANCES = new Map(seed.accounts.filter(a => typeof a.balance === 'number')
+    .map(a => [a.id, Math.round(((a.balance as number) - (moved.get(a.id) ?? 0)) * 100) / 100]));
+  CUSTOMERS = seed.customers.map((c, i) => ({ id: c.id || `C${String(i + 1).padStart(3, '0')}`, name: c.name, phone: '', balance: c.balance ?? 0 }));
+  VENDORS = seed.vendors.map((v, i) => ({ id: v.id || `V${String(i + 1).padStart(3, '0')}`, name: v.name, phone: '', balance: v.balance ?? 0 }));
+  EMPLOYEES = (seed.employees ?? []).map((e, i) => ({
+    id: e.id || `E${String(i + 1).padStart(3, '0')}`, name: e.name,
+    payMethod: e.payMethod || 'Hourly', frequency: '', rate: 0, phone: '',
+  }));
+  ITEMS = (seed.items ?? []).map(i => ({
+    id: i.id || '', desc: i.desc, cls: i.cls || '', price: i.price ?? 0,
+    cost: i.cost ?? 0, onHand: 0, reorder: 0, inactive: false,
+  }));
   COMPANY_INFO = { ...COMPANY_DATA, name: seed.company };
 }
 
@@ -242,14 +262,22 @@ export type DemoCompany = { name: string; address: string; phone: string; fiscal
  *  empty so nothing pretends to be company data the operator did not enter. */
 export function createBlankCompany(info: DemoCompany): void {
   SEEDED = true;
-  ACCOUNTS = [];
-  CUSTOMERS = [];
-  VENDORS = [];
-  ITEMS = [];
-  EMPLOYEES = [];
+  clearCompanyRecords();
   OPENING_BALANCES = new Map();
   COMPANY_INFO = { ...info };
 }
+
+/** Every record that belongs to the open company. Clearing all of them keeps a
+ *  new or imported company from showing the previous company's data. */
+function clearCompanyRecords(): void {
+  ACCOUNTS = []; CUSTOMERS = []; VENDORS = []; ITEMS = []; EMPLOYEES = [];
+  JOBS = []; ASSEMBLY_COMPONENTS = {}; COST_CODES = []; JOB_PHASES = []; TIME_TICKETS = [];
+  BANK_TXNS = []; CUSTOMER_DETAILS = []; VENDOR_DETAILS = [];
+  QUOTES = []; SALES_ORDERS = []; INVOICES = []; RECEIPTS = [];
+  PURCHASE_ORDERS = []; GOODS_RECEIPTS = []; VENDOR_BILLS = []; VENDOR_PAYMENTS = [];
+  PAY_CHECKS = []; PAYROLL_TAX_ROWS = [];
+}
+
 
 
 export type DemoBackup = {
@@ -842,40 +870,40 @@ export type GoodsReceipt = { id: string; po: string; date: string; lines: DocLin
 export type VendorBill = { id: string; vendor: string; invoiceNo: string; date: string; amount: number; po?: string; lines?: DocLine[] };
 export type VendorPayment = { id: string; vendor: string; bill: string; date: string; amount: number; applyId?: string };
 
-export const QUOTES: Quote[] = [
+export let QUOTES: Quote[] = [
   { id: 'Q001', customer: 'C001', date: '2026-12-02', goodThru: '2026-12-31', status: 'Open', lines: [{ item: 'I001', qty: 4, price: 25 }] },
   { id: 'Q002', customer: 'C002', date: '2026-12-04', goodThru: '2026-12-31', status: 'Accepted', lines: [{ item: 'I002', qty: 2, price: 85 }] },
 ];
 
-export const SALES_ORDERS: SalesOrder[] = [
+export let SALES_ORDERS: SalesOrder[] = [
   { id: 'SO001', customer: 'C001', date: '2026-12-03', status: 'Open', lines: [{ item: 'I001', qty: 4, price: 25 }] },
   { id: 'SO002', customer: 'C003', date: '2026-12-04', status: 'Fulfilled', lines: [{ item: 'I005', qty: 10, price: 9.5 }] },
 ];
 
-export const INVOICES: Invoice[] = [
+export let INVOICES: Invoice[] = [
   { id: 'INV001', customer: 'C001', date: '2026-12-04', quote: 'Q001', tax: 6, lines: [{ item: 'I001', qty: 4, price: 25 }] },
   { id: 'INV002', customer: 'C002', date: '2026-12-05', quote: 'Q002', tax: 0, lines: [{ item: 'I002', qty: 2, price: 85 }] },
 ];
 
-export const RECEIPTS: Receipt[] = [
+export let RECEIPTS: Receipt[] = [
   { id: 'R001', customer: 'C001', invoice: 'INV001', date: '2026-12-05', amount: 50 },
 ];
 
-export const PURCHASE_ORDERS: PurchaseOrder[] = [
+export let PURCHASE_ORDERS: PurchaseOrder[] = [
   { id: 'PO001', vendor: 'V001', date: '2026-12-02', status: 'Open', lines: [{ item: 'I001', qty: 20, price: 12 }] },
   { id: 'PO002', vendor: 'V002', date: '2026-12-03', status: 'Received', lines: [{ item: 'I005', qty: 30, price: 4 }] },
 ];
 
-export const GOODS_RECEIPTS: GoodsReceipt[] = [
+export let GOODS_RECEIPTS: GoodsReceipt[] = [
   { id: 'GR001', po: 'PO002', date: '2026-12-04', lines: [{ item: 'I005', qty: 30, price: 4 }] },
 ];
 
-export const VENDOR_BILLS: VendorBill[] = [
+export let VENDOR_BILLS: VendorBill[] = [
   { id: 'BILL001', vendor: 'V001', invoiceNo: 'VINV-101', date: '2026-12-04', amount: 240 },
   { id: 'BILL002', vendor: 'V002', invoiceNo: 'VINV-102', date: '2026-12-05', amount: 120 },
 ];
 
-export const VENDOR_PAYMENTS: VendorPayment[] = [
+export let VENDOR_PAYMENTS: VendorPayment[] = [
   { id: 'PAY001', vendor: 'V001', bill: 'BILL001', date: '2026-12-05', amount: 100 },
 ];
 
@@ -884,14 +912,14 @@ export const invoiceTotal = (inv: Invoice): number => docTotal(inv.lines) + inv.
 export type PayCheck = { date: string; id: string; name: string; gross: number; net: number; cash: string; void?: boolean; payEnd?: string; deductions?: number; checkNo?: string };
 
 // Synthetic payroll stubs. Never real company values.
-export const PAY_CHECKS: PayCheck[] = [
+export let PAY_CHECKS: PayCheck[] = [
   { date: '2026-12-05', id: 'E001', name: 'Synthetic Employee A', gross: 900, net: 810, cash: '1000', payEnd: '2026-12-05', deductions: 90, checkNo: '501' },
   { date: '2026-12-05', id: 'E002', name: 'Synthetic Employee B', gross: 1200, net: 1080, cash: '1000', payEnd: '2026-12-05', deductions: 120, checkNo: '502' },
 ];
 
 export type PayrollTaxRow = { id: string; name: string; quarter: string; gross: number; withholding: number; fica: number };
 
-export const PAYROLL_TAX_ROWS: PayrollTaxRow[] = [
+export let PAYROLL_TAX_ROWS: PayrollTaxRow[] = [
   { id: 'E001', name: 'Synthetic Employee A', quarter: 'Q4 2026', gross: 900, withholding: 90, fica: 68.85 },
   { id: 'E002', name: 'Synthetic Employee B', quarter: 'Q4 2026', gross: 1200, withholding: 120, fica: 91.8 },
 ];
@@ -1013,4 +1041,44 @@ export function documentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBil
   } catch (err) {
     return { reason: err instanceof Error ? err.message : 'Nothing posted.' };
   }
+}
+
+
+// Deep snapshot taken once at module load, before any screen or import mutates a
+// fixture. Selecting the sample company restores exactly this state.
+const SYNTHETIC = JSON.parse(JSON.stringify({
+  ACCOUNTS, CUSTOMERS, VENDORS, ITEMS, EMPLOYEES, JOBS, ASSEMBLY_COMPONENTS, COST_CODES,
+  JOB_PHASES, TIME_TICKETS, PERIODS, BANK_TXNS, CUSTOMER_DETAILS, VENDOR_DETAILS,
+  QUOTES, SALES_ORDERS, INVOICES, RECEIPTS, PURCHASE_ORDERS, GOODS_RECEIPTS,
+  VENDOR_BILLS, VENDOR_PAYMENTS, PAY_CHECKS, PAYROLL_TAX_ROWS, COMPANY_INFO,
+})) as Record<string, any>;
+
+export function restoreSyntheticCompany(): void {
+  ACCOUNTS = structuredClone(SYNTHETIC.ACCOUNTS);
+  CUSTOMERS = structuredClone(SYNTHETIC.CUSTOMERS);
+  VENDORS = structuredClone(SYNTHETIC.VENDORS);
+  ITEMS = structuredClone(SYNTHETIC.ITEMS);
+  EMPLOYEES = structuredClone(SYNTHETIC.EMPLOYEES);
+  JOBS = structuredClone(SYNTHETIC.JOBS);
+  ASSEMBLY_COMPONENTS = structuredClone(SYNTHETIC.ASSEMBLY_COMPONENTS);
+  COST_CODES = structuredClone(SYNTHETIC.COST_CODES);
+  JOB_PHASES = structuredClone(SYNTHETIC.JOB_PHASES);
+  TIME_TICKETS = structuredClone(SYNTHETIC.TIME_TICKETS);
+  PERIODS = structuredClone(SYNTHETIC.PERIODS);
+  BANK_TXNS = structuredClone(SYNTHETIC.BANK_TXNS);
+  CUSTOMER_DETAILS = structuredClone(SYNTHETIC.CUSTOMER_DETAILS);
+  VENDOR_DETAILS = structuredClone(SYNTHETIC.VENDOR_DETAILS);
+  QUOTES = structuredClone(SYNTHETIC.QUOTES);
+  SALES_ORDERS = structuredClone(SYNTHETIC.SALES_ORDERS);
+  INVOICES = structuredClone(SYNTHETIC.INVOICES);
+  RECEIPTS = structuredClone(SYNTHETIC.RECEIPTS);
+  PURCHASE_ORDERS = structuredClone(SYNTHETIC.PURCHASE_ORDERS);
+  GOODS_RECEIPTS = structuredClone(SYNTHETIC.GOODS_RECEIPTS);
+  VENDOR_BILLS = structuredClone(SYNTHETIC.VENDOR_BILLS);
+  VENDOR_PAYMENTS = structuredClone(SYNTHETIC.VENDOR_PAYMENTS);
+  PAY_CHECKS = structuredClone(SYNTHETIC.PAY_CHECKS);
+  PAYROLL_TAX_ROWS = structuredClone(SYNTHETIC.PAYROLL_TAX_ROWS);
+  COMPANY_INFO = structuredClone(SYNTHETIC.COMPANY_INFO);
+  OPENING_BALANCES = new Map();
+  SEEDED = false;
 }
