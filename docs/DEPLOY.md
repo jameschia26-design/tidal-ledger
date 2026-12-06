@@ -89,3 +89,15 @@ Before an approved deployment this application needs:
 
 None of these were changed; this is a checklist for the approval step, not a record of
 work done.
+
+## Fig Tree production values (no secrets here)
+
+- Origin: `https://fig-tree.goodsoil.cc`.
+- Google authorized redirect URI: `https://fig-tree.goodsoil.cc/api/v1/auth/google/callback`.
+- Mail: Brevo API transport, sender name `Fig Tree`, sender address supplied in the
+  secret file.
+- Secret file on this machine: `~/.pi/secrets/figtree-prod.env`, mode 600, outside the
+  repository. It holds the CSRF key, database URL, Brevo key, Google client values and
+  trusted proxy CIDRs. Fill the blanks before deployment; never commit or paste it.
+- Database: the Dokploy application currently has none attached, so deployment also
+  creates a PostgreSQL service and points `SAGE_DATABASE_URL` at it.
