@@ -29,6 +29,7 @@ SEED = {
         {"id": "1100", "desc": "Accounts Receivable", "type": "Accounts Receivable", "balance": 600.0},
         {"id": "3000", "desc": "Owner Capital", "type": "Equity", "balance": -1850.0},
         {"id": "1010", "desc": "Bank Account", "type": "Bank", "balance": 0.0},
+        {"id": "2100", "desc": "Accounts Payable", "type": "Accounts Payable"},
         {"id": "2200", "desc": "Sales Tax Payable", "type": "Sales Tax"},
         {"id": "4000", "desc": "Sales Income", "type": "Income"},
         {"id": "5000", "desc": "Operating Expenses", "type": "Expenses"},
