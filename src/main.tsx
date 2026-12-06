@@ -770,6 +770,7 @@ function App() {
           </div>
         </aside>
       )}
+      <input ref={backupInput} type="file" accept=".ptb" hidden aria-label="Choose a .ptb backup" onChange={e => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (f) void importBackup(f); }} />
       <div className="statusbar" role="contentinfo">
         <span>{seed ? seed.company : company}</span><span className="spacer" /><span>{sessionLabel}</span><button className="link" onClick={() => go({ name: 'settings' })}>Settings</button><button className="link" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}<span>Demo date (fixed): 12/05/26</span><span>Demo period 12 — 12/01/26–12/31/26</span>
       </div>
