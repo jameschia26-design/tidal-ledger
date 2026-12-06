@@ -5,7 +5,7 @@ import Inspector from './Inspector';
 import SignIn from './SignIn';
 import * as auth from './auth';
 import { sessionChecks } from './session-check';
-import { ACCOUNTS, REPORT_GROUPS, SEEDED, applySeed, balances, documentEntry, seedEntries } from './demo';
+import { ACCOUNTS, REPORT_GROUPS, SEEDED, applySeed, balances, createBlankCompany, documentEntry, seedEntries } from './demo';
 import type { JEntry, JLine, LocalSeed, ReportDef, ReportPreset } from './demo';
 import {
   AboutPanel, ChartList, CompanyWorkspace, CustomerDefaultsDialog, CustomerWorkspace, EmployeeWorkspace,
@@ -21,6 +21,8 @@ import { FinanceChargeDialog, VoidExistingChecks } from './modules/finance-dialo
 import { WeeklyTimesheetWindow } from './modules/timesheet';
 import { SelectForPurchaseOrders } from './modules/po-filter';
 import { CashFlowManager } from './modules/cash-flow';
+import { NewCompanyDialog } from './NewCompany';
+import { readPtb } from './ptb';
 
 type MenuItem = { label: string; hint?: string; go?: () => void; sub?: MenuItem[]; sep?: boolean };
 const MENUS: { label: string; items: MenuItem[] }[] = [];
@@ -97,6 +99,9 @@ function App() {
   const [signingOut, setSigningOut] = useState(false);
   const [company, setCompany] = useState<string | null>(null);
   const [openDlg, setOpenDlg] = useState(false);
+  const [newCompany, setNewCompany] = useState(false);
+  const [importMsg, setImportMsg] = useState('');
+  const backupInput = useRef<HTMLInputElement>(null);
   const [coach, setCoach] = useState(true);
   const [seed, setSeed] = useState<{ company: string; balances?: string; employees?: boolean; items?: boolean; entries?: number } | null>(null);
   const [seedVersion, setSeedVersion] = useState(0);
@@ -136,6 +141,27 @@ function App() {
   }, [identity, seed]);
 
   const go = (v: View) => { setView(v); setMenu(null); };
+  const createCompany = (info: { name: string; address: string; phone: string; fiscalYear: string; method: string; posting: string }) => {
+    createBlankCompany(info);
+    setSeed(null); setImportMsg(''); setEntries([]); setCompany(info.name);
+    setSeedVersion(v => v + 1); setNewCompany(false); go({ name: 'business' });
+  };
+  const importBackup = async (file: File) => {
+    setImportMsg('Reading backup…');
+    try {
+      const data = await readPtb(file);
+      const name = file.name.replace(/\.ptb$/i, '').replace(/_/g, ' ').trim() || 'Imported company';
+      applySeed({ company: name, accounts: data.accounts, customers: data.customers, vendors: data.vendors, entries: data.entries });
+      setEntries(data.entries.map((e, i) => ({
+        id: i + 1, date: e.date, ref: e.ref ?? '', memo: e.memo ?? '', posted: true,
+        lines: e.lines.map(l => ({ account: l.account, desc: l.desc, debit: l.debit, credit: l.credit })),
+      })));
+      setSeed({ company: name, balances: 'none', employees: false, items: false, entries: data.entries.length });
+      setCompany(name); setImportMsg(data.note); setSeedVersion(v => v + 1); go({ name: 'business' });
+    } catch (err) {
+      setImportMsg(err instanceof Error ? err.message : 'That backup could not be read.');
+    }
+  };
   const changeIdentity = (next: typeof identity) => {
     const key = (v: typeof identity) => typeof v === 'object' ? `user:${v.sessionBinding}` : v;
     if (key(identityRef.current) !== key(next)) {
@@ -193,7 +219,8 @@ function App() {
         { label: 'Open Previous Company', hint: 'One synthetic company in this preview' },
         { label: 'Open an Existing Company…', go: () => setOpenDlg(true) },
         { label: 'Open a Company as of Date…', hint: 'Not in scope in this preview' },
-        { label: 'New Company…', hint: 'Not in scope in this preview' },
+        { label: 'New Company…', go: () => setNewCompany(true) },
+        { label: 'Import Backup (.ptb)…', go: () => backupInput.current?.click() },
         { label: 'Restore…', hint: 'Backup restore wizard not in scope; use Company > Backup' },
         { label: 'Select Period…', go: () => go({ name: 'company' }) },
         { label: 'Close Company', go: () => { setCompany(null); go({ name: 'business' }); } },
@@ -481,7 +508,19 @@ function App() {
     if (view.name === 'business') {
       return (
         <div>
-          <div className="page-heading"><div className="eyebrow">BUSINESS STATUS</div><h1>Business Status</h1><p>Default page. Fixed demo date Dec 5, 2026; demo period December 2026 (not system date). {SEEDED ? 'Figures come from the imported chart and supplied balances only.' : 'Figures are synthetic.'}</p></div>
+          <section className="hero">
+            <div className="hero-art" aria-hidden="true"><BrandMark size={132} /></div>
+            <div className="hero-copy">
+              <div className="eyebrow">FIG TREE ACCOUNTING</div>
+              <h1>Grow the books with one clear view.</h1>
+              <p>Customers, vendors, banking, payroll and reports in the familiar workflow. {SEEDED ? 'Showing the imported company.' : 'Explore the sample company or start a new company.'}</p>
+              <div className="hero-actions">
+                <button className="btn primary" onClick={() => go({ name: 'customers-home' })}>Start with customers</button>
+                <button className="btn" onClick={() => go({ name: 'journal' })}>Open general journal</button>
+              </div>
+            </div>
+          </section>
+          <div className="page-heading compact"><div className="eyebrow">BUSINESS STATUS</div><h2>Business Status</h2><p>Fixed demo date Dec 5, 2026; demo period December 2026 (not system date). {SEEDED ? 'Figures come from the imported company only.' : 'Figures are synthetic.'}</p></div>
           <div className="status-cards">
             <div className="status-card"><span>{cashLabel}</span><strong>{cashAmount}</strong></div>
             <div className="status-card"><span>Journal entries</span><strong>{entries.length}</strong></div>
@@ -554,7 +593,7 @@ function App() {
     if (view.name === 'jobs') return <JobWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
     if (view.name === 'payroll') return <EmployeeWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
     if (view.name === 'banking') return <ReconcileWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
-    if (view.name === 'company') return <CompanyWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
+    if (view.name === 'company') return <CompanyWorkspace key={`${view.tab ?? 'default'}-${seedVersion}`} initialTab={view.tab} />;
     if (view.name === 'customer-defaults') return <CustomerDefaultsDialog />;
     if (view.name === 'action-items') return <ActionItems />;
     if (view.name === 'payroll-setup') return <PayrollSetupWizard onClose={() => go({ name: 'payroll' })} />;
@@ -600,7 +639,7 @@ function App() {
   if (identity === 'signed-out') return <SignIn message={authMessage} onOperation={active => { operation.current = active; if (active) checks.current?.begin(); else checks.current?.end(); }} onRecheck={() => checks.current?.request(true)} onEnter={user => { checks.current?.invalidate(); setAuthMessage(''); changeIdentity(user); }} onDemo={() => { checks.current?.invalidate(); setAuthMessage(''); changeIdentity('demo'); }} />;
 
   if (view.name === 'settings') return <div className="app-shell" key={seedVersion}>
-    <div className="topmenu"><span className="topmenu-app"><BrandMark size={18} />Fig Tree</span><span className="spacer" /><span className="user-chip">{sessionLabel}</span><button className="menu-btn" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}</div>
+    <div className="topmenu"><button type="button" className="topmenu-app" onClick={() => go({ name: 'business' })} title="Go to the main page"><BrandMark size={20} />Fig Tree</button><span className="spacer" /><span className="user-chip">{sessionLabel}</span><button className="menu-btn" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}</div>
     <main className="content settings-page"><div className="page-heading"><div className="eyebrow">SETTINGS</div><h1>Authentication</h1></div>
       <div className="entry-card"><p><strong>{identity === 'demo' ? 'Demo only — identity not checked for this preview' : authMessage ? 'Session status uncertain' : 'Server session confirmed'}</strong>.</p><p>Sign-in does not protect workspace screens or the local backup inspector. No backend accounting data exists.</p><button className="btn" onClick={() => go({ name: 'business' })}>Back to workspace</button></div>
       {typeof identity === 'object' && <InvitationsCard binding={identity.sessionBinding} onRotated={changeIdentity} />}
@@ -627,9 +666,12 @@ function App() {
           ))}
         </div>
         <div className="session-bar"><span className="user-chip">{sessionLabel}</span><button className="link" onClick={() => go({ name: 'settings' })}>Settings</button><button className="link" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}</div>
-        <StartupScreen onOpen={() => setOpenDlg(true)} onSample={() => setCompany('Synthetic Demo Co. — Dec 2026 (synthetic data only)')} />
+        <StartupScreen onOpen={() => setOpenDlg(true)} onCreate={() => setNewCompany(true)} onSample={() => setCompany('Synthetic Demo Co. — Dec 2026 (synthetic data only)')} />
         <div className="statusbar" role="contentinfo"><span>No company open</span><span className="spacer" /><span>Synthetic data only in this preview</span></div>
         {openDlg && <OpenDialog onClose={() => setOpenDlg(false)} onPick={name => { setCompany(name); setOpenDlg(false); }} />}
+        {importMsg && <div className="alert" role="status" style={{ margin: '10px 16px' }}>{importMsg}</div>}
+        {newCompany && <NewCompanyDialog onClose={() => setNewCompany(false)} onCreate={createCompany} />}
+        <input ref={backupInput} type="file" accept=".ptb" hidden aria-label="Choose a .ptb backup" onChange={e => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (f) void importBackup(f); }} />
       </div>
     );
   }
@@ -689,11 +731,14 @@ function App() {
           <button className="resource-center" onClick={() => go({ name: 'about' })}>Fig Tree Resource Center ▸</button>
         </aside>
         <main className="workarea"><div className="content">
+          {importMsg && <div className="alert" role="status" style={{ marginBottom: 10 }}>{importMsg}</div>}
           {seed && (
             <div className="alert" role="status" style={{ marginBottom: 10 }}>
-              Local seed company: <strong>{seed.company}</strong> — {seed.balances === 'imported'
+              Imported company: <strong>{seed.company}</strong> — {seed.balances === 'imported'
                 ? `chart headings, customers and vendors came from a local backup copy, and account balances came from a list export you supplied; ${seed.entries ? 'dated journal rows' : 'transactions'} ${seed.entries ? 'came from a journal export' : 'are not imported'}.`
-                : 'chart headings, customers and vendors were imported from a local backup copy; balances, dates and transactions are not imported, so figures stay at zero.'}
+                : seed.entries
+                  ? `chart headings, customers and vendors came from a local backup copy, and ${seed.entries} balanced journal entries were decoded from it; opening balances before the earliest entry are not decoded.`
+                  : 'chart headings, customers and vendors were imported from a local backup copy; balances, dates and transactions are not imported, so figures stay at zero.'}
               {' '}{(() => {
                 const imported = [seed.employees ? 'employees' : '', seed.items ? 'items' : '',
                   seed.entries ? `${seed.entries} journal ${seed.entries === 1 ? 'entry' : 'entries'} with dates` : ''].filter(Boolean);

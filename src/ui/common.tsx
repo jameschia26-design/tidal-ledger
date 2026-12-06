@@ -20,13 +20,23 @@ export type PostFilter = 'all' | 'posted' | 'unposted';
 // Startup mirrors c1: brand banner, two primary buttons, then "Other Tasks" actions.
 // Fig Tree mark: one fig leaf over a rounded fruit, drawn inline so it needs no asset pipeline.
 export function BrandMark({ size = 34 }: { size?: number }) {
+  // A fig tree: branching trunk, three leaf clusters, three ripe figs.
   return (
-    <svg className="brand-mark" width={size} height={size} viewBox="0 0 48 48" role="img" aria-label="Fig Tree">
-      <path className="mark-leaf" d="M24 6c9 0 15 6 15 13 0 8-7 12-15 12S9 27 9 19C9 12 15 6 24 6Z" />
-      <path d="M24 6c0 9 0 17 0 25" stroke="#f4f1e8" strokeWidth="1.4" fill="none" opacity=".65" />
-      <path d="M16 12c4 3 6 7 6 12M32 12c-4 3-6 7-6 12" stroke="#f4f1e8" strokeWidth="1.1" fill="none" opacity=".45" />
-      <path d="M24 30v6" stroke="#5d4433" strokeWidth="2.4" strokeLinecap="round" />
-      <path className="mark-fruit" d="M24 33c-4-2-7-1-8 2 4 2 7 1 8-2Z" />
+    <svg className="brand-mark" width={size} height={size} viewBox="0 0 64 64" role="img" aria-label="Fig Tree">
+      <path d="M30 58c0-10 0-18-1-25" stroke="#6b4a34" strokeWidth="4" strokeLinecap="round" fill="none" />
+      <path d="M29 38c-5-4-9-5-13-5M30 33c5-4 8-5 12-5M29 45c-4-3-7-4-10-4" stroke="#6b4a34" strokeWidth="2.6" strokeLinecap="round" fill="none" />
+      <g className="mark-leaf">
+        <path d="M20 15c5-3 9-2 12 2-3 4-8 5-12 2-2-1-2-3 0-4Z" />
+        <path d="M33 10c5-2 9 0 11 5-4 3-9 3-12-1-1-1-1-3 1-4Z" />
+        <path d="M12 24c4-3 9-2 11 2-3 4-8 5-12 2-2-1-2-3 1-4Z" />
+        <path d="M34 21c4-3 9-2 11 2-3 4-8 5-12 2-2-1-2-3 1-4Z" />
+        <path d="M22 28c4-3 9-2 11 2-3 4-8 5-12 2-2-1-2-3 1-4Z" />
+      </g>
+      <g className="mark-fruit">
+        <path d="M19 23c3 0 5 2 5 5s-2 5-5 5-5-2-5-5 2-5 5-5Z" />
+        <path d="M42 18c3 0 5 2 5 5s-2 5-5 5-5-2-5-5 2-5 5-5Z" />
+        <path d="M35 38c3 0 5 2 5 5s-2 5-5 5-5-2-5-5 2-5 5-5Z" />
+      </g>
     </svg>
   );
 }
@@ -36,13 +46,13 @@ export function Wordmark() {
   return <div className="wordmark"><strong>fig</strong><small>TREE</small></div>;
 }
 
-export function StartupScreen({ onOpen, onSample }: { onOpen: () => void; onSample: () => void }) {
+export function StartupScreen({ onOpen, onSample, onCreate }: { onOpen: () => void; onSample: () => void; onCreate: () => void }) {
   return (
     <div className="startup">
       <div className="startup-card">
         <div className="startup-banner"><BrandMark /><Wordmark /><span className="startup-edition">ACCOUNTING</span></div>
         <button className="startup-btn" onClick={onOpen} autoFocus><span aria-hidden="true">▦</span>Open an existing company</button>
-        <button className="startup-btn" disabled title="Not in scope in this preview"><BrandMark size={16} />Create a new company</button>
+        <button className="startup-btn" onClick={onCreate}><BrandMark size={16} />Create a new company</button>
         <div className="startup-other">
           <p>Other Tasks:</p>
           <button className="link" onClick={onSample}>▸ Explore a sample company</button>

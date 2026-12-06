@@ -1,0 +1,48 @@
+import { useState } from 'react';
+import type { DemoCompany } from './demo';
+
+// New Company, first page: the minimum Peachtree asks before creating files.
+// Fig Tree creates the company in this browser session only and says so.
+export function NewCompanyDialog({ onClose, onCreate }: {
+  onClose: () => void;
+  onCreate: (company: DemoCompany) => void;
+}) {
+  const [name, setName] = useState('');
+  const [address, setAddress] = useState('');
+  const [phone, setPhone] = useState('');
+  const [start, setStart] = useState('2027-01-01');
+  const [method, setMethod] = useState('Accrual');
+  const [posting, setPosting] = useState('Real Time');
+  const [error, setError] = useState('');
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) { setError('Company name is required.'); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) { setError('Fiscal year start must be YYYY-MM-DD.'); return; }
+    const [y, m, d] = start.split('-').map(Number);
+    const fiscalYear = `${m}/${d}/${y}`;
+    onCreate({ name: name.trim(), address: address.trim(), phone: phone.trim(), fiscalYear, method, posting });
+  };
+  return (
+    <div className="overlay" onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
+      <form className="dialog" role="dialog" aria-modal="true" aria-labelledby="new-co-title" onSubmit={submit}>
+        <div className="dialog-title" id="new-co-title"><span aria-hidden="true">▦</span>New Company<button type="button" className="x" onClick={onClose} aria-label="Close New Company">✕</button></div>
+        <p><strong>Enter the company details.</strong> Fig Tree creates this company in the browser session only; no file is written to disk.</p>
+        <label className="fld"><span>Company name</span><input value={name} onChange={e => setName(e.target.value)} maxLength={80} autoFocus required /></label>
+        <label className="fld"><span>Address</span><input value={address} onChange={e => setAddress(e.target.value)} maxLength={120} /></label>
+        <label className="fld"><span>Phone</span><input value={phone} onChange={e => setPhone(e.target.value)} maxLength={40} /></label>
+        <label className="fld"><span>Fiscal year start</span><input type="date" value={start} onChange={e => setStart(e.target.value)} required /></label>
+        <label className="fld"><span>Accounting method</span>
+          <select value={method} onChange={e => setMethod(e.target.value)}><option>Accrual</option><option>Cash</option></select>
+        </label>
+        <label className="fld"><span>Posting method</span>
+          <select value={posting} onChange={e => setPosting(e.target.value)}><option>Real Time</option><option>Batch</option></select>
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <div className="row-end">
+          <button className="btn primary" type="submit">Create Company</button>
+          <button className="btn" type="button" onClick={onClose}>Cancel</button>
+        </div>
+      </form>
+    </div>
+  );
+}

@@ -237,6 +237,20 @@ export function userCsv(list: DemoUser[]): string {
 }
 
 export type DemoCompany = { name: string; address: string; phone: string; fiscalYear: string; method: string; posting: string };
+/** Start a blank company in this browser session: no accounts, parties or
+ *  journal. Peachtree would create a starter chart; Fig Tree leaves the lists
+ *  empty so nothing pretends to be company data the operator did not enter. */
+export function createBlankCompany(info: DemoCompany): void {
+  SEEDED = true;
+  ACCOUNTS = [];
+  CUSTOMERS = [];
+  VENDORS = [];
+  ITEMS = [];
+  EMPLOYEES = [];
+  OPENING_BALANCES = new Map();
+  COMPANY_INFO = { ...info };
+}
+
 
 export type DemoBackup = {
   kind: 'figtree-demo-backup'; version: 1; exportedAt: string; note: string;
