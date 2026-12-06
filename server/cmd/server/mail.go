@@ -21,10 +21,10 @@ import (
 
 const mailTimeout = 15 * time.Second
 
-func subject() string { return "Your Sage sign-in code" }
+func subject() string { return "Your Fig Tree sign-in code" }
 
 func body(code string) string {
-	return "Your Sage sign-in code is " + code + ".\r\nIt expires in 10 minutes. If you did not try to sign in, ignore this message.\r\n"
+	return "Your Fig Tree sign-in code is " + code + ".\r\nIt expires in 10 minutes. If you did not try to sign in, ignore this message.\r\n"
 }
 
 // checkAddr rejects anything that is not one plain address (no CR/LF, no display name): header injection guard.

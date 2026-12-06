@@ -42,3 +42,17 @@ task, not claimed here.
 
     cd server && go test -count=1 ./...
     node --test tests/auth-client.mjs tests/frontend-safety.mjs tests/auth-preview.mjs
+
+
+## Live deployment checks (2026-12-06)
+
+- Password step on `https://fig-tree.goodsoil.cc` accepted the provisioned credential and
+  moved the browser to the verification-code step.
+- Brevo delivered the six-digit code (Brevo event `delivered`, subject `Your Fig Tree
+  sign-in code`); the code itself is not recorded anywhere.
+- Google button starts the authorization request with the exact callback
+  `https://fig-tree.goodsoil.cc/api/v1/auth/google/callback`, but Google rejects it with
+  `Error 400: redirect_uri_mismatch` until that URI is registered on the OAuth client.
+- Completing the emailed-code step needs access to the account's mailbox, and completing
+  Google needs a signed-in Google account; neither was available in this environment.
+  Both remain unverified rather than claimed.

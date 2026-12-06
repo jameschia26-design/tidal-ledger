@@ -87,8 +87,7 @@ Before an approved deployment this application needs:
 4. Google OAuth client values and the exact callback URL added in Google's console.
 5. The container port and domain kept in step; health check path `/healthz`.
 
-None of these were changed; this is a checklist for the approval step, not a record of
-work done.
+Deployment performed on 2026-12-06 (evidence below).
 
 ## Fig Tree production values (no secrets here)
 
@@ -101,3 +100,21 @@ work done.
   trusted proxy CIDRs. Fill the blanks before deployment; never commit or paste it.
 - Database: the Dokploy application currently has none attached, so deployment also
   creates a PostgreSQL service and points `SAGE_DATABASE_URL` at it.
+
+
+## Live deployment record (2026-12-06)
+
+- Application `tidal-ledger` updated in place to the image `registry.goodsoil.cc/fig-tree:latest`.
+- PostgreSQL service `fig-tree-db-cqlvc3` (database `figtree`) created and attached; schema
+  migrations ran on first start.
+- Domain `fig-tree.goodsoil.cc` created in Dokploy (container port 8080) and an A record added
+  through Cloudflare to `43.128.79.232`, DNS-only.
+- `https://fig-tree.goodsoil.cc/` returns 200, `/healthz` returns 200, certificate issued by
+  Let's Encrypt for `fig-tree.goodsoil.cc` (valid to 2027-03-06).
+- The served page title is `Fig Tree`; the page contains neither old product name.
+- Brevo accepted and delivered a sign-in code to the provisioned account (delivery event
+  recorded in Brevo on 2026-12-06 21:16 +08:00).
+- Google sign-in currently stops at Google with `Error 400: redirect_uri_mismatch`: the
+  callback `https://fig-tree.goodsoil.cc/api/v1/auth/google/callback` still has to be added
+  to the OAuth client in Google's console. That console is not accessible from this
+  environment, so the callback registration is outstanding.

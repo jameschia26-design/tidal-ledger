@@ -199,7 +199,7 @@ func TestSMTPMailer(t *testing.T) {
 		t.Fatal(err)
 	}
 	msg := <-msgs
-	if !strings.Contains(msg, "To: to@x.test") || !strings.Contains(msg, "424242") || !strings.Contains(msg, "Subject: Your Sage sign-in code") {
+	if !strings.Contains(msg, "To: to@x.test") || !strings.Contains(msg, "424242") || !strings.Contains(msg, "Subject: Your Fig Tree sign-in code") {
 		t.Fatal(msg)
 	}
 	if m.SendLoginCode(context.Background(), "a@x.test\r\nBcc: z@x.test", "1") == nil {
