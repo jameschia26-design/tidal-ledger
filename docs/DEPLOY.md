@@ -56,3 +56,16 @@ curl -fsS http://127.0.0.1:8080/healthz
 ```
 
 Tear down with `docker compose down` (add `-v` to drop the local database volume).
+
+
+## What was verified locally
+
+- `docker build .` completes: one image with the Go server and the built frontend.
+- Running that image against a local PostgreSQL: `/healthz` answers 200, `/` serves the
+  app, `/api/v1/auth/me` answers 401 without a session.
+- The server refuses a non-HTTPS origin at startup, so a local test needs an HTTPS
+  origin string even though the container itself speaks plain HTTP behind the proxy.
+- With `SAGE_PASSWORD_LOGIN=true` and no mail transport, the server logs a warning and
+  keeps password sign-in disabled rather than failing open.
+
+Nothing was deployed; these checks used throwaway containers on this machine.
