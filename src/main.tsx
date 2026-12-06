@@ -452,8 +452,8 @@ function App() {
   }
   // Business documents become posted journal entries; the screen reports the outcome
   // rather than claiming a post that the chart could not carry.
-  function postDocument(kind: 'invoice' | 'receipt' | 'bill' | 'payment', doc: unknown): string {
-    const out = documentEntry(kind, doc as never);
+  function postDocument(kind: 'invoice' | 'receipt' | 'bill' | 'payment', doc: unknown, cashId?: string): string {
+    const out = documentEntry(kind, doc as never, cashId);
     if ('reason' in out) return out.reason;
     addEntry(out.entry);
     return `Posted ${out.entry.ref} to the general journal.`;

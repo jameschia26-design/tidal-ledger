@@ -53,3 +53,21 @@ All offsets below are **observed hypotheses**, not independently verified specif
 - Next steps need either vendor DDF/Btrieve docs or a live Pervasive engine
   against a synthetic company: post known entries, read back raw pages,
   derive encodings from known values (never from private data).
+
+
+## Balance encoding probe (2026-12-06)
+
+A read-only copy of the real backup was probed for balance encodings, using the
+trial-balance figures printed by the reference program as the known answer. The
+synthetic chart in the disposable clone is a 71-byte file (a pointer page, not the
+records), while the real chart is 475,136 bytes.
+
+Sixty accounts with nonzero balances were tested against little-endian integers,
+packed BCD, 32- and 64-bit floats and plain formatted text. Matches were scattered
+single occurrences with no consistent record stride or neighbouring structure, which
+is what coincidental byte sequences look like, not a field array. No encoding matched
+even half the accounts.
+
+Conclusion unchanged: balances are not stored in a form this project can reliably
+read, and the supported route stays the reference program's own list or trial-balance
+export. A decoder built on those scattered hits would be guessing.

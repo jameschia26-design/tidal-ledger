@@ -193,3 +193,17 @@ The clone runs headless with a private VNC socket and no network. Keyboard menu
 navigation is reliable; pointer clicks drift, so prefer `alt-<menu letter>` plus
 arrow keys. Helper: `~/projects/peachtree-vm/vncbridge.py` bridges the socket to
 `127.0.0.1:5901` for `vncdotool`. Navigation only, never save or post.
+
+
+## Reconstructed rather than captured
+
+Two reference screens refuse to display in this build because their bundled service
+is obsolete: Sales/Invoicing and Payroll Entry (p-29, p-65). The cash-account prompt
+these screens raise (p-30, p-64) lists nothing, so its field order cannot be read from
+a live capture either.
+
+Those screens are reconstructed instead of claimed as captured. The evidence is the
+vendor help topics (field inventories under `docs/`) and the dialog/view resources in
+the installed DLLs, read statically from the offline copy. A reconstructed screen is
+marked as such in the app and in this matrix; it reproduces field set and order, not
+observed pixels, and it is not counted as a verified comparison.

@@ -1,3 +1,4 @@
+import { cashAccounts } from '../demo';
 import { useState } from 'react';
 import {
   CUSTOMER_DETAILS, CUSTOMERS, EMPLOYEES, GOODS_RECEIPTS, INVOICES, ITEMS, PURCHASE_ORDERS, QUOTES, RECEIPTS, SALES_ORDERS, VENDOR_BILLS, VENDOR_PAYMENTS,
@@ -109,7 +110,7 @@ function DocHeader({
   );
 }
 
-type PostFn = (kind: 'invoice' | 'receipt', doc: InvoiceX | Receipt) => string;
+type PostFn = (kind: 'invoice' | 'receipt', doc: InvoiceX | Receipt, cashId?: string) => string;
 
 export function SalesWorkspace({ initialTab, onPost }: { initialTab?: string; onPost?: PostFn } = {}) {
   const [tab, setTab] = useState(initialTab ?? 'Quotes');
@@ -118,6 +119,7 @@ export function SalesWorkspace({ initialTab, onPost }: { initialTab?: string; on
   const [invoices, setInvoices] = useState<InvoiceX[]>(INVOICES);
   const [receipts, setReceipts] = useState<Receipt[]>(RECEIPTS);
   const [msg, setMsg] = useState('');
+  const [cash, setCash] = useState(() => cashAccounts()[0]?.id ?? '');
   const docs: SalesPurchDocs = {
     quotes, orders, invoices, receipts,
     pos: PURCHASE_ORDERS, grs: GOODS_RECEIPTS, bills: VENDOR_BILLS, payments: VENDOR_PAYMENTS,
@@ -164,7 +166,7 @@ export function SalesWorkspace({ initialTab, onPost }: { initialTab?: string; on
       {tab === 'Quotes' && <QuoteList quotes={quotes} onAdd={q => setQuotes(ls => [...ls, q])} onToOrder={convertQuote} onToInvoice={convertQuoteDirect} />}
       {tab === 'Sales Orders' && <SalesOrderList orders={orders} onAdd={o => setOrders(ls => [...ls, o])} onToInvoice={convertOrder} />}
       {tab === 'Sales Invoices' && <InvoiceList invoices={invoices} receipts={receipts} onAdd={i => { setInvoices(ls => [...ls, i]); const m = onPost?.('invoice', i); if (m) setMsg(m); }} />}
-      {tab === 'Receive Money' && <ReceiveMoneyPane invoices={invoices} receipts={receipts} onAdd={r => { setReceipts(ls => [...ls, r]); const m = onPost?.('receipt', r); if (m) setMsg(m); }} />}
+      {tab === 'Receive Money' && <ReceiveMoneyPane invoices={invoices} receipts={receipts} cash={cash} onCash={setCash} onAdd={r => { setReceipts(ls => [...ls, r]); const m = onPost?.('receipt', r, cash); if (m) setMsg(m); }} />}
       {tab === 'Apply Receipts' && <ApplyReceiptPane invoices={invoices} receipts={receipts} onAdd={r => setReceipts(ls => [...ls, r])} />}
       {tab === 'Customer Ledgers' && <CustomerLedgerView docs={docs} />}
     </div>
@@ -330,7 +332,7 @@ function InvoiceList({ invoices, receipts, onAdd }: { invoices: InvoiceX[]; rece
 
 /* Receive Money: pick customer, then its open invoices with remaining balance.
    Fig Tree's Pay button fills the whole balance; a partial amount is allowed. */
-function ReceiveMoneyPane({ receipts, invoices, onAdd }: { receipts: Receipt[]; invoices: InvoiceX[]; onAdd: (r: Receipt) => void }) {
+function ReceiveMoneyPane({ receipts, invoices, onAdd, cash, onCash }: { receipts: Receipt[]; invoices: InvoiceX[]; onAdd: (r: Receipt) => void; cash: string; onCash: (id: string) => void }) {
   const [find, setFind] = useState('');
   const [cust, setCust] = useState(CUSTOMERS[0].id);
   const [date, setDate] = useState(TODAY);
@@ -377,6 +379,10 @@ function ReceiveMoneyPane({ receipts, invoices, onAdd }: { receipts: Receipt[]; 
       {saved && <p className="ok" role="status">{saved}</p>}
       <div className="entry-card">
         <h2 className="h2">Receive Money</h2>
+        {cashAccounts().length > 1 && <div className="form"><label className="fld"><span>Cash Account</span>
+          <select aria-label="Cash Account" value={cash} onChange={e => onCash(e.target.value)}>
+            {cashAccounts().map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
+          </select></label></div>}
         <div className="form">
           <label className="fld"><span>Customer ID</span>
             <select value={cust} onChange={e => { setCust(e.target.value); setAmounts({}); }}>
@@ -409,7 +415,7 @@ function ReceiveMoneyPane({ receipts, invoices, onAdd }: { receipts: Receipt[]; 
           <span className="spacer" />
           <button className="btn primary" onClick={save} disabled={open.length === 0}>Record receipt</button>
         </div>
-        <p className="muted">Preview: receipts reduce the invoice balance in this session only. Overpayments stay unapplied; nothing deposits or posts.</p>
+        <p className="muted">Receipts reduce the invoice balance and post to the journal against the chosen cash account. Overpayments stay unapplied; no bank deposit is created.</p>
       </div>
       <table className="grid">
         <thead><tr><th scope="col">Receipt #</th><th scope="col">Customer</th><th scope="col">Invoice</th><th scope="col">Date</th><th scope="col" className="num">Amount</th><th scope="col" className="num">Remaining</th><th scope="col">Applied as</th></tr></thead>
@@ -456,7 +462,7 @@ function ApplyReceiptPane({ invoices, receipts, onAdd }: { invoices: InvoiceX[];
       if (a > 0.004) onAdd({ id: `${applyId}-${i.id}`, customer: cust, invoice: i.id, date, amount: a, applyId });
     }
     setAmounts({}); setErrs([]);
-    setSaved(`Applied ${sum.toFixed(2)} as ${applyId} across ${hit} invoice(s). Session only.`);
+    setSaved(`Applied ${sum.toFixed(2)} as ${applyId} across ${hit} invoice(s). Posted to the general journal.`);
   }
   return (
     <div>

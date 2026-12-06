@@ -6,6 +6,13 @@ look, feel, placement and navigation, not calculation or outcome parity.
 has been performed.** Observations below concern the cited evidence, not
 verified equivalence in the preview. No accounting advice.
 
+Since this matrix began, the preview gained a transaction engine: sales invoices,
+receipts, vendor bills and payments create balanced journal entries against the
+company's own chart, and reports read them. Cash-account selection is available
+where a document credits or debits cash. Screens the reference refuses to open are
+reconstructed from help topics and dialog resources and labelled as reconstructed;
+they are not captured parity.
+
 | Area | Features inventoried | Reports inventoried | Observed behavior | Explicit unknowns | Sources |
 |---|---|---|---|---|---|
 | Startup, company select, restore | Open/Create/convert links; company list/browse; restore wizard screens | None | Restored company opened; trial balance displayed Sep 2026; synthetic fixture Dec 2026 balances displayed | Open/create/convert errors; permissions; restore options/overwrite/failures; version compatibility | INITIAL_PARITY_INVENTORY.md; RESEARCH.md; BACKUP_COMPATIBILITY.md; synthetic-clone-attempt.md |

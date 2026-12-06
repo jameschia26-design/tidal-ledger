@@ -28,6 +28,7 @@ SEED = {
         {"id": "1000", "desc": "Cash", "type": "Cash", "balance": 1250.0},
         {"id": "1100", "desc": "Accounts Receivable", "type": "Accounts Receivable", "balance": 600.0},
         {"id": "3000", "desc": "Owner Capital", "type": "Equity", "balance": -1850.0},
+        {"id": "1010", "desc": "Bank Account", "type": "Bank", "balance": 0.0},
         {"id": "2200", "desc": "Sales Tax Payable", "type": "Sales Tax"},
         {"id": "4000", "desc": "Sales Income", "type": "Income"},
         {"id": "5000", "desc": "Operating Expenses", "type": "Expenses"},
@@ -170,6 +171,32 @@ class SeedReconciliation(unittest.TestCase):
         page.close()
         self.assertIn('INV', text)
         self.assertIn('100.00', text)
+
+    def test_receipt_posts_and_lets_you_pick_the_cash_account(self):
+        page = self.demo()
+        page.get_by_text('Customers & Sales').first.click()
+        page.wait_for_timeout(300)
+        page.locator('.tile', has_text='Sales Invoices').first.click()
+        page.wait_for_timeout(400)
+        page.get_by_label('Line 1 quantity').fill('1')
+        page.get_by_label('Line 1 price').fill('40')
+        page.get_by_role('button', name='Save invoice').click()
+        page.wait_for_timeout(300)
+        page.locator('.tab', has_text='Receive Money').click()
+        page.wait_for_timeout(400)
+        page.get_by_label('Cash Account').select_option('1010')
+        page.get_by_role('button', name='Pay', exact=True).first.click()
+        page.wait_for_timeout(200)
+        page.get_by_role('button', name='Record receipt', exact=True).click()
+        page.wait_for_timeout(400)
+        status = page.locator('.workarea [role=status]').last.inner_text()
+        self.assertIn('Receipt recorded', status)
+        page.get_by_role('button', name='Tasks', exact=True).click()
+        page.get_by_role('menuitem', name='General Journal Entry').first.click()
+        page.wait_for_timeout(400)
+        text = page.locator('.workarea').inner_text()
+        page.close()
+        self.assertIn('R00', text)
 
     def test_item_list_shows_imported_items(self):
         page = self.demo()

@@ -926,6 +926,10 @@ export type PostOutcome = { entry: Omit<JEntry, 'id'> } | { reason: string };
 const byType = (...types: string[]): Account | undefined =>
   ACCOUNTS.find(a => !a.inactive && types.some(t => a.type.toLowerCase() === t.toLowerCase()));
 
+export function cashAccounts(): Account[] {
+  return ACCOUNTS.filter(a => !a.inactive && ['Cash', 'Bank', 'Checking'].includes(a.type));
+}
+
 export function postingAccounts() {
   return {
     cash: byType('Cash', 'Bank', 'Checking'),
@@ -941,7 +945,7 @@ const money = (n: number) => Math.round(n * 100) / 100;
 const itemDesc = (id: string) => ITEMS.find(i => i.id === id)?.desc ?? id;
 
 /** Entry for a business document, or the reason the chart cannot carry it. */
-export function documentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBill | VendorPayment): PostOutcome {
+export function documentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBill | VendorPayment, cashId?: string): PostOutcome {
   const a = postingAccounts();
   const need = (acct: Account | undefined, what: string) => acct ?? (() => { throw new Error(`No ${what} account in this company's chart, so nothing posted.`); })();
   try {
@@ -965,7 +969,7 @@ export function documentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBil
       const r = doc as Receipt;
       const amount = money(r.amount);
       if (amount <= 0) return { reason: 'Receipt amount is zero, so nothing posted.' };
-      const cash = need(a.cash, 'cash');
+      const cash = need(cashId ? ACCOUNTS.find(x => x.id === cashId) : a.cash, 'cash');
       const ar = need(a.ar, 'accounts receivable');
       return { entry: { date: r.date, ref: r.id, memo: `Receipt ${r.id}, invoice ${r.invoice}`, posted: true, lines: [
         { account: cash.id, desc: `Receipt ${r.id}`, debit: amount, credit: 0 },
@@ -987,7 +991,7 @@ export function documentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBil
     const amount = money(p.amount);
     if (amount <= 0) return { reason: 'Payment amount is zero, so nothing posted.' };
     const ap = need(a.ap, 'accounts payable');
-    const cash = need(a.cash, 'cash');
+    const cash = need(cashId ? ACCOUNTS.find(x => x.id === cashId) : a.cash, 'cash');
     return { entry: { date: p.date, ref: p.id, memo: `Payment ${p.id}, bill ${p.bill}`, posted: true, lines: [
       { account: ap.id, desc: `Bill ${p.bill}`, debit: amount, credit: 0 },
       { account: cash.id, desc: `Payment ${p.id}`, debit: 0, credit: amount },
