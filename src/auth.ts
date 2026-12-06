@@ -1,0 +1,109 @@
+export class AuthError extends Error {
+  constructor(message: string, public status = 0) { super(message); }
+}
+
+async function request(path: string, options: RequestInit = {}) {
+  let response: Response;
+  try {
+    const target = path.startsWith('/') ? `/api/v1${path}` : `/api/v1/auth/${path}`;
+    response = await fetch(target, { ...options, credentials: 'same-origin', cache: 'no-store' });
+  } catch {
+    throw new AuthError('Network error. Check your connection and try again.');
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    const retry = response.headers.get('Retry-After');
+    const seconds = retry && /^\d+$/.test(retry) ? Number(retry) : 0;
+    const message = response.status === 429 ? `Too many requests. ${seconds > 0 && seconds <= 3600 ? `Try again in ${seconds} seconds.` : 'Please try again later.'}`
+      : body.error === 'invalid_credentials' ? 'Invalid credentials or code, or code expired. Try again.'
+      : body.error === 'password_login_disabled' ? 'Password sign-in is unavailable.'
+      : body.error === 'google_unavailable' ? 'Google sign-in is unavailable.'
+      : response.status === 403 ? 'Sign-in request rejected. Please try again.'
+      : 'Authentication service unavailable or request failed. Please try again.';
+    throw new AuthError(message, response.status);
+  }
+  try { return await response.json(); } catch { throw new AuthError('Unexpected authentication response. Please try again.'); }
+}
+
+// Sign-in responses set the one shared session cookie. Two tabs finishing at once can
+// overwrite each other's newer session, so every cookie-setting call is serialized
+// across tabs with the origin-wide Web Locks API. Browsers without it fall back to
+// running directly; the server-side generation checks still bound what can be revived.
+const AUTH_LOCK = 'fig-tree-auth';
+type AuthLocks = { request<T>(name: string, run: () => Promise<T>): Promise<T> };
+
+async function serialized<T>(run: () => Promise<T>): Promise<T> {
+  const locks = (globalThis.navigator as { locks?: AuthLocks } | undefined)?.locks;
+  if (!locks?.request) return run();
+  return locks.request(AUTH_LOCK, run);
+}
+
+async function post(path: string, body?: object, headers: Record<string, string> = {}) {
+  // Fetch each time: session cookies can change in another tab or after a redirect.
+  const csrf = await request('csrf');
+  if (typeof csrf.csrf !== 'string' || !csrf.csrf) throw new AuthError('Unexpected authentication response. Please try again.');
+  return request(path, { method: 'POST', headers: { 'X-CSRF-Token': csrf.csrf, ...headers, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+}
+
+export async function session(): Promise<{ email: string; sessionBinding: string } | null> {
+  try {
+    const result = await request('me');
+    if (typeof result.email !== 'string' || !result.email || typeof result.session_binding !== 'string' || !result.session_binding) throw new AuthError('Unexpected authentication response. Please try again.');
+    return { email: result.email, sessionBinding: result.session_binding };
+  } catch (err) {
+    if (err instanceof AuthError && err.status === 401) return null;
+    throw err;
+  }
+}
+export async function login(email: string, password: string) {
+  await serialized(async () => {
+    const result = await post('login', { email, password });
+    if (result.status !== 'code_sent') throw new AuthError('Unexpected authentication response. Please try again.');
+  });
+}
+export async function verify(code: string) {
+  return serialized(async () => {
+    const result = await post('login/verify', { code });
+    if (result.status !== 'signed_in') throw new AuthError('Unexpected authentication response. Please try again.');
+    // Check the newly issued cookie rather than assuming verification established a session.
+    const user = await session();
+    if (!user) throw new AuthError('Session could not be confirmed. Please sign in again.');
+    return user;
+  });
+}
+export async function logout(sessionBinding: string) {
+  if (!sessionBinding) throw new AuthError('Session could not be confirmed. Please recheck it.');
+  await serialized(async () => {
+    const result = await post('logout', undefined, { 'X-Session-Binding': sessionBinding });
+    if (result.status !== 'signed_out') throw new AuthError('Unexpected authentication response. Please try again.');
+  });
+}
+export async function googleStart() {
+  const result = await serialized(() => post('google/start'));
+  let url: URL;
+  try { url = new URL(result.url); } catch { throw new AuthError('Unexpected Google sign-in address.'); }
+  if (url.protocol !== 'https:' || url.hostname !== 'accounts.google.com' || url.port || url.username || url.password) throw new AuthError('Unexpected Google sign-in address.');
+  return url.href;
+}
+
+export type PendingInvitation = { id: string; role: string };
+
+// Invitation acceptance changes privileges, so the server rotates the session and
+// requires the binding of the live session. Tabs race by nature; the rotation lock
+// and the post-accept session re-check keep a stale tab from acting on a dead session.
+export async function pendingInvitations(): Promise<PendingInvitation[]> {
+  const result = await request('/invitations');
+  if (!Array.isArray(result.invitations)) throw new AuthError('Unexpected authentication response. Please try again.');
+  return result.invitations.flatMap((row: unknown) => {
+    const item = row as { id?: unknown; role?: unknown };
+    return typeof item.id === 'string' && item.id ? [{ id: item.id, role: typeof item.role === 'string' ? item.role : '' }] : [];
+  });
+}
+
+export async function acceptInvitation(id: string, sessionBinding: string) {
+  if (!sessionBinding) throw new AuthError('Session could not be confirmed. Please recheck it.');
+  await serialized(() => post(`/invitations/${encodeURIComponent(id)}/accept`, undefined, { 'X-Session-Binding': sessionBinding }));
+  const user = await session();
+  if (!user) throw new AuthError('Session could not be confirmed. Please sign in again.');
+  return user;
+}

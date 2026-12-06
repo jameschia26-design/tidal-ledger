@@ -1,0 +1,498 @@
+import { Fragment, useMemo, useState } from 'react';
+import {
+  ACCOUNTS, ASSEMBLY_COMPONENTS, BANK_TXNS, COMPANY_INFO, COST_CODES, CUSTOMER_DETAILS, CUSTOMERS, DEMO_USERS, EMPLOYEES,
+  GOODS_RECEIPTS, INVOICES, ITEM_CLASSES, ITEMS, JOB_PHASES, JOBS, PAYROLL_TAX_ROWS, PAY_CHECKS, PERIODS, PURCHASE_ORDERS, QUOTES,
+  RECEIPTS, REPORT_GROUPS, SALES_ORDERS, TIME_TICKETS, USER_ROLES, VENDOR_BILLS, VENDOR_DETAILS, VENDOR_PAYMENTS, VENDORS,
+  addDays, agedPayables, agedReceivables, agingCsv, adjustmentCsv, balances, bankTxnCsv, billBalance, billListCsv, buildCsv, buildDemoBackup, cashDisbursementsCsv, cashReceiptsCsv, chartCsv,
+  costCodeCsv, customerLedgerCsv, customerLedgerRows, depositSlipCsv, docSource, docTotal, download, employeeCsv, fmtCell, fmtDate,
+  companyInfoCsv, goodsReceiptListCsv, inventoryValuationCsv, invoiceBalance, invoiceRegisterCsv, invoiceTotal, itemCsv, itemValue, jobCostCsv,
+  jobCostRows, jobCsv, journalCsv, maxDate, parseDemoBackup, partyCsv, payCheckCsv, paymentListCsv, payrollEarningsCsv, payrollTaxCsv,
+  periodCsv, phaseCsv, poListCsv, purchaseJournalCsv, quoteRegisterCsv, receiptListCsv, salesJournalCsv, salesOrderListCsv,
+  serialCsv, stockStatus, stockStatusCsv, timeTicketCsv, trialCsv, userCsv, vendorLedgerCsv, vendorLedgerRows,
+} from '../demo';
+import type { AssemblyBuild, BankTxn, CostCode, DemoBackup, DemoCompany, DemoRole, DemoUser, DepositSlip, DocLine, Employee, GoodsReceipt, Invoice, Item, JEntry, JLine, Job, JobPhase, LedgerRow, Party, PayCheck, PayrollTaxRow, Period, PurchaseOrder, Quote, Receipt, ReportDef, ReportPreset, SalesOrder, SalesPurchDocs, SerialEntry, StockAdjustment, TimeTicket, TrialRow, VendorBill, VendorPayment } from '../demo';
+
+
+import { FindBox } from '../ui/common';
+
+/* Captured window chrome. Placement follows p-43 Maintain Jobs and p-42 Time Tickets;
+   labels, tab order and toolbar order mirror the captures. Values and storage stay
+   synthetic: nothing posts to job cost, invoicing or payroll. */
+
+const HINT = { color: '#7a7666', fontSize: 11, lineHeight: '15px' } as const;
+const SESSION = 'Session-only: this preview stores job ID, description, customer, inactive flag and estimate; everything else on the captured layout clears on reload.';
+
+function TBtn({ icon, label, onClick, disabled, title }: {
+  icon?: string; label: string; onClick?: () => void; disabled?: boolean; title?: string;
+}) {
+  return (
+    <button type="button" className="btn sm" onClick={onClick} disabled={disabled}
+      title={title ?? (onClick ? label : `${label}: shown for placement only in this preview`)}>
+      {icon && <span aria-hidden="true" style={{ marginRight: 4 }}>{icon}</span>}{label}
+    </button>
+  );
+}
+
+function ReportsMenu({ label = 'Reports ▾', items }: { label?: string; items: { label: string; csv: () => void }[] }) {
+  return (
+    <details style={{ position: 'relative' }}>
+      <summary className="btn sm" style={{ cursor: 'pointer', listStyle: 'none' }} title="Captured Reports control: this preview offers CSV downloads only">{label}</summary>
+      <div style={{ position: 'absolute', zIndex: 5, right: 0, minWidth: 200, background: '#fff', border: '1px solid #b9c6b4', borderRadius: 4, padding: 4, display: 'grid', gap: 2 }}>
+        {items.map(i => <button key={i.label} type="button" className="btn sm" onClick={i.csv}>{i.label}</button>)}
+      </div>
+    </details>
+  );
+}
+
+/* ---------- captured chrome for p-43 / p-42 (inline: this file owns no stylesheet) ---------- */
+
+const JW: Record<string, React.CSSProperties> = {
+  win: { border: '1px solid #6b7d68', borderRadius: '6px 6px 0 0', margin: '12px 0 18px', background: '#f4f1e6', font: '12px Tahoma, Verdana, sans-serif', color: '#1c2733', overflow: 'hidden' },
+  title: { display: 'flex', alignItems: 'center', gap: 8, background: 'linear-gradient(#3c5c44,#2c4632)', color: '#fff', padding: '4px 8px', fontWeight: 700 },
+  tbBtn: { marginLeft: 4, border: '1px solid #dfeade', background: '#dceadb', color: '#1f3325', width: 16, height: 14, lineHeight: '11px', fontSize: 9, cursor: 'default', padding: 0 },
+  caption: { background: '#e9e4d2', borderBottom: '1px solid #b9b3a0', textAlign: 'center', fontWeight: 700, fontSize: 13, padding: '2px 0', color: '#3b3a33' },
+  menu: { display: 'flex', gap: 14, padding: '2px 10px', borderBottom: '1px solid #b9b3a0', background: '#f4f1e6', fontSize: 12 },
+};
+
+function Win({ title, bar, caption, onClose, children }: {
+  title: string; bar: React.ReactNode; caption?: string; onClose?: () => void; children: React.ReactNode;
+}) {
+  return (
+    <section style={JW.win} aria-label={title}>
+      <div style={JW.title}>
+        <span aria-hidden="true">❖</span><span>{title}</span>
+        <span style={{ flex: 1 }} />
+        <button type="button" style={JW.tbBtn} disabled aria-label="Minimize" title="Preview: windows sit inside the page; there is nothing to minimise">_</button>
+        <button type="button" style={JW.tbBtn} disabled aria-label="Maximize" title="Preview: windows sit inside the page; there is nothing to maximise">▢</button>
+        <button type="button" style={JW.tbBtn} disabled={!onClose} onClick={onClose} aria-label="Close"
+          title={onClose ? 'Close: collapse this window on screen; nothing is stored' : 'Preview: use the toolbar Close or the module tabs'}>✕</button>
+      </div>
+      <div style={JW.menu} aria-hidden="true">
+        {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} title="In-window menus are shown for placement only; the app menu bar above carries the working commands">{m}</span>)}
+      </div>
+      <div role="toolbar" aria-label={`${title} toolbar`} style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap', padding: '4px 8px', borderBottom: '1px solid #b9b3a0' }}>{bar}</div>
+      {caption && <div style={JW.caption}>{caption}</div>}
+      {children}
+    </section>
+  );
+}
+
+/* ---------- job fields (p-43) ---------- */
+
+const JOB_FIELDS = ['startDate', 'endDate', 'supervisor', 'jobAddress', 'city', 'state', 'zip', 'country', 'jobType', 'po', 'pct',
+  'secondContact', 'specialInstr', 'sitePhone', 'contractDate', 'workPhone', 'notes'];
+const BLANK_JOB: Record<string, string> = Object.fromEntries(JOB_FIELDS.map(k => [k, '']));
+const JOB_TYPES = ['', 'Commercial', 'Residential', 'Service', 'Other'];
+const JOB_CUSTOM: [string, string][] = [['secondContact', '1. Second Contact'], ['specialInstr', '2. Special Instruct.'],
+  ['sitePhone', '3. Site Phone #'], ['contractDate', '4. Contract Date'], ['workPhone', '5. Work Phone #']];
+const JOB_NOTE = 'This tab was not captured in the reference window. The panel shows a session-only placeholder rather than guessed fields; the captured tab order is kept.';
+
+export function JobWorkspace({ initialTab }: { initialTab?: string } = {}) {
+  const [tab, setTab] = useState<'Jobs' | 'Phases' | 'Tickets' | 'Cost'>((initialTab as 'Jobs' | 'Phases' | 'Tickets' | 'Cost') ?? 'Jobs');
+  const [jobs, setJobs] = useState<Job[]>(JOBS);
+  const [sel, setSel] = useState(JOBS[0].id);
+  const [find, setFind] = useState('');
+  const shown = jobs.filter(j => !find || `${j.id} ${j.desc} ${j.customer}`.toLowerCase().includes(find.toLowerCase()));
+  const job = jobs.find(j => j.id === sel) ?? jobs[0];
+  return (
+    <div>
+      <div className="page-heading"><div className="eyebrow">MAINTAIN</div><h1>Maintain Jobs</h1><p>Jobs, phases, time tickets and job cost. Synthetic data, session only.</p></div>
+      <div className="rtoolbar" role="tablist" aria-label="Job sections">
+        {(['Jobs', 'Phases', 'Tickets', 'Cost'] as const).map(t => (
+          <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'btn primary' : 'btn'} onClick={() => setTab(t)}>{t}</button>
+        ))}
+      </div>
+      {tab === 'Jobs' && (
+        <div>
+          <div className="rtoolbar">
+            <FindBox find={find} onFind={setFind} />
+            <span className="muted">Select job, then maintain details below.</span>
+            <span className="spacer" />
+            <button className="btn" onClick={() => download('job-list.csv', jobCsv(shown))}>Export CSV</button>
+          </div>
+          <table className="grid" id="job-list">
+            <thead><tr><th scope="col">Job ID</th><th scope="col">Description</th><th scope="col">Customer ID</th><th scope="col">Status</th><th scope="col" className="num">Estimated expenses</th><th scope="col" className="num">Actual expenses</th><th scope="col"><span className="vh">Maintain</span></th></tr></thead>
+            <tbody>
+              {shown.map(j => <tr key={j.id} className={j.id === sel ? 'group-row' : undefined}><td>{j.id}</td><td>{j.desc}</td><td>{j.customer || '—'}</td><td>{j.status}</td><td className="num">{j.estimate.toFixed(2)}</td><td className="num">{j.actual.toFixed(2)}</td><td><button className="btn sm" aria-label={`Maintain ${j.id}`} onClick={() => setSel(j.id)}>Maintain</button></td></tr>)}
+              {shown.length === 0 && <tr><td colSpan={7}>No jobs match. Clear the Find box.</td></tr>}
+            </tbody>
+          </table>
+          <JobMaintain key={job.id} job={job} jobIds={jobs.map(j => j.id)} onPick={setSel}
+            onSave={p => { setJobs(ls => (ls.some(x => x.id === p.id) ? ls.map(x => (x.id === p.id ? p : x)) : [...ls, p])); }} />
+        </div>
+      )}
+      {tab === 'Phases' && <PhasePane />}
+      {tab === 'Tickets' && <TicketPane onClose={() => setTab('Jobs')} />}
+      {tab === 'Cost' && <JobCostPane jobs={jobs} />}
+    </div>
+  );
+}
+
+function PhasePane() {
+  const [phases, setPhases] = useState<JobPhase[]>(JOB_PHASES);
+  const [job, setJob] = useState(JOBS[0].id);
+  const [code, setCode] = useState(COST_CODES[0].code);
+  const [desc, setDesc] = useState('');
+  const [estimate, setEstimate] = useState('');
+  const [err, setErr] = useState('');
+  const shown = phases.filter(p => p.job === job);
+  function add() {
+    const v = Number(estimate);
+    if (!desc.trim() || !(v >= 0)) { setErr('Enter a description and a non-negative estimate.'); return; }
+    setPhases(ls => [...ls, { id: `${job}-${String(ls.length + 1).padStart(2, '0')}`, job, code, desc: desc.trim(), estimate: v, actual: 0 }]);
+    setDesc(''); setEstimate(''); setErr('');
+  }
+  return (
+    <div>
+      <div className="form">
+        <label className="fld"><span>Job</span><select value={job} onChange={e => setJob(e.target.value)}>{JOBS.map(j => <option key={j.id} value={j.id}>{j.id} — {j.desc}</option>)}</select></label>
+        <label className="fld"><span>Cost code</span><select value={code} onChange={e => setCode(e.target.value)}>{COST_CODES.map(c => <option key={c.code} value={c.code}>{c.code} — {c.desc}</option>)}</select></label>
+        <label className="fld"><span>Phase description</span><input value={desc} onChange={e => setDesc(e.target.value)} /></label>
+        <label className="fld"><span>Estimate</span><input className="num" type="number" min="0" step="0.01" value={estimate} onChange={e => setEstimate(e.target.value)} /></label>
+      </div>
+      {err && <p className="err" role="alert">{err}</p>}
+      <div className="row-end"><button className="btn primary" onClick={add}>Add phase</button><span className="spacer" /><button className="btn" onClick={() => download(`phases-${job}.csv`, phaseCsv(shown))}>Export CSV</button></div>
+      <h2 className="h2">Phases for {job}</h2>
+      <table className="grid">
+        <thead><tr><th scope="col">Phase ID</th><th scope="col">Cost code</th><th scope="col">Description</th><th scope="col" className="num">Estimated expenses</th><th scope="col" className="num">Actual expenses</th></tr></thead>
+        <tbody>
+          {shown.map(p => <tr key={p.id}><td>{p.id}</td><td>{p.code}</td><td>{p.desc}</td><td className="num">{p.estimate.toFixed(2)}</td><td className="num">{p.actual.toFixed(2)}</td></tr>)}
+          {shown.length === 0 && <tr><td colSpan={5}>No phases for this job. Add one above.</td></tr>}
+        </tbody>
+      </table>
+      <p className="muted">Phases save in this session only. Synthetic data. Cost code maintenance, detailed estimates and retainage are not in scope in this preview.</p>
+    </div>
+  );
+}
+
+function TicketPane({ onClose }: { onClose?: () => void } = {}) {
+  const [tickets, setTickets] = useState<TimeTicket[]>(TIME_TICKETS);
+  const [date, setDate] = useState('2026-12-05');
+  const [employee, setEmployee] = useState(EMPLOYEES[0].id);
+  const [job, setJob] = useState(JOBS[0].id);
+  const [hours, setHours] = useState('');
+  const [desc, setDesc] = useState('');
+  const [whose, setWhose] = useState<'Employee' | 'Vendor'>('Employee');
+  const [appliedTo, setAppliedTo] = useState('To a Customer Invoice');
+  const [customer, setCustomer] = useState(JOBS[0].customer);
+  const [activity, setActivity] = useState(ITEMS[1].id);
+  const [timeMode, setTimeMode] = useState<'Enter time' | 'Calculate time'>('Enter time');
+  const [billingStatus, setBillingStatus] = useState('Billable');
+  const [billingType, setBillingType] = useState('Employee Rate');
+  const [payLevel, setPayLevel] = useState('');
+  const [err, setErr] = useState('');
+  const [info, setInfo] = useState('');
+  const nextId = `T${String(tickets.reduce((n, t) => Math.max(n, Number(t.id.replace(/\D/g, '')) || 0), 0) + 1).padStart(3, '0')}`;
+  const emp = EMPLOYEES.find(e => e.id === employee);
+  const act = ITEMS.find(i => i.id === activity);
+  const rate = billingType === 'Employee Rate' ? (emp?.rate ?? 0) : billingType === 'Activity Rate' ? (act?.price ?? 0) : 0;
+  const amount = (Number(hours) || 0) * rate;
+  function add() {
+    const h = Number(hours);
+    if (!(h > 0) || h > 24) { setErr('Enter hours between 0 and 24.'); return; }
+    if (!desc.trim()) { setErr('Enter a description.'); return; }
+    setTickets(ls => [...ls, { id: nextId, date, employee, job, hours: h, desc: desc.trim() }]);
+    setHours(''); setDesc(''); setErr('');
+    setInfo(`Ticket ${nextId} added for this session only. The customer, activity, billing and payroll fields were not stored with it.`);
+  }
+  function blank() {
+    setDate('2026-12-05'); setHours(''); setDesc(''); setErr('');
+    setInfo('Blank ticket ready. Save adds it to the session list below.');
+  }
+  return (
+    <Win title="Time Tickets" caption="Time Tickets" onClose={onClose} bar={<>
+        <TBtn icon="✕" label="Close" onClick={onClose} disabled={!onClose}
+          title={onClose ? 'Close this window and go back to the Jobs tab' : 'Preview: this window is a tab; use the module tabs above to leave it'} />
+        <TBtn icon="✚" label="New" onClick={blank} title="Start a blank ticket in this session" />
+        <TBtn icon="▤" label="List" onClick={() => document.getElementById('ticket-list')?.scrollIntoView({ block: 'start' })} title="Scroll to the ticket list below" />
+        <TBtn icon="🗓" label="Timesheet" disabled title="Preview: the weekly timesheet (daily entries grouped per employee) is not modelled; tickets are entered and listed on this tab" />
+        <TBtn icon="💾" label="Save" onClick={add} title="Save this ticket into the session list; hours must be over 0 and up to 24, and a description is required" />
+        <TBtn icon="✕" label="Delete" disabled title="Preview: tickets cannot be deleted; the session list is append-only" />
+        <TBtn icon="🗒" label="Note" disabled title="Preview: ticket notes are not stored; use Invoice description" />
+        <ReportsMenu items={[{ label: 'Time ticket register (CSV)', csv: () => download('time-tickets.csv', timeTicketCsv(tickets)) }]} />
+        <TBtn icon="📎" label="Attachments" disabled title="Preview: attachments are not supported" />
+        <TBtn icon="?" label="Help" disabled title="Preview: no help file ships with this demo" />
+        <span className="spacer" />
+        <button type="button" className="btn sm" disabled title="Preview: tickets are append-only here; the list below shows every ticket">‹</button>
+        <button type="button" className="btn sm" disabled title="Preview: tickets are append-only here; the list below shows every ticket">›</button>
+      </>}>
+      <div className="criteria" role="status" style={{ display: 'flex', gap: 24, flexWrap: 'wrap', fontWeight: 700 }}>
+        <span>Ticket Number: {nextId}</span>
+        <span>Has this ticket been applied to an invoice? No</span>
+      </div>
+      <fieldset style={{ border: '1px solid #9aa59a', padding: '10px 12px', margin: '10px 0 0' }}>
+        <legend style={{ fontSize: 12, fontWeight: 700, padding: '0 4px' }}>Whose Time Is To Be Billed?</legend>
+        <div className="form">
+          <div className="fld">
+            <div style={{ display: 'flex', gap: 12 }}>
+              <label className="check"><input type="radio" name="ticket-whose" checked={whose === 'Employee'} onChange={() => setWhose('Employee')} />Employee</label>
+              <label className="check" title="Preview: vendor time tickets are not modelled; a saved ticket always records the employee"><input type="radio" name="ticket-whose" checked={whose === 'Vendor'} onChange={() => setWhose('Vendor')} />Vendor</label>
+            </div>
+          </div>
+          <label className="fld"><span>*Employee ID</span><select value={employee} onChange={e => setEmployee(e.target.value)}>{EMPLOYEES.map(x => <option key={x.id} value={x.id}>{x.id}</option>)}</select></label>
+          <label className="fld"><span>Employee name</span><input value={emp?.name ?? ''} readOnly /></label>
+        </div>
+        {whose === 'Vendor' && <p style={HINT}>Vendor time is captured in the reference window but not modelled here; the saved ticket still records the employee.</p>}
+      </fieldset>
+      <fieldset style={{ border: '1px solid #9aa59a', padding: '10px 12px', margin: '10px 0 0' }}>
+        <legend style={{ fontSize: 12, fontWeight: 700, padding: '0 4px' }}>Why Is This Ticket Being Recorded?</legend>
+        <div className="form">
+          <label className="fld"><span>To be applied</span><select value={appliedTo} onChange={e => setAppliedTo(e.target.value)} title="Session-only: nothing is applied to an invoice or job in this preview"><option>To a Customer Invoice</option><option>To a Job</option></select></label>
+          <label className="fld"><span>*Customer ID</span><select value={customer} onChange={e => setCustomer(e.target.value)} title="Session-only: the ticket stores the job, not the customer"><option value="">— none —</option>{CUSTOMERS.map(c => <option key={c.id} value={c.id}>{c.id}</option>)}</select></label>
+          <label className="fld"><span>Customer name</span><input value={CUSTOMERS.find(c => c.id === customer)?.name ?? ''} readOnly /></label>
+        </div>
+      </fieldset>
+      <fieldset style={{ border: '1px solid #9aa59a', padding: '10px 12px', margin: '10px 0 0' }}>
+        <legend style={{ fontSize: 12, fontWeight: 700, padding: '0 4px' }}>Ticket Details</legend>
+        <div className="form">
+          <label className="fld"><span>*Activity Item</span><select value={activity} onChange={e => setActivity(e.target.value)} title="Session-only: the ticket stores the description, not the activity item">{ITEMS.map(i => <option key={i.id} value={i.id}>{i.id} — {i.desc}</option>)}</select></label>
+          <label className="fld"><span>Activity name</span><input value={act?.desc ?? ''} readOnly /></label>
+          <label className="fld fld-wide"><span>Invoice description</span>
+            <textarea value={desc} onChange={e => setDesc(e.target.value)} rows={5}
+              style={{ padding: 7, border: '1px solid #b9c6b4', borderRadius: 4, font: 'inherit' }} />
+          </label>
+          <label className="fld"><span>Job</span><select aria-label="Job" value={job} onChange={e => { setJob(e.target.value); setCustomer(JOBS.find(j => j.id === e.target.value)?.customer ?? ''); }}>{JOBS.map(j => <option key={j.id} value={j.id}>{j.id} — {j.desc}</option>)}</select></label>
+        </div>
+      </fieldset>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 16, alignItems: 'start' }}>
+      <fieldset style={{ border: '1px solid #9aa59a', padding: '10px 12px', margin: '10px 0 0' }}>
+        <legend style={{ fontSize: 12, fontWeight: 700, padding: '0 4px' }}>Time Details</legend>
+        <div className="form">
+          <label className="fld"><span>*Ticket date</span><input type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} /></label>
+          <div className="fld">
+            <div style={{ display: 'flex', gap: 12 }}>
+              <label className="check"><input type="radio" name="ticket-time" checked={timeMode === 'Enter time'} onChange={() => setTimeMode('Enter time')} />Enter time</label>
+              <label className="check"><input type="radio" name="ticket-time" checked={timeMode === 'Calculate time'} onChange={() => setTimeMode('Calculate time')} />Calculate time</label>
+            </div>
+          </div>
+          <label className="fld"><span>Duration</span><input className="num" type="number" min="0" max="24" step="0.25" value={hours} onChange={e => setHours(e.target.value)} /></label>
+          <div className="fld"><span>Timer</span>
+            <button type="button" className="btn sm" disabled title="Preview: no running timer is wired; type the duration">Start Timer</button>
+          </div>
+        </div>
+        {timeMode === 'Calculate time' && <p style={HINT}>The captured Calculate time control is not wired; type the duration directly.</p>}
+      </fieldset>
+      <fieldset style={{ border: '1px solid #9aa59a', padding: '10px 12px', margin: '10px 0 0' }}>
+        <legend style={{ fontSize: 12, fontWeight: 700, padding: '0 4px' }}>Billing Details</legend>
+        <div className="form">
+          <label className="fld"><span>Billing status</span><select value={billingStatus} onChange={e => setBillingStatus(e.target.value)} title="Session-only: billing status is not stored with the ticket">{['Billable', 'Non-Billable', 'No Charge', 'Hold'].map(o => <option key={o}>{o}</option>)}</select></label>
+          <label className="fld"><span>Billing type</span><select value={billingType} onChange={e => setBillingType(e.target.value)} title="Session-only: billing type is not stored with the ticket">{['Employee Rate', 'Activity Rate', 'Override', 'Flat Fee'].map(o => <option key={o}>{o}</option>)}</select></label>
+          <label className="fld"><span>Billing rate</span><input className="num" value={rate.toFixed(2)} readOnly title="Session-only: derived from the selected employee or activity; not stored" /></label>
+          <label className="fld"><span>Unit duration</span><input className="num" value="1.00" readOnly title="Session-only: units are not stored with the ticket" /></label>
+          <label className="fld"><span>Billing amount</span><input className="num" value={amount.toFixed(2)} readOnly title="Session-only: calculated for display; not stored and not posted to invoicing" /></label>
+        </div>
+        <p style={HINT}>Billing fields are a preview calculation only. The saved ticket keeps date, employee, job, hours and description; nothing posts to invoicing.</p>
+      </fieldset>
+      </div>
+      <fieldset style={{ border: '1px solid #9aa59a', padding: '10px 12px', margin: '10px 0 0' }}>
+        <legend style={{ fontSize: 12, fontWeight: 700, padding: '0 4px' }}>Payroll Details</legend>
+        <div className="form">
+          <label className="fld"><span>Pay level</span><select value={payLevel} onChange={e => setPayLevel(e.target.value)} title="Session-only: the pay level is not stored with the ticket"><option value="">— none —</option><option>Level 1</option><option>Level 2</option></select></label>
+          <div className="fld"><span>Payroll</span>
+            <label className="check" title="Preview: tickets are not posted to payroll, so nothing is applied"><input type="checkbox" disabled />Has this ticket been applied to Payroll?</label>
+          </div>
+        </div>
+      </fieldset>
+      {err && <p className="err" role="alert">{err}</p>}
+      {info && <p className="ok" role="status">{info}</p>}
+      <div className="row-end"><button className="btn primary" onClick={add}>Add ticket</button><span className="spacer" /><button className="btn" onClick={() => download('time-tickets.csv', timeTicketCsv(tickets))}>Export CSV</button></div>
+      <h2 className="h2" id="ticket-list">Time tickets</h2>
+      <table className="grid">
+        <thead><tr><th scope="col">Ticket</th><th scope="col">Date</th><th scope="col">Employee</th><th scope="col">Job</th><th scope="col" className="num">Hours</th><th scope="col">Description</th></tr></thead>
+        <tbody>
+          {tickets.map(t => <tr key={t.id}><td>{t.id}</td><td>{t.date}</td><td>{t.employee}</td><td>{t.job}</td><td className="num">{t.hours.toFixed(2)}</td><td>{t.desc}</td></tr>)}
+          {tickets.length === 0 && <tr><td colSpan={6}>No time tickets. Add one above.</td></tr>}
+        </tbody>
+      </table>
+      <p className="muted">Tickets save in this session only. Synthetic data. The captured customer, activity, billing, payroll and timesheet controls are shown for placement; their values are not stored and nothing posts to payroll, invoicing or job cost.</p>
+    </Win>
+  );
+}
+function JobCostPane({ jobs }: { jobs: Job[] }) {
+  const [tickets] = useState<TimeTicket[]>(TIME_TICKETS);
+  const rows = jobCostRows(jobs, tickets, EMPLOYEES);
+  return (
+    <div>
+      <div className="rtoolbar"><span className="muted">Estimates vs actuals with ticket hours valued at employee rates. Synthetic.</span><span className="spacer" /><button className="btn" onClick={() => download('job-cost.csv', jobCostCsv(rows))}>Export CSV</button></div>
+      <table className="grid">
+        <thead><tr><th scope="col">Job</th><th scope="col">Description</th><th scope="col" className="num">Estimate</th><th scope="col" className="num">Actual</th><th scope="col" className="num">Ticket hrs</th><th scope="col" className="num">Ticket value</th></tr></thead>
+        <tbody>
+          {rows.map(r => <tr key={r.job}><td>{r.job}</td><td>{r.desc}</td><td className="num">{r.estimate.toFixed(2)}</td><td className="num">{r.actual.toFixed(2)}</td><td className="num">{r.ticketHours.toFixed(2)}</td><td className="num">{r.ticketValue.toFixed(2)}</td></tr>)}
+          {rows.length === 0 && <tr><td colSpan={6}>No jobs. Maintain one on the Jobs tab.</td></tr>}
+        </tbody>
+      </table>
+      <p className="muted">Placement mirrors Fig Tree's job cost reporting entry point; ticket postings do not feed actual expenses in this preview.</p>
+    </div>
+  );
+}
+
+export function JobMaintain({ job, onSave, jobIds, onPick }: {
+  job: Job; onSave: (j: Job) => void; jobIds?: string[]; onPick?: (id: string) => void;
+}) {
+  const ids = jobIds ?? [];
+  const [open, setOpen] = useState(true);
+  const [draftId, setDraftId] = useState(job.id);
+  const [desc, setDesc] = useState(job.desc);
+  const [customer, setCustomer] = useState(job.customer);
+  const [inactive, setInactive] = useState(job.status === 'Closed');
+  const [estimate, setEstimate] = useState(String(job.estimate));
+  const [usePhases, setUsePhases] = useState(false);
+  const [f, setF] = useState<Record<string, string>>(() => ({
+    ...BLANK_JOB, pct: job.estimate > 0 ? ((job.actual / job.estimate) * 100).toFixed(2) : '0.00',
+  }));
+  const [tab, setTab] = useState<'General' | 'Estimated Expenses & Revenue' | 'Notes'>('General');
+  const [msg, setMsg] = useState('');
+  const [bad, setBad] = useState(false);
+  const set = (k: string, v: string) => setF(s => ({ ...s, [k]: v }));
+  const phases = JOB_PHASES.filter(p => p.job === job.id);
+  const tickets = TIME_TICKETS.filter(t => t.job === job.id);
+  const costs = jobCostRows([job], tickets, EMPLOYEES)[0];
+  const comboIds = ids.includes(draftId) ? ids : [...ids, draftId].filter(Boolean);
+
+  function blank() {
+    const top = ids.reduce((n, id) => Math.max(n, Number(id.replace(/\D/g, '')) || 0), 0);
+    setDraftId(`J${String(top + 1).padStart(3, '0')}`);
+    setDesc(''); setCustomer(''); setInactive(false); setEstimate('0'); setUsePhases(false);
+    setF({ ...BLANK_JOB }); setTab('General'); setBad(false);
+    setMsg('Blank job ready. Save adds it to the session list; nothing is written to a database.');
+  }
+  function save(alsoNew = false) {
+    const v = Number(estimate);
+    if (!draftId.trim() || !desc.trim() || !(v >= 0)) { setBad(true); setMsg('Enter a job ID, a description and a non-negative estimated expense before saving.'); return; }
+    onSave({ ...job, id: draftId.trim(), desc: desc.trim(), customer, status: inactive ? 'Closed' : 'Open', estimate: v });
+    setBad(false);
+    if (alsoNew) blank();
+    else setMsg(`Saved ${draftId.trim()} for this preview screen only — lost on leaving the screen or reload.`);
+  }
+  function step(d: number) {
+    if (!ids.length || !onPick) return;
+    const i = Math.max(ids.indexOf(job.id), 0);
+    const next = ids[(i + d + ids.length) % ids.length];
+    if (next && next !== job.id) onPick(next);
+  }
+
+  if (!open) {
+    return (
+      <section className="entry-card" aria-label="Maintain Jobs (closed)">
+        <p className="muted">Maintain Jobs closed.</p>
+        <button className="btn" onClick={() => setOpen(true)}>Reopen Maintain Jobs</button>
+      </section>
+    );
+  }
+
+  const panel = { background: '#f7f5ea', border: '1px solid #9aa59a', padding: '10px 12px' };
+
+  return (
+    <Win title="Maintain Jobs" caption="Maintain Jobs" onClose={() => setOpen(false)} bar={<>
+        <TBtn icon="✕" label="Close" onClick={() => setOpen(false)} title="Close this window; the job list above stays open" />
+        <TBtn icon="✚" label="New" onClick={blank} title="Start a blank job record in this session" />
+        <TBtn icon="▤" label="List" onClick={() => document.getElementById('job-list')?.scrollIntoView({ block: 'start' })} title="Scroll to the job list above" />
+        <TBtn icon="💾" label="Save" onClick={() => save()} />
+        <TBtn icon="💾" label="Save & New" onClick={() => save(true)} title="Save this job, then start a blank one" />
+        <TBtn icon="✕" label="Delete" disabled title="Preview: deletion is not wired; jobs come from the session fixture list" />
+        <TBtn icon="⇄" label="Change ID" disabled title="Change ID is disabled until the record is saved to a database, as captured" />
+        <ReportsMenu items={[
+          { label: 'Job cost (CSV)', csv: () => download(`job-${job.id}-cost.csv`, jobCostCsv([costs])) },
+          { label: 'Phases (CSV)', csv: () => download(`job-${job.id}-phases.csv`, phaseCsv(phases)) },
+          { label: 'Job list (CSV)', csv: () => download('job-list.csv', jobCsv(JOBS)) },
+        ]} />
+        <TBtn icon="📎" label="Attachments" disabled title="Preview: attachments are not supported" />
+        <TBtn icon="?" label="Help" disabled title="Preview: no help file ships with this demo" />
+      </>}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 24, rowGap: 8, padding: '10px 12px' }}>
+        <div style={{ display: 'grid', rowGap: 8, alignContent: 'start' }}>
+        <div className="fld"><span>*Job ID:</span>
+          <div style={{ display: 'flex', gap: 4 }}>
+            <select value={draftId} aria-label="Job ID"
+              onChange={e => { const id = e.target.value; if (comboIds.includes(id) && id !== draftId) { setDraftId(id); if (ids.includes(id)) onPick?.(id); } }}
+              title={onPick ? 'Lookup: choose another job from this session list' : 'Preview: this window shows the job selected in the list above'}>
+              {comboIds.map(id => <option key={id} value={id}>{id}</option>)}
+            </select>
+            <button type="button" className="btn sm" disabled title="Preview: the combo is the lookup; free-text job search is not wired">▾</button>
+            <button type="button" className="btn sm" onClick={() => step(-1)} disabled={!onPick || ids.length < 2}
+              title={onPick ? 'Previous job in this session' : 'Preview: pick another job in the list above'}>‹</button>
+            <button type="button" className="btn sm" onClick={() => step(1)} disabled={!onPick || ids.length < 2}
+              title={onPick ? 'Next job in this session' : 'Preview: pick another job in the list above'}>›</button>
+          </div>
+        </div>
+        <label className="fld"><span>Description:</span><input value={desc} onChange={e => setDesc(e.target.value)} /></label>
+        <label className="check" style={{ marginLeft: 24 }}
+          title="Preview: phases always show on the Phases tab; this flag is not stored"><input type="checkbox" checked={usePhases} onChange={e => setUsePhases(e.target.checked)} />Use phases to track job in more detail</label>
+        </div>
+        <div style={{ display: 'grid', rowGap: 8, alignContent: 'start' }}>
+        <label className="fld"><span>Start Date:</span><input type="date" value={f.startDate} onChange={e => set('startDate', e.target.value)} title="Session-only: job dates are not stored in this preview" /></label>
+        <label className="fld"><span>End Date:</span><input type="date" value={f.endDate} onChange={e => set('endDate', e.target.value)} title="Session-only: job dates are not stored in this preview" /></label>
+        <label className="check"><input type="checkbox" checked={inactive} onChange={e => setInactive(e.target.checked)} />Inactive</label>
+        </div>
+      </div>
+      <div className="tabs" role="tablist" aria-label="Maintain Jobs sections">
+        {(['General', 'Estimated Expenses & Revenue', 'Notes'] as const).map(t => (
+          <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'tab active' : 'tab'} onClick={() => setTab(t)}>{t}</button>
+        ))}
+      </div>
+      {msg && <p className={bad ? 'err' : 'ok'} role={bad ? 'alert' : 'status'}>{msg}</p>}
+      {tab === 'General' && <div style={panel}>
+        <div className="form">
+          <label className="fld"><span>Supervisor</span><input value={f.supervisor} onChange={e => set('supervisor', e.target.value)} title="Session-only: the supervisor is not stored" /></label>
+          <label className="fld"><span>For Customer</span><select value={customer} onChange={e => setCustomer(e.target.value)}><option value="">— none —</option>{CUSTOMERS.map(c => <option key={c.id} value={c.id}>{c.id} — {c.name}</option>)}</select></label>
+          <label className="fld"><span>Job Address</span><input value={f.jobAddress} onChange={e => set('jobAddress', e.target.value)} title="Session-only: the job address is not stored" /></label>
+          <div className="fld"><span>City, ST, Zip</span>
+            <div style={{ display: 'flex', gap: 4 }}>
+              <input aria-label="City" value={f.city} onChange={e => set('city', e.target.value)} style={{ flex: 2 }} title="Session-only: not stored" />
+              <input aria-label="State" value={f.state} onChange={e => set('state', e.target.value)} style={{ flex: 1 }} title="Session-only: not stored" />
+              <input aria-label="Zip" value={f.zip} onChange={e => set('zip', e.target.value)} style={{ flex: 1 }} title="Session-only: not stored" />
+            </div>
+          </div>
+          <label className="fld"><span>Country</span><input value={f.country} onChange={e => set('country', e.target.value)} title="Session-only: not stored" /></label>
+          <label className="fld"><span>Job Type</span><select value={f.jobType} onChange={e => set('jobType', e.target.value)} title="Session-only: the job type is not stored">{JOB_TYPES.map(t => <option key={t} value={t}>{t || '— none —'}</option>)}</select></label>
+          <label className="fld"><span>PO Number</span><input value={f.po} onChange={e => set('po', e.target.value)} title="Session-only: the PO number is not stored" /></label>
+          <label className="fld"><span>Percent Complete</span><input className="num" type="number" min="0" max="100" step="0.01" value={f.pct} onChange={e => set('pct', e.target.value)} title="Session-only: percent complete is not stored; the default is actual over estimated expenses" /></label>
+          <div className="fld"><span>Beginning balances</span>
+            <button type="button" className="btn sm" disabled title="Preview: jobs open with zero beginning balances; beginning-balance entry is not stored and does not post to the general ledger">Job Beginning Balances</button>
+          </div>
+        </div>
+        <section className="entry-card" aria-label="Customizable Fields" style={{ margin: '12px 0 0', background: '#fbf9f3' }}>
+          <h3 style={{ margin: '0 0 8px', fontSize: 13 }}>Customizable Fields</h3>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 24, rowGap: 8 }}>
+            {[JOB_CUSTOM.slice(0, 3), JOB_CUSTOM.slice(3)].map((col, i) => (
+              <div key={i} style={{ display: 'grid', rowGap: 8, alignContent: 'start' }}>
+                {col.map(([k, label]) => (
+                  <label className="fld" key={k}><span>{label}</span><input value={f[k]} onChange={e => set(k, e.target.value)} title="Session-only: custom field values are not stored" /></label>
+                ))}
+              </div>
+            ))}
+          </div>
+          <button type="button" className="link" disabled title="Preview: custom-field labels cannot be changed; the five captured labels are fixed">Customize these fields for your business</button>
+        </section>
+      </div>}
+      {tab === 'Estimated Expenses & Revenue' && <div style={panel}>
+        <div className="form">
+          <label className="fld"><span>Estimated expenses</span><input className="num" type="number" min="0" step="0.01" value={estimate} onChange={e => setEstimate(e.target.value)} /></label>
+          <label className="fld"><span>Actual expenses (synthetic preview; not from postings)</span><input value={job.actual.toFixed(2)} readOnly /></label>
+          <label className="fld"><span>Estimated revenue</span><input value="—" readOnly title="Preview: no revenue estimate is modelled or stored" /></label>
+        </div>
+        <p style={HINT}>This tab was not captured in the reference window. The estimate field, phase roll-up and cost summary are carried over from this preview.</p>
+        <table className="grid"><thead><tr><th scope="col">Phase</th><th scope="col">Cost code</th><th scope="col">Description</th><th scope="col" className="num">Estimated expenses</th><th scope="col" className="num">Actual expenses</th></tr></thead><tbody>
+          {phases.map(p => <tr key={p.id}><td>{p.id}</td><td>{p.code}</td><td>{p.desc}</td><td className="num">{p.estimate.toFixed(2)}</td><td className="num">{p.actual.toFixed(2)}</td></tr>)}
+          {!phases.length && <tr><td colSpan={5}>No synthetic phases for this job.</td></tr>}
+        </tbody></table>
+        <div className="status-cards">
+          <div className="status-card"><span>Estimated expenses</span><strong>{costs.estimate.toFixed(2)}</strong></div>
+          <div className="status-card"><span>Actual expenses</span><strong>{costs.actual.toFixed(2)}</strong></div>
+          <div className="status-card"><span>Ticket hours</span><strong>{costs.ticketHours.toFixed(2)}</strong></div>
+          <div className="status-card"><span>Illustrative ticket value</span><strong>{costs.ticketValue.toFixed(2)}</strong></div>
+        </div>
+      </div>}
+      {tab === 'Notes' && <div style={panel}>
+        <p style={HINT}>{JOB_NOTE}</p>
+        <label className="fld"><span>Notes (session-only placeholder)</span>
+          <textarea value={f.notes} onChange={e => set('notes', e.target.value)} rows={5} style={{ padding: 7, border: '1px solid #b9c6b4', borderRadius: 4, font: 'inherit' }} />
+        </label>
+      </div>}
+      <p className="muted">{SESSION}</p>
+    </Win>
+  );
+}
+
+/* ---------- sales: quotes, orders, invoices, receipts, customer ledgers ---------- */
+

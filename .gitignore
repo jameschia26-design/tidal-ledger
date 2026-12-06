@@ -1,0 +1,23 @@
+node_modules/
+dist/
+.pi/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+# Company backups, databases and exports must not enter the repository.
+*.[pP][tT][bB]
+*.[dD][aA][tT]
+*.[dD][dD][fF]
+*.[cC][sS][vV]
+*.[zZ][iI][pP]
+# Vendor-derived help metadata: not redistributable without permission.
+docs/help_topic_titles.csv
+docs/report_topic_candidates.csv
+docs/REPORT_TOPIC_METADATA.md
+
+# Local seed import: real company data, never commit or publish
+/public/seed.local.json
+/public/seed*.json
+tests/company-name.local

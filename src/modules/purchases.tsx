@@ -1,0 +1,576 @@
+import { useState } from 'react';
+import type { CSSProperties } from 'react';
+import { ACCOUNTS, GOODS_RECEIPTS, JOBS, PURCHASE_ORDERS, VENDOR_BILLS, VENDOR_DETAILS, VENDOR_PAYMENTS, VENDORS, ITEMS, addDays, billBalance, billListCsv, docTotal, download, fmtDate, goodsReceiptListCsv, paymentListCsv, poListCsv } from '../demo';
+import type { DocLine, GoodsReceipt, PurchaseOrder, SalesPurchDocs, VendorBill, VendorPayment } from '../demo';
+import { VendorLedgerView } from './ar';
+import { LineDraft, LineEditor, blankDocLine, docLinesOf } from './sales';
+import { FindBox } from '../ui/common';
+
+export function PurchaseWorkspace({ initialTab }: { initialTab?: string } = {}) {
+  const [tab, setTab] = useState(initialTab ?? 'Purchase Orders');
+  const [pos, setPos] = useState<PurchaseOrder[]>(PURCHASE_ORDERS);
+  const [grs, setGrs] = useState<GoodsReceipt[]>(GOODS_RECEIPTS);
+  const [bills, setBills] = useState<VendorBill[]>(VENDOR_BILLS);
+  const [payments, setPayments] = useState<VendorPayment[]>(VENDOR_PAYMENTS);
+  const docs: SalesPurchDocs = { quotes: [], orders: [], invoices: [], receipts: [], pos, grs, bills, payments };
+  function receivedFor(poId: string, item: string) { return grs.filter(g => g.po === poId).flatMap(g => g.lines).filter(l => l.item === item).reduce((n, l) => n + l.qty, 0); }
+  function convertPo(po: PurchaseOrder) {
+    if (bills.some(b => b.po === po.id)) { setTab('Vendor Bills'); return; }
+    const id = `BILL${String(bills.length + 1).padStart(3, '0')}`;
+    const lines = po.lines.map(l => ({ ...l }));
+    setBills(ls => [...ls, { id, vendor: po.vendor, invoiceNo: `PO-${po.id}`, date: '2026-12-05', amount: docTotal(lines), po: po.id, lines }]);
+    if (po.lines.every(l => receivedFor(po.id, l.item) >= l.qty)) setPos(ls => ls.map(x => (x.id === po.id ? { ...x, status: 'Received' } : x)));
+    setTab('Vendor Bills');
+  }
+  return <div>
+    <div className="page-heading"><div className="eyebrow">TASKS</div><h1>Vendors &amp; Purchases</h1><p>Preview with synthetic data. Changes stay in this session and are lost on reload; nothing posts.</p></div>
+    <div className="taskmap" aria-label="Vendors and purchases tasks">
+      {[
+        [['Purchase Orders', 'Enter a purchase order']],
+        [['Receive Inventory', 'Receive inventory on a purchase order']],
+        [['Vendor Bills', 'Enter bills and purchases']],
+        [['Pay Bills', 'Select invoices for payment'], ['Apply Payment', 'Apply payment to invoices']],
+        [['Vendor Ledgers', 'Review vendor activity']],
+      ].map((row, i) => <div className="taskrow" key={i}>
+        {row.map(([label, sub]) => <button className="tile" key={label} aria-current={label === tab ? 'page' : undefined} onClick={() => setTab(label)}><span className="tile-label">{label}</span><span className="tile-sub">{sub}</span><span className="tile-arrow" aria-hidden="true">▾</span></button>)}
+      </div>)}
+    </div>
+    <p className="muted" aria-live="polite">Current task: <strong>{tab}</strong></p>
+    {tab === 'Purchase Orders' && <PurchaseOrderList pos={pos} grs={grs} billed={bills.map(b => b.po ?? '')} onAdd={p => setPos(ls => [...ls, p])} onToBill={convertPo} />}
+    {tab === 'Receive Inventory' && <ReceiveGoodsList grs={grs} pos={pos} onAdd={g => setGrs(ls => [...ls, g])} onToBill={convertPo} />}
+    {tab === 'Vendor Bills' && <VendorBillList bills={bills} payments={payments} onAdd={b => setBills(ls => [...ls, b])} />}
+    {tab === 'Pay Bills' && <PayBillList payments={payments} bills={bills} onAdd={p => setPayments(ls => [...ls, p])} />}
+    {tab === 'Apply Payment' && <ApplyPaymentPane bills={bills} payments={payments} onAdd={p => setPayments(ls => [...ls, p])} />}
+    {tab === 'Vendor Ledgers' && <VendorLedgerView docs={docs} />}
+  </div>;
+}
+
+function PurchaseOrderList({ pos, grs, billed, onAdd, onToBill }: { pos: PurchaseOrder[]; grs: GoodsReceipt[]; billed: string[]; onAdd: (p: PurchaseOrder) => void; onToBill: (p: PurchaseOrder) => void }) {
+  const [find, setFind] = useState(''); const [listOpen, setListOpen] = useState(true); const [closed, setClosed] = useState(false);
+  const [vendor, setVendor] = useState(VENDORS[0].id); const [number, setNumber] = useState('');
+  const [date, setDate] = useState('2026-12-05'); const [goodThru, setGoodThru] = useState(addDays('2026-12-05', 30));
+  const [terms, setTerms] = useState(''); const [shipVia, setShipVia] = useState(SHIP_VIA[0]);
+  const [discount, setDiscount] = useState('0.00'); const [ap, setAp] = useState('2100');
+  const [soNo, setSoNo] = useState(''); const [custInvNo, setCustInvNo] = useState('');
+  const [closePo, setClosePo] = useState(false); const [dropShip, setDropShip] = useState(false);
+  const [shipSource, setShipSource] = useState('mail');
+  const [ship, setShip] = useState(() => shipFor(vendor));
+  const [lines, setLines] = useState<RcvLine[]>([blankRcv()]);
+  const [errs, setErrs] = useState<string[]>([]); const [warn, setWarn] = useState('');
+
+  const vd = VENDOR_DETAILS.find(v => v.id === vendor); const vName = VENDORS.find(v => v.id === vendor)?.name ?? '';
+  const receivedOn = (item: string) => grs.filter(g => g.po === number.trim()).flatMap(g => g.lines).filter(l => l.item === item).reduce((n, l) => n + l.qty, 0);
+  const total = lines.reduce((n, l) => n + (Number(l.qty) || 0) * (Number(l.price) || 0), 0);
+  const shown = pos.filter(p => !find || `${p.id} ${p.vendor}`.toLowerCase().includes(find.toLowerCase()));
+  const idx = VENDORS.findIndex(v => v.id === vendor);
+  const step = (n: number) => pickVendor(VENDORS[(idx + n + VENDORS.length) % VENDORS.length].id);
+
+  function shipFor(id: string) {
+    const d = VENDOR_DETAILS.find(v => v.id === id);
+    return { name: VENDORS.find(v => v.id === id)?.name ?? '', line1: d?.address ?? '', line2: '', city: '', state: '', zip: '', country: 'United States' };
+  }
+  function pickVendor(id: string) { setVendor(id); setTerms(''); setShip(shipFor(id)); setShipSource('mail'); setErrs([]); setWarn(''); }
+  function setLine(i: number, patch: Partial<RcvLine>) { setLines(ls => ls.map((l, n) => (n === i ? { ...l, ...patch } : l))); }
+  function pickItem(i: number, id: string) { const it = ITEMS.find(x => x.id === id); setLine(i, { item: id, desc: it?.desc ?? '', price: it ? String(it.cost || it.price) : '' }); }
+  function reset() {
+    setNumber(''); setDate('2026-12-05'); setGoodThru(addDays('2026-12-05', 30)); setDiscount('0.00'); setSoNo(''); setCustInvNo('');
+    setClosePo(false); setDropShip(false); setLines([blankRcv()]); setErrs([]); setWarn('');
+  }
+  function save() {
+    const e: string[] = []; const id = number.trim() || `PO${String(pos.length + 1).padStart(3, '0')}`;
+    if (pos.some(p => p.id === id)) e.push(`Purchase order ${id} already exists.`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(goodThru)) e.push('Good thru must be YYYY-MM-DD.');
+    if (!Number.isFinite(Number(discount)) || Number(discount) < 0) e.push('Discount must be zero or more.');
+    const out: DocLine[] = [];
+    lines.forEach((l, i) => {
+      const q = Number(l.qty), price = Number(l.price);
+      if (!l.item) { if (l.qty || l.price || l.desc) e.push(`Line ${i + 1}: choose an item or clear the row.`); return; }
+      if (!Number.isFinite(q) || q <= 0) { e.push(`Line ${i + 1} (${l.item}): quantity must be more than zero.`); return; }
+      if (!Number.isFinite(price) || price < 0) { e.push(`Line ${i + 1} (${l.item}): unit price must be zero or more.`); return; }
+      out.push({ item: l.item, qty: q, price });
+    });
+    if (!out.length && !e.length) e.push('Enter a quantity on at least one line.');
+    setErrs(e); if (e.length) { setWarn(''); return; }
+    onAdd({ id, vendor, date, status: 'Open', lines: out });
+    setNumber(''); setLines([blankRcv()]); setDiscount('0.00'); setErrs([]);
+    setWarn(`Purchase order ${id} saved to this session. Nothing posts and inventory does not change.`);
+  }
+
+  return <div>
+    {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
+    {warn && <p className="ok" role="status">{warn}</p>}
+    <section style={S.win} aria-label="Purchase Orders">
+      <div style={S.title}>
+        <span aria-hidden="true">▤</span><span>Purchase Orders</span><span style={{ flex: 1 }} />
+        <button style={S.tbBtn} disabled aria-label="Minimize" title="Preview: the window sits inside the page; there is nothing to minimise">_</button>
+        <button style={S.tbBtn} disabled aria-label="Maximize" title="Preview: the window sits inside the page; there is nothing to maximise">▢</button>
+        <button style={S.tbBtn} onClick={() => setClosed(c => !c)} aria-label={closed ? 'Restore' : 'Close'} title={closed ? 'Reopen the purchase order window' : 'Close the purchase order window; saved orders stay listed below'}>{closed ? '▣' : '✕'}</button>
+      </div>
+      <div style={S.menus} aria-label="Purchase order menus">
+        {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} style={S.menu} title="In-window menus are shown for placement only; the app menu bar above carries the working commands">{m}</span>)}
+      </div>
+      <div style={S.bar} role="toolbar" aria-label="Purchase Orders toolbar">
+        <TBtn icon="✖" label="Close" onClick={() => setClosed(true)} title="Close the purchase order window; saved orders stay listed below" />
+        <TBtn icon="▤" label="New" onClick={reset} title="Clear the form for a new purchase order" />
+        <TBtn icon="▦" label="List" onClick={() => setListOpen(o => !o)} caret title={listOpen ? 'Hide the saved order list below the window' : 'Show the saved order list below the window'} />
+        <TBtn icon="▣" label="Save" onClick={save} title="Record this purchase order in the session" />
+        <TBtn icon="🖨" label="Print" disabled title="Print: purchase order forms are printed from Reports & Forms in this preview" />
+        <TBtn icon="✉" label="E-mail" disabled title="E-mail: sending is not available in this preview" />
+        <TBtn icon="🗑" label="Delete" disabled title="Delete: no saved purchase order can be selected in this preview; saved orders are read-only" />
+        <TBtn icon="✓" label="Row" onClick={() => setLines(ls => [...ls, blankRcv()])} title="Add a line to the order grid" />
+        <TBtn icon="⇄" label="AutoFill" disabled title="AutoFill: filling the grid from another order is not in scope in this preview" />
+        <TBtn icon="✎" label="Note" disabled title="Note: purchase order notes are not stored in this preview" />
+        <TBtn icon="⚖" label="Journal" disabled title="Journal: nothing posts, so there is no journal entry to inspect" />
+        <TBtn icon="⚑" label="Event" disabled title="Event: events are not recorded in this preview" />
+        <TBtn icon="▭" label="Layout" disabled caret title="Layout: layout templates are not editable in this preview" />
+        <TBtn icon="🖨" label="Reports" disabled caret title="Reports: orders are not printable in this preview; use Reports & Forms" />
+        <TBtn icon="?" label="Help" disabled title="Help: captured help topics are not wired into this window" />
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: 8, alignItems: 'center', padding: '4px 10px', borderBottom: '1px solid #b9b3a0', background: '#e9e4d2' }}>
+        <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+          <label htmlFor="po-vendor">Vendor ID:</label>
+          <div style={{ display: 'grid', gridTemplateColumns: '110px 20px', gap: 2 }}>
+            <select id="po-vendor" style={S.inp} value={vendor} onChange={e => pickVendor(e.target.value)}>{VENDORS.map(v => <option key={v.id} value={v.id}>{v.id}</option>)}</select>
+            <button type="button" style={{ ...S.inp, width: 20, padding: 0 }} disabled title="Lookup: the vendor list above is the whole session list, so no separate lookup dialog is needed" aria-label="Vendor lookup">⌕</button>
+          </div>
+        </div>
+        <span style={{ fontWeight: 700, fontSize: 13, padding: '0 10px', color: '#3b3a33' }}>Purchase Order</span>
+        <div style={{ display: 'flex', gap: 2, marginLeft: 'auto' }}>
+          <button type="button" style={{ ...S.inp, width: 16, height: 15, padding: 0 }} onClick={() => step(-1)} aria-label="Previous vendor record" title="Previous vendor record">‹</button>
+          <button type="button" style={{ ...S.inp, width: 16, height: 15, padding: 0 }} onClick={() => step(1)} aria-label="Next vendor record" title="Next vendor record">›</button>
+        </div>
+      </div>
+      {closed ? <div style={{ ...S.foot, padding: '14px 10px' }}>Window closed. <button className="btn sm" onClick={() => setClosed(false)}>Reopen</button> Orders already saved in this session remain listed below.</div> : <div style={S.body}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) 200px', gap: 8, alignItems: 'start' }}>
+          <fieldset style={S.box}>
+            <legend style={S.legend}>Remit to:</legend>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 2 }}>
+              <select style={{ ...S.inp, width: 110, height: 18 }} value="mail" disabled title="Remit to always uses the vendor's mailing address in this preview; edit the vendor in Maintain Vendors">
+                <option value="mail">Mail To</option>
+              </select>
+            </div>
+            {([['Name', vName], ['Address Line 1', vd?.address ?? ''], ['Address Line 2', '']] as const).map(([label, value]) => (
+              <div key={label} style={{ display: 'grid', gridTemplateColumns: '74px 1fr', gap: 4, alignItems: 'center', marginBottom: 2 }}>
+                <span style={S.cellLabel}>{label}</span>
+                <input style={S.inp} value={value} readOnly title="Remit to comes from the vendor record; read-only here" aria-label={`Remit to ${label}`} />
+              </div>
+            ))}
+            <div style={{ display: 'grid', gridTemplateColumns: '74px 1fr 22px 52px 26px 1fr', gap: 4, alignItems: 'center', marginBottom: 2 }}>
+              <span style={S.cellLabel}>City</span><input style={S.inp} value="" readOnly title="Remit to comes from the vendor record; read-only here" aria-label="Remit to City" />
+              <span style={{ ...S.cellLabel, paddingRight: 0 }}>St</span><input style={S.inp} value="" readOnly title="Remit to comes from the vendor record; read-only here" aria-label="Remit to State" />
+              <span style={{ ...S.cellLabel, paddingRight: 0 }}>Zip</span><input style={S.inp} value="" readOnly title="Remit to comes from the vendor record; read-only here" aria-label="Remit to Zip" />
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '74px 1fr', gap: 4, alignItems: 'center' }}>
+              <span style={S.cellLabel}>Country</span><input style={S.inp} value="United States" readOnly title="Remit to comes from the vendor record; read-only here" aria-label="Remit to Country" />
+            </div>
+          </fieldset>
+
+          <fieldset style={S.box}>
+            <legend style={S.legend}>Ship to:</legend>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 2 }}>
+              <select style={{ ...S.inp, width: 110, height: 18 }} value={shipSource} aria-label="Ship to address source" title="Choose whose address fills the Ship to block"
+                onChange={e => { setShipSource(e.target.value); setShip(e.target.value === 'remit' ? { name: vName, line1: vd?.address ?? '', line2: '', city: '', state: '', zip: '', country: 'United States' } : e.target.value === 'blank' ? { name: '', line1: '', line2: '', city: '', state: '', zip: '', country: '' } : shipFor(vendor)); }}>
+                <option value="mail">Mail To</option><option value="remit">Same as remit to</option><option value="blank">Blank</option>
+              </select>
+            </div>
+            {([['name', 'Name'], ['line1', 'Address Line 1'], ['line2', 'Address Line 2']] as const).map(([k, label]) => (
+              <div key={k} style={{ display: 'grid', gridTemplateColumns: '74px 1fr', gap: 4, alignItems: 'center', marginBottom: 2 }}>
+                <span style={S.cellLabel}>{label}</span>
+                <input style={S.inp} value={ship[k]} aria-label={`Ship to ${label}`} onChange={e => setShip(s => ({ ...s, [k]: e.target.value }))} />
+              </div>
+            ))}
+            <div style={{ display: 'grid', gridTemplateColumns: '74px 1fr 22px 52px 26px 1fr', gap: 4, alignItems: 'center', marginBottom: 2 }}>
+              <span style={S.cellLabel}>City</span><input style={S.inp} value={ship.city} aria-label="Ship to City" onChange={e => setShip(s => ({ ...s, city: e.target.value }))} />
+              <span style={{ ...S.cellLabel, paddingRight: 0 }}>St</span><input style={S.inp} value={ship.state} aria-label="Ship to State" onChange={e => setShip(s => ({ ...s, state: e.target.value }))} />
+              <span style={{ ...S.cellLabel, paddingRight: 0 }}>Zip</span><input style={S.inp} value={ship.zip} aria-label="Ship to Zip" onChange={e => setShip(s => ({ ...s, zip: e.target.value }))} />
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '74px 1fr', gap: 4, alignItems: 'center' }}>
+              <span style={S.cellLabel}>Country</span><input style={S.inp} value={ship.country} aria-label="Ship to Country" onChange={e => setShip(s => ({ ...s, country: e.target.value }))} />
+            </div>
+          </fieldset>
+
+          <div style={{ display: 'grid', gap: 6 }}>
+            <label style={{ display: 'grid', gridTemplateColumns: '56px 1fr 20px', gap: 4, alignItems: 'center' }}><span style={S.cellLabel}>Date:</span><input style={S.inp} type="date" value={date} onChange={e => setDate(e.target.value)} aria-label="Date" /><span aria-hidden="true" title="Use the native date picker">📅</span></label>
+            <label style={{ display: 'grid', gridTemplateColumns: '56px 1fr 20px', gap: 4, alignItems: 'center' }}><span style={S.cellLabel}>Good thru:</span><input style={S.inp} type="date" value={goodThru} onChange={e => setGoodThru(e.target.value)} aria-label="Good thru" /><span aria-hidden="true" title="Use the native date picker">📅</span></label>
+            <label style={{ display: 'grid', gridTemplateColumns: '56px 1fr', gap: 4, alignItems: 'center' }}><span style={S.cellLabel}>PO No.:</span><input style={S.inp} value={number} onChange={e => setNumber(e.target.value)} aria-label="PO No." /></label>
+            <label style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 }}><input type="checkbox" checked={closePo} onChange={e => setClosePo(e.target.checked)} />Close PO</label>
+            <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={dropShip} onChange={e => setDropShip(e.target.checked)} />Drop ship</label>
+          </div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 0.8fr 0.9fr 1fr 1.1fr', gap: 8, marginTop: 8 }}>
+          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Customer SO No.</span><input style={S.inp} value={soNo} onChange={e => setSoNo(e.target.value)} aria-label="Customer SO No." /></label>
+          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Customer invoice No.</span><input style={S.inp} value={custInvNo} onChange={e => setCustInvNo(e.target.value)} aria-label="Customer Invoice No." /></label>
+          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Discount amount</span><input className="num" style={S.inp} value={discount} onChange={e => setDiscount(e.target.value)} aria-label="Discount amount" /></label>
+          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Terms</span><select style={S.inp} value={terms} onChange={e => setTerms(e.target.value)} aria-label="Terms">{[...new Set([terms, ...TERMS])].map(t => <option key={t}>{t}</option>)}</select></label>
+          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Ship via</span><select style={S.inp} value={shipVia} onChange={e => setShipVia(e.target.value)} aria-label="Ship via">{SHIP_VIA.map(s => <option key={s}>{s}</option>)}</select></label>
+          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>A/P account</span>
+            <span style={{ display: 'grid', gridTemplateColumns: '1fr 20px', gap: 2 }}><input style={S.inp} value={ap} onChange={e => setAp(e.target.value)} placeholder="Account ID" aria-label="A/P account" /><button type="button" style={{ ...S.inp, width: 20, padding: 0 }} disabled title="A/P account lookup: type an account ID; the session chart is listed in Maintain Chart of Accounts" aria-label="A/P account lookup">⌕</button></span>
+          </label>
+        </div>
+
+        <div style={{ maxHeight: 196, overflowY: 'auto', marginTop: 10 }}>
+          <table className="grid" style={{ fontSize: 12 }}>
+            <thead><tr><th>Quantity</th><th>Received</th><th>Item</th><th>Description</th><th>GL Account</th><th className="num">Unit Price</th><th className="num">Amount</th><th>Job</th></tr></thead>
+            <tbody>{lines.map((l, i) => {
+              const edge = (n: number): CSSProperties => i === 0
+                ? { borderTop: '1px solid #c0392b', borderBottom: '1px solid #c0392b', ...(n === 0 ? { borderLeft: '1px solid #c0392b' } : {}), ...(n === 7 ? { borderRight: '1px solid #c0392b' } : {}) }
+                : {};
+              return <tr key={i}>
+                <td style={{ width: 70, ...edge(0) }}><input className="num" type="number" min="0" step="1" value={l.qty} aria-label={`Quantity line ${i + 1}`} onChange={e => setLine(i, { qty: e.target.value })} /></td>
+                <td className="num" style={{ width: 60, background: '#e2ded0', color: '#5c5950', ...edge(1) }}>{l.item ? receivedOn(l.item) : ''}</td>
+                <td style={{ width: 110, ...edge(2) }}><select value={l.item} aria-label={`Item line ${i + 1}`} onChange={e => pickItem(i, e.target.value)}><option value=""></option>{ITEMS.filter(it => !it.inactive).map(it => <option key={it.id} value={it.id}>{it.id}</option>)}</select></td>
+                <td style={edge(3)}><input value={l.desc} aria-label={`Description line ${i + 1}`} onChange={e => setLine(i, { desc: e.target.value })} /></td>
+                <td style={{ width: 110, ...edge(4) }}><select value={l.gl} aria-label={`GL Account line ${i + 1}`} onChange={e => setLine(i, { gl: e.target.value })}><option value=""></option>{ACCOUNTS.map(a => <option key={a.id} value={a.id}>{a.id}</option>)}</select></td>
+                <td style={{ width: 90, ...edge(5) }}><input className="num" type="number" min="0" step="0.01" value={l.price} aria-label={`Unit Price line ${i + 1}`} onChange={e => setLine(i, { price: e.target.value })} /></td>
+                <td className="num" style={{ width: 90, ...edge(6) }}>{((Number(l.qty) || 0) * (Number(l.price) || 0)).toFixed(2)}</td>
+                <td style={{ width: 90, ...edge(7) }}><select value={l.job} aria-label={`Job line ${i + 1}`} onChange={e => setLine(i, { job: e.target.value })}><option value=""></option>{JOBS.map(j => <option key={j.id} value={j.id}>{j.id}</option>)}</select></td>
+              </tr>;
+            })}{Array.from({ length: Math.max(0, 7 - lines.length) }, (_, e) => <tr key={`empty-${e}`} aria-hidden="true">
+              <td>&nbsp;</td><td style={{ background: '#e2ded0' }} /><td /><td /><td /><td /><td /><td />
+            </tr>)}</tbody>
+          </table>
+        </div>
+
+        <div style={{ textAlign: 'right', padding: '6px 2px 0', fontWeight: 700 }}>Purchase order total: {total.toFixed(2)}</div>
+      </div>}
+      <div style={S.foot}>
+        <div style={{ display: 'flex', gap: 6 }}>
+          <button className="btn primary sm" onClick={save} title="Session preview only. Saving records this order in this session; nothing posts, reserves inventory or moves a vendor balance. Addresses, terms, ship via and the A/P account are display fields.">Save PO</button>
+        </div>
+      </div>
+    </section>
+
+    {listOpen && <div>
+      <div className="rtoolbar"><FindBox find={find} onFind={setFind} /><span className="spacer" /><button className="btn" onClick={() => download('purchase-orders.csv', poListCsv(shown))}>Export CSV</button></div>
+      <table className="grid"><thead><tr><th>PO</th><th>Vendor ID</th><th>Date</th><th>Status</th><th className="num">Amount</th><th>Actions</th></tr></thead><tbody>
+        {shown.map(p => <tr key={p.id}><td>{p.id}</td><td>{p.vendor}</td><td>{fmtDate(p.date)}</td><td>{p.status}</td><td className="num">{docTotal(p.lines).toFixed(2)}</td><td><button className="btn sm" onClick={() => onToBill(p)} disabled={billed.includes(p.id)} title={billed.includes(p.id) ? 'A bill already references this PO' : undefined} aria-label={`Convert ${p.id} to bill`}>To bill</button></td></tr>)}
+        {!shown.length && <tr><td colSpan={6}>No purchase orders match. Add one above or clear the Find box.</td></tr>}
+      </tbody></table>
+    </div>}
+  </div>;
+}
+
+/* ---------- p-33 window chrome (inline: this file owns no stylesheet) ---------- */
+
+const S: Record<string, CSSProperties> = {
+  win: { border: '1px solid #2c4632', background: '#f4f1e6', margin: '12px 0', font: '12px Tahoma, Verdana, sans-serif', color: '#1c2733' },
+  title: { display: 'flex', alignItems: 'center', gap: 8, background: 'linear-gradient(#3c5c44,#2c4632)', color: '#fff', padding: '3px 8px', fontWeight: 700 },
+  tbBtn: { marginLeft: 3, border: '1px solid #dfeade', background: '#dceadb', color: '#1f3325', width: 16, height: 14, lineHeight: '11px', fontSize: 9, padding: 0 },
+  menus: { display: 'flex', gap: 2, padding: '1px 6px', borderBottom: '1px solid #b9b3a0' },
+  menu: { padding: '1px 9px', cursor: 'default' },
+  bar: { display: 'flex', gap: 2, alignItems: 'flex-start', padding: '3px 6px', borderBottom: '1px solid #b9b3a0', flexWrap: 'wrap' },
+  tool: { display: 'inline-flex', flexDirection: 'column', alignItems: 'center', border: '1px solid transparent', background: 'none', padding: '1px 5px', fontSize: 10, lineHeight: '11px', color: '#1c2733' },
+  glyph: { fontSize: 14, lineHeight: '15px' },
+  caption: { textAlign: 'center', fontWeight: 700, fontSize: 13, padding: '2px 0', color: '#3b3a33', background: '#e9e4d2', borderBottom: '1px solid #b9b3a0' },
+  body: { padding: '8px 10px 10px' },
+  inp: { border: '1px solid #7f8c9b', background: '#fff', padding: '1px 4px', height: 20, boxSizing: 'border-box', font: 'inherit', width: '100%' },
+  box: { border: '1px solid #9aa59a', background: '#f7f5ea', padding: '6px 8px 8px', margin: 0, minWidth: 0 },
+  legend: { padding: '0 4px', fontSize: 12 },
+  cellLabel: { textAlign: 'right', paddingRight: 4, whiteSpace: 'nowrap' },
+  strip: { display: 'grid', gridTemplateColumns: '1fr 1fr', background: '#e9e4d2', borderTop: '1px solid #b9b3a0', borderBottom: '1px solid #b9b3a0' },
+  stripCap: { display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 12, padding: '3px 6px', color: '#3b3a33' },
+  foot: { borderTop: '1px solid #b9b3a0', padding: '6px 8px', background: '#f4f1e6', color: '#7a7666', fontSize: 11 },
+};
+
+function TBtn({ icon, label, onClick, disabled, caret, title }: {
+  icon: string; label: string; onClick?: () => void; disabled?: boolean; caret?: boolean; title?: string;
+}) {
+  return (
+    <button type="button" style={{ ...S.tool, opacity: disabled ? 0.45 : 1, cursor: disabled ? 'default' : 'pointer' }}
+      onClick={onClick} disabled={disabled}
+      title={title ?? (disabled ? `${label}: not available in this preview` : label)}>
+      <span style={S.glyph} aria-hidden="true">{icon}</span>
+      <span>{label}{caret ? ' ▾' : ''}</span>
+    </button>
+  );
+}
+
+type RcvLine = { qty: string; item: string; desc: string; gl: string; price: string; job: string };
+const blankRcv = (): RcvLine => ({ qty: '', item: '', desc: '', gl: '', price: '', job: '' });
+const SHIP_VIA = ['Airborne', 'FedEx', 'UPS', 'US Mail', 'Pickup'];
+const TERMS = ['Net 30', 'Net 15', '2% 10 Net 30', 'Due on receipt'];
+
+function ReceiveGoodsList({ grs, pos, onAdd, onToBill }: { grs: GoodsReceipt[]; pos: PurchaseOrder[]; onAdd: (g: GoodsReceipt) => void; onToBill: (p: PurchaseOrder) => void }) {
+  const [find, setFind] = useState(''); const [listOpen, setListOpen] = useState(true); const [closed, setClosed] = useState(false);
+  const [vendor, setVendor] = useState(VENDORS[0].id); const [invoiceNo, setInvoiceNo] = useState('');
+  const firstPo = pos.find(p => p.status !== 'Received')?.id ?? pos[0]?.id ?? '';
+  const [date, setDate] = useState('2026-12-05'); const [po, setPo] = useState(firstPo);
+  const [soNo, setSoNo] = useState(''); const [custInvNo, setCustInvNo] = useState('');
+  const [terms, setTerms] = useState(VENDOR_DETAILS.find(v => v.id === VENDORS[0].id)?.terms ?? 'Net 30');
+  const [shipVia, setShipVia] = useState(SHIP_VIA[0]);
+  // Fig Tree defaults A/P to the vendor's payables account; this chart has no 2100, so blank.
+  const [ap, setAp] = useState(ACCOUNTS.find(a => a.id === '2100')?.id ?? '');
+  const [dropShip, setDropShip] = useState(false); const [waiting, setWaiting] = useState(false);
+  const [ship, setShip] = useState({ name: VENDORS[0].name, line1: VENDOR_DETAILS[0].address, line2: '', city: '', state: '', zip: '', country: 'United States' });
+  const [lines, setLines] = useState<RcvLine[]>(() => linesForPo(firstPo)); const [paid, setPaid] = useState('0');
+  const [errs, setErrs] = useState<string[]>([]); const [warn, setWarn] = useState('');
+
+  const target = pos.find(p => p.id === po);
+  const vd = VENDOR_DETAILS.find(v => v.id === vendor);
+  const vName = VENDORS.find(v => v.id === vendor)?.name ?? '';
+  const total = lines.reduce((n, l) => n + (Number(l.qty) || 0) * (Number(l.price) || 0), 0);
+  const paidNum = Number(paid || 0);
+  const otherCredits = 0;
+  const netDue = total - otherCredits - (Number.isFinite(paidNum) ? paidNum : 0);
+  const receivedOn = (poId: string, item: string) => grs.filter(g => g.po === poId).flatMap(g => g.lines).filter(l => l.item === item).reduce((n, l) => n + l.qty, 0);
+  const received = (item: string) => receivedOn(po, item);
+  const poRemaining = target ? target.lines.reduce((n, l) => n + Math.max(0, l.qty - receivedOn(target.id, l.item)) * l.price, 0) : 0;
+
+  function linesForPo(id: string): RcvLine[] {
+    const t = pos.find(p => p.id === id);
+    if (!t) return [blankRcv()];
+    return t.lines.map(l => ({ qty: String(Math.max(0, l.qty - grs.filter(g => g.po === id).flatMap(g => g.lines).filter(x => x.item === l.item).reduce((n, x) => n + x.qty, 0))), item: l.item, desc: ITEMS.find(i => i.id === l.item)?.desc ?? '', gl: '', price: String(l.price), job: '' }));
+  }
+  function pickVendor(id: string) {
+    const d = VENDOR_DETAILS.find(v => v.id === id);
+    setVendor(id); setTerms(d?.terms ?? 'Net 30'); setInvoiceNo(''); setPo(''); setLines([blankRcv()]); setErrs([]); setWarn('');
+    setShip({ name: VENDORS.find(v => v.id === id)?.name ?? '', line1: d?.address ?? '', line2: '', city: '', state: '', zip: '', country: 'United States' });
+  }
+  function applyPo(id: string) { setPo(id); setWarn(''); setLines(linesForPo(id)); }
+  function setLine(i: number, patch: Partial<RcvLine>) { setLines(ls => ls.map((l, n) => (n === i ? { ...l, ...patch } : l))); }
+  function pickItem(i: number, id: string) {
+    const it = ITEMS.find(x => x.id === id); setLine(i, { item: id, desc: it?.desc ?? '', price: it ? String(it.cost || it.price) : '' });
+  }
+  function save() {
+    const e: string[] = [];
+    if (!vendor) e.push('Choose a vendor.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.');
+    if (!Number.isFinite(paidNum) || paidNum < 0) e.push('Amount paid at purchase must be zero or more.');
+    else if (paidNum - total > 0.004) e.push('Amount paid at purchase must not exceed the invoice total.');
+    const out: DocLine[] = []; let over = false;
+    lines.forEach((l, i) => {
+      const q = Number(l.qty), price = Number(l.price);
+      if (!l.item) { if (l.qty || l.price || l.desc) e.push(`Line ${i + 1}: choose an item or clear the row.`); return; }
+      if (!Number.isFinite(q) || q <= 0) { e.push(`Line ${i + 1} (${l.item}): quantity must be more than zero.`); return; }
+      if (!Number.isFinite(price) || price < 0) { e.push(`Line ${i + 1} (${l.item}): unit price must be zero or more.`); return; }
+      if (target) {
+        const ordered = target.lines.filter(x => x.item === l.item).reduce((n, x) => n + x.qty, 0);
+        const remain = Math.max(0, ordered - received(l.item));
+        if (q > remain * 1.1 + 1e-9) { e.push(`Line ${i + 1} (${l.item}): ${q} exceeds the remaining quantity plus 10% (${remain}).`); return; }
+        if (q > remain) over = true;
+      }
+      out.push({ item: l.item, qty: q, price });
+    });
+    if (!out.length && !e.length) e.push('Enter a quantity on at least one line.');
+    setErrs(e); if (e.length) { setWarn(''); return; }
+    onAdd({ id: `GR${String(grs.length + 1).padStart(3, '0')}`, po, date, lines: out });
+    setWarn(`Receipt recorded${over ? ' within 10% of the remaining quantity' : ''}. Session only; nothing posts and inventory does not change.`);
+    setInvoiceNo(''); setLines(target ? [blankRcv()] : [blankRcv()]); setPaid('0');
+  }
+  const shown = grs.filter(g => !find || `${g.id} ${g.po}`.toLowerCase().includes(find.toLowerCase()));
+  const idx = VENDORS.findIndex(v => v.id === vendor);
+  const step = (n: number) => pickVendor(VENDORS[(idx + n + VENDORS.length) % VENDORS.length].id);
+
+  return <div>
+    {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
+    {warn && <p className="ok" role="status">{warn}</p>}
+    <section style={S.win} aria-label="Purchases/Receive Inventory">
+      <div style={S.title}>
+        <span aria-hidden="true">▤</span><span>Purchases/Receive Inventory</span><span style={{ flex: 1 }} />
+        <button style={S.tbBtn} disabled aria-label="Minimize" title="Preview: the window sits inside the page; there is nothing to minimise">_</button>
+        <button style={S.tbBtn} disabled aria-label="Maximize" title="Preview: the window sits inside the page; there is nothing to maximise">▢</button>
+        <button style={S.tbBtn} onClick={() => setClosed(c => !c)} aria-label={closed ? 'Restore' : 'Close'} title={closed ? 'Reopen the purchase window' : 'Close the purchase window; saved receipts stay listed below'}>{closed ? '▣' : '✕'}</button>
+      </div>
+      <div style={S.menus} aria-label="Purchase window menus">
+        {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} style={S.menu} title="In-window menus are shown for placement only; the app menu bar above carries the working commands">{m}</span>)}
+      </div>
+      <div style={S.bar} role="toolbar" aria-label="Purchases/Receive Inventory toolbar">
+        <TBtn icon="✖" label="Close" onClick={() => setClosed(true)} title="Close the purchase window; saved receipts stay listed below" />
+        <TBtn icon="▤" label="New" onClick={() => { setInvoiceNo(''); setSoNo(''); setCustInvNo(''); setLines([blankRcv()]); setPaid('0'); setErrs([]); setWarn(''); }} title="Blank purchase form for the selected vendor" />
+        <TBtn icon="▦" label="List" onClick={() => setListOpen(o => !o)} title={listOpen ? 'Hide the session receipt list below the window' : 'Show the session receipt list below the window'} />
+        <TBtn icon="▣" label="Save" onClick={save} title="Record this receipt in the session" />
+        <TBtn icon="🗑" label="Delete" disabled title="Delete: no saved purchase record can be selected in this preview; saved receipts are read-only" />
+        <TBtn icon="↻" label="Recur" disabled title="Recur: recurring purchases are not in scope in this preview" />
+        <TBtn icon="⊞" label="Row" onClick={() => setLines(ls => [...ls, blankRcv()])} caret title="Add a line to the purchase grid" />
+        <TBtn icon="#" label="Serial No" disabled title="Serial No: serial numbers are not recorded for received lines in this preview" />
+        <TBtn icon="✎" label="Note" disabled title="Note: purchase notes are not stored in this preview" />
+        <TBtn icon="⚖" label="Journal" disabled title="Journal: nothing posts, so there is no journal entry to inspect" />
+        <TBtn icon="⚑" label="Event" disabled title="Event: events are not recorded in this preview" />
+        <TBtn icon="▭" label="Layout" disabled title="Layout: layout templates are not editable in this preview" />
+        <TBtn icon="🖨" label="Reports" disabled title="Reports: receipts are not printable in this preview; use Reports & Forms" />
+        <TBtn icon="📎" label="Attach" disabled title="Attach: attachments are not stored in this preview" />
+        <TBtn icon="?" label="Help" disabled title="Help: captured help topics are not wired into this window" />
+      </div>
+      <div style={{ ...S.caption, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+        <span>Purchase</span>
+        <button type="button" style={{ ...S.inp, width: 16, height: 15, padding: 0, lineHeight: '11px' }} onClick={() => step(-1)} aria-label="Previous vendor record" title="Previous vendor record">‹</button>
+        <button type="button" style={{ ...S.inp, width: 16, height: 15, padding: 0, lineHeight: '11px' }} onClick={() => step(1)} aria-label="Next vendor record" title="Next vendor record">›</button>
+      </div>
+      {closed ? <div style={{ ...S.foot, padding: '14px 10px' }}>Window closed. <button className="btn sm" onClick={() => setClosed(false)}>Reopen</button> Receipts already recorded in this session remain listed below.</div> : <div style={S.body}>
+        <div style={{ display: 'flex', gap: 4, alignItems: 'center', marginBottom: 8 }}>
+          <label htmlFor="rcv-vendor">Vendor ID:</label>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 20px 16px 16px', gap: 2, width: 300 }}>
+            <select id="rcv-vendor" style={S.inp} value={vendor} onChange={e => pickVendor(e.target.value)}>
+              {VENDORS.map(v => <option key={v.id} value={v.id}>{v.id}</option>)}
+            </select>
+            <button style={{ ...S.inp, width: 20, padding: 0 }} disabled title="Lookup: the vendor list above is the whole session list, so no separate lookup dialog is needed" aria-label="Vendor lookup">⌕</button>
+            <button style={{ ...S.inp, width: 16, padding: 0 }} onClick={() => step(-1)} aria-label="Previous vendor" title="Previous vendor">‹</button>
+            <button style={{ ...S.inp, width: 16, padding: 0 }} onClick={() => step(1)} aria-label="Next vendor" title="Next vendor">›</button>
+          </div>
+          <span style={{ ...S.caption, background: 'none', border: 0, padding: 0, fontWeight: 400, marginLeft: 6 }}>{vName}</span>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1.15fr) 210px', gap: 8, alignItems: 'start' }}>
+          <fieldset style={S.box}>
+            <legend style={S.legend}>Remit to:</legend>
+            <div style={{ lineHeight: '16px', minHeight: 82 }}>{vName}<br />{vd?.address ?? '—'}<br />United States</div>
+          </fieldset>
+
+          <fieldset style={S.box}>
+            <legend style={S.legend}>Ship to:</legend>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 2 }}>
+              <select style={{ ...S.inp, width: 18, padding: 0 }} value="" aria-label="Ship to address source" title="Choose whose address fills the Ship to block"
+                onChange={e => { const k = e.target.value; setShip(k === 'remit' ? { name: vName, line1: vd?.address ?? '', line2: '', city: '', state: '', zip: '', country: 'United States' } : { name: '', line1: '', line2: '', city: '', state: '', zip: '', country: '' }); }}>
+                <option value="">▾</option><option value="remit">Same as remit to</option><option value="blank">Blank</option>
+              </select>
+            </div>
+            {([['name', 'Name'], ['line1', 'Address Line 1'], ['line2', 'Address Line 2']] as const).map(([k, label]) => (
+              <div key={k} style={{ display: 'grid', gridTemplateColumns: '74px 1fr', gap: 4, alignItems: 'center', marginBottom: 2 }}>
+                <span style={S.cellLabel}>{label}</span>
+                <input style={S.inp} value={ship[k]} aria-label={`Ship to ${label}`} onChange={e => setShip(s => ({ ...s, [k]: e.target.value }))} />
+              </div>
+            ))}
+            <div style={{ display: 'grid', gridTemplateColumns: '74px 1fr 22px 52px 26px 1fr', gap: 4, alignItems: 'center', marginBottom: 2 }}>
+              <span style={S.cellLabel}>City</span><input style={S.inp} value={ship.city} aria-label="Ship to City" onChange={e => setShip(s => ({ ...s, city: e.target.value }))} />
+              <span style={{ ...S.cellLabel, paddingRight: 0 }}>St</span><input style={S.inp} value={ship.state} aria-label="Ship to State" onChange={e => setShip(s => ({ ...s, state: e.target.value }))} />
+              <span style={{ ...S.cellLabel, paddingRight: 0 }}>Zip</span><input style={S.inp} value={ship.zip} aria-label="Ship to Zip" onChange={e => setShip(s => ({ ...s, zip: e.target.value }))} />
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '74px 1fr', gap: 4, alignItems: 'center' }}>
+              <span style={S.cellLabel}>Country</span><input style={S.inp} value={ship.country} aria-label="Ship to Country" onChange={e => setShip(s => ({ ...s, country: e.target.value }))} />
+            </div>
+          </fieldset>
+
+          <div style={{ display: 'grid', gap: 6 }}>
+            <label style={{ display: 'grid', gridTemplateColumns: '56px 1fr 20px', gap: 4, alignItems: 'center' }}><span style={S.cellLabel}>Date:</span><input style={S.inp} type="date" value={date} onChange={e => setDate(e.target.value)} aria-label="Date" /><span aria-hidden="true" title="Use the native date picker">📅</span></label>
+            <label style={{ display: 'grid', gridTemplateColumns: '70px 1fr', gap: 4, alignItems: 'center' }}><span style={S.cellLabel}>Invoice No.</span><input style={S.inp} value={invoiceNo} onChange={e => setInvoiceNo(e.target.value)} placeholder="Vendor invoice" aria-label="Invoice No." /></label>
+            <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={dropShip} onChange={e => setDropShip(e.target.checked)} />Drop ship</label>
+            <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={waiting} onChange={e => setWaiting(e.target.checked)} />Waiting on bill</label>
+          </div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1.1fr 1.2fr', gap: 8, marginTop: 8 }}>
+          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Customer SO No.</span><input style={S.inp} value={soNo} onChange={e => setSoNo(e.target.value)} /></label>
+          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Customer Invoice No.</span><input style={S.inp} value={custInvNo} onChange={e => setCustInvNo(e.target.value)} /></label>
+          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Terms</span><select style={S.inp} value={terms} onChange={e => setTerms(e.target.value)} aria-label="Terms">{[...new Set([terms, ...TERMS])].map(t => <option key={t}>{t}</option>)}</select></label>
+          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Ship via</span><select style={S.inp} value={shipVia} onChange={e => setShipVia(e.target.value)}>{SHIP_VIA.map(s => <option key={s}>{s}</option>)}</select></label>
+          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>A/P account</span>
+            <span style={{ display: 'grid', gridTemplateColumns: '1fr 20px', gap: 2 }}><input style={S.inp} value={ap} onChange={e => setAp(e.target.value)} placeholder="Account ID" aria-label="A/P account" /><button style={{ ...S.inp, width: 20, padding: 0 }} disabled title={ap ? `A/P account ${ap}; the chart lookup is not wired in this preview` : 'The session chart has no 2100 payables account, so A/P starts blank; type an account ID'} aria-label="A/P account lookup">⌕</button></span>
+          </label>
+        </div>
+
+        <div style={{ ...S.strip, marginTop: 10 }}>
+          <div style={S.stripCap}>
+            <span>Apply to Purchase Order: {poRemaining.toFixed(2)}</span>
+            <select style={{ ...S.inp, width: 96, height: 18, fontWeight: 400 }} value={po} onChange={e => applyPo(e.target.value)} aria-label="Apply to purchase order" title="Choose the open purchase order this receipt applies to; quantities fill from its remaining amount">
+              <option value="">— none —</option>{pos.map(p => <option key={p.id} value={p.id}>{p.id}</option>)}
+            </select>
+          </div>
+          <div style={S.stripCap}>Apply to Purchases: {(po ? 0 : total).toFixed(2)}</div>
+        </div>
+
+        <table className="grid" style={{ fontSize: 12 }}>
+          <thead><tr><th>Quantity</th><th>Item</th><th>Description</th><th>GL Account</th><th className="num">Unit Price</th><th className="num">Amount</th><th>Job</th></tr></thead>
+          <tbody>{lines.map((l, i) => <tr key={i}>
+            <td style={{ width: 70 }}><input className="num" type="number" min="0" step="1" value={l.qty} aria-label={`Quantity line ${i + 1}`} onChange={e => setLine(i, { qty: e.target.value })} /></td>
+            <td style={{ width: 110 }}><select value={l.item} aria-label={`Item line ${i + 1}`} onChange={e => pickItem(i, e.target.value)}><option value=""></option>{ITEMS.filter(it => !it.inactive).map(it => <option key={it.id} value={it.id}>{it.id}</option>)}</select></td>
+            <td><input value={l.desc} aria-label={`Description line ${i + 1}`} onChange={e => setLine(i, { desc: e.target.value })} /></td>
+            <td style={{ width: 110 }}><select value={l.gl} aria-label={`GL Account line ${i + 1}`} onChange={e => setLine(i, { gl: e.target.value })}><option value=""></option>{ACCOUNTS.map(a => <option key={a.id} value={a.id}>{a.id}</option>)}</select></td>
+            <td style={{ width: 90 }}><input className="num" type="number" min="0" step="0.01" value={l.price} aria-label={`Unit Price line ${i + 1}`} onChange={e => setLine(i, { price: e.target.value })} /></td>
+            <td className="num" style={{ width: 90 }}>{((Number(l.qty) || 0) * (Number(l.price) || 0)).toFixed(2)}</td>
+            <td style={{ width: 90 }}><select value={l.job} aria-label={`Job line ${i + 1}`} onChange={e => setLine(i, { job: e.target.value })}><option value=""></option>{JOBS.map(j => <option key={j.id} value={j.id}>{j.id}</option>)}</select></td>
+          </tr>)}</tbody>
+        </table>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 180px 96px auto 96px', gap: 6, marginTop: 8, alignItems: 'center', justifyItems: 'end' }}>
+          <span /><span>Other payments and credits:</span><span>{otherCredits.toFixed(2)}</span><span /><span>Invoice total</span><span>{total.toFixed(2)}</span>
+          <span /><span>Amount paid at purchase:</span><input className="num" style={{ ...S.inp, width: 96, textAlign: 'right' }} type="number" min="0" step="0.01" value={paid} aria-label="Amount paid at purchase" onChange={e => setPaid(e.target.value)} /><span /><span>Net due</span><span>{netDue.toFixed(2)}</span>
+        </div>
+      </div>}
+      <div style={S.foot}>
+        Session preview only. Saving records this receipt in this session and nothing posts: no journal entry, no inventory movement, no vendor balance. Invoice No., addresses, terms, ship via, A/P account and jobs are display fields.
+        <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+          <button className="btn primary sm" onClick={save}>Record receipt</button>
+          {target && <button className="btn sm" onClick={() => onToBill(target)}>Enter bill for this PO</button>}
+        </div>
+      </div>
+    </section>
+
+    {listOpen && <div>
+      <div className="rtoolbar"><FindBox find={find} onFind={setFind} /><span className="spacer" /><button className="btn" onClick={() => download('goods-receipts.csv', goodsReceiptListCsv(shown))}>Export CSV</button></div>
+      <table className="grid"><thead><tr><th>Receipt</th><th>PO</th><th>Date</th><th>Received</th><th className="num">Amount</th></tr></thead><tbody>
+        {shown.map(g => <tr key={g.id}><td>{g.id}</td><td>{g.po || '—'}</td><td>{fmtDate(g.date)}</td><td>{g.lines.map(l => `${l.item}×${l.qty}`).join(', ')}</td><td className="num">{docTotal(g.lines).toFixed(2)}</td></tr>)}{!shown.length && <tr><td colSpan={5}>No receipts match. Record one above or clear the Find box.</td></tr>}
+      </tbody></table>
+    </div>}
+  </div>;
+}
+
+function VendorBillList({ bills, payments, onAdd }: { bills: VendorBill[]; payments: VendorPayment[]; onAdd: (b: VendorBill) => void }) {
+  const [find, setFind] = useState(''); const [vendor, setVendor] = useState(VENDORS[0].id); const [invoiceNo, setInvoiceNo] = useState('');
+  const [date, setDate] = useState('2026-12-05'); const [terms, setTerms] = useState('Net 30'); const [shipVia, setShipVia] = useState(''); const [discount, setDiscount] = useState('0');
+  const [lines, setLines] = useState<LineDraft[]>([blankDocLine()]); const [errs, setErrs] = useState<string[]>([]);
+  const shown = bills.filter(b => !find || `${b.id} ${b.vendor} ${b.invoiceNo}`.toLowerCase().includes(find.toLowerCase()));
+  function save() {
+    const parsed = docLinesOf(lines); const e = [...parsed.errs]; if (!invoiceNo.trim()) e.push('Vendor invoice number is required.');
+    const id = `BILL${String(bills.length + 1).padStart(3, '0')}`;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.');
+    const total = docTotal(parsed.lines), disc = Number(discount || 0);
+    if (!Number.isFinite(disc) || disc < 0) e.push('Discount must be zero or more.'); else if (disc - total > .004) e.push('Discount must not exceed the line total.');
+    setErrs(e); if (e.length) return;
+    onAdd({ id, vendor, invoiceNo: invoiceNo.trim(), date, amount: Math.max(0, total - disc), lines: parsed.lines });
+    setInvoiceNo(''); setLines([blankDocLine()]); setDiscount('0'); setErrs([]);
+  }
+  return <div>
+    <div className="rtoolbar"><FindBox find={find} onFind={setFind} /><span className="spacer" /><button className="btn" onClick={() => download('vendor-bills.csv', billListCsv(shown, payments))}>Export CSV</button></div>
+    {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
+    <div className="entry-card"><h2 className="h2">Enter Bill / Purchase</h2><div className="form">
+      <label className="fld"><span>Vendor ID</span><select value={vendor} onChange={e => setVendor(e.target.value)}>{VENDORS.map(v => <option key={v.id} value={v.id}>{v.id} — {v.name}</option>)}</select></label>
+      <label className="fld"><span>Date</span><input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
+      <label className="fld"><span>Vendor invoice number</span><input value={invoiceNo} onChange={e => setInvoiceNo(e.target.value)} placeholder="VINV-103" /></label>
+      <label className="fld"><span>Terms</span><input value={terms} onChange={e => setTerms(e.target.value)} /></label><label className="fld"><span>Ship via</span><input value={shipVia} onChange={e => setShipVia(e.target.value)} /></label>
+      <label className="fld"><span>Discount</span><input className="num" type="number" min="0" step="0.01" value={discount} onChange={e => setDiscount(e.target.value)} /></label>
+    </div><LineEditor lines={lines} onChange={setLines} />
+    <p className="muted">Line tax is not calculated. Shipping and discount are preview fields; the discount reduces the saved bill amount.</p><div className="row-end"><button className="btn primary" onClick={save}>Save bill</button></div>
+    </div>
+    <table className="grid"><thead><tr><th>Bill</th><th>Vendor ID</th><th>Vendor invoice</th><th>Date</th><th>Due date</th><th>From PO</th><th className="num">Amount</th><th className="num">Balance</th></tr></thead><tbody>
+      {shown.map(b => <tr key={b.id}><td>{b.id}</td><td>{b.vendor}</td><td>{b.invoiceNo}</td><td>{fmtDate(b.date)}</td><td>{fmtDate(addDays(b.date, 30))}</td><td>{b.po || '—'}</td><td className="num">{b.amount.toFixed(2)}</td><td className="num">{billBalance(b, payments).toFixed(2)}</td></tr>)}{!shown.length && <tr><td colSpan={8}>No bills match. Convert a PO or add one above.</td></tr>}
+    </tbody></table>
+  </div>;
+}
+
+function PayBillList({ payments, bills, onAdd }: { payments: VendorPayment[]; bills: VendorBill[]; onAdd: (p: VendorPayment) => void }) {
+  const [find, setFind] = useState(''); const [vendor, setVendor] = useState(VENDORS[0].id); const [amounts, setAmounts] = useState<Record<string, string>>({}); const [date, setDate] = useState('2026-12-05'); const [discounts, setDiscounts] = useState<Record<string, string>>({}); const [errs, setErrs] = useState<string[]>([]);
+  const open = bills.filter(b => b.vendor === vendor && billBalance(b, payments) > 0.004); const total = open.reduce((n, b) => n + (Number(amounts[b.id]) || 0) + (Number(discounts[b.id]) || 0), 0);
+  function save() { const e: string[] = []; if (!open.length) e.push('No open bills for this vendor.'); if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.');
+    open.forEach(b => { const due = billBalance(b, payments), a = Number(amounts[b.id] || 0), d = Number(discounts[b.id] || 0); if (!Number.isFinite(a) || a < 0 || !Number.isFinite(d) || d < 0) e.push(`Payment and discount for ${b.id} must be zero or more.`); else if (a + d - due > .004) e.push(`Payment plus discount exceeds ${due.toFixed(2)} due on ${b.id}.`); });
+    if (total <= 0) e.push('Enter a payment or discount against at least one bill.'); setErrs(e); if (e.length) return;
+    const applyId = `PAY${String(payments.length + 1).padStart(3, '0')}`; open.forEach(b => { const a = Number(amounts[b.id] || 0), d = Number(discounts[b.id] || 0); if (a + d > 0) onAdd({ id: `${applyId}-${b.id}`, vendor, bill: b.id, date, amount: a + d, applyId }); }); setAmounts({}); setDiscounts({}); setErrs([]);
+  }
+  const shown = payments.filter(p => !find || `${p.id} ${p.vendor} ${p.bill}`.toLowerCase().includes(find.toLowerCase()));
+  function payAll() { setAmounts(Object.fromEntries(open.map(b => [b.id, billBalance(b, payments).toFixed(2)]))); }
+  return <div><div className="rtoolbar"><FindBox find={find} onFind={setFind} /><span className="spacer" /><button className="btn" onClick={() => download('vendor-payments.csv', paymentListCsv(shown))}>Export CSV</button></div>
+    {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
+    <div className="entry-card"><h2 className="h2">Select Bills for Payment</h2><div className="form"><label className="fld"><span>Vendor ID</span><select value={vendor} onChange={e => { setVendor(e.target.value); setAmounts({}); setDiscounts({}); }}>{VENDORS.map(v => <option key={v.id} value={v.id}>{v.id} — {v.name}</option>)}</select></label><label className="fld"><span>Payment date</span><input type="date" value={date} onChange={e => setDate(e.target.value)} /></label></div>
+      {open.length ? <table className="grid"><thead><tr><th>Bill</th><th>Vendor invoice</th><th>Date</th><th>Due date</th><th className="num">Amount due</th><th className="num">Discount</th><th className="num">Pay</th></tr></thead><tbody>{open.map(b => <tr key={b.id}><td>{b.id}</td><td>{b.invoiceNo}</td><td>{fmtDate(b.date)}</td><td>{fmtDate(addDays(b.date, 30))}</td><td className="num">{billBalance(b, payments).toFixed(2)}</td><td><input className="num" type="number" min="0" step="0.01" max={billBalance(b, payments).toFixed(2)} value={discounts[b.id] ?? ''} onChange={e => setDiscounts(m => ({ ...m, [b.id]: e.target.value }))} aria-label={`Discount for ${b.id}`} /></td><td><input className="num" type="number" min="0" step="0.01" max={billBalance(b, payments).toFixed(2)} placeholder={billBalance(b, payments).toFixed(2)} value={amounts[b.id] ?? ''} onChange={e => setAmounts(m => ({ ...m, [b.id]: e.target.value }))} aria-label={`Payment for ${b.id}`} /></td></tr>)}</tbody></table> : <p className="muted">No open bills for this vendor.</p>}
+      <p className="muted">Selected payments reduce balances in this session. A discount entered here is added to the recorded payment so the bill clears; cash and discount are not stored separately. Nothing writes a check or posts.</p><div className="row-end wrap"><strong>Total selected {total.toFixed(2)}</strong><span className="spacer" /><button className="btn sm" onClick={payAll}>Pay all open bills</button><button className="btn primary" onClick={save} disabled={!open.length}>Record payment</button></div></div>
+    <table className="grid"><thead><tr><th>Payment</th><th>Vendor</th><th>Bill</th><th>Date</th><th className="num">Amount</th><th>Apply</th></tr></thead><tbody>{shown.map(p => <tr key={p.id}><td>{p.id}</td><td>{p.vendor}</td><td>{p.bill}</td><td>{fmtDate(p.date)}</td><td className="num">{p.amount.toFixed(2)}</td><td>{p.applyId || '—'}</td></tr>)}{!shown.length && <tr><td colSpan={6}>No payments match.</td></tr>}</tbody></table>
+  </div>;
+}
+
+function ApplyPaymentPane({ bills, payments, onAdd }: { bills: VendorBill[]; payments: VendorPayment[]; onAdd: (p: VendorPayment) => void }) {
+  const [vendor, setVendor] = useState(VENDORS[0].id); const [date, setDate] = useState('2026-12-05'); const [amounts, setAmounts] = useState<Record<string, string>>({}); const [errs, setErrs] = useState<string[]>([]); const [saved, setSaved] = useState('');
+  const open = bills.filter(b => b.vendor === vendor && billBalance(b, payments) > .004); const total = open.reduce((n, b) => n + (Number(amounts[b.id]) || 0), 0);
+  function applyAll() { setAmounts(Object.fromEntries(open.map(b => [b.id, billBalance(b, payments).toFixed(2)]))); }
+  function save() { const e: string[] = []; if (!open.length) e.push('No open bills for this vendor in this session.'); if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.'); let sum = 0;
+    open.forEach(b => { const a = amounts[b.id] === undefined || amounts[b.id] === '' ? 0 : Number(amounts[b.id]), due = billBalance(b, payments); if (!Number.isFinite(a) || a < 0) e.push(`Amount for ${b.id} must be zero or more.`); else if (a - due > .004) e.push(`Over-apply on ${b.id}: ${due.toFixed(2)} is due.`); else sum += a; });
+    if (sum <= 0) e.push('Enter an amount against at least one bill.'); setErrs(e); if (e.length) { setSaved(''); return; } const applyId = `PA${String(payments.length + 1).padStart(3, '0')}`;
+    open.forEach(b => { const a = Number(amounts[b.id] || 0); if (a > .004) onAdd({ id: `${applyId}-${b.id}`, vendor, bill: b.id, date, amount: a, applyId }); }); setAmounts({}); setErrs([]); setSaved(`Applied ${sum.toFixed(2)} as ${applyId}. Session only; nothing posts.`);
+  }
+  return <div>{errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}{saved && <p className="ok" role="status">{saved}</p>}
+    <div className="entry-card"><h2 className="h2">Apply Payment to Invoices</h2><div className="form"><label className="fld"><span>Vendor ID</span><select value={vendor} onChange={e => { setVendor(e.target.value); setAmounts({}); }}>{VENDORS.map(v => <option key={v.id} value={v.id}>{v.id} — {v.name}</option>)}</select></label><label className="fld"><span>Payment date</span><input type="date" value={date} onChange={e => setDate(e.target.value)} /></label></div>
+      {open.length ? <table className="grid"><thead><tr><th>Bill</th><th>Vendor invoice</th><th>Date</th><th>Due date</th><th className="num">Amount due</th><th className="num">Apply</th></tr></thead><tbody>{open.map(b => <tr key={b.id}><td>{b.id}</td><td>{b.invoiceNo}</td><td>{fmtDate(b.date)}</td><td>{fmtDate(addDays(b.date, 30))}</td><td className="num">{billBalance(b, payments).toFixed(2)}</td><td><input className="num" type="number" min="0" step="0.01" max={billBalance(b, payments).toFixed(2)} placeholder={billBalance(b, payments).toFixed(2)} value={amounts[b.id] ?? ''} onChange={e => setAmounts(m => ({ ...m, [b.id]: e.target.value }))} aria-label={`Apply amount for ${b.id}`} /></td></tr>)}</tbody></table> : <p className="muted">No open bills for {vendor}. Enter or convert a bill first.</p>}
+      <div className="row-end wrap"><span aria-live="polite"><strong>Total {total.toFixed(2)}</strong> (session preview)</span><span className="spacer" /><button className="btn sm" onClick={applyAll}>Apply to all open bills</button><button className="btn primary" onClick={save} disabled={!open.length}>Record applied payment</button></div>
+    </div>
+  </div>;
+}

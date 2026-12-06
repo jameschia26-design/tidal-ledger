@@ -1,0 +1,495 @@
+import { useState } from 'react';
+import {
+  CUSTOMER_DETAILS, CUSTOMERS, EMPLOYEES, GOODS_RECEIPTS, INVOICES, ITEMS, PURCHASE_ORDERS, QUOTES, RECEIPTS, SALES_ORDERS, VENDOR_BILLS, VENDOR_PAYMENTS,
+  docSource, docTotal, download, fmtDate, invoiceBalance, invoiceRegisterCsv, invoiceTotal,
+  quoteRegisterCsv, receiptListCsv, salesOrderListCsv,
+} from '../demo';
+import type { DocLine, Invoice, Quote, Receipt, SalesOrder, SalesPurchDocs } from '../demo';
+
+import { CustomerLedgerView } from './ar';
+import { FindBox } from '../ui/common';
+
+const TODAY = '2026-12-05';
+
+/* Header fields Fig Tree keeps on every sales document (client PO, ship-to,
+   terms, sales rep). The demo document types have no room for them, so they
+   ride along as optional extras and are copied on conversion. */
+type Hdr = { shipTo?: string; terms?: string; rep?: string; po?: string };
+type QuoteX = Quote & Hdr;
+type OrderX = SalesOrder & Hdr;
+type InvoiceX = Invoice & Hdr;
+
+const custName = (id: string) => CUSTOMERS.find(c => c.id === id)?.name ?? id;
+const custDetail = (id: string) => CUSTOMER_DETAILS.find(d => d.id === id);
+const nextNo = (prefix: string, list: { id: string }[]) => `${prefix}${String(list.length + 1).padStart(3, '0')}`;
+const invStatus = (i: Invoice, receipts: Receipt[]) => {
+  const due = invoiceBalance(i, receipts);
+  if (due <= 0.004) return 'Paid';
+  const paid = receipts.some(r => r.invoice === i.id);
+  return paid ? 'Partial' : 'Open';
+};
+
+export type LineDraft = { item: string; qty: string; price: string };
+export const blankDocLine = (): LineDraft => ({ item: ITEMS[0].id, qty: '1', price: String(ITEMS[0].price) });
+
+export function LineEditor({ lines, onChange, taxable = true }: { lines: LineDraft[]; onChange: (ls: LineDraft[]) => void; taxable?: boolean }) {
+  function set(i: number, patch: Partial<LineDraft>) {
+    onChange(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  }
+  const total = lines.reduce((a, l) => a + (Number(l.qty) || 0) * (Number(l.price) || 0), 0);
+  return (
+    <div>
+      <table className="grid">
+        <thead><tr><th scope="col">Item ID</th><th scope="col">Description</th><th scope="col" className="num">Qty</th><th scope="col" className="num">Price</th><th scope="col" className="num">Amount</th><th scope="col">Tax</th><th scope="col"><span className="vh">Remove</span></th></tr></thead>
+        <tbody>
+          {lines.map((l, i) => (
+            <tr key={i}>
+              <td><select value={l.item} onChange={e => set(i, { item: e.target.value, price: String(ITEMS.find(x => x.id === e.target.value)?.price ?? 0) })} aria-label={`Line ${i + 1} item`}>
+                {ITEMS.map(x => <option key={x.id} value={x.id}>{x.id}</option>)}
+              </select></td>
+              <td>{ITEMS.find(x => x.id === l.item)?.desc ?? '—'}</td>
+              <td><input className="num" type="number" min="0" step="1" value={l.qty} onChange={e => set(i, { qty: e.target.value })} aria-label={`Line ${i + 1} quantity`} /></td>
+              <td><input className="num" type="number" min="0" step="0.01" value={l.price} onChange={e => set(i, { price: e.target.value })} aria-label={`Line ${i + 1} price`} /></td>
+              <td className="num">{((Number(l.qty) || 0) * (Number(l.price) || 0)).toFixed(2)}</td>
+              <td>{taxable ? 'Taxable' : 'Exempt'}</td>
+              <td><button className="btn sm" onClick={() => onChange(lines.length > 1 ? lines.filter((_, j) => j !== i) : [blankDocLine()])} aria-label={`Remove line ${i + 1}`}>✕</button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="row-end wrap">
+        <button className="btn sm" onClick={() => onChange([...lines, blankDocLine()])}>Add line</button>
+        <span className="spacer" />
+        <span aria-live="polite"><strong>Total {total.toFixed(2)}</strong> (preview: no tax-rate math; taxability follows the customer)</span>
+      </div>
+    </div>
+  );
+}
+
+export function docLinesOf(drafts: LineDraft[]): { lines: DocLine[]; errs: string[] } {
+  const lines: DocLine[] = [];
+  const errs: string[] = [];
+  drafts.forEach((l, i) => {
+    const q = Number(l.qty), p = Number(l.price);
+    if (!l.item) errs.push(`Line ${i + 1}: item is required.`);
+    else if (!(q > 0) || !(p >= 0)) errs.push(`Line ${i + 1}: quantity must exceed zero; price zero or more.`);
+    else lines.push({ item: l.item, qty: q, price: p });
+  });
+  if (!lines.length) errs.push('Add at least one line.');
+  return { lines, errs };
+}
+
+/* Fig Tree header block: customer first (defaults the rest), then date,
+   document number, ship-to, terms, sales rep and client PO. */
+function DocHeader({
+  customer, onCustomer, date, onDate, docNo, terms, onTerms, shipTo, onShipTo, rep, onRep, po, onPo,
+}: {
+  customer: string; onCustomer: (id: string) => void; date: string; onDate: (v: string) => void; docNo: string;
+  terms: string; onTerms: (v: string) => void; shipTo: string; onShipTo: (v: string) => void;
+  rep: string; onRep: (v: string) => void; po: string; onPo: (v: string) => void;
+}) {
+  return (
+    <div className="form">
+      <label className="fld"><span>Customer ID</span>
+        <select value={customer} onChange={e => onCustomer(e.target.value)}>
+          {CUSTOMERS.map(c => <option key={c.id} value={c.id}>{c.id} — {c.name}</option>)}
+        </select>
+      </label>
+      <label className="fld"><span>Date</span><input type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => onDate(e.target.value)} /></label>
+      <label className="fld"><span>Document no.</span><input value={docNo} readOnly /></label>
+      <label className="fld"><span>Ship to</span><input value={shipTo} onChange={e => onShipTo(e.target.value)} /></label>
+      <label className="fld"><span>Terms</span>
+        <select value={terms} onChange={e => onTerms(e.target.value)}><option>Net 30</option><option>Net 15</option><option>Due on receipt</option></select>
+      </label>
+      <label className="fld"><span>Sales rep</span>
+        <select value={rep} onChange={e => onRep(e.target.value)}>{EMPLOYEES.map(e => <option key={e.id} value={e.id}>{e.id} — {e.name}</option>)}</select>
+      </label>
+      <label className="fld"><span>PO number</span><input value={po} placeholder="Client PO (optional)" onChange={e => onPo(e.target.value)} /></label>
+    </div>
+  );
+}
+
+export function SalesWorkspace({ initialTab }: { initialTab?: string } = {}) {
+  const [tab, setTab] = useState(initialTab ?? 'Quotes');
+  const [quotes, setQuotes] = useState<QuoteX[]>(QUOTES);
+  const [orders, setOrders] = useState<OrderX[]>(SALES_ORDERS);
+  const [invoices, setInvoices] = useState<InvoiceX[]>(INVOICES);
+  const [receipts, setReceipts] = useState<Receipt[]>(RECEIPTS);
+  const [msg, setMsg] = useState('');
+  const docs: SalesPurchDocs = {
+    quotes, orders, invoices, receipts,
+    pos: PURCHASE_ORDERS, grs: GOODS_RECEIPTS, bills: VENDOR_BILLS, payments: VENDOR_PAYMENTS,
+  };
+  const carry = (d: Hdr): Hdr => ({ shipTo: d.shipTo, terms: d.terms, rep: d.rep, po: d.po });
+
+  function convertQuote(q: QuoteX) {
+    const id = nextNo('SO', orders);
+    if (!window.confirm(`Convert quote ${q.id} for ${custName(q.customer)} to sales order ${id}?`)) return;
+    setOrders(ls => [...ls, { id, customer: q.customer, date: TODAY, status: 'Open', quote: q.id, lines: q.lines.map(l => ({ ...l })), ...carry(q) }]);
+    setQuotes(ls => ls.map(x => (x.id === q.id ? { ...x, status: 'Accepted' } : x)));
+    setTab('Sales Orders');
+    setMsg(`Sales order ${id} created from quote ${q.id}. Quote marked Accepted. Preview only — nothing posts.`);
+  }
+  function convertQuoteDirect(q: QuoteX) {
+    const id = nextNo('INV', invoices);
+    if (!window.confirm(`Create invoice ${id} from quote ${q.id} directly? Fig Tree normally routes through a sales order.`)) return;
+    setInvoices(ls => [...ls, { id, customer: q.customer, date: TODAY, quote: q.id, tax: 0, lines: q.lines.map(l => ({ ...l })), ...carry(q) }]);
+    setQuotes(ls => ls.map(x => (x.id === q.id ? { ...x, status: 'Accepted' } : x)));
+    setTab('Sales Invoices');
+    setMsg(`Invoice ${id} created from quote ${q.id}. Preview only — nothing posts.`);
+  }
+  function convertOrder(o: OrderX) {
+    const id = nextNo('INV', invoices);
+    if (!window.confirm(`Convert sales order ${o.id} for ${custName(o.customer)} to invoice ${id}? The order will be marked Fulfilled.`)) return;
+    setInvoices(ls => [...ls, { id, customer: o.customer, date: TODAY, quote: o.quote ?? '', order: o.id, tax: 0, lines: o.lines.map(l => ({ ...l })), ...carry(o) }]);
+    setOrders(ls => ls.map(x => (x.id === o.id ? { ...x, status: 'Fulfilled' } : x)));
+    setTab('Sales Invoices');
+    setMsg(`Invoice ${id} created from sales order ${o.id}. Order marked Fulfilled. Preview only — nothing posts.`);
+  }
+  const flow = ['Quotes', 'Sales Orders', 'Sales Invoices', 'Receive Money', 'Apply Receipts', 'Customer Ledgers'];
+  return (
+    <div>
+      <div className="page-heading"><div className="eyebrow">TASKS</div><h1>Customers &amp; Sales</h1>
+        <p>Reference task order: Quotes → Sales Orders → Sales Invoices → Receive Money, with Apply Receipts and Customer Ledgers alongside. Synthetic preview; session-only, lost on reload, nothing posts.</p></div>
+      {msg && <p className="ok" role="status">{msg}</p>}
+      <div className="tabs" role="tablist" aria-label="Sales views">
+        {flow.map(t => (
+          <button key={t} role="tab" aria-selected={t === tab} className={t === tab ? 'tab active' : 'tab'} onClick={() => { setTab(t); setMsg(''); }}>{t}</button>
+        ))}
+      </div>
+      {tab === 'Quotes' && <QuoteList quotes={quotes} onAdd={q => setQuotes(ls => [...ls, q])} onToOrder={convertQuote} onToInvoice={convertQuoteDirect} />}
+      {tab === 'Sales Orders' && <SalesOrderList orders={orders} onAdd={o => setOrders(ls => [...ls, o])} onToInvoice={convertOrder} />}
+      {tab === 'Sales Invoices' && <InvoiceList invoices={invoices} receipts={receipts} onAdd={i => setInvoices(ls => [...ls, i])} />}
+      {tab === 'Receive Money' && <ReceiveMoneyPane invoices={invoices} receipts={receipts} onAdd={r => setReceipts(ls => [...ls, r])} />}
+      {tab === 'Apply Receipts' && <ApplyReceiptPane invoices={invoices} receipts={receipts} onAdd={r => setReceipts(ls => [...ls, r])} />}
+      {tab === 'Customer Ledgers' && <CustomerLedgerView docs={docs} />}
+    </div>
+  );
+}
+
+function useDocHeader() {
+  const [cust, setCust] = useState(CUSTOMERS[0].id);
+  const det = custDetail(cust);
+  const [date, setDate] = useState(TODAY);
+  const [terms, setTerms] = useState(det?.terms ?? 'Net 30');
+  const [shipTo, setShipTo] = useState(det?.address ?? '');
+  const [rep, setRep] = useState(EMPLOYEES[0].id);
+  const [po, setPo] = useState('');
+  function onCustomer(id: string) {
+    const d = custDetail(id);
+    setCust(id); setTerms(d?.terms ?? 'Net 30'); setShipTo(d?.address ?? '');
+  }
+  return { customer: cust, onCustomer, date, onDate: setDate, terms, onTerms: setTerms, shipTo, onShipTo: setShipTo, rep, onRep: setRep, po, onPo: setPo };
+}
+
+function QuoteList({ quotes, onAdd, onToOrder, onToInvoice }: { quotes: QuoteX[]; onAdd: (q: QuoteX) => void; onToOrder: (q: QuoteX) => void; onToInvoice: (q: QuoteX) => void }) {
+  const [find, setFind] = useState('');
+  const h = useDocHeader();
+  const [goodThru, setGoodThru] = useState('2026-12-31');
+  const [lines, setLines] = useState<LineDraft[]>([blankDocLine()]);
+  const [errs, setErrs] = useState<string[]>([]);
+  const shown = quotes.filter(q => !find || `${q.id} ${q.customer} ${custName(q.customer)} ${q.po ?? ''}`.toLowerCase().includes(find.toLowerCase()));
+  function save() {
+    const parsed = docLinesOf(lines);
+    const e = [...parsed.errs];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(h.date)) e.push('Date must be YYYY-MM-DD.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(goodThru)) e.push('Good-thru must be YYYY-MM-DD.');
+    setErrs(e);
+    if (e.length) return;
+    onAdd({ id: nextNo('Q', quotes), customer: h.customer, date: h.date, goodThru, status: 'Open', lines: parsed.lines, terms: h.terms, shipTo: h.shipTo, rep: h.rep, po: h.po });
+    setLines([blankDocLine()]); setErrs([]);
+  }
+  return (
+    <div>
+      <div className="rtoolbar">
+        <FindBox find={find} onFind={setFind} />
+        <span className="spacer" />
+        <button className="btn" onClick={() => download('quote-register.csv', quoteRegisterCsv(shown))}>Export CSV</button>
+      </div>
+      {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
+      <div className="entry-card">
+        <h2 className="h2">New Quote</h2>
+        <DocHeader {...h} docNo={nextNo('Q', quotes)} />
+        <div className="form">
+          <label className="fld"><span>Good thru</span><input type="date" value={goodThru} min="2026-01-01" max="2026-12-31" onChange={e => setGoodThru(e.target.value)} /></label>
+        </div>
+        <LineEditor lines={lines} onChange={setLines} taxable={custDetail(h.customer)?.taxable ?? true} />
+        <div className="row-end"><button className="btn primary" onClick={save}>Save quote</button></div>
+        <p className="muted">Preview: quote numbers assign in session; good-thru is a date only, no expiry logic. Quotes do not post.</p>
+      </div>
+      <table className="grid">
+        <thead><tr><th scope="col">Quote #</th><th scope="col">Customer</th><th scope="col">Name</th><th scope="col">Date</th><th scope="col">Good thru</th><th scope="col">Rep</th><th scope="col" className="num">Amount</th><th scope="col">Status</th><th scope="col">Convert</th></tr></thead>
+        <tbody>
+          {shown.map(q => <tr key={q.id}><td>{q.id}</td><td>{q.customer}</td><td>{custName(q.customer)}</td><td>{fmtDate(q.date)}</td><td>{fmtDate(q.goodThru)}</td><td>{q.rep ?? '—'}</td><td className="num">{docTotal(q.lines).toFixed(2)}</td><td>{q.status}</td>
+            <td>
+              <button className="btn sm" onClick={() => onToOrder(q)} aria-label={`Convert ${q.id} to sales order`}>To order</button>{' '}
+              <button className="btn sm" onClick={() => onToInvoice(q)} aria-label={`Convert ${q.id} to invoice`}>To invoice</button>
+            </td></tr>)}
+          {shown.length === 0 && <tr><td colSpan={9}>No quotes match. Add one above or clear the Find box.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function SalesOrderList({ orders, onAdd, onToInvoice }: { orders: OrderX[]; onAdd: (o: OrderX) => void; onToInvoice: (o: OrderX) => void }) {
+  const [find, setFind] = useState('');
+  const h = useDocHeader();
+  const [lines, setLines] = useState<LineDraft[]>([blankDocLine()]);
+  const [errs, setErrs] = useState<string[]>([]);
+  const shown = orders.filter(o => !find || `${o.id} ${o.customer} ${custName(o.customer)} ${o.quote ?? ''} ${o.po ?? ''}`.toLowerCase().includes(find.toLowerCase()));
+  function save() {
+    const parsed = docLinesOf(lines);
+    const e = [...parsed.errs];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(h.date)) e.push('Date must be YYYY-MM-DD.');
+    setErrs(e);
+    if (e.length) return;
+    onAdd({ id: nextNo('SO', orders), customer: h.customer, date: h.date, status: 'Open', lines: parsed.lines, terms: h.terms, shipTo: h.shipTo, rep: h.rep, po: h.po });
+    setLines([blankDocLine()]); setErrs([]);
+  }
+  return (
+    <div>
+      <div className="rtoolbar">
+        <FindBox find={find} onFind={setFind} />
+        <span className="spacer" />
+        <button className="btn" onClick={() => download('sales-orders.csv', salesOrderListCsv(shown))}>Export CSV</button>
+      </div>
+      {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
+      <div className="entry-card">
+        <h2 className="h2">New Sales Order</h2>
+        <DocHeader {...h} docNo={nextNo('SO', orders)} />
+        <LineEditor lines={lines} onChange={setLines} taxable={custDetail(h.customer)?.taxable ?? true} />
+        <div className="row-end"><button className="btn primary" onClick={save}>Save order</button></div>
+        <p className="muted">Preview: orders do not reserve stock or post. Convert copies the lines and header into a new invoice this session.</p>
+      </div>
+      <table className="grid">
+        <thead><tr><th scope="col">Order #</th><th scope="col">Customer</th><th scope="col">Name</th><th scope="col">Date</th><th scope="col">Quote</th><th scope="col">PO</th><th scope="col" className="num">Amount</th><th scope="col">Status</th><th scope="col">Convert</th></tr></thead>
+        <tbody>
+          {shown.map(o => <tr key={o.id}><td>{o.id}</td><td>{o.customer}</td><td>{custName(o.customer)}</td><td>{fmtDate(o.date)}</td><td>{o.quote || '—'}</td><td>{o.po || '—'}</td><td className="num">{docTotal(o.lines).toFixed(2)}</td><td>{o.status}</td>
+            <td>{o.status === 'Fulfilled' ? <span className="muted">Invoiced</span> : <button className="btn sm" onClick={() => onToInvoice(o)} aria-label={`Convert ${o.id} to invoice`}>To invoice</button>}</td></tr>)}
+          {shown.length === 0 && <tr><td colSpan={9}>No sales orders match. Add one above or clear the Find box.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function InvoiceList({ invoices, receipts, onAdd }: { invoices: InvoiceX[]; receipts: Receipt[]; onAdd: (i: InvoiceX) => void }) {
+  const [find, setFind] = useState('');
+  const h = useDocHeader();
+  const [tax, setTax] = useState('0');
+  const [lines, setLines] = useState<LineDraft[]>([blankDocLine()]);
+  const [errs, setErrs] = useState<string[]>([]);
+  const shown = invoices.filter(i => !find || `${i.id} ${i.customer} ${custName(i.customer)} ${i.quote} ${i.po ?? ''}`.toLowerCase().includes(find.toLowerCase()));
+  function save() {
+    const parsed = docLinesOf(lines);
+    const t = Number(tax);
+    const e = [...parsed.errs];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(h.date)) e.push('Date must be YYYY-MM-DD.');
+    if (!(t >= 0)) e.push('Tax must be zero or more (preview: flat amount, no rate math).');
+    setErrs(e);
+    if (e.length) return;
+    onAdd({ id: nextNo('INV', invoices), customer: h.customer, date: h.date, quote: '', tax: t, lines: parsed.lines, terms: h.terms, shipTo: h.shipTo, rep: h.rep, po: h.po });
+    setLines([blankDocLine()]); setTax('0'); setErrs([]);
+  }
+  return (
+    <div>
+      <div className="rtoolbar">
+        <FindBox find={find} onFind={setFind} />
+        <span className="spacer" />
+        <button className="btn" onClick={() => download('invoice-register.csv', invoiceRegisterCsv(shown, receipts))}>Export CSV</button>
+      </div>
+      {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
+      <div className="entry-card">
+        <h2 className="h2">New Sales Invoice</h2>
+        <DocHeader {...h} docNo={nextNo('INV', invoices)} />
+        <div className="form">
+          <label className="fld"><span>Tax (flat amount)</span><input className="num" type="number" min="0" step="0.01" value={tax} onChange={e => setTax(e.target.value)} /></label>
+        </div>
+        <LineEditor lines={lines} onChange={setLines} taxable={custDetail(h.customer)?.taxable ?? true} />
+        <div className="row-end"><button className="btn primary" onClick={save}>Save invoice</button></div>
+        <p className="muted">Preview: tax is a flat amount; invoice totals do not post to the ledger.</p>
+      </div>
+      <table className="grid">
+        <thead><tr><th scope="col">Invoice #</th><th scope="col">Customer</th><th scope="col">Name</th><th scope="col">Date</th><th scope="col">From</th><th scope="col">PO</th><th scope="col" className="num">Total</th><th scope="col" className="num">Paid</th><th scope="col" className="num">Balance</th><th scope="col">Status</th></tr></thead>
+        <tbody>
+          {shown.map(i => {
+            const paid = invoiceTotal(i) - invoiceBalance(i, receipts);
+            return <tr key={i.id}><td>{i.id}</td><td>{i.customer}</td><td>{custName(i.customer)}</td><td>{fmtDate(i.date)}</td><td>{docSource(i)}</td><td>{i.po || '—'}</td><td className="num">{invoiceTotal(i).toFixed(2)}</td><td className="num">{paid.toFixed(2)}</td><td className="num">{invoiceBalance(i, receipts).toFixed(2)}</td><td>{invStatus(i, receipts)}</td></tr>;
+          })}
+          {shown.length === 0 && <tr><td colSpan={10}>No invoices match. Convert a quote or order, add one above, or clear the Find box.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/* Receive Money: pick customer, then its open invoices with remaining balance.
+   Fig Tree's Pay button fills the whole balance; a partial amount is allowed. */
+function ReceiveMoneyPane({ receipts, invoices, onAdd }: { receipts: Receipt[]; invoices: InvoiceX[]; onAdd: (r: Receipt) => void }) {
+  const [find, setFind] = useState('');
+  const [cust, setCust] = useState(CUSTOMERS[0].id);
+  const [date, setDate] = useState(TODAY);
+  const [amounts, setAmounts] = useState<Record<string, string>>({});
+  const [errs, setErrs] = useState<string[]>([]);
+  const [saved, setSaved] = useState('');
+  const mine = invoices.filter(i => i.customer === cust);
+  const open = mine.filter(i => invoiceBalance(i, receipts) > 0.004);
+  const total = open.reduce((a, i) => a + (Number(amounts[i.id]) || 0), 0);
+  function payFull(id: string, due: number) { setAmounts(m => ({ ...m, [id]: due.toFixed(2) })); }
+  function save() {
+    const e: string[] = [];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.');
+    if (!open.length) e.push('No open invoices for this customer in this session.');
+    let sum = 0;
+    for (const i of open) {
+      const raw = amounts[i.id];
+      const a = raw === undefined || raw === '' ? 0 : Number(raw);
+      const due = invoiceBalance(i, receipts);
+      if (!Number.isFinite(a) || a < 0) e.push(`Amount for ${i.id} must be zero or more.`);
+      else if (a - due > 0.004) e.push(`Overpayment on ${i.id}: ${due.toFixed(2)} is due. Preview keeps the overage unapplied.`);
+      else sum += a;
+    }
+    if (sum <= 0) e.push('Enter an amount against at least one invoice.');
+    setErrs(e);
+    if (e.length) { setSaved(''); return; }
+    let base = receipts.length;
+    for (const i of open) {
+      const a = Number(amounts[i.id] || 0);
+      if (a > 0.004) onAdd({ id: `R${String(++base).padStart(3, '0')}`, customer: cust, invoice: i.id, date, amount: a });
+    }
+    setAmounts({}); setErrs([]);
+    setSaved(`Receipt recorded for ${sum.toFixed(2)} across ${open.filter(i => Number(amounts[i.id] || 0) > 0).length} invoice(s). Session only; nothing deposits.`);
+  }
+  const shown = receipts.filter(r => !find || `${r.id} ${r.customer} ${r.invoice} ${custName(r.customer)}`.toLowerCase().includes(find.toLowerCase()));
+  return (
+    <div>
+      <div className="rtoolbar">
+        <FindBox find={find} onFind={setFind} />
+        <span className="spacer" />
+        <button className="btn" onClick={() => download('receipts.csv', receiptListCsv(shown))}>Export CSV</button>
+      </div>
+      {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
+      {saved && <p className="ok" role="status">{saved}</p>}
+      <div className="entry-card">
+        <h2 className="h2">Receive Money</h2>
+        <div className="form">
+          <label className="fld"><span>Customer ID</span>
+            <select value={cust} onChange={e => { setCust(e.target.value); setAmounts({}); }}>
+              {CUSTOMERS.map(c => <option key={c.id} value={c.id}>{c.id} — {c.name}</option>)}
+            </select>
+          </label>
+          <label className="fld"><span>Date</span><input type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} /></label>
+        </div>
+        {open.length === 0 ? (
+          <p className="muted">No open invoices for {custName(cust)}. Create or convert an invoice first.</p>
+        ) : (
+          <table className="grid">
+            <thead><tr><th scope="col">Invoice #</th><th scope="col">Date</th><th scope="col" className="num">Total</th><th scope="col" className="num">Balance due</th><th scope="col" className="num">Pay</th><th scope="col"><span className="vh">Pay full</span></th></tr></thead>
+            <tbody>
+              {open.map(i => {
+                const due = invoiceBalance(i, receipts);
+                return (
+                  <tr key={i.id}>
+                    <td>{i.id}</td><td>{fmtDate(i.date)}</td><td className="num">{invoiceTotal(i).toFixed(2)}</td><td className="num">{due.toFixed(2)}</td>
+                    <td><input className="num" type="number" min="0" step="0.01" max={due.toFixed(2)} value={amounts[i.id] ?? ''} onChange={e => setAmounts(m => ({ ...m, [i.id]: e.target.value }))} aria-label={`Receipt amount for ${i.id}`} /></td>
+                    <td><button className="btn sm" onClick={() => payFull(i.id, due)}>Pay</button></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+        <div className="row-end wrap">
+          <span aria-live="polite"><strong>Total {total.toFixed(2)}</strong> (preview: each line caps at its invoice due; check/reference numbers are not stored)</span>
+          <span className="spacer" />
+          <button className="btn primary" onClick={save} disabled={open.length === 0}>Record receipt</button>
+        </div>
+        <p className="muted">Preview: receipts reduce the invoice balance in this session only. Overpayments stay unapplied; nothing deposits or posts.</p>
+      </div>
+      <table className="grid">
+        <thead><tr><th scope="col">Receipt #</th><th scope="col">Customer</th><th scope="col">Invoice</th><th scope="col">Date</th><th scope="col" className="num">Amount</th><th scope="col" className="num">Remaining</th><th scope="col">Applied as</th></tr></thead>
+        <tbody>
+          {shown.map(r => {
+            const inv = invoices.find(i => i.id === r.invoice);
+            return <tr key={r.id}><td>{r.id}</td><td>{custName(r.customer)}</td><td>{r.invoice}</td><td>{fmtDate(r.date)}</td><td className="num">{r.amount.toFixed(2)}</td><td className="num">{inv ? invoiceBalance(inv, receipts).toFixed(2) : '—'}</td><td>{r.applyId ? <span title={`Split ${r.applyId}`}>{r.applyId}</span> : '—'}</td></tr>;
+          })}
+          {shown.length === 0 && <tr><td colSpan={7}>No receipts yet this session. Record one above or split one on Apply Receipts.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ApplyReceiptPane({ invoices, receipts, onAdd }: { invoices: InvoiceX[]; receipts: Receipt[]; onAdd: (r: Receipt) => void }) {
+  const [cust, setCust] = useState(CUSTOMERS[0].id);
+  const [date, setDate] = useState(TODAY);
+  const [amounts, setAmounts] = useState<Record<string, string>>({});
+  const [errs, setErrs] = useState<string[]>([]);
+  const [saved, setSaved] = useState('');
+  const open = invoices.filter(i => i.customer === cust && invoiceBalance(i, receipts) > 0.004);
+  const total = open.reduce((a, i) => a + (Number(amounts[i.id]) || 0), 0);
+  function set(id: string, v: string) { setAmounts(m => ({ ...m, [id]: v })); }
+  function save() {
+    const e: string[] = [];
+    if (!open.length) e.push('No open invoices for this customer in this session.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.');
+    let sum = 0;
+    for (const i of open) {
+      const a = amounts[i.id] === undefined || amounts[i.id] === '' ? 0 : Number(amounts[i.id]);
+      const due = invoiceBalance(i, receipts);
+      if (!Number.isFinite(a) || a < 0) e.push(`Amount for ${i.id} must be zero or more.`);
+      else if (a - due > 0.004) e.push(`Over-apply on ${i.id}: ${due.toFixed(2)} is due. Preview caps at due.`);
+      else sum += a;
+    }
+    if (sum <= 0) e.push('Enter an amount against at least one invoice.');
+    setErrs(e);
+    if (e.length) { setSaved(''); return; }
+    const applyId = `A${String(receipts.length + 1).padStart(3, '0')}`;
+    const hit = open.filter(i => Number(amounts[i.id] || 0) > 0.004).length;
+    for (const i of open) {
+      const a = Number(amounts[i.id] || 0);
+      if (a > 0.004) onAdd({ id: `${applyId}-${i.id}`, customer: cust, invoice: i.id, date, amount: a, applyId });
+    }
+    setAmounts({}); setErrs([]);
+    setSaved(`Applied ${sum.toFixed(2)} as ${applyId} across ${hit} invoice(s). Session only.`);
+  }
+  return (
+    <div>
+      {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
+      {saved && <p className="ok" role="status">{saved}</p>}
+      <div className="entry-card">
+        <h2 className="h2">Apply Receipts (split payment)</h2>
+        <div className="form">
+          <label className="fld"><span>Customer ID</span><select value={cust} onChange={e => { setCust(e.target.value); setAmounts({}); }}>
+            {CUSTOMERS.map(c => <option key={c.id} value={c.id}>{c.id} — {c.name}</option>)}
+          </select></label>
+          <label className="fld"><span>Date</span><input type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} /></label>
+        </div>
+        {open.length === 0 ? (
+          <p className="muted">No open invoices for {custName(cust)}. Create or convert an invoice first.</p>
+        ) : (
+          <table className="grid">
+            <thead><tr><th scope="col">Invoice #</th><th scope="col">Date</th><th scope="col" className="num">Total</th><th scope="col" className="num">Paid</th><th scope="col" className="num">Balance due</th><th scope="col" className="num">Apply</th></tr></thead>
+            <tbody>
+              {open.map(i => {
+                const due = invoiceBalance(i, receipts);
+                return (
+                  <tr key={i.id}>
+                    <td>{i.id}</td><td>{fmtDate(i.date)}</td><td className="num">{invoiceTotal(i).toFixed(2)}</td><td className="num">{(invoiceTotal(i) - due).toFixed(2)}</td><td className="num">{due.toFixed(2)}</td>
+                    <td><input className="num" type="number" min="0" step="0.01" max={due.toFixed(2)} value={amounts[i.id] ?? ''} onChange={e => set(i.id, e.target.value)} aria-label={`Apply amount for ${i.id}`} /></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+        <div className="row-end wrap">
+          <span aria-live="polite"><strong>Total {total.toFixed(2)}</strong> (preview: each line caps at its invoice due; nothing deposits or posts)</span>
+          <span className="spacer" />
+          <button className="btn primary" onClick={save} disabled={open.length === 0}>Record split receipt</button>
+        </div>
+      </div>
+    </div>
+  );
+}

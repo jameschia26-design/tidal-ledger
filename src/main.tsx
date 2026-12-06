@@ -1,0 +1,727 @@
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import './style.css';
+import Inspector from './Inspector';
+import SignIn from './SignIn';
+import * as auth from './auth';
+import { sessionChecks } from './session-check';
+import { ACCOUNTS, REPORT_GROUPS, SEEDED, applySeed, balances, seedEntries } from './demo';
+import type { JEntry, JLine, LocalSeed, ReportDef, ReportPreset } from './demo';
+import {
+  AboutPanel, ChartList, CompanyWorkspace, CustomerDefaultsDialog, CustomerWorkspace, EmployeeWorkspace,
+  ItemWorkspace, JobWorkspace, JournalScreen, ModuleHome, OpenDialog, PurchaseWorkspace,
+  BrandMark, ReconcileWorkspace, ReportSelector, ReportView, SalesWorkspace, StartupScreen, VendorWorkspace,
+} from './screens';
+import { ActionItems } from './modules/action-items';
+import { PayrollSetupWizard } from './modules/payroll-setup';
+import { ChangeAccountingPeriod } from './modules/change-period';
+import { BudgetsWindow } from './modules/budgets';
+import { SalesTaxWizard } from './modules/sales-taxes';
+import { FinanceChargeDialog, VoidExistingChecks } from './modules/finance-dialogs';
+import { WeeklyTimesheetWindow } from './modules/timesheet';
+import { SelectForPurchaseOrders } from './modules/po-filter';
+import { CashFlowManager } from './modules/cash-flow';
+
+type MenuItem = { label: string; hint?: string; go?: () => void; sub?: MenuItem[]; sep?: boolean };
+const MENUS: { label: string; items: MenuItem[] }[] = [];
+
+type View =
+  | { name: 'business' }
+  | { name: 'customers-home' } | { name: 'customers' } | { name: 'sales'; tab?: string } | { name: 'vendors-home' } | { name: 'vendors' } | { name: 'purchases'; tab?: string }
+  | { name: 'inventory' } | { name: 'items'; tab?: string } | { name: 'jobs'; tab?: string }
+  | { name: 'payroll'; tab?: string } | { name: 'banking'; tab?: string } | { name: 'company'; tab?: string }
+  | { name: 'chart' } | { name: 'journal' }
+  | { name: 'customer-defaults' }
+  | { name: 'action-items' } | { name: 'payroll-setup' } | { name: 'change-period' }
+  | { name: 'budgets' } | { name: 'sales-taxes' }
+  | { name: 'finance-charge' } | { name: 'void-checks' } | { name: 'timesheet' } | { name: 'po-filter' } | { name: 'cash-flow' }
+  | { name: 'selector'; group: string; report: string }
+  | { name: 'report'; group: string; report: string; preset?: ReportPreset }
+  | { name: 'inspector' } | { name: 'about' } | { name: 'settings' };
+
+const NAV: { id: string; label: string; icon: string; views: View['name'][] }[] = [
+  { id: 'Business Status', label: 'Business Status', icon: '▦', views: ['business'] },
+  { id: 'Customers & Sales', label: 'Customers & Sales', icon: '☺', views: ['customers-home', 'customers', 'sales'] },
+  { id: 'Vendors & Purchases', label: 'Vendors & Purchases', icon: '◇', views: ['vendors-home', 'vendors', 'purchases'] },
+  { id: 'Inventory & Services', label: 'Inventory & Services', icon: '▤', views: ['inventory', 'items', 'jobs'] },
+  { id: 'Employees & Payroll', label: 'Employees & Payroll', icon: '☷', views: ['payroll'] },
+  { id: 'Banking', label: 'Banking', icon: '▭', views: ['banking'] },
+  { id: 'Company', label: 'Company', icon: '▥', views: ['company'] },
+];
+
+const SHORTCUTS: { label: string; view: View }[] = [
+  { label: 'Customers', view: { name: 'customers' } },
+  { label: 'Sales Invoice', view: { name: 'sales' } },
+  { label: 'Receive Money From Customer', view: { name: 'sales' } },
+  { label: 'Bills - Pay Bill', view: { name: 'purchases' } },
+  { label: 'Customer List', view: { name: 'customers' } },
+  { label: 'Vendor List', view: { name: 'vendors' } },
+  { label: 'Find Transactions', view: { name: 'journal' } },
+  { label: 'General Journal Entry', view: { name: 'journal' } },
+];
+
+// Pending invitations for the live session. Acceptance rotates the session, so the
+// card re-reads it and hands the new binding back instead of trusting the old one.
+function InvitationsCard({ binding, onRotated }: { binding: string; onRotated: (next: { email: string; sessionBinding: string }) => void }) {
+  const [items, setItems] = useState<auth.PendingInvitation[] | null>(null);
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    auth.pendingInvitations().then(list => { if (live) setItems(list); }).catch(() => { if (live) { setItems([]); setMessage('Invitations could not be loaded. Check the session and try again.'); } });
+    return () => { live = false; };
+  }, [binding]);
+  async function accept(id: string) {
+    setBusy(true); setMessage('');
+    try {
+      const user = await auth.acceptInvitation(id, binding);
+      onRotated(user);
+      setItems(await auth.pendingInvitations());
+      setMessage('Invitation accepted. The session was renewed for the new workspace.');
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'Invitation could not be accepted. Please try again.');
+    } finally { setBusy(false); }
+  }
+  return <div className="entry-card">
+    <h2 className="h2">Invitations</h2>
+    {items === null ? <p>Checking for invitations…</p>
+      : items.length === 0 ? <p>No pending invitations for this account.</p>
+      : <ul>{items.map(item => <li key={item.id}>{item.role || 'Workspace'} invitation <button className="btn sm" disabled={busy} onClick={() => void accept(item.id)}>Accept</button></li>)}</ul>}
+    {message && <p role="status">{message}</p>}
+  </div>;
+}
+
+function App() {
+  const [identity, setIdentity] = useState<'checking' | 'signed-out' | 'demo' | { email: string; sessionBinding: string }>('checking');
+  const [authMessage, setAuthMessage] = useState('');
+  const [signingOut, setSigningOut] = useState(false);
+  const [company, setCompany] = useState<string | null>(null);
+  const [openDlg, setOpenDlg] = useState(false);
+  const [coach, setCoach] = useState(true);
+  const [seed, setSeed] = useState<{ company: string; balances?: string; employees?: boolean; items?: boolean; entries?: number } | null>(null);
+  const [seedVersion, setSeedVersion] = useState(0);
+  const [view, setView] = useState<View>({ name: 'business' });
+  const [entries, setEntries] = useState<JEntry[]>(() => seedEntries());
+  const [menu, setMenu] = useState<string | null>(null);
+  const menubar = useRef<HTMLDivElement>(null);
+  const identityRef = useRef(identity);
+  const checks = useRef<ReturnType<typeof sessionChecks> | null>(null);
+  const operation = useRef(false);
+
+  // Local seed: a gitignored public/seed.local.json, written by seed_import.py from a
+  // backup copy. Absent in any published build, so the synthetic fixtures stay the default.
+  useEffect(() => {
+    if (identity !== 'demo' || seed) return;
+    // Seed is opt-in (?seed=1) so a stray local seed file can never quietly replace the synthetic demo.
+    if (!new URLSearchParams(window.location.search).has('seed')) return;
+    let live = true;
+    fetch('seed.local.json', { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then((data: LocalSeed | null) => {
+        if (!live || !data || !Array.isArray(data.accounts) || data.accounts.length === 0) return;
+        applySeed(data);
+        // Imported transactions replace the synthetic journal; without an import the
+        // synthetic journal would double the seeded balances on every report.
+        setEntries((data.entries ?? []).map((e, i) => ({
+          id: i + 1, date: e.date, ref: e.ref ?? '', memo: e.memo ?? '', posted: true,
+          lines: e.lines.map(l => ({ account: l.account, desc: l.desc, debit: l.debit ?? 0, credit: l.credit ?? 0 })),
+        })));
+        setSeed({ company: data.company, balances: data.balances,
+          employees: (data.employees?.length ?? 0) > 0, items: (data.items?.length ?? 0) > 0,
+          entries: data.entries?.length ?? 0 });
+        setSeedVersion(v => v + 1);
+      })
+      .catch(() => { /* no local seed: synthetic fixtures stand */ });
+    return () => { live = false; };
+  }, [identity, seed]);
+
+  const go = (v: View) => { setView(v); setMenu(null); };
+  const changeIdentity = (next: typeof identity) => {
+    const key = (v: typeof identity) => typeof v === 'object' ? `user:${v.sessionBinding}` : v;
+    if (key(identityRef.current) !== key(next)) {
+      setCompany(null); setOpenDlg(false); setEntries(seedEntries()); go({ name: 'business' });
+    }
+    identityRef.current = next;
+    setIdentity(next);
+  };
+  const recheck = async (explicit: boolean, preserveMessage: boolean, current: () => boolean) => {
+    try {
+      const user = await auth.session();
+      if (!current()) return;
+      // Demo remains explicit until the user asks to leave it or recheck.
+      if (identityRef.current !== 'demo' || explicit) changeIdentity(user ?? 'signed-out');
+      if (!preserveMessage) setAuthMessage('');
+    } catch (err) {
+      if (!current()) return;
+      if (identityRef.current === 'checking') changeIdentity('signed-out');
+      setAuthMessage(`${err instanceof Error ? err.message : 'Session check failed.'} Session status could not be confirmed.`);
+    }
+  };
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const googleFailed = url.searchParams.get('error') === 'google_failed';
+    if (googleFailed) {
+      url.searchParams.delete('error');
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    }
+    if (googleFailed) setAuthMessage('Google sign-in failed. Please try again.');
+    const controller = sessionChecks(recheck);
+    checks.current = controller;
+    controller.request(false, googleFailed);
+    const focus = () => { if (document.visibilityState === 'visible') checks.current?.request(); };
+    window.addEventListener('focus', focus);
+    document.addEventListener('visibilitychange', focus);
+    return () => { controller.dispose(); if (checks.current === controller) checks.current = null; window.removeEventListener('focus', focus); document.removeEventListener('visibilitychange', focus); };
+  }, []);
+  const signOut = async () => {
+    if (operation.current) return;
+    operation.current = true; checks.current?.begin(); setSigningOut(true); setAuthMessage('');
+    try {
+      if (typeof identityRef.current === 'object') await auth.logout(identityRef.current.sessionBinding);
+      changeIdentity('signed-out');
+    } catch (err) { setAuthMessage(`${err instanceof Error ? err.message : 'Sign-out failed.'} Session status may have changed; recheck it.`); }
+    finally { operation.current = false; checks.current?.end(); setSigningOut(false); }
+  };
+  const sessionLabel = identity === 'demo' ? 'Demo only · No identity checked' : typeof identity === 'object' ? `${identity.email} · ${authMessage ? 'Session status uncertain' : 'Preview workspace'}` : '';
+  const exitLabel = identity === 'demo' ? 'Exit demo' : 'Sign out';
+  const sessionNotice = <>{authMessage && <span role="alert">{authMessage} </span>}{(authMessage || identity === 'demo') && <button className="link" disabled={signingOut} onClick={() => checks.current?.request(true)}>Recheck session</button>}</>;
+
+  MENUS.length = 0;
+  MENUS.push(
+    {
+      label: 'File', items: [
+        { label: 'Open Previous Company', hint: 'One synthetic company in this preview' },
+        { label: 'Open an Existing Company…', go: () => setOpenDlg(true) },
+        { label: 'Open a Company as of Date…', hint: 'Not in scope in this preview' },
+        { label: 'New Company…', hint: 'Not in scope in this preview' },
+        { label: 'Restore…', hint: 'Backup restore wizard not in scope; use Company > Backup' },
+        { label: 'Select Period…', go: () => go({ name: 'company' }) },
+        { label: 'Close Company', go: () => { setCompany(null); go({ name: 'business' }); } },
+        { label: 'Delete Company…', hint: 'Not in scope in this preview' },
+        { label: 'Save Deposit Ticket', hint: 'Preview keeps deposits in this session only' },
+        { label: 'Print…', hint: 'Use the Print button on a displayed report', go: () => window.print() },
+        { label: 'Exit', go: () => { setCompany(null); go({ name: 'business' }); } },
+      ],
+    },
+    {
+      label: 'Edit', items: [
+        { label: 'Undo', hint: 'Not in scope in this preview' },
+        { label: 'Find Transactions…', hint: 'Use Find on a list or report', go: () => go({ name: 'journal' }) },
+      ],
+    },
+    {
+      label: 'Lists', items: [
+        { label: 'Customers & Sales', sub: [
+          { label: 'Customers', go: () => go({ name: 'customers' }) },
+          { label: 'Contacts', go: () => go({ name: 'customers' }) },
+          { label: 'Quotes', go: () => go({ name: 'sales', tab: 'Quotes' }) },
+          { label: 'Proposals', go: () => go({ name: 'sales' }) },
+          { label: 'Sales Orders', go: () => go({ name: 'sales', tab: 'Sales Orders' }) },
+          { label: 'Sales Invoices', go: () => go({ name: 'sales', tab: 'Sales Invoices' }) },
+          { label: 'Receipts', go: () => go({ name: 'sales', tab: 'Receive Money' }) },
+          { label: 'Deposits', go: () => go({ name: 'banking', tab: 'Select for Deposit' }) },
+          { label: 'Credit Memos', hint: 'Credit memos are not modelled' },
+          { label: 'Sales Taxes', hint: 'Sales tax setup is not modelled' },
+          { label: 'Sales Tax Agencies', hint: 'Sales tax agencies are not modelled' },
+        ] },
+        { label: 'Vendors & Purchases', sub: [
+          { label: 'Vendors', go: () => go({ name: 'vendors' }) },
+          { label: 'Purchase Orders', go: () => go({ name: 'purchases', tab: 'Purchase Orders' }) },
+          { label: 'Purchases', go: () => go({ name: 'purchases', tab: 'Receive Inventory' }) },
+          { label: 'Payments', go: () => go({ name: 'purchases', tab: 'Pay Bills' }) },
+          { label: 'Write Checks', go: () => go({ name: 'banking', tab: 'Write Checks' }) },
+          { label: 'Vendor Credit Memos', hint: 'Vendor credit memos are not modelled' },
+        ] },
+        { label: 'Employees & Payroll', go: () => go({ name: 'payroll', tab: 'Employees' }) },
+        { label: 'Chart of Accounts', go: () => go({ name: 'chart' }) },
+        { label: 'General Journal Entries', go: () => go({ name: 'journal' }) },
+        { label: 'Inventory & Services', sub: [
+          { label: 'Items', go: () => go({ name: 'items' }) },
+          { label: 'Price Levels', go: () => go({ name: 'items' }) },
+          { label: 'Assemblies', go: () => go({ name: 'items', tab: 'Build Assemblies' }) },
+        ] },
+        { label: 'Jobs', go: () => go({ name: 'jobs', tab: 'Jobs' }) },
+        { label: 'Time/Expense', sub: [
+          { label: 'Time Tickets', go: () => go({ name: 'jobs', tab: 'Tickets' }) },
+          { label: 'Expense Tickets', go: () => go({ name: 'jobs', tab: 'Tickets' }) },
+        ] },
+      ],
+    },
+    {
+      label: 'Maintain', items: [
+        { label: 'Customers/Prospects…', go: () => go({ name: 'customers' }) },
+        { label: 'Vendors…', go: () => go({ name: 'vendors' }) },
+        { label: 'Employees/Sales Reps', sub: [
+          { label: 'Employees…', go: () => go({ name: 'payroll', tab: 'Employees' }) },
+          { label: 'Sales Reps…', hint: 'Sales rep setup is not modelled' },
+        ] },
+        { label: 'Payroll', sub: [
+          { label: 'Payroll Setup…', go: () => go({ name: 'payroll-setup' }) },
+          { label: 'Payroll Tax Tables…', hint: 'Tax tables are not modelled' },
+        ] },
+        { label: 'Chart of Accounts…', go: () => go({ name: 'chart' }) },
+        { label: 'Budgets…', go: () => go({ name: 'budgets' }) },
+        { label: 'Inventory Items…', go: () => go({ name: 'items' }) },
+        { label: 'Item Prices…', go: () => go({ name: 'items' }) },
+        { label: 'Job Costs', sub: [
+          { label: 'Jobs…', go: () => go({ name: 'jobs', tab: 'Jobs' }) },
+          { label: 'Phases…', go: () => go({ name: 'jobs', tab: 'Phases' }) },
+          { label: 'Cost Codes…', go: () => go({ name: 'jobs', tab: 'Cost' }) },
+        ] },
+        { label: 'Fixed Assets', hint: 'Fixed assets are not modelled' },
+        { label: 'Company Information…', go: () => go({ name: 'company', tab: 'Company Information' }) },
+        { label: 'Memorized Transactions', hint: 'Memorized transactions are not modelled' },
+        { label: 'Default Information', sub: [
+          { label: 'Customers…', go: () => go({ name: 'customer-defaults' }) },
+          { label: 'Vendors…', hint: 'Vendor defaults are not persisted' },
+          { label: 'Employees…', hint: 'Employee defaults are not persisted' },
+          { label: 'Payroll Setup Wizard', go: () => go({ name: 'payroll-setup' }) },
+          { label: 'Inventory Items…', hint: 'Item defaults are not persisted' },
+          { label: 'Jobs…', hint: 'Job defaults are not persisted' },
+          { label: 'Statement/Invoices…', hint: 'Statement and invoice defaults are not modelled' },
+          { label: 'General Ledger…', hint: 'General ledger defaults are not persisted' },
+        ] },
+        { label: 'Sales Taxes…', go: () => go({ name: 'sales-taxes' }) },
+        { label: 'Users', sub: [
+          { label: 'Set Up Users and Roles…', go: () => go({ name: 'company' }) },
+          { label: 'Change My Password…', hint: 'This preview signs in with an emailed code, so there is no password to change' },
+          { label: 'Set Up Security…', hint: 'Company security setup is not modelled in this preview' },
+        ] },
+      ],
+    },
+    {
+      label: 'Tasks', items: [
+        { label: 'Quotes/Sales Orders/Proposals', sub: [
+          { label: 'Quotes…', go: () => go({ name: 'sales', tab: 'Quotes' }) },
+          { label: 'Sales Orders…', go: () => go({ name: 'sales' }) },
+          { label: 'Proposals…', hint: 'Proposals are not modelled' },
+        ] },
+        { label: 'Sales/Invoicing…', go: () => go({ name: 'sales', tab: 'Sales Invoices' }) },
+        { label: 'Shipments', sub: [
+          { label: 'Shipments…', hint: 'Shipments are not modelled' },
+          { label: 'Track A Package…', hint: 'Carrier tracking is not modelled' },
+          { label: 'UPS.com…', hint: 'No network access in this preview' },
+          { label: 'Shipping Registration Wizard…', hint: 'Carrier registration is not modelled' },
+        ] },
+        { label: 'Receipts…', go: () => go({ name: 'sales', tab: 'Receive Money' }) },
+        { label: 'Finance Charge…', go: () => go({ name: 'finance-charge' }) },
+        { label: 'Select for Deposit…', go: () => go({ name: 'banking', tab: 'Select for Deposit' }) },
+        { label: 'Credit Memos…', hint: 'Credit memos are not modelled' },
+        { sep: true, label: 'Select for Purchase Orders…', go: () => go({ name: 'po-filter' }) },
+        { label: 'Purchase Orders…', go: () => go({ name: 'purchases' }) },
+        { label: 'Purchases/Receive Inventory…', go: () => go({ name: 'purchases', tab: 'Receive Inventory' }) },
+        { label: 'Bills', sub: [
+          { label: 'Enter Bills…', go: () => go({ name: 'purchases', tab: 'Vendor Bills' }) },
+          { label: 'Pay Bills…', go: () => go({ name: 'purchases', tab: 'Pay Bills' }) },
+        ] },
+        { label: 'Select for Payment…', sub: [
+          { label: 'Paper Checks…', go: () => go({ name: 'purchases', tab: 'Pay Bills' }) },
+          { label: 'Electronic Payments…', hint: 'Electronic payments are not modelled: no bank files, prenotes or transmission in this preview' },
+        ] },
+        { label: 'Payments…', go: () => go({ name: 'purchases', tab: 'Pay Bills' }) },
+        { label: 'Write Checks…', go: () => go({ name: 'banking', tab: 'Write Checks' }) },
+        { label: 'Transmit Electronic Payments…', hint: 'Electronic payments are not modelled' },
+        { label: 'Vendor Credit Memos…', hint: 'Vendor credit memos are not modelled' },
+        { sep: true, label: 'Account Register…', go: () => go({ name: 'banking', tab: 'Account Register' }) },
+        { label: 'Time/Expense', sub: [
+          { label: 'Time Tickets…', go: () => go({ name: 'jobs', tab: 'Tickets' }) },
+          { label: 'Weekly Timesheet…', go: () => go({ name: 'timesheet' }) },
+          { label: 'Expense Tickets…', go: () => go({ name: 'jobs', tab: 'Tickets' }) },
+        ] },
+        { label: 'Select for Payroll Entry…', go: () => go({ name: 'payroll', tab: 'Pay Employees' }) },
+        { label: 'Payroll Entry…', go: () => go({ name: 'payroll', tab: 'Pay Employees' }) },
+        { label: 'General Journal Entry…', go: () => go({ name: 'journal' }) },
+        { label: 'Inventory Adjustments…', go: () => go({ name: 'items', tab: 'Adjustments' }) },
+        { label: 'Assemblies…', go: () => go({ name: 'items', tab: 'Build Assemblies' }) },
+        { label: 'Account Reconciliation…', go: () => go({ name: 'banking', tab: 'Account Reconciliation' }) },
+        { sep: true, label: 'Void Checks…', go: () => go({ name: 'void-checks' }) },
+        { sep: true, label: 'Write Letters', sub: [{ label: 'Write Letters…', hint: 'Letters are not modelled' }] },
+        { label: 'Action Items…', go: () => go({ name: 'action-items' }) },
+        { sep: true, label: 'System', sub: [
+          { label: 'Change Accounting Period…', go: () => go({ name: 'change-period' }) },
+          { label: 'Company Information…', go: () => go({ name: 'company', tab: 'Company Information' }) },
+        ] },
+      ],
+    },
+    {
+      label: 'Analysis', items: [
+        { label: 'Cash Flow Manager…', go: () => go({ name: 'cash-flow' }) },
+        { label: 'Collection Manager…', hint: 'Collections analysis is not modelled in this preview' },
+        { label: 'Payment Manager…', hint: 'Payments analysis is not modelled in this preview' },
+        { label: 'Financial Manager…', hint: 'Financial analysis is not modelled in this preview' },
+        { label: 'Business Analytics', sub: [
+          { label: 'Business Analytics…', hint: 'Analytics charts are not modelled in this preview' },
+        ] },
+        { label: 'About This Preview', go: () => go({ name: 'about' }) },
+      ],
+    },
+    {
+      label: 'Options', items: [
+        { label: 'Global…', hint: 'Global options are not modelled in this preview' },
+        { label: 'Change System Date…', hint: 'The preview uses a fixed demo date' },
+        { label: 'Define Internet Connection…', hint: 'No network access in this preview' },
+        { label: 'Start with Last Opened Company', hint: 'Only one synthetic company exists here' },
+        { label: 'Default Information', sub: [
+          { label: 'Customers…', go: () => go({ name: 'customer-defaults' }) },
+          { label: 'Vendors…', hint: 'Vendor defaults are not persisted' },
+          { label: 'Employees…', hint: 'Employee defaults are not persisted' },
+          { label: 'Payroll Setup Wizard', hint: 'Payroll setup is not modelled' },
+          { label: 'Inventory Items…', hint: 'Item defaults are not persisted' },
+          { label: 'Jobs…', hint: 'Job defaults are not persisted' },
+          { label: 'Statement/Invoices…', hint: 'Statement and invoice defaults are not modelled' },
+          { label: 'General Ledger…', hint: 'General ledger defaults are not persisted' },
+        ] },
+        { label: 'Settings', go: () => go({ name: 'settings' }) },
+        { label: 'About This Preview', go: () => go({ name: 'about' }) },
+      ],
+    },
+    {
+      label: 'Reports & Forms', items: [
+        {
+          label: 'Forms', sub: [
+            { label: 'Accounts Receivable…', hint: 'Printed invoice/form output is not modelled' },
+            { label: 'Accounts Payable…', hint: 'Printed check/form output is not modelled' },
+            { label: 'Payroll…', hint: 'Payroll forms and filings are not modelled' },
+            { label: 'General Ledger…', hint: 'No printable GL forms in this preview' },
+            { label: 'Financial Statements…', hint: 'Statement layouts are not modelled' },
+            { label: 'Inventory…', hint: 'Inventory forms are not modelled' },
+            { label: 'Jobs…', hint: 'Job forms are not modelled' },
+            { label: 'Account Reconciliation…', hint: 'Reconciliation worksheet printing is not modelled' },
+            { label: 'Time/Expense…', hint: 'Time and expense forms are not modelled' },
+            { label: 'Company…', hint: 'Company forms are not modelled' },
+          ],
+        },
+        ...REPORT_GROUPS.filter(g => g.name !== 'Report Groups').map(g => ({
+          // The reference shortens these three labels in the menu.
+          label: (g.name === 'Job Reports' ? 'Jobs' : g.name === 'Time/Expense Reports' ? 'Time/Expense' : g.name === 'Company Reports' ? 'Company' : g.name) + '…',
+          go: () => go({ name: 'selector', group: g.name, report: (g.reports.find(r => r.run) ?? g.reports[0])?.name ?? '' }),
+        })),
+        { label: 'Internal Accounting Review…', hint: 'Review worksheet is not modelled' },
+        { label: 'Daily Register…', hint: 'Daily register is not modelled' },
+        { label: 'Report Groups…', go: () => go({ name: 'selector', group: 'Report Groups', report: '' }) },
+        { label: 'Report Styles…', hint: 'Report styles are not modelled' },
+        { label: 'Crystal Report Designer…', hint: 'Not in scope in this preview' },
+      ],
+    },
+    {
+      label: 'Services', items: [
+        { label: 'Check for Updates…', hint: 'No update checking in this preview' },
+        { label: 'My Fig Tree Account…', hint: 'No vendor account is linked to this preview' },
+        { label: 'Credit Card Processing…', hint: 'Card processing is not modelled' },
+        { label: 'Bill Pay…', hint: 'Bill pay is not modelled' },
+        { label: 'Remote Access…', hint: 'Remote access is not modelled' },
+        { label: 'Web Site Creation & Storefront…', hint: 'No web storefront is modelled' },
+        { label: 'Obsolescence Information…', hint: 'The reference served this notice itself; captured as evidence' },
+        { label: 'Fig Tree Web Transaction Center…', hint: 'No vendor web services are linked to this preview' },
+        { label: 'PeachSync Wizard…', hint: 'PeachSync is not modelled' },
+        { label: 'Fig Tree Resource Center…', hint: 'The reference opens its resource centre; not modelled here' },
+        { label: 'Local backup inspector…', go: () => go({ name: 'inspector' }) },
+      ],
+    },
+    {
+      // Peachtree's Window menu carries tiling commands and the open-window list; tabs
+      // replace tiling here, and the shortcut list lives in the left pane.
+      label: 'Window', items: [
+        { label: 'Cascade', hint: 'Windows are workspace tabs in this preview, so there is nothing to cascade' },
+        { label: 'Tile Horizontally', hint: 'Windows are workspace tabs in this preview, so there is nothing to tile' },
+        { label: 'Tile Vertically', hint: 'Windows are workspace tabs in this preview, so there is nothing to tile' },
+        { sep: true, label: '1  ' + (NAV.find(n => n.views.includes(view.name))?.label ?? 'Business Status'), hint: 'This is the open window; other windows open as tabs beside it' },
+      ],
+    },
+    {
+      label: 'Help', items: [{ label: 'About This Preview', go: () => go({ name: 'about' }) }],
+    },
+  );
+  // Startup (no company open) shows only File, Options, Services, Help — per c1/f3 captures.
+  if (!company) {
+    const keep = new Set(['File', 'Options', 'Services', 'Help']);
+    for (let i = MENUS.length - 1; i >= 0; i--) if (!keep.has(MENUS[i].label)) MENUS.splice(i, 1);
+  }
+
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(null); };
+    const click = (e: MouseEvent) => { if (!menubar.current?.contains(e.target as Node)) setMenu(null); };
+    window.addEventListener('keydown', close);
+    window.addEventListener('mousedown', click);
+    return () => { window.removeEventListener('keydown', close); window.removeEventListener('mousedown', click); };
+  }, [menu]);
+
+  function addEntry(d: { date: string; ref: string; memo: string; posted: boolean; lines: JLine[] }) {
+    setEntries(es => [...es, { id: es.length + 1, ...d }]);
+  }
+  function togglePost(id: number) {
+    setEntries(es => es.map(e => (e.id === id ? { ...e, posted: !e.posted } : e)));
+  }
+
+  function openSelector(group: string, report: string): View {
+    return { name: 'selector', group, report };
+  }
+  function displayReport(group: string, report: string) {
+    go({ name: 'report', group, report });
+  }
+  function drill(group: string, report: string, preset: ReportPreset) {
+    go({ name: 'report', group, report, preset });
+  }
+
+  const cashAccount = ACCOUNTS.find(a => /^cash/i.test(a.desc) || /^cash$/i.test(a.type));
+  const cashValue = cashAccount ? (balances(entries, '9999-12-31', false).get(cashAccount.id) ?? 0) : 0;
+  const cashLabel = cashAccount ? `${cashAccount.desc} (${cashAccount.id})` : 'Cash account not in chart';
+  const cashAmount = cashAccount ? cashValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—';
+
+  function body() {
+    if (view.name === 'business') {
+      return (
+        <div>
+          <div className="page-heading"><div className="eyebrow">BUSINESS STATUS</div><h1>Business Status</h1><p>Default page. Fixed demo date Dec 5, 2026; demo period December 2026 (not system date). {SEEDED ? 'Figures come from the imported chart and supplied balances only.' : 'Figures are synthetic.'}</p></div>
+          <div className="status-cards">
+            <div className="status-card"><span>{cashLabel}</span><strong>{cashAmount}</strong></div>
+            <div className="status-card"><span>Journal entries</span><strong>{entries.length}</strong></div>
+            <div className="status-card"><span>Reports covered</span><strong>6</strong></div>
+          </div>
+          <div className="entry-card"><p><strong>Welcome to the Fig Tree workflow preview.</strong> Open the sample company, then work the panes the way the reference lays them out: left navigation, task tiles, then reports. <button className="link" onClick={() => go({ name: 'about' })}>What maps to what</button></p></div>
+        </div>
+      );
+    }
+    if (view.name === 'customers-home') {
+      return (
+        <ModuleHome title="Customers & Sales" intro="Customers, jobs, taxes, quotes, tickets, orders, invoices and receipts." secondary={['Customer Management']}
+          tabs={[
+            { label: 'Customers & Sales', tiles: [
+              { label: 'Customers', row: 0, onGo: () => go({ name: 'customers' }) },
+              { label: 'Jobs', row: 0, onGo: () => go({ name: 'jobs' }) },
+              { label: 'Sales Taxes', row: 0, onGo: () => go({ name: 'sales-taxes' }) },
+              { label: 'Quotes and Proposals', row: 1, onGo: () => go({ name: 'sales', tab: 'Quotes' }) },
+              { label: 'Time and Expense Tickets', row: 1, onGo: () => go({ name: 'jobs', tab: 'Tickets' }) },
+              { label: 'Sales Orders', row: 2, onGo: () => go({ name: 'sales', tab: 'Sales Orders' }) },
+              { label: 'Sales Invoices', row: 3, onGo: () => go({ name: 'sales', tab: 'Sales Invoices' }) },
+              { label: 'Finance Charges', row: 3, onGo: () => go({ name: 'finance-charge' }) },
+              { label: 'Receive Money', row: 3, onGo: () => go({ name: 'sales', tab: 'Receive Money' }) },
+              { label: 'Bank Deposits', row: 4, onGo: () => go({ name: 'banking' }) },
+              { label: 'Customer Statements', row: 5, onGo: () => go(openSelector('Accounts Receivable', 'AR print')) },
+              { label: 'Credits and Returns', row: 5, onGo: () => go({ name: 'customers' }) },
+              { label: 'Reports', row: 5, onGo: () => go(openSelector('Accounts Receivable', 'Customer Ledgers')) },
+            ]},
+            { label: 'Customer Management', tiles: [
+              { label: 'Customer List', sub: 'All customers', onGo: () => go({ name: 'customers' }) },
+              { label: 'Contact List', sub: 'Phones and contacts', onGo: () => go({ name: 'report', group: 'Accounts Receivable', report: 'Contact List' }) },
+              { label: 'Sales History', sub: 'Sales by customer', onGo: () => go(openSelector('Accounts Receivable', 'Customer Sales History')) },
+            ]},
+          ]} />
+      );
+    }
+    if (view.name === 'customers') return <CustomerWorkspace />;
+    if (view.name === 'sales') return <SalesWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
+    if (view.name === 'vendors-home') {
+      return (
+        <ModuleHome title="Vendors & Purchases" intro="Vendors, purchase orders, receiving, bills and payments."
+          tabs={[{ label: 'Vendors & Purchases', tiles: [
+            { label: 'Vendors', row: 0, onGo: () => go({ name: 'vendors' }) },
+            { label: 'Purchase Orders', row: 0, onGo: () => go({ name: 'purchases' }) },
+            { label: 'Receive Inventory', row: 0, onGo: () => go({ name: 'purchases', tab: 'Receive Inventory' }) },
+            { label: 'Bills', row: 1, onGo: () => go({ name: 'purchases', tab: 'Vendor Bills' }) },
+            { label: 'Pay Bills', row: 1, onGo: () => go({ name: 'purchases', tab: 'Pay Bills' }) },
+            { label: 'Write Expense Checks', row: 1, onGo: () => go({ name: 'banking', tab: 'Write Checks' }) },
+            { label: 'Reports', row: 2, onGo: () => go(openSelector('Accounts Payable', 'Vendor Ledgers')) },
+          ]}]} />
+      );
+    }
+    if (view.name === 'vendors') return <VendorWorkspace />;
+    if (view.name === 'purchases') return <PurchaseWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
+    if (view.name === 'inventory') {
+      return (
+        <ModuleHome title="Inventory & Services" intro="Items, item prices, assemblies, price levels and jobs."
+          tabs={[{ label: 'Inventory & Services', tiles: [
+            { label: 'Inventory Items', row: 0, onGo: () => go({ name: 'items' }) },
+            { label: 'Item Prices', row: 0, onGo: () => go({ name: 'items' }) },
+            { label: 'Assemblies', row: 0, onGo: () => go({ name: 'items' }) },
+            { label: 'Price Levels', row: 1, onGo: () => go({ name: 'items' }) },
+            { label: 'Count Inventory', row: 1, onGo: () => go({ name: 'items' }) },
+            { label: 'Jobs', row: 1, onGo: () => go({ name: 'jobs' }) },
+            { label: 'Reports', row: 2, onGo: () => go(openSelector('Inventory', 'Inventory Valuation Report')) },
+          ]}]} />
+      );
+    }
+    if (view.name === 'items') return <ItemWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
+    if (view.name === 'jobs') return <JobWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
+    if (view.name === 'payroll') return <EmployeeWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
+    if (view.name === 'banking') return <ReconcileWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
+    if (view.name === 'company') return <CompanyWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
+    if (view.name === 'customer-defaults') return <CustomerDefaultsDialog />;
+    if (view.name === 'action-items') return <ActionItems />;
+    if (view.name === 'payroll-setup') return <PayrollSetupWizard onClose={() => go({ name: 'payroll' })} />;
+    if (view.name === 'change-period') return <ChangeAccountingPeriod onClose={() => go({ name: 'company' })} />;
+    if (view.name === 'budgets') return <BudgetsWindow onClose={() => go({ name: 'business' })} />;
+    if (view.name === 'sales-taxes') return <SalesTaxWizard onClose={() => go({ name: 'business' })} />;
+    if (view.name === 'finance-charge') return <FinanceChargeDialog onClose={() => go({ name: 'customers' })} />;
+    if (view.name === 'void-checks') return <VoidExistingChecks onClose={() => go({ name: 'banking', tab: 'Account Register' })} />;
+    if (view.name === 'timesheet') return <WeeklyTimesheetWindow onClose={() => go({ name: 'business' })} />;
+    if (view.name === 'po-filter') return <SelectForPurchaseOrders onClose={() => go({ name: 'purchases', tab: 'Receive Inventory' })} />;
+    if (view.name === 'cash-flow') return <CashFlowManager onClose={() => go({ name: 'business' })} />;
+    if (view.name === 'chart') return <ChartList entries={entries} />;
+    if (view.name === 'journal') return <JournalScreen entries={entries} onSave={addEntry} onTogglePost={togglePost} />;
+    if (view.name === 'selector') {
+      const g = REPORT_GROUPS.find(x => x.name === view.group) ?? REPORT_GROUPS[3];
+      // A group can legitimately be empty (the reference has no custom report groups).
+      const r: ReportDef | undefined = g.reports.find(x => x.name === view.report) ?? g.reports[0];
+      return <ReportSelector initialQuery="" selGroup={g.name}
+        onGroup={ng => go(openSelector(ng, (REPORT_GROUPS.find(x => x.name === ng)?.reports.find(x => x.run)?.name) ?? ''))}
+        selReport={r?.name ?? ''} onReport={nr => go(openSelector(g.name, nr))}
+        onClose={() => go({ name: 'business' })}
+        onDisplay={() => { if (r) displayReport(g.name, r.name); }} />;
+    }
+    if (view.name === 'report') {
+      const g = REPORT_GROUPS.find(x => x.name === view.group) ?? REPORT_GROUPS[3];
+      const r: ReportDef | undefined = g.reports.find(x => x.name === view.report) ?? g.reports[0];
+      if (!r) return <ReportSelector initialQuery="" selGroup={g.name} onGroup={ng => go(openSelector(ng, ''))}
+        selReport="" onReport={nr => go(openSelector(g.name, nr))} onClose={() => go({ name: 'business' })} onDisplay={() => {}} />;
+      return <ReportView key={`${g.name}|${r.name}|${JSON.stringify(view.preset ?? null)}`} group={g.name} report={r} entries={entries} preset={view.preset} onDrill={drill} onClose={() => go(openSelector(g.name, r.name))} />;
+    }
+    if (view.name === 'inspector') {
+      return (
+        <div>
+          <div className="page-heading"><div className="eyebrow">SERVICES</div><h1>Local Backup Inspector</h1><p>Counts archive members and version evidence. Nothing is imported.</p></div>
+          <Inspector />
+        </div>
+      );
+    }
+    return <AboutPanel />;
+  }
+
+  if (identity === 'checking') return <main className="auth-page"><p>Checking session…</p></main>;
+  if (identity === 'signed-out') return <SignIn message={authMessage} onOperation={active => { operation.current = active; if (active) checks.current?.begin(); else checks.current?.end(); }} onRecheck={() => checks.current?.request(true)} onEnter={user => { checks.current?.invalidate(); setAuthMessage(''); changeIdentity(user); }} onDemo={() => { checks.current?.invalidate(); setAuthMessage(''); changeIdentity('demo'); }} />;
+
+  if (view.name === 'settings') return <div className="app-shell" key={seedVersion}>
+    <div className="topmenu"><span className="topmenu-app"><BrandMark size={18} />Fig Tree</span><span className="spacer" /><span className="user-chip">{sessionLabel}</span><button className="menu-btn" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}</div>
+    <main className="content settings-page"><div className="page-heading"><div className="eyebrow">SETTINGS</div><h1>Authentication</h1></div>
+      <div className="entry-card"><p><strong>{identity === 'demo' ? 'Demo only — identity not checked for this preview' : authMessage ? 'Session status uncertain' : 'Server session confirmed'}</strong>.</p><p>Sign-in does not protect workspace screens or the local backup inspector. No backend accounting data exists.</p><button className="btn" onClick={() => go({ name: 'business' })}>Back to workspace</button></div>
+      {typeof identity === 'object' && <InvitationsCard binding={identity.sessionBinding} onRotated={changeIdentity} />}
+    </main></div>;
+
+  if (!company) {
+    return (
+      <div className="app-shell">
+        <div className="topmenu" ref={menubar} role="menubar" aria-label="Application menus">
+          <span className="topmenu-app"><BrandMark size={18} />Fig Tree</span>
+          {MENUS.map(m => (
+            <div key={m.label} className="menu-wrap">
+              <button className="menu-btn" aria-haspopup="true" aria-expanded={menu === m.label} onClick={() => setMenu(menu === m.label ? null : m.label)}>{m.label}</button>
+              {menu === m.label && (
+                <ul className="menu" role="menu">
+                  {m.items.map(it => (
+                    <li key={it.label} role="none">
+                      <button role="menuitem" className="menu-item" disabled={!it.go} title={it.hint} onClick={it.go}>{it.label}</button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))}
+        </div>
+        <div className="session-bar"><span className="user-chip">{sessionLabel}</span><button className="link" onClick={() => go({ name: 'settings' })}>Settings</button><button className="link" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}</div>
+        <StartupScreen onOpen={() => setOpenDlg(true)} onSample={() => setCompany('Synthetic Demo Co. — Dec 2026 (synthetic data only)')} />
+        <div className="statusbar" role="contentinfo"><span>No company open</span><span className="spacer" /><span>Synthetic data only in this preview</span></div>
+        {openDlg && <OpenDialog onClose={() => setOpenDlg(false)} onPick={name => { setCompany(name); setOpenDlg(false); }} />}
+      </div>
+    );
+  }
+
+  const activeNav = NAV.find(n => n.views.includes(view.name))?.id ?? 'Business Status';
+
+  return (
+    <div className="app-shell">
+      <div className="topmenu" ref={menubar} role="menubar" aria-label="Application menus">
+        <span className="topmenu-app"><BrandMark size={18} />Fig Tree</span>
+        {MENUS.map(m => (
+          <div key={m.label} className="menu-wrap">
+            <button className="menu-btn" aria-haspopup="true" aria-expanded={menu === m.label} onClick={() => setMenu(menu === m.label ? null : m.label)}>{m.label}</button>
+            {menu === m.label && (
+              <ul className="menu" role="menu">
+                {m.items.map(it => (
+                  <Fragment key={it.label}>
+                  {it.sep && <li role="separator" className="menu-sep" />}
+                  <li role="none" className={it.sub ? 'menu-has-sub' : undefined}>
+                    <button role="menuitem" className="menu-item" aria-haspopup={it.sub ? 'menu' : undefined} disabled={!it.go && !it.sub} title={it.hint} onClick={it.go}>{it.label}{it.sub ? ' ▸' : ''}</button>
+                    {it.sub && (
+                      <ul className="menu submenu" role="menu">
+                        {it.sub.map(sub => (
+                          <li key={sub.label} role="none">
+                            <button role="menuitem" className="menu-item" disabled={!sub.go} title={sub.hint} onClick={sub.go}>{sub.label}</button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                  </Fragment>
+                ))}
+              </ul>
+            )}
+          </div>
+        ))}
+      </div>
+      <div className="shell">
+        <aside className="navpane" aria-label="Modules">
+          {NAV.map(n => (
+            <button key={n.id} className={n.id === activeNav ? 'nav-btn active' : 'nav-btn'} aria-current={n.id === activeNav ? 'page' : undefined}
+              onClick={() => go(n.id === 'Customers & Sales' ? { name: 'customers-home' }
+                : n.id === 'Vendors & Purchases' ? { name: 'vendors-home' }
+                : n.id === 'Business Status' ? { name: 'business' }
+                : n.id === 'Inventory & Services' ? { name: 'inventory' }
+                : n.id === 'Employees & Payroll' ? { name: 'payroll' }
+                : n.id === 'Banking' ? { name: 'banking' } : { name: 'company' })}>
+              <span aria-hidden="true">{n.icon}</span>{n.label}
+            </button>
+          ))}
+          <div className="shortcuts">
+            <p>Shortcuts <button className="link" onClick={() => go({ name: 'about' })}>Customize</button></p>
+            <ul>
+              {SHORTCUTS.map(s => <li key={s.label}><button className="link" onClick={() => go(s.view)}>{s.label}</button></li>)}
+            </ul>
+          </div>
+          <button className="resource-center" onClick={() => go({ name: 'about' })}>Fig Tree Resource Center ▸</button>
+        </aside>
+        <main className="workarea"><div className="content">
+          {seed && (
+            <div className="alert" role="status" style={{ marginBottom: 10 }}>
+              Local seed company: <strong>{seed.company}</strong> — {seed.balances === 'imported'
+                ? `chart headings, customers and vendors came from a local backup copy, and account balances came from a list export you supplied; ${seed.entries ? 'dated journal rows' : 'transactions'} ${seed.entries ? 'came from a journal export' : 'are not imported'}.`
+                : 'chart headings, customers and vendors were imported from a local backup copy; balances, dates and transactions are not imported, so figures stay at zero.'}
+              {' '}{(() => {
+                const imported = [seed.employees ? 'employees' : '', seed.items ? 'items' : '',
+                  seed.entries ? `${seed.entries} journal ${seed.entries === 1 ? 'entry' : 'entries'} with dates` : ''].filter(Boolean);
+                const placeholders = [
+                  seed.employees ? '' : 'employees', seed.items ? '' : 'items',
+                  seed.entries ? '' : 'transactions and dates', 'sales and purchase documents',
+                ].filter(Boolean);
+                if (!imported.length) return `${placeholders.join(', ')} still hold sample placeholders, not company records.`;
+                return `${imported.join(' and ').replace(/^./, c => c.toUpperCase())} came from list exports you supplied; ${placeholders.join(', ')} still hold sample placeholders.`;
+              })()}
+            </div>
+          )}
+          {body()}
+        </div></main>
+      </div>
+      {coach && (view.name === 'business' || view.name === 'customers-home' || view.name === 'vendors-home') && (
+        <aside aria-label="Coach tip" style={{ position: 'fixed', right: 12, bottom: 46, width: 320, background: '#fdf6e3', border: '1px solid #8ba387', boxShadow: '0 3px 10px rgba(0,0,0,.25)', font: '12px Tahoma, Verdana, sans-serif', color: '#1c2733', zIndex: 40, pointerEvents: 'none' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'linear-gradient(#4f7a56,#2c4632)', color: '#fff', fontWeight: 700, padding: '3px 6px' }}>
+            <span>Which accounts are affected?</span><span style={{ flex: 1 }} />
+            <button type="button" onClick={() => setCoach(false)} aria-label="Close coach tip"
+              title="Close this help tip" style={{ border: '1px solid #dfeade', background: '#dceadb', color: '#1f3325', width: 16, height: 14, lineHeight: '11px', fontSize: 9, padding: 0, pointerEvents: 'auto' }}>✕</button>
+          </div>
+          <div style={{ display: 'flex', gap: 8, padding: '8px 8px 6px' }}>
+            <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: '50%', background: '#c98b4b', display: 'grid', placeItems: 'center', fontSize: 12 }}>🍑</span>
+            <p style={{ margin: 0, lineHeight: '17px' }}>When you make General Journal entries, you can use a 2-line entry to show which accounts are affected and if they are increased or decreased by the entry. Use Global Options to change the Line Item Entry Display.</p>
+          </div>
+          <div style={{ textAlign: 'right', padding: '0 8px 7px' }}>
+            <span style={{ color: '#2c4632', textDecoration: 'underline', cursor: 'default' }} title="Tell me more: the reference opens its help viewer; captured help topics are not wired into this preview">Tell me more…</span>
+          </div>
+        </aside>
+      )}
+      <div className="statusbar" role="contentinfo">
+        <span>{seed ? seed.company : company}</span><span className="spacer" /><span>{sessionLabel}</span><button className="link" onClick={() => go({ name: 'settings' })}>Settings</button><button className="link" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}<span>Demo date (fixed): 12/05/26</span><span>Demo period 12 — 12/01/26–12/31/26</span>
+      </div>
+    </div>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(<App />);

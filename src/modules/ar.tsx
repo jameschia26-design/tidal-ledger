@@ -1,0 +1,1017 @@
+import { Fragment, useState } from 'react';
+import {
+  ACCOUNTS, CUSTOMER_DETAILS, CUSTOMERS, SEEDED, VENDOR_DETAILS, VENDORS,
+  customerLedgerCsv, customerLedgerRows, download, fmtDate, vendorLedgerCsv, vendorLedgerRows,
+} from '../demo';
+import type { DemoCompany, DemoUser, Party, Period, SalesPurchDocs } from '../demo';
+import { FindBox } from '../ui/common';
+
+/* Look, feel, placement and navigation only. Balances, posting and reports are
+   synthetic preview values; nothing here is established accounting parity.
+   Placement follows the captured Fig Tree windows: p-01 customer list,
+   p-03..p-08 customer tabs, p-09 vendor list, p-10..p-13 vendor tabs. */
+
+type PartyDetail = { id: string; contact: string; address: string; terms: string; credit: number };
+
+const DETAILS: Record<'Customer' | 'Vendor', PartyDetail[]> = { Customer: CUSTOMER_DETAILS, Vendor: VENDOR_DETAILS };
+
+/* ---------- captured chrome (inline: this file owns no stylesheet) ---------- */
+
+const S: Record<string, React.CSSProperties> = {
+  win: { border: '1px solid #6b7d68', borderRadius: '6px 6px 0 0', margin: '12px 0 18px', background: '#f4f1e6', font: '12px Tahoma, Verdana, sans-serif', color: '#1c2733', overflow: 'hidden' },
+  title: { display: 'flex', alignItems: 'center', gap: '8px', background: 'linear-gradient(#3c5c44,#2c4632)', color: '#fff', padding: '4px 8px', fontWeight: 700 },
+  tbBtn: { marginLeft: 4, border: '1px solid #dfeade', background: '#dceadb', color: '#1f3325', width: 16, height: 14, lineHeight: '11px', fontSize: 9, cursor: 'default', padding: 0 },
+  caption: { background: '#e9e4d2', borderBottom: '1px solid #b9b3a0', textAlign: 'center', fontWeight: 700, fontSize: 13, padding: '2px 0', color: '#3b3a33' },
+  bar: { display: 'flex', gap: 2, alignItems: 'center', padding: '3px 6px', borderBottom: '1px solid #b9b3a0', background: '#f4f1e6', flexWrap: 'wrap' },
+  tbtn: { display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 0, border: '1px solid transparent', background: 'none', padding: '1px 5px', fontSize: 10, lineHeight: '11px', cursor: 'pointer', color: '#1c2733' },
+  tglyph: { fontSize: 13, lineHeight: '14px' },
+  search: { display: 'flex', gap: 6, alignItems: 'center', padding: '6px 8px', borderBottom: '1px solid #b9b3a0', background: '#f4f1e6' },
+  inp: { border: '1px solid #7f8c9b', background: '#fff', padding: '2px 4px', fontSize: 12, height: 20, boxSizing: 'border-box', font: 'inherit' },
+  panel: { display: 'grid', gridTemplateColumns: '212px 1fr', background: '#fff' },
+  tasks: { borderRight: '1px solid #9aa59a', background: '#fff', padding: '8px 8px 10px', fontSize: 12 },
+  body: { padding: '10px 12px', background: '#e7e3d2' },
+  card: { border: '1px solid #9aa59a', background: '#f7f5ea', padding: '12px 14px' },
+  label: { textAlign: 'right', fontSize: 12, paddingRight: 6, alignSelf: 'center' },
+  group: { position: 'relative', border: '1px solid #9aa59a', background: '#f7f5ea', padding: '12px 12px 10px', marginTop: 12 },
+  legend: { position: 'absolute', top: -8, left: 10, background: '#f7f5ea', padding: '0 4px', fontSize: 11 },
+  foot: { borderTop: '1px solid #c9c2ab', background: '#f4f1e6', padding: '4px 8px', color: '#7a7666', fontSize: 11 },
+  num: { textAlign: 'right' },
+};
+
+function TBtn({ icon, label, onClick, disabled, caret, title }: {
+  icon?: string; label: string; onClick?: () => void; disabled?: boolean; caret?: boolean; title?: string;
+}) {
+  return (
+    <button type="button" style={{ ...S.tbtn, opacity: disabled ? 0.45 : 1, cursor: disabled ? 'default' : 'pointer' }} onClick={onClick} disabled={disabled}
+      title={title ?? (onClick ? label : `${label}: shown for placement only in this preview`)}>
+      {icon && <span style={S.tglyph} aria-hidden="true">{icon}</span>}
+      <span>{label}{caret ? ' ▾' : ''}</span>
+    </button>
+  );
+}
+
+function Win({ title, caption, bar, foot, children }: {
+  title: string; caption?: string; bar: React.ReactNode; foot?: React.ReactNode; children: React.ReactNode;
+}) {
+  return (
+    <section style={S.win} aria-label={title}>
+      <div style={S.title}>
+        <span aria-hidden="true">❖</span><span>{title}</span>
+        <span style={{ flex: 1 }} />
+        <button style={S.tbBtn} disabled aria-label="Minimize" title="Preview: windows sit inside the page; there is nothing to minimise">_</button>
+        <button style={S.tbBtn} disabled aria-label="Maximize" title="Preview: windows sit inside the page; there is nothing to maximise">▢</button>
+        <button style={S.tbBtn} disabled aria-label="Close" title="Preview: an inner window of the preview; use the toolbar Close or the navigation">✕</button>
+      </div>
+      {caption && <div style={S.caption}>{caption}</div>}
+      <div style={S.bar} role="toolbar" aria-label={`${title} toolbar`}>{bar}</div>
+      {children}
+      {foot && <div style={S.foot}>{foot}</div>}
+    </section>
+  );
+}
+
+/* ---------- shared helpers ---------- */
+
+function matches(rows: Party[], find: string, field = 'Customer ID') {
+  if (!find) return rows;
+  const q = find.toLowerCase();
+  return rows.filter(p => {
+    const d = DETAILS.Customer.concat(DETAILS.Vendor).find(x => x.id === p.id);
+    const map: Record<string, string> = {
+      'Customer ID': p.id, 'Vendor ID': p.id, 'Customer Name': p.name, 'Vendor Name': p.name,
+      Contact: d?.contact ?? '', 'Telephone 1': p.phone, Type: '',
+    };
+    return (map[field] ?? p.id).toLowerCase().includes(q);
+  });
+}
+
+function nextId(kind: 'Customer' | 'Vendor', rows: Party[]) {
+  const prefix = kind === 'Customer' ? 'C' : 'V';
+  const top = rows.reduce((n, r) => Math.max(n, Number(r.id.replace(/\D/g, '')) || 0), 0);
+  return `${prefix}${String(top + 1).padStart(3, '0')}`;
+}
+
+const TASKS: Record<'Customer' | 'Vendor', string[]> = {
+  Customer: ['View sales invoices', 'View sales orders', 'View quotes', 'View payments received', 'View all jobs',
+    'View item sales by customer', 'Create sales invoice', 'Create sales order', 'Create quote', 'Create receipt', 'E-mail customer'],
+  Vendor: ['View purchases', 'View purchase orders', 'View payments', 'View vendor credit memos', 'E-mail vendor',
+    'Create payment', 'Create purchase', 'Create purchase order', 'Create vendor credit memo'],
+};
+
+const REPORTS: Record<'Customer' | 'Vendor', string[]> = {
+  Customer: ['Aged Receivables'],
+  Vendor: ['Aged Payables', 'Check Register', 'Items Purchased from Vendors'],
+};
+
+const SEARCH_FIELDS: Record<'Customer' | 'Vendor', string[]> = {
+  Customer: ['Customer ID', 'Customer Name', 'Contact', 'Telephone 1', 'Type'],
+  Vendor: ['Vendor ID', 'Vendor Name', 'Contact', 'Telephone 1', 'Type'],
+};
+
+/* ---------- list window (p-01 / p-09) ---------- */
+
+function ListWindow({ kind, rows, sel, onOpen, onNew, onClose }: {
+  kind: 'Customer' | 'Vendor'; rows: Party[]; sel: string | null;
+  onOpen: (id: string) => void; onNew: () => void; onClose?: () => void;
+}) {
+  const [find, setFind] = useState('');
+  const [applied, setApplied] = useState('');
+  const [field, setField] = useState(SEARCH_FIELDS[kind][0]);
+  const shown = matches(rows, applied, field);
+  const det = (id: string) => DETAILS[kind].find(d => d.id === id);
+  return (
+    <Win title={`${kind} List`} bar={<>
+      <TBtn icon="✕" label="Close" onClick={onClose} disabled={!onClose}
+        title={onClose ? 'Close this list' : 'Preview: this list opened from the menu; there is no window here to close'} />
+      <TBtn icon="✚" label="New" onClick={onNew} />
+      <TBtn icon="▤" label="Open" onClick={() => sel && onOpen(sel)} disabled={!sel}
+        title={sel ? `Open ${sel} in Maintain` : 'Select a record in the grid to open it'} />
+      <TBtn icon="⎙" label="Print" onClick={() => window.print()} />
+      <TBtn icon="⚙" label="Settings" disabled title="Preview: list view settings are not saved" />
+      <TBtn icon="⟳" label="Refresh" onClick={() => { setFind(''); setApplied(''); setField(SEARCH_FIELDS[kind][0]); }}
+        title="Clear the search and show all synthetic records in this session" />
+      <TBtn icon="✉" label="Send To" caret disabled title="Preview: no mail or export target is wired for this list" />
+      <span style={{ flex: 1 }} />
+      <TBtn icon="✉" label="Outlook" disabled title="Preview: Outlook integration is not wired" />
+    </>}>
+      <div style={S.search}>
+        <span>Search for:</span>
+        <input style={{ ...S.inp, width: 150 }} value={find} onChange={e => setFind(e.target.value)} placeholder="Enter Search Text" aria-label={`Search ${kind.toLowerCase()}s`} />
+        <span>in</span>
+        <select style={{ ...S.inp, width: 130 }} value={field} onChange={e => setField(e.target.value)} aria-label="Search field">
+          {SEARCH_FIELDS[kind].map(f => <option key={f}>{f}</option>)}
+        </select>
+        <button className="btn sm" onClick={() => setApplied(find)} disabled={!find} title={find ? 'Filter the list' : 'Type text to search'}>Search</button>
+        <button className="btn sm" onClick={() => { setFind(''); setApplied(''); }}>Clear Search</button>
+        <span style={{ flex: 1 }} />
+        <strong style={{ fontSize: 15 }}>{kind} List</strong>
+      </div>
+      <div style={S.panel}>
+        <div style={S.tasks}>
+          <strong>Tasks</strong>
+          <ul style={{ listStyle: 'none', margin: '4px 0 10px', padding: 0, lineHeight: '16px' }}>
+            {TASKS[kind].map(t => <li key={t}><span style={{ color: '#2c4632', fontSize: 11 }} title="Shortcut for placement only in this preview">{t}</span></li>)}
+          </ul>
+          <strong>Reports</strong>
+          <ul style={{ listStyle: 'none', margin: '4px 0 10px', padding: 0, lineHeight: '16px' }}>
+            {REPORTS[kind].map(t => <li key={t}><span style={{ color: '#2c4632', fontSize: 11 }} title="Report for placement only in this preview">{t}</span></li>)}
+          </ul>
+          <div style={{ textAlign: 'right', fontSize: 11, marginBottom: 10 }}>More Shortcuts ▸</div>
+          <button className="btn sm" disabled style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+            title="Preview: this shortcut is shown for placement; open the module from the navigation pane">
+            <span aria-hidden="true">👤</span>{kind === 'Customer' ? 'Customers & Sales' : 'Vendors & Purchases'}
+          </button>
+          <p style={{ margin: '14px 0 0', fontWeight: 700, fontSize: 12 }}>{kind}s Listed: {shown.length}</p>
+        </div>
+        <div style={{ overflowX: 'auto' }}>
+          <table className="grid compact" aria-label={`${kind} list`}>
+            <thead>
+              <tr>
+                <th scope="col">{kind} ID ▾</th><th scope="col">{kind} Name</th><th scope="col">Contact</th>
+                <th scope="col">Telephone 1</th><th scope="col">Type</th><th scope="col" style={S.num}>Balance</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map(p => (
+                <tr key={p.id} style={p.id === sel ? { background: '#e6eef8' } : undefined} onClick={() => onOpen(p.id)}>
+                  <td><button className="link" style={{ fontSize: 'inherit' }} onClick={() => onOpen(p.id)}>{p.id}</button></td>
+                  <td>{p.name || <span className="muted">(unnamed)</span>}</td>
+                  <td>{det(p.id)?.contact ?? ''}</td>
+                  <td>{p.phone}</td>
+                  <td><span className="muted">—</span></td>
+                  <td style={S.num}>{p.balance.toFixed(2)}</td>
+                </tr>
+              ))}
+              {shown.length === 0 && <tr><td colSpan={6}>No {kind.toLowerCase()} records match this search. Clear Search to see all.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div style={S.foot}>{SEEDED
+        ? `Imported ${kind.toLowerCase()} records and balances. ${kind === 'Customer' ? 'Invoices' : 'Bills'} and party types are not imported, so the ageing report shows one balance-forward line per party.`
+        : `Synthetic ${kind.toLowerCase()} records, session only. Balances are zero: no ${kind === 'Customer' ? 'invoices' : 'bills'} exist in this demo. Type is blank because the fixture carries no party types.`}</div>
+    </Win>
+  );
+}
+
+export function PartyList({ kind, rows }: { kind: 'Customer' | 'Vendor'; rows: Party[] }) {
+  const [list, setList] = useState(rows);
+  const [sel, setSel] = useState<string | null>(null);
+  return (
+    <ListWindow kind={kind} rows={list} sel={sel} onOpen={id => setSel(id)}
+      onNew={() => { const p: Party = { id: nextId(kind, list), name: '', phone: '', balance: 0 }; setList(ls => [...ls, p]); setSel(p.id); }} />
+  );
+}
+
+/* ---------- maintain window shell (p-03 / p-10) ---------- */
+
+const CUSTOMER_TABS = ['General', 'Contacts', 'Addresses', 'History', 'Sales Info', 'Payment & Credit'];
+const VENDOR_TABS = ['General', 'Addresses', 'History', 'Purchase Info'];
+
+function PartyWorkspace({ kind }: { kind: 'Customer' | 'Vendor' }) {
+  const seed = kind === 'Customer' ? CUSTOMERS : VENDORS;
+  const [rows, setRows] = useState(seed);
+  const [sel, setSel] = useState(seed[0].id);
+  const row = rows.find(p => p.id === sel) ?? rows[0];
+  const det = DETAILS[kind].find(d => d.id === row.id);
+  return (
+    <div>
+      <ListWindow kind={kind} rows={rows} sel={row.id} onOpen={setSel}
+        onNew={() => { const p: Party = { id: nextId(kind, rows), name: '', phone: '', balance: 0 }; setRows(ls => [...ls, p]); setSel(p.id); }} />
+      <MaintainTabs kind={kind.toLowerCase() as 'customer' | 'vendor'} key={row.id} base={row} detail={det}
+        onSave={p => setRows(ls => ls.map(x => (x.id === p.id ? p : x)))} />
+    </div>
+  );
+}
+
+export function CustomerWorkspace() { return <PartyWorkspace kind="Customer" />; }
+export function VendorWorkspace() { return <PartyWorkspace kind="Vendor" />; }
+
+/* ---------- maintain tabs ---------- */
+
+function L({ children }: { children: React.ReactNode }) { return <div style={S.label}>{children}</div>; }
+
+function Text({ k, v, set, width, readOnly, placeholder }: {
+  k: string; v: Record<string, string>; set: (k: string, x: string) => void; width?: number | string; readOnly?: boolean; placeholder?: string;
+}) {
+  return <input style={{ ...S.inp, width: width ?? '100%', background: readOnly ? '#e3dfd0' : '#fff' }} value={v[k]} readOnly={readOnly} placeholder={placeholder} onChange={e => set(k, e.target.value)} aria-label={k} />;
+}
+
+function Pick({ k, v, set, options, width }: {
+  k: string; v: Record<string, string>; set: (k: string, x: string) => void; options: string[]; width?: number | string;
+}) {
+  return (
+    <select style={{ ...S.inp, width: width ?? '100%' }} value={v[k]} onChange={e => set(k, e.target.value)} aria-label={k}>
+      {options.map(o => <option key={o}>{o}</option>)}
+    </select>
+  );
+}
+
+function Chk({ k, b, set, children }: { k: string; b: Record<string, boolean>; set: (k: string, x: boolean) => void; children: React.ReactNode }) {
+  return (
+    <label style={{ display: 'flex', gap: 5, alignItems: 'center', fontSize: 12 }}>
+      <input type="checkbox" checked={b[k]} onChange={e => set(k, e.target.checked)} />{children}
+    </label>
+  );
+}
+
+const CUSTOMER_TYPES = ['', 'Commercial', 'Individual', 'Retail', 'Wholesale'];
+const SALES_REPS = ['', 'Synthetic Rep A', 'Synthetic Rep B'];
+const GL_ACCOUNTS = ['', '40000 · Sales', '41000 · Service revenue'];
+const SHIP_VIA = ['Airborne', 'FedEx', 'UPS', 'US Mail', 'Customer pickup'];
+const PRICE_LEVELS = ['Price Level 1', 'Price Level 2', 'Price Level 3'];
+const VENDOR_TYPES = ['', 'Supplier', 'Subcontractor', 'Service'];
+const TYPES_1099 = ['None', 'MISC', 'NEC'];
+const EXPENSE_ACCOUNTS = ['', '50000 · Cost of goods sold', '60000 · Operating expense'];
+const PERIOD_LABELS = ['Dec 31, 2026', 'Nov 30, 2026', 'Oct 31, 2026', 'Sep 30, 2026', 'Aug 31, 2026', 'Jul 31, 2026',
+  'Jun 30, 2026', 'May 31, 2026', 'Apr 30, 2026', 'Mar 31, 2026', 'Feb 28, 2026', 'Jan 31, 2026'];
+
+export function MaintainTabs({ kind, base, detail, onSave }: {
+  kind: 'customer' | 'vendor'; base: Party; detail: PartyDetail | undefined;
+  onSave: (p: Party) => void;
+}) {
+  const tabs = kind === 'customer' ? CUSTOMER_TABS : VENDOR_TABS;
+  const [tab, setTab] = useState('General');
+  const seedV = (): Record<string, string> => ({
+    name: base.name, phone1: base.phone, phone2: '', fax: '', email: '', web: '',
+    billContact: detail?.contact ?? '', accountNo: '', addr1: detail?.address ?? '', addr2: '', city: '', st: '', zip: '',
+    country: 'USA', salesTax: 'Tax code 1', custType: '', custom1: '', custom2: '', custom3: '', custom4: '', custom5: '',
+    salRep: '', glSales: '', openPO: '', shipVia: 'Airborne', resale: '', priceLevel: 'Price Level 1',
+    cardName: '', cardAddr: '', cardCity: '', cardSt: '', cardZip: '', cardCountry: 'USA', cardNo: '', expMonth: '', expYear: '',
+    payMethod: 'Check', cashAccount: '', vendorType: '', type1099: 'None', expenseAcct: '', purchaseRep: '', taxId: '',
+    since: 'Dec 5, 2026', lastInvDate: '', lastInvAmt: '0.00', lastPayDate: '', lastPayAmt: '0.00', avgDays: '', lastStmt: '',
+    nameTitle: 'Title', gender: '', jobTitle: '', terms: 'Use default terms', useCompany: 'Company Name', addrKind: 'Bill To',
+    copyTo: kind === 'customer' ? 'Ship to Address 1' : 'Remit to Address 1',
+    defPay: 'Mailing Address', defPO: 'Mailing Address', defShip: 'Mailing Address',
+  });
+  const seedB = (): Record<string, boolean> => ({
+    prospect: false, inactive: false, defaultShipContact: false, emailRep: false, replaceItem: false,
+    useLastReceipt: true, useDefaultTerms: true,
+  });
+  const [v, setV] = useState<Record<string, string>>(seedV);
+  const [b, setB] = useState<Record<string, boolean>>(seedB);
+  const [batch, setBatch] = useState<'Paper form' | 'E-mail'>('Paper form');
+  const [replaceWith, setReplaceWith] = useState<'UPC/SKU' | 'Part number'>('UPC/SKU');
+  const [saved, setSaved] = useState('');
+  const set = (k: string, x: string) => setV(s => ({ ...s, [k]: x }));
+  const setb = (k: string, x: boolean) => setB(s => ({ ...s, [k]: x }));
+  const idLabel = kind === 'customer' ? 'Customer' : 'Vendor';
+
+  function save(andNew = false) {
+    if (!v.name.trim()) { setSaved('Enter a name before saving. Nothing was changed.'); return; }
+    onSave({ ...base, name: v.name.trim(), phone: v.phone1 });
+    setSaved(`Saved ${base.id} for this preview screen only — lost on leaving the screen or reload.`);
+    if (andNew) { setV({ ...seedV(), name: '', billContact: '', addr1: '', phone1: '' }); setB(seedB()); setSaved('Blank record ready for a new entry; save it to add it to this session.'); }
+  }
+  function reset() { setV(seedV()); setB(seedB()); setSaved(''); }
+
+  /* ---- sub-layouts ---- */
+
+  const addressSplit = (
+    <div style={{ display: 'grid', gridTemplateColumns: '129px 25px 36px', gap: 3 }}>
+      <Text k="city" v={v} set={set} aria-label="City" />
+      <Text k="st" v={v} set={set} />
+      <Text k="zip" v={v} set={set} />
+    </div>
+  );
+
+  const generalCustomer = (
+    <>
+      <div style={{ display: 'grid', gridTemplateColumns: '118px 1fr 1fr', columnGap: 8, rowGap: 6, marginTop: 10 }}>
+        <L>Bill to contact:</L>
+        <div><Text k="billContact" v={v} set={set} width={230} /></div>
+        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+          <L>Customer type:</L><Pick k="custType" v={v} set={set} options={CUSTOMER_TYPES} width={90} />
+        </div>
+
+        <L>Account number:</L>
+        <div><Text k="accountNo" v={v} set={set} width={230} /></div>
+        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+          <L>Telephone 1:</L><Text k="phone1" v={v} set={set} width={199} />
+        </div>
+
+        <L>Billing address:</L>
+        <div style={{ display: 'grid', gap: 3 }}>
+          <Text k="addr1" v={v} set={set} width={230} />
+          <Text k="addr2" v={v} set={set} width={230} />
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+          <L>Telephone 2:</L><Text k="phone2" v={v} set={set} width={199} />
+        </div>
+
+        <L>City, ST, Zip:</L>
+        <div>{addressSplit}</div>
+        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+          <L>Fax:</L><Text k="fax" v={v} set={set} width={199} />
+        </div>
+
+        <L>Country:</L>
+        <div><Text k="country" v={v} set={set} width={148} /></div>
+        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+          <L>E-mail:</L>
+          <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="email" v={v} set={set} width={199} /><span aria-hidden="true" title="E-mail lookup">✉</span></div>
+        </div>
+
+        <L>Sales tax:</L>
+        <div><Pick k="salesTax" v={v} set={set} options={['Tax code 1', 'Tax code 2', 'Non-taxable']} width={148} /></div>
+        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+          <L>Web site:</L>
+          <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="web" v={v} set={set} width={199} /><span aria-hidden="true" title="Web lookup">🌐</span></div>
+        </div>
+
+        <span /><div><button className="btn sm" disabled title="Preview: this address is already used as the ship-to address in this demo">Copy to Ship Address 1</button></div><span />
+      </div>
+      {customFields(['Second Contact', 'Reference', 'Mailing List?', 'Multiple Sites?', ''])}
+    </>
+  );
+
+  const generalVendor = (
+    <>
+      <div style={{ display: 'grid', gridTemplateColumns: '118px 1fr 1fr', columnGap: 8, rowGap: 6, marginTop: 10 }}>
+        <L>Contact:</L>
+        <div><Text k="billContact" v={v} set={set} width={193} /></div>
+        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+          <L>Vendor Type:</L><Pick k="vendorType" v={v} set={set} options={VENDOR_TYPES} width={110} />
+        </div>
+
+        <L>Account Number:</L>
+        <div><Text k="accountNo" v={v} set={set} width={193} /></div>
+        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+          <L>1099 Type:</L><Pick k="type1099" v={v} set={set} options={TYPES_1099} width={90} />
+        </div>
+
+        <L>Mailing Address:</L>
+        <div><Text k="addr1" v={v} set={set} width={193} /></div>
+        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+          <L>*Expense Account:</L><Pick k="expenseAcct" v={v} set={set} options={EXPENSE_ACCOUNTS} width={145} />
+        </div>
+
+        <L>City, ST, Zip:</L>
+        <div>{addressSplit}</div>
+        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+          <L>Telephone 1:</L><Text k="phone1" v={v} set={set} width={140} />
+        </div>
+
+        <L>Country:</L>
+        <div><Text k="country" v={v} set={set} width={148} /></div>
+        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+          <L>Telephone 2:</L><Text k="phone2" v={v} set={set} width={140} />
+        </div>
+
+        <span /><div><button className="btn sm" disabled title="Preview: this address is already used as the remit-to address in this demo">Copy to Remit To Address 1</button></div>
+        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+          <L>Fax:</L><Text k="fax" v={v} set={set} width={140} />
+        </div>
+
+        <span /><span />
+        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+          <L>E-mail:</L>
+          <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="email" v={v} set={set} width={140} /><span aria-hidden="true" title="E-mail lookup">✉</span></div>
+        </div>
+
+        <span /><span />
+        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+          <L>Web Site:</L>
+          <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="web" v={v} set={set} width={140} /><span aria-hidden="true" title="Web lookup">🌐</span></div>
+        </div>
+      </div>
+      {customFields(['Office Manager', 'Account Rep', 'Special Note', '', ''])}
+    </>
+  );
+
+  function customFields(labels: string[]) {
+    const keys = ['custom1', 'custom2', 'custom3', 'custom4', 'custom5'];
+    return (
+      <div style={S.group}>
+        <span style={S.legend}>Customizable Fields</span>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gridTemplateRows: 'repeat(3, auto)', gridAutoFlow: 'column', columnGap: 26, rowGap: 6 }}>
+          {labels.map((label, i) => (
+            <div key={i}>
+              <div style={{ fontSize: 12 }}>{i + 1}. {label}</div>
+              <Text k={keys[i]} v={v} set={set} width={187} readOnly={!label} />
+            </div>
+          ))}
+        </div>
+        <div style={{ textAlign: 'right', marginTop: 8 }}>
+          <span style={{ color: '#2c4632', textDecoration: 'underline', fontSize: 11 }} title="Field customisation is not in scope in this preview">Customize these fields for your business</span>
+        </div>
+      </div>
+    );
+  }
+
+  const contactsTab = (
+    <>
+      <div style={S.group}>
+        <span style={S.legend}>Contact Selection</span>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          <span>Select a contact:</span>
+          <select style={{ ...S.inp, flex: 1 }} aria-label="Select a contact"><option>{detail?.contact || '(no contacts)'}</option></select>
+          <button className="btn sm" disabled title="Preview: contacts are not stored; edit the bill-to contact fields below">New Contact</button>
+          <button className="btn sm" disabled title="Preview: contacts are not stored; edit the bill-to contact fields below">Save Contact</button>
+          <button className="btn sm" disabled title="Preview: contacts are not stored; edit the bill-to contact fields below">Delete Contact</button>
+        </div>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 12 }}>
+        <div style={S.group}>
+          <span style={S.legend}>Contact Information</span>
+          <div style={{ display: 'grid', gridTemplateColumns: '84px 1fr', columnGap: 6, rowGap: 4, alignItems: 'center' }}>
+            <L>Contact name:</L>
+            <div style={{ display: 'grid', gridTemplateColumns: '50px 1fr 32px 52px 44px', gap: 2 }}>
+              <Pick k="nameTitle" v={v} set={set} options={['Title', 'Mr.', 'Ms.', 'Dr.']} />
+              <input style={S.inp} aria-label="First name" placeholder="First" />
+              <input style={S.inp} aria-label="MI" placeholder="MI" />
+              <input style={S.inp} aria-label="Last name" placeholder="Last" />
+              <input style={S.inp} aria-label="Suffix" placeholder="Suffix" />
+            </div>
+            <L>Company name:</L><Text k="name" v={v} set={set} />
+            <L>Job title:</L><Text k="jobTitle" v={v} set={set} />
+            <L>Telephone 1:</L><Text k="phone1" v={v} set={set} width={145} />
+            <L>Telephone 2:</L><Text k="phone2" v={v} set={set} width={145} />
+            <L>Fax:</L><Text k="fax" v={v} set={set} width={145} />
+            <L>E-mail:</L><div style={{ display: 'flex', alignItems: 'center', gap: 3 }}><Text k="email" v={v} set={set} width={145} /><span aria-hidden="true">✉</span></div>
+            <L>Gender:</L><Pick k="gender" v={v} set={set} options={['', 'Unknown', 'Female', 'Male']} width={110} />
+          </div>
+          <p style={{ fontWeight: 700, fontSize: 11, margin: '8px 0 0' }}>This is the bill to contact for this customer.</p>
+        </div>
+        <div style={S.group}>
+          <span style={S.legend}>Address Information</span>
+          <div style={{ display: 'grid', gridTemplateColumns: '70px 1fr auto', columnGap: 6, rowGap: 6, alignItems: 'center' }}>
+            <L>Address:</L><Pick k="addrKind" v={v} set={set} options={['Bill To', 'Ship To']} /><button className="btn sm" disabled style={{ padding: '3px 6px' }} title="Preview: only the bill-to address is editable in this demo">New Address</button>
+            <span /><span style={{ textAlign: 'right' }}><button className="btn sm" disabled style={{ padding: '3px 6px' }} title="Preview: only the bill-to address is editable in this demo">Edit Address</button></span><span />
+          </div>
+          <div style={{ marginTop: 8 }}>
+            <div style={{ fontSize: 12 }}>Notes:</div>
+            <textarea style={{ ...S.inp, width: '100%', height: 56, resize: 'none' }} aria-label="Notes" />
+            <div style={{ fontSize: 10, color: '#7a7666', textAlign: 'right' }}>Use Ctrl+Enter to move to the next line.</div>
+          </div>
+          <div style={{ marginTop: 10 }}>
+            <Chk k="defaultShipContact" b={b} set={setb}>This is the default ship-to contact for this customer.</Chk>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 6 }}>
+              <span>Use</span><Pick k="useCompany" v={v} set={set} options={['Company Name']} width={100} /><span>in the ship-to address.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+
+  const customerAddresses = (
+    <>
+      <div style={{ display: 'flex', gap: 40, marginTop: 6 }}>
+        <div style={{ fontSize: 12 }}>Billing address: <span style={{ color: '#7a7666' }}>{v.addr1 || '—'} {v.city} {v.st} {v.zip}</span></div>
+        <div style={{ fontSize: 12 }}>Billing sales tax: <span style={{ color: '#7a7666' }}>{v.salesTax}</span></div>
+      </div>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '18px 0 6px' }}>
+        <span>Copy billing address to:</span>
+        <Pick k="copyTo" v={v} set={set} options={['Ship to Address 1']} width={150} />
+        <button className="btn sm" disabled title="Preview: address 1 already mirrors the billing address here">Copy</button>
+      </div>
+      <table className="grid compact" aria-label="Ship-to addresses">
+        <thead><tr><th scope="col" style={{ width: 44 }}>Ship to</th><th scope="col">Address Line 1</th><th scope="col">Address Line 2</th><th scope="col">City</th><th scope="col" style={{ width: 44 }}>ST</th><th scope="col">Zip Code</th><th scope="col">Country</th><th scope="col">Sales Tax</th></tr></thead>
+        <tbody>
+          {Array.from({ length: 11 }, (_, i) => (
+            <tr key={i}>
+              <td>{i + 1}</td>
+              <td>{i === 0 ? v.addr1 : ''}</td><td />
+              <td>{i === 0 ? v.city : ''}</td><td>{i === 0 ? v.st : ''}</td><td>{i === 0 ? v.zip : ''}</td>
+              <td>{i === 0 ? v.country : ''}</td><td>{i === 0 ? v.salesTax : ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+
+  const historyGrid = (cols: [string, string]) => (
+    <table className="grid compact" aria-label="Period history">
+      <thead><tr><th scope="col" style={{ width: '50%' }}>Period</th><th scope="col" style={S.num}>{cols[0]}</th><th scope="col" style={S.num}>{cols[1]}</th></tr></thead>
+      <tbody>{PERIOD_LABELS.map(p => <tr key={p}><td>{p}</td><td /><td /></tr>)}</tbody>
+    </table>
+  );
+
+  const historyTab = (
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.1fr', gap: 26, marginTop: 6, alignItems: 'start' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '124px 1fr', columnGap: 6, rowGap: 10, alignItems: 'center' }}>
+        <L>{kind === 'customer' ? 'Customer' : 'Vendor'} since:</L><Pick k="since" v={v} set={set} options={['Dec 5, 2026', 'Nov 30, 2026']} width={98} />
+        <L>Last invoice date:</L><Pick k="lastInvDate" v={v} set={set} options={['', 'Dec 1, 2026', 'Nov 12, 2026']} width={98} />
+        <L>Last invoice amount:</L><Text k="lastInvAmt" v={v} set={set} width={98} readOnly />
+        <L>Last payment date:</L><Pick k="lastPayDate" v={v} set={set} options={['', 'Dec 3, 2026', 'Nov 20, 2026']} width={98} />
+        <L>Last payment amount:</L><Text k="lastPayAmt" v={v} set={set} width={98} readOnly />
+        {kind === 'customer' && <><L>Avg days to pay invoices:</L><Text k="avgDays" v={v} set={set} width={98} readOnly /></>}
+        {kind === 'customer' && <><L>Last statement date:</L><Pick k="lastStmt" v={v} set={set} options={['', 'Nov 30, 2026']} width={98} /></>}
+      </div>
+      <div>
+        {historyGrid(kind === 'customer' ? ['Sales', 'Receipts'] : ['Payments', 'Purchases'])}
+        <div style={{ textAlign: 'center', marginTop: 10 }}>
+          <button className="btn sm" disabled title="Preview: beginning balances are not stored; the history grid is synthetic">{kind === 'customer' ? 'Customer' : 'Vendor'} Beginning Balances</button>
+        </div>
+      </div>
+    </div>
+  );
+
+  const salesInfo = (
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.15fr', gap: 12, marginTop: 10 }}>
+      <div style={S.group}>
+        <span style={S.legend}>Sales Defaults</span>
+        <div style={{ display: 'grid', gridTemplateColumns: '104px 1fr auto', columnGap: 6, rowGap: 6, alignItems: 'center' }}>
+          <L>Sales rep:</L><Pick k="salRep" v={v} set={set} options={SALES_REPS} width={84} /><span />
+          <L>*GL sales account:</L><Pick k="glSales" v={v} set={set} options={GL_ACCOUNTS} width={84} /><span />
+          <L>Open PO number:</L><Text k="openPO" v={v} set={set} width={175} /><span />
+          <L>Ship via:</L><Pick k="shipVia" v={v} set={set} options={SHIP_VIA} width={84} />
+          <span style={{ color: '#2c4632', textDecoration: 'underline', fontSize: 11 }} title="Ship method editing is not in scope">Customize the ship methods</span>
+          <L>Resale number:</L><Text k="resale" v={v} set={set} width={175} /><span />
+          <L>Pricing level:</L><Pick k="priceLevel" v={v} set={set} options={PRICE_LEVELS} width={84} />
+          <span style={{ color: '#2c4632', textDecoration: 'underline', fontSize: 11 }} title="Price level editing is not in scope">Customize the price levels</span>
+        </div>
+      </div>
+      <div style={S.group}>
+        <span style={S.legend}>Form Options</span>
+        <div style={{ display: 'flex', gap: 14, alignItems: 'center', fontSize: 12 }}>
+          <span style={{ color: '#2c4632', textDecoration: 'underline' }}>Batch delivery method:</span>
+          {(['Paper form', 'E-mail'] as const).map(o => (
+            <label key={o} style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+              <input type="radio" name={`batch-${kind}`} checked={batch === o} onChange={() => setBatch(o)} />{o}
+            </label>
+          ))}
+        </div>
+        <div style={{ marginTop: 14 }}><Chk k="emailRep" b={b} set={setb}>E-mail {kind === 'customer' ? 'sales' : 'purchase'} rep when using batch processing to send forms</Chk></div>
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginTop: 16 }}>
+          <Chk k="replaceItem" b={b} set={setb}>Replace item ID with:</Chk>
+          {(['UPC/SKU', 'Part number'] as const).map(o => (
+            <label key={o} style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 12 }}>
+              <input type="radio" name={`replace-${kind}`} checked={replaceWith === o} disabled={!b.replaceItem} onChange={() => setReplaceWith(o)} />{o}
+            </label>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+
+  const paymentCredit = (
+    <>
+      <div style={{ display: 'grid', gridTemplateColumns: '1.05fr 1fr', gap: 12, marginTop: 10 }}>
+        <div style={S.group}>
+          <span style={S.legend}>Credit Card Information</span>
+          <div style={{ display: 'grid', gridTemplateColumns: '106px 1fr', columnGap: 6, rowGap: 5, alignItems: 'center' }}>
+            <L>Cardholder's name:</L><Text k="cardName" v={v} set={set} width={195} />
+            <L>Address:</L><Text k="cardAddr" v={v} set={set} width={195} />
+            <L>City, ST, Zip:</L>
+            <div style={{ display: 'grid', gridTemplateColumns: '129px 25px 36px', gap: 3 }}>
+              <Text k="cardCity" v={v} set={set} /><Text k="cardSt" v={v} set={set} /><Text k="cardZip" v={v} set={set} />
+            </div>
+            <L>Country:</L><Text k="cardCountry" v={v} set={set} width={130} />
+            <L>Credit card number:</L><Text k="cardNo" v={v} set={set} width={135} />
+            <L>Expiration date:</L>
+            <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
+              <Text k="expMonth" v={v} set={set} width={30} /><span>/</span><Text k="expYear" v={v} set={set} width={30} /><span style={{ fontSize: 11 }}>(MM/YY)</span>
+            </div>
+          </div>
+        </div>
+        <div style={S.group}>
+          <span style={S.legend}>Terms and Credit</span>
+          <Pick k="terms" v={v} set={set} options={['Use default terms', ...['Net 30', 'Net 15', 'Due on receipt']]} width={160} />
+          <div style={{ marginTop: 14, fontSize: 12, lineHeight: '16px' }}>
+            <div>Net due in 30 days</div>
+            <div>Discount in 0 days</div>
+            <div>Discount Percent: 0.00 %</div>
+            <div>Credit Limit: ${(detail?.credit ?? 0).toFixed(2)}</div>
+            <div>Credit status: Notify over limit</div>
+          </div>
+        </div>
+      </div>
+      <div style={S.group}>
+        <span style={S.legend}>Receipt Settings</span>
+        <Chk k="useLastReceipt" b={b} set={setb}>Use payment method and cash account from last saved receipt.</Chk>
+        <div style={{ display: 'grid', gridTemplateColumns: '104px 1fr', columnGap: 6, rowGap: 6, alignItems: 'center', marginTop: 10 }}>
+          <L>Payment method:</L><Pick k="payMethod" v={v} set={set} options={['Check', 'Cash', 'Credit card']} width={140} />
+          <L>Cash account:</L><Pick k="cashAccount" v={v} set={set} options={['', '10100 · Checking']} width={140} />
+        </div>
+      </div>
+    </>
+  );
+
+  const vendorAddresses = (
+    <>
+      <div style={{ marginTop: 6, fontSize: 12 }}>Mailing Address: <span style={{ color: '#7a7666' }}>{v.addr1 || '—'} {v.city} {v.st} {v.zip}</span></div>
+      <div style={S.group}>
+        <span style={S.legend}>Address Defaults</span>
+        <div style={{ fontSize: 12, marginBottom: 8 }}>Select default addresses for the following transactions:</div>
+        <div style={{ display: 'grid', gridTemplateColumns: '104px 1fr', columnGap: 6, rowGap: 5, alignItems: 'center' }}>
+          <L>Payments:</L><Pick k="defPay" v={v} set={set} options={['Mailing Address', 'Remit to Address 1']} width={160} />
+          <L>Purchase Orders:</L><Pick k="defPO" v={v} set={set} options={['Mailing Address', 'Remit to Address 1']} width={160} />
+          <L>Shipments:</L><Pick k="defShip" v={v} set={set} options={['Mailing Address', 'Remit to Address 1']} width={160} />
+        </div>
+      </div>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '18px 0 6px' }}>
+        <span>Copy Mailing Address to:</span>
+        <Pick k="copyTo" v={v} set={set} options={['Remit to Address 1']} width={150} />
+        <button className="btn sm" disabled title="Preview: address 1 already mirrors the mailing address here">Copy</button>
+      </div>
+      <table className="grid compact" aria-label="Remit-to addresses">
+        <thead><tr><th scope="col" style={{ width: 48 }}>Remit to</th><th scope="col">Recipient</th><th scope="col">Address Line 1</th><th scope="col">Address Line 2</th><th scope="col">City</th><th scope="col" style={{ width: 44 }}>ST</th><th scope="col">Zip Code</th><th scope="col">Country</th></tr></thead>
+        <tbody>
+          {Array.from({ length: 11 }, (_, i) => (
+            <tr key={i}>
+              <td>{i + 1}</td>
+              <td>{i === 0 ? v.name : ''}</td>
+              <td>{i === 0 ? v.addr1 : ''}</td><td />
+              <td>{i === 0 ? v.city : ''}</td><td>{i === 0 ? v.st : ''}</td><td>{i === 0 ? v.zip : ''}</td>
+              <td>{i === 0 ? v.country : ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+
+  const purchaseInfo = (
+    <>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.15fr', gap: 12, marginTop: 10 }}>
+        <div style={S.group}>
+          <span style={S.legend}>Purchase Defaults</span>
+          <div style={{ display: 'grid', gridTemplateColumns: '96px 1fr auto', columnGap: 6, rowGap: 6, alignItems: 'center' }}>
+            <L>Purchase Rep:</L><Pick k="purchaseRep" v={v} set={set} options={['', 'Synthetic Buyer A', 'Synthetic Buyer B']} width={102} /><span />
+            <L>Tax ID Number:</L><Text k="taxId" v={v} set={set} width={130} /><span />
+            <L>Ship Via:</L><Pick k="shipVia" v={v} set={set} options={SHIP_VIA} width={102} />
+            <span style={{ color: '#2c4632', textDecoration: 'underline', fontSize: 11 }} title="Ship method editing is not in scope">Customize the ship methods</span>
+          </div>
+        </div>
+        <div style={S.group}>
+          <span style={S.legend}>Form Options</span>
+          <div style={{ display: 'flex', gap: 14, alignItems: 'center', fontSize: 12 }}>
+            <span style={{ color: '#2c4632', textDecoration: 'underline' }}>Batch Delivery Method:</span>
+            {(['Paper form', 'E-mail'] as const).map(o => (
+              <label key={o} style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                <input type="radio" name="batch-vendor" checked={batch === o} onChange={() => setBatch(o)} />{o}
+              </label>
+            ))}
+          </div>
+          <div style={{ marginTop: 12 }}><Chk k="emailRep" b={b} set={setb}>E-mail purchase rep when using batch processing to send forms</Chk></div>
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginTop: 12 }}>
+            <Chk k="replaceItem" b={b} set={setb}>Replace Item ID with:</Chk>
+            {(['UPC/SKU', 'Part number'] as const).map(o => (
+              <label key={o} style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 12 }}>
+                <input type="radio" name="replace-vendor" checked={replaceWith === o} disabled={!b.replaceItem} onChange={() => setReplaceWith(o)} />{o}
+              </label>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div style={S.group}>
+        <span style={S.legend}>Terms and Credit</span>
+        <Pick k="terms" v={v} set={set} options={['Use default terms', 'Net 30', 'Net 15', 'Due on receipt']} width={160} />
+        <div style={{ marginTop: 14, fontSize: 12, lineHeight: '16px' }}>
+          <div>Net due in 30 days</div>
+          <div>Discount in 0 days</div>
+          <div>Discount Percent: 0.00 %</div>
+          <div>Credit Limit: ${(detail?.credit ?? 0).toFixed(2)}</div>
+        </div>
+      </div>
+    </>
+  );
+
+  const body = tab === 'General' ? (kind === 'customer' ? generalCustomer : generalVendor)
+    : tab === 'Contacts' ? contactsTab
+      : tab === 'Addresses' ? (kind === 'customer' ? customerAddresses : vendorAddresses)
+        : tab === 'History' ? historyTab
+          : tab === 'Sales Info' ? salesInfo
+            : tab === 'Payment & Credit' ? paymentCredit
+              : tab === 'Purchase Info' ? purchaseInfo : null;
+
+  return (
+    <Win
+      title={kind === 'customer' ? 'Maintain Customers' : 'Maintain Vendors'}
+      caption={kind === 'customer' ? 'Maintain Customers/Prospects' : 'Maintain Vendors'}
+      bar={<>
+        <TBtn icon="✕" label="Close" onClick={reset} />
+        <TBtn icon="✚" label="New" onClick={() => { setV({ ...seedV(), name: '', billContact: '', addr1: '', phone1: '' }); setB(seedB()); setSaved('Blank record ready; save it to add it to this session.'); }} />
+        <TBtn icon="▤" label="List" onClick={() => setTab('General')} title="The list window sits above this record in this preview" />
+        <TBtn icon="💾" label="Save" onClick={() => save()} />
+        <TBtn icon="💾" label="Save & New" onClick={() => save(true)} />
+        <TBtn icon="✕" label="Delete" disabled title="Preview: the synthetic party list is fixed; deleting a record is not wired" />
+        <TBtn icon="⇄" label="Change ID" disabled title="Change ID is disabled until the record is saved to a database, as captured" />
+        <TBtn icon="⚑" label="Event" disabled title="Preview: events are not supported" />
+        <TBtn icon="☰" label="Log" disabled title="Preview: no activity log is kept" />
+        <TBtn icon="✉" label="Letters" disabled title="Preview: no letter forms are wired" />
+        <TBtn icon="▤" label="Reports" caret disabled title="Preview: open Reports &amp; Forms from the menu for party reports" />
+        <TBtn icon="📎" label="Attachments" disabled title="Preview: attachments are not supported" />
+      </>}
+      foot={saved || 'Edits stay in this session only. Balances, terms, statement dates and custom-field values are synthetic; conversion, deletion and posting rules are not in scope.'}
+    >
+      <div style={S.body}>
+        <div style={{ ...S.card, paddingBottom: 8 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '112px 1fr 1fr', columnGap: 8, rowGap: 4, alignItems: 'center' }}>
+            <L>*{idLabel === 'Customer' ? 'Customer ID' : 'Vendor ID'}:</L>
+            <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
+              <select style={{ ...S.inp, width: 232 }} value={base.id} disabled
+                title="Preview: pick a record in the list window above; this screen shows the selected one"
+                aria-label={`${idLabel} ID`}><option>{base.id}</option></select>
+              <button className="btn sm" disabled style={{ padding: '2px 5px' }} title="Preview: pick a record in the list window above to change records">◄</button>
+              <button className="btn sm" disabled style={{ padding: '2px 5px' }} title="Preview: pick a record in the list window above to change records">►</button>
+            </div>
+            <div style={{ display: 'grid', gap: 2, alignContent: 'center' }}>
+              {kind === 'customer' && <Chk k="prospect" b={b} set={setb}>Prospect</Chk>}
+              <Chk k="inactive" b={b} set={setb}>Inactive</Chk>
+            </div>
+            <L>Name:</L>
+            <div><Text k="name" v={v} set={set} width={232} /></div>
+          </div>
+
+          <div className="tabs" style={{ margin: '10px 0 0', borderBottom: '0', gap: 0 }} role="tablist" aria-label={`${kind} sections`}>
+            {tabs.map((t, i) => (
+              <button key={t} role="tab" id={`tab-${kind}-${i}`} aria-selected={t === tab} aria-controls={`panel-${kind}`}
+                style={{ border: '1px solid #8b94a1', borderBottom: t === tab ? '1px solid #f7f5ea' : '1px solid #8b94a1', background: t === tab ? '#f7f5ea' : '#e9e4d2', padding: '3px 10px', fontSize: 11, cursor: 'pointer', marginRight: 1, fontWeight: t === tab ? 700 : 400, position: 'relative', top: 1 }}
+                onClick={() => setTab(t)}>{t}</button>
+            ))}
+          </div>
+          <div id={`panel-${kind}`} role="tabpanel" aria-labelledby={`tab-${kind}-${tabs.indexOf(tab)}`}
+            style={{ border: '1px solid #8b94a1', background: '#f7f5ea', padding: '6px 12px 12px', minHeight: 330 }}>
+            {body}
+          </div>
+        </div>
+      </div>
+    </Win>
+  );
+}
+
+/* ---------- customer defaults (p-36 capture; session only) ---------- */
+
+const CD_TABS = ['Terms and Credit', 'Account Aging', 'Custom Fields', 'Finance Charges', 'Pay Methods'];
+const CD_TERMS = ['C.O.D.', 'Prepaid', 'Due in number of days', 'Due on day of next month', 'Due by end of month'];
+const CD_CREDIT = ['No Credit Limit', 'Notify Over Limit', 'Always Notify', 'Hold Over Limit', 'Always Hold'];
+const CD_ACCOUNTS = ['<Undefined Account>', ...ACCOUNTS.map(a => `${a.id} · ${a.desc}`)];
+const CD_MUTED: React.CSSProperties = { color: '#7a7666', fontSize: 11, lineHeight: '15px' };
+const CD_NOTE = 'The contents of this tab were not captured. Fields follow the Fig Tree help topic wording for this tab; their placement and values here are synthetic preview placeholders.';
+
+function cdSeed(): Record<string, string> {
+  const ar = ACCOUNTS.find(a => a.type === 'Accounts Receivable');
+  const methods = ['Cash', 'Check', 'Credit card'];
+  return {
+    terms: 'Due in number of days', netDays: '30', discDays: '10', discPct: '0.00', creditLimit: '2,500.00',
+    creditStatus: 'Notify Over Limit',
+    glSales: ar ? `${ar.id} · ${ar.desc}` : '<Undefined Account>', glDiscount: '<Undefined Account>',
+    ageBy: 'Invoice Date', age1: '30', age2: '60', age3: '90',
+    cf1: '', cf2: '', cf3: '', cf4: '', cf5: '',
+    fcOn: 'false', fcGrace: '30', fcUpTo: '0.00', fcRate: '0.00', fcMaxRate: '0.00', fcMin: '0.50',
+    fcCompound: 'false', fcLabel: 'Finance Charge', fcAccount: '<Undefined Account>',
+    ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`pm${i + 1}`, methods[i] ?? ''])),
+  };
+}
+
+export function CustomerDefaultsDialog() {
+  const [open, setOpen] = useState(true);
+  const [tab, setTab] = useState(CD_TABS[0]);
+  const [draft, setDraft] = useState<Record<string, string>>(cdSeed);
+  const [applied, setApplied] = useState<Record<string, string>>(cdSeed);
+  const [msg, setMsg] = useState('');
+  const set = (k: string, x: string) => setDraft(s => ({ ...s, [k]: x }));
+  const chk = (k: string, label: string) => (
+    <label style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
+      <input type="checkbox" checked={draft[k] === 'true'} onChange={e => set(k, e.target.checked ? 'true' : 'false')} />{label}
+    </label>
+  );
+  const ok = () => {
+    setApplied(draft);
+    setMsg(`Applied to this browser session: ${draft.terms}, net due in ${draft.netDays} day(s), discount ${draft.discPct}% within ${draft.discDays} day(s), credit limit ${draft.creditLimit}, credit status ${draft.creditStatus}. Nothing is saved or posted; reloading this preview discards these values.`);
+  };
+  const cancel = () => { setDraft(applied); setMsg('Changes discarded. The last applied values (or the captured defaults) are back.'); };
+  const close = () => { setDraft(applied); setMsg(''); setOpen(false); };
+
+  if (!open) {
+    return (
+      <section style={S.win} aria-label="Customer Defaults (closed)">
+        <div style={S.title}><span aria-hidden="true">❖</span><span>Customer Defaults</span></div>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '10px 12px', background: '#fff' }}>
+          <span>Customer Defaults closed. Nothing was saved or posted.</span>
+          <button className="btn sm" onClick={() => setOpen(true)}>Open Customer Defaults</button>
+        </div>
+      </section>
+    );
+  }
+
+  const termsTab = (
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 6 }}>
+      <div style={S.group}>
+        <span style={S.legend}>Standard Terms</span>
+        <div style={{ ...CD_MUTED, marginBottom: 6 }}>Sets Default Terms, Credit Limit, and Credit Status</div>
+        {CD_TERMS.map(t => (
+          <label key={t} style={{ display: 'flex', gap: 5, alignItems: 'center', fontSize: 12 }}>
+            <input type="radio" name="cd-terms" checked={draft.terms === t} onChange={() => set('terms', t)} />{t}
+          </label>
+        ))}
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'auto 78px auto', columnGap: 6, rowGap: 6, alignItems: 'center', alignContent: 'start', marginTop: 12 }}>
+        <L>Net due in</L><Text k="netDays" v={draft} set={set} /><span>days</span>
+        <L>Discount in</L><Text k="discDays" v={draft} set={set} /><span>days</span>
+        <L>Discount Percent:</L><Text k="discPct" v={draft} set={set} /><span>%</span>
+        <L>Credit Limit:</L><Text k="creditLimit" v={draft} set={set} /><span />
+        <L>Credit Status:</L><Pick k="creditStatus" v={draft} set={set} options={CD_CREDIT} width={150} /><span />
+      </div>
+      <div style={{ ...S.group, gridColumn: '1 / -1', marginTop: 6 }}>
+        <span style={S.legend}>GL Link Accounts</span>
+        <div style={{ ...CD_MUTED, textAlign: 'center', marginBottom: 8 }}>Sets Default Accounts for new Customer Records; the Sales Account can also be changed in each Customer Record.</div>
+        <div style={{ display: 'grid', gridTemplateColumns: '120px 200px auto', columnGap: 6, rowGap: 6, alignItems: 'center' }}>
+          <L>GL Sales Account</L>
+          <Pick k="glSales" v={draft} set={set} options={CD_ACCOUNTS} />
+          <button className="btn sm" disabled style={{ padding: '2px 6px', width: 26 }} title="Lookup: choose from the field's own list; the synthetic chart holds five accounts">…</button>
+          <L>Discount GL Account</L>
+          <Pick k="glDiscount" v={draft} set={set} options={CD_ACCOUNTS} />
+          <button className="btn sm" disabled style={{ padding: '2px 6px', width: 26 }} title="Lookup: choose from the field's own list; the synthetic chart holds five accounts">…</button>
+        </div>
+        <div style={{ ...CD_MUTED, marginTop: 6 }}>The synthetic chart has no discount account, so Discount GL Account stays &lt;Undefined Account&gt;. GL Sales defaults to the chart's receivable account when one exists.</div>
+      </div>
+    </div>
+  );
+
+  const agingTab = (
+    <>
+      <p style={CD_MUTED}>{CD_NOTE}</p>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <div style={S.group}>
+          <span style={S.legend}>Age Invoices By</span>
+          {['Invoice Date', 'Due Date'].map(o => (
+            <label key={o} style={{ display: 'flex', gap: 5, alignItems: 'center', fontSize: 12 }}>
+              <input type="radio" name="cd-age" checked={draft.ageBy === o} onChange={() => set('ageBy', o)} />{o}
+            </label>
+          ))}
+        </div>
+        <div style={S.group}>
+          <span style={S.legend}>Aging Categories</span>
+          <div style={{ display: 'grid', gridTemplateColumns: 'auto 78px', columnGap: 6, rowGap: 6, alignItems: 'center' }}>
+            <L>1st column, # of Days</L><Text k="age1" v={draft} set={set} />
+            <L>2nd column, # of Days</L><Text k="age2" v={draft} set={set} />
+            <L>3rd column, # of Days</L><Text k="age3" v={draft} set={set} />
+          </div>
+          <div style={{ ...CD_MUTED, marginTop: 6 }}>The fourth column shows anything older than the third. Statement-day settings are not modelled.</div>
+        </div>
+      </div>
+    </>
+  );
+
+  const customFieldsTab = (
+    <>
+      <p style={CD_MUTED}>{CD_NOTE}</p>
+      <div style={S.group}>
+        <span style={S.legend}>Customizable Fields</span>
+        <div style={{ display: 'grid', gridTemplateColumns: 'auto 220px', columnGap: 8, rowGap: 6, alignItems: 'center' }}>
+          {[1, 2, 3, 4, 5].map(n => (
+            <Fragment key={n}>
+              <L>{n}. Field label</L><Text k={`cf${n}`} v={draft} set={set} />
+            </Fragment>
+          ))}
+        </div>
+        <div style={{ ...CD_MUTED, marginTop: 8 }}>The captured dialog shows five custom fields for customer records; the labels shown in the capture were not captured.</div>
+      </div>
+    </>
+  );
+
+  const financeTab = (
+    <>
+      <p style={CD_MUTED}>{CD_NOTE}</p>
+      <div style={S.group}>
+        <span style={S.legend}>Finance Charges</span>
+        {chk('fcOn', 'Charge finance charges')}
+        <div style={{ display: 'grid', gridTemplateColumns: 'auto 100px auto', columnGap: 6, rowGap: 6, alignItems: 'center', marginTop: 10 }}>
+          <L>On invoices</L><Text k="fcGrace" v={draft} set={set} /><span>days overdue</span>
+          <L>On invoices up to</L><Text k="fcUpTo" v={draft} set={set} /><span />
+          <L>Annual interest rate</L><Text k="fcRate" v={draft} set={set} /><span>%</span>
+          <L>Maximum annual interest rate</L><Text k="fcMaxRate" v={draft} set={set} /><span>%</span>
+          <L>Minimum finance charge</L><Text k="fcMin" v={draft} set={set} /><span />
+        </div>
+        <div style={{ marginTop: 8 }}>{chk('fcCompound', 'Charge interest on finance charges')}</div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'auto 200px', columnGap: 6, rowGap: 6, alignItems: 'center', marginTop: 10 }}>
+          <L>Finance charge G/L account</L><Pick k="fcAccount" v={draft} set={set} options={CD_ACCOUNTS} />
+          <L>Appears on invoices and statements as</L><Text k="fcLabel" v={draft} set={set} />
+        </div>
+      </div>
+    </>
+  );
+
+  const payMethodsTab = (
+    <>
+      <p style={CD_MUTED}>{CD_NOTE}</p>
+      <div style={S.group}>
+        <span style={S.legend}>Customer Payment Methods</span>
+        <div style={{ ...CD_MUTED, marginBottom: 6 }}>Up to 10 methods. In Fig Tree this list appears in Sales/Invoicing and Receipts; deposit-ticket ID settings were not captured.</div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gridAutoFlow: 'column', gridTemplateRows: 'repeat(5, auto)', columnGap: 24, rowGap: 4 }}>
+          {Array.from({ length: 10 }, (_, i) => (
+            <div key={i} style={{ display: 'grid', gridTemplateColumns: '22px 1fr', gap: 6, alignItems: 'center' }}>
+              <span>{i + 1}.</span><Text k={`pm${i + 1}`} v={draft} set={set} />
+            </div>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+
+  const body = tab === 'Terms and Credit' ? termsTab : tab === 'Account Aging' ? agingTab
+    : tab === 'Custom Fields' ? customFieldsTab : tab === 'Finance Charges' ? financeTab : payMethodsTab;
+
+  return (
+    <section style={S.win} aria-label="Customer Defaults">
+      <div style={S.title}>
+        <span aria-hidden="true">❖</span><span>Customer Defaults</span><span style={{ flex: 1 }} />
+        <button style={S.tbBtn} onClick={close} aria-label="Close" title="Close and discard unsaved changes">✕</button>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 96px', background: '#fff' }}>
+        <div style={{ padding: '8px 10px 10px' }}>
+          <div className="tabs" style={{ margin: 0, borderBottom: 0, gap: 0 }} role="tablist" aria-label="Customer defaults sections">
+            {CD_TABS.map((t, i) => (
+              <button key={t} role="tab" id={`cd-tab-${i}`} aria-selected={t === tab} aria-controls="cd-panel"
+                style={{ border: '1px solid #8b94a1', borderBottom: t === tab ? '1px solid #fff' : '1px solid #8b94a1', background: t === tab ? '#fff' : '#e9e4d2', padding: '3px 10px', fontSize: 11, cursor: 'pointer', marginRight: 1, fontWeight: t === tab ? 700 : 400, position: 'relative', top: 1 }}
+                onClick={() => setTab(t)}>{t}</button>
+            ))}
+          </div>
+          <div id="cd-panel" role="tabpanel" aria-labelledby={`cd-tab-${CD_TABS.indexOf(tab)}`}
+            style={{ border: '1px solid #8b94a1', background: '#fff', padding: '8px 12px 12px', minHeight: 300 }}>
+            {body}
+          </div>
+        </div>
+        <div style={{ display: 'grid', alignContent: 'start', gap: 6, padding: '10px 8px', borderLeft: '1px solid #c9c2ab', background: '#f4f1e6' }}>
+          <button className="btn sm" onClick={ok}>OK</button>
+          <button className="btn sm" onClick={cancel}>Cancel</button>
+          <button className="btn sm" disabled title="Preview: no Fig Tree help file is bundled with this demo">Help</button>
+        </div>
+      </div>
+      <div style={S.foot}>{msg || 'Session only: OK applies these defaults to this browser session. Nothing is saved or posted.'}</div>
+    </section>
+  );
+}
+
+/* ---------- ledgers (drill target for list balances) ---------- */
+
+function LedgerView({ kind, docs }: { kind: 'Customer' | 'Vendor'; docs: SalesPurchDocs }) {
+  const [find, setFind] = useState('');
+  const all = kind === 'Customer' ? customerLedgerRows(docs) : vendorLedgerRows(docs);
+  const rows = all.filter(r => !find || `${r.party} ${r.ref} ${r.type} ${r.applied}`.toLowerCase().includes(find.toLowerCase()));
+  const debit = rows.reduce((n, r) => n + r.charge, 0);
+  const credit = rows.reduce((n, r) => n + r.payment, 0);
+  const lower = kind.toLowerCase();
+  return (
+    <div>
+      <div className="page-heading"><div className="eyebrow">REPORTS</div><h1>{kind} Ledgers</h1><p>Synthetic {lower} transactions with running balance. Fixed demo date 12/05/26. Date-range and zero-balance options are not in scope.</p></div>
+      <div className="rtoolbar">
+        <FindBox find={find} onFind={setFind} />
+        <span className="spacer" />
+        <button className="btn" onClick={() => window.print()}>Print</button>
+        <button className="btn" onClick={() => download(`${lower}-ledger.csv`, kind === 'Customer' ? customerLedgerCsv(rows) : vendorLedgerCsv(rows))}>Export CSV</button>
+      </div>
+      <table className="grid">
+        <thead><tr><th scope="col">{kind}</th><th scope="col">Date</th><th scope="col">Reference</th><th scope="col">Type</th><th scope="col">Applied / From</th><th scope="col" className="num">Debit</th><th scope="col" className="num">Credit</th><th scope="col" className="num">Balance</th></tr></thead>
+        <tbody>
+          {rows.map((r, i) => <tr key={i}><td>{r.party}</td><td>{fmtDate(r.date)}</td><td>{r.ref}</td><td>{r.type}</td><td>{r.applied}</td><td className="num">{r.charge.toFixed(2)}</td><td className="num">{r.payment.toFixed(2)}</td><td className="num">{r.balance.toFixed(2)}</td></tr>)}
+          {rows.length === 0 && <tr><td colSpan={8}>No {lower} ledger rows. {kind === 'Customer' ? 'Invoices add charges; receipts add payments.' : 'Bills add charges; payments add paydowns.'}</td></tr>}
+          {rows.length > 0 && <tr className="total-row"><td colSpan={5}>Totals ({rows.length} rows)</td><td className="num">{debit.toFixed(2)}</td><td className="num">{credit.toFixed(2)}</td><td className="num">{(debit - credit).toFixed(2)}</td></tr>}
+        </tbody>
+      </table>
+      <p className="muted">Stub ledger: seed {kind === 'Customer' ? 'invoices plus seed and session receipts' : 'bills plus seed and session payments'}. Session {kind === 'Customer' ? 'quotes/orders' : 'POs/receipts'} do not appear until {kind === 'Customer' ? 'invoiced' : 'billed'}. Applied shows converted-from and split-apply refs.</p>
+    </div>
+  );
+}
+
+export function CustomerLedgerView({ docs }: { docs: SalesPurchDocs }) { return <LedgerView kind="Customer" docs={docs} />; }
+export function VendorLedgerView({ docs }: { docs: SalesPurchDocs }) { return <LedgerView kind="Vendor" docs={docs} />; }
+
+/* ---------- company setup: info + periods + users + backup ---------- */
+
+export type CompanySession = { company: DemoCompany; periods: Period[]; users: DemoUser[] };

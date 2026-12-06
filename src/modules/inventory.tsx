@@ -1,0 +1,745 @@
+/* Inventory & Services: item list, then the captured Maintain Inventory Items window.
+   Look, feel, placement and navigation only (capture p-14-maintain-item). Every value is
+   synthetic preview data; nothing is costed, posted or stored beyond this screen session. */
+
+import { useMemo, useState } from 'react';
+import {
+  ACCOUNTS, ASSEMBLY_COMPONENTS, EMPLOYEES, ITEM_CLASSES, ITEMS, VENDORS,
+  adjustmentCsv, buildCsv, download, fmtDate, itemCsv, serialCsv,
+} from '../demo';
+import type { AssemblyBuild, Item, SerialEntry, StockAdjustment } from '../demo';
+import { FindBox } from '../ui/common';
+
+/* ---------- captured chrome (inline: this file owns no stylesheet) ---------- */
+
+const S: Record<string, React.CSSProperties> = {
+  win: { border: '1px solid #6b7d68', borderRadius: '6px 6px 0 0', margin: '12px 0 18px', background: '#eceae1', font: '12px Tahoma, Verdana, sans-serif', color: '#1c2733', overflow: 'hidden' },
+  title: { display: 'flex', alignItems: 'center', gap: 8, background: 'linear-gradient(#3c5c44,#2c4632)', color: '#fff', padding: '4px 8px', fontWeight: 700 },
+  tbBtn: { marginLeft: 4, border: '1px solid #dfeade', background: '#dceadb', color: '#1f3325', width: 16, height: 14, lineHeight: '11px', fontSize: 9, cursor: 'default', padding: 0 },
+  menu: { display: 'flex', gap: 14, padding: '2px 10px', borderBottom: '1px solid #b9b3a0', background: '#eceae1', fontSize: 12 },
+  bar: { display: 'flex', gap: 2, alignItems: 'center', padding: '3px 8px', borderBottom: '1px solid #b9b3a0', background: 'linear-gradient(#fbfaf5,#e4e1d4)', flexWrap: 'wrap' },
+  tbtn: { display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 0, border: '1px solid transparent', background: 'none', padding: '1px 6px', fontSize: 10, lineHeight: '11px', cursor: 'pointer', color: '#1c2733' },
+  tglyph: { fontSize: 13, lineHeight: '14px' },
+  head: { display: 'grid', gridTemplateColumns: '100px 171px auto 1fr', columnGap: 6, rowGap: 5, alignItems: 'center', padding: '8px 12px', borderBottom: '1px solid #b9b3a0' },
+  inp: { border: '1px solid #7f8c9b', background: '#fff', padding: '2px 4px', fontSize: 12, height: 20, boxSizing: 'border-box', font: 'inherit' },
+  label: { textAlign: 'right', fontSize: 12, paddingRight: 6, alignSelf: 'center' },
+  panel: { border: '1px solid #8b94a1', background: '#f7f5ea', padding: '8px 12px 10px', minHeight: 300 },
+  foot: { borderTop: '1px solid #b9b3a0', background: '#eceae1', padding: '4px 8px', color: '#7a7666', fontSize: 11 },
+  lk: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 18, height: 20, border: '1px solid #7f8c9b', background: 'linear-gradient(#fff,#dcdcd4)', fontSize: 11, lineHeight: 1 },
+  chk: { display: 'flex', gap: 5, alignItems: 'center', fontSize: 12 },
+  ro: { border: '1px solid #7f8c9b', background: '#e3dfd0', padding: '2px 4px', fontSize: 12, height: 20, boxSizing: 'border-box', font: 'inherit' },
+  hdr: { padding: '10px 12px', borderBottom: '1px solid #b9b3a0', background: '#f7f5ea' },
+  body: { padding: '8px 12px 10px', background: '#f7f5ea' },
+  hint: { color: '#4c4636', fontSize: 11 },
+  grp: { display: 'inline-block', border: '1px solid #8b94a1', background: 'linear-gradient(#fff,#e3e0d4)', padding: '1px 14px 1px 6px', fontSize: 11 },
+  arrow: { border: '1px solid #8b94a1', background: 'linear-gradient(#fff,#e0ddd2)', width: 20, height: 20, padding: 0, fontSize: 10, lineHeight: 1, cursor: 'pointer' },
+  rb: { gridColumn: '1 / -1', borderTop: '1px solid #b9b3a0', margin: '3px 0' },
+  link: { border: 0, background: 'none', color: '#2c4632', textDecoration: 'underline', cursor: 'pointer', padding: 0, fontSize: 12 },
+};
+
+function TBtn({ icon, label, onClick, disabled, caret, title }: {
+  icon?: string; label: string; onClick?: () => void; disabled?: boolean; caret?: boolean; title?: string;
+}) {
+  return (
+    <button type="button" style={{ ...S.tbtn, opacity: disabled ? 0.45 : 1, cursor: disabled ? 'default' : 'pointer' }} onClick={onClick} disabled={disabled}
+      title={title ?? (onClick ? label : `${label}: shown for placement only in this preview`)}>
+      {icon && <span style={S.tglyph} aria-hidden="true">{icon}</span>}
+      <span>{label}{caret ? ' ▾' : ''}</span>
+    </button>
+  );
+}
+
+function Win({ title, bar, foot, children }: {
+  title: string; bar: React.ReactNode; foot?: React.ReactNode; children: React.ReactNode;
+}) {
+  return (
+    <section style={S.win} aria-label={title}>
+      <div style={S.title}>
+        <span aria-hidden="true">❖</span><span>{title}</span>
+        <span style={{ flex: 1 }} />
+        <button style={S.tbBtn} disabled aria-label="Minimize" title="Window chrome is placement only; this preview has one window per tab">_</button>
+        <button style={S.tbBtn} disabled aria-label="Maximize" title="Window chrome is placement only; this preview has one window per tab">▢</button>
+        <button style={S.tbBtn} disabled aria-label="Close" title="Use the module tab to leave this window; nothing is saved on close">✕</button>
+      </div>
+      <div style={S.menu} aria-hidden="true">
+        {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m}>{m}</span>)}
+      </div>
+      <div style={S.bar} role="toolbar" aria-label={`${title} toolbar`}>{bar}</div>
+      {children}
+      {foot && <div style={S.foot}>{foot}</div>}
+    </section>
+  );
+}
+
+/* ---------- module task tabs ---------- */
+
+export function ItemWorkspace({ initialTab }: { initialTab?: string } = {}) {
+  const [tab, setTab] = useState(initialTab ?? 'Item List');
+  const [items, setItems] = useState<Item[]>(ITEMS);
+  const [adjustments, setAdjustments] = useState<StockAdjustment[]>([]);
+  const [builds, setBuilds] = useState<AssemblyBuild[]>([]);
+  const [serials, setSerials] = useState<SerialEntry[]>([]);
+  const [sel, setSel] = useState(ITEMS[0].id);
+  const [find, setFind] = useState('');
+  const [draft, setDraft] = useState(false);
+  const eff = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const a of adjustments) m.set(a.item, (m.get(a.item) ?? 0) + a.change);
+    return m;
+  }, [adjustments]);
+  const effective = (id: string) => (items.find(i => i.id === id)?.onHand ?? 0) + (eff.get(id) ?? 0);
+  const shown = items.filter(i => !find || `${i.id} ${i.desc} ${i.cls}`.toLowerCase().includes(find.toLowerCase()));
+  const item = items.find(i => i.id === sel) ?? items[0];
+  const idx = items.findIndex(i => i.id === item.id);
+  function save(patch: Item, isNew: boolean, previousId?: string) {
+    // Change ID renames the record in place; without the previous id the row would vanish.
+    const prior = previousId ?? patch.id;
+    setItems(ls => (isNew ? [...ls, patch] : ls.map(i => (i.id === prior ? patch : i))));
+    setSel(patch.id); setDraft(false);
+  }
+  return (
+    <div>
+      <div className="page-heading"><div className="eyebrow">INVENTORY &amp; SERVICES</div><h1>Item List</h1><p>Synthetic items, stock adjustments, assembly builds and serials. Session-only preview; nothing posts.</p></div>
+      <div className="tabs" role="tablist" aria-label="Inventory views">
+        {['Item List', 'Adjustments', 'Build Assemblies', 'Serial Numbers'].map(t => <button key={t} role="tab" aria-selected={t === tab} className={t === tab ? 'tab active' : 'tab'} onClick={() => setTab(t)}>{t}</button>)}
+      </div>
+      {tab === 'Item List' && (
+        <div>
+          <div className="rtoolbar">
+            <FindBox find={find} onFind={setFind} />
+            <span className="spacer" />
+            <button className="btn" onClick={() => download('item-list.csv', itemCsv(shown))}>Export CSV</button>
+            <button className="btn" onClick={() => setDraft(true)}>New Item</button>
+          </div>
+          <table className="grid">
+            <thead><tr><th scope="col">Item ID</th><th scope="col">Description</th><th scope="col">Class</th><th scope="col" className="num">On Hand</th><th scope="col" className="num">Price</th><th scope="col" className="num">Cost</th><th scope="col">Status</th><th scope="col"><span className="vh">Actions</span></th></tr></thead>
+            <tbody>
+              {shown.map(i => <tr key={i.id} className={i.id === sel && !draft ? 'group-row' : undefined} onDoubleClick={() => { setSel(i.id); setDraft(false); }}><td>{i.id}</td><td>{i.desc}</td><td>{i.cls}</td><td className="num">{effective(i.id)}</td><td className="num">{i.price.toFixed(2)}</td><td className="num">{i.cost.toFixed(2)}</td><td>{i.inactive ? 'Inactive' : 'Active'}</td><td><button className="btn sm" onClick={() => { setSel(i.id); setDraft(false); }}>Open</button></td></tr>)}
+              {shown.length === 0 && <tr><td colSpan={8}>No inventory items match. Clear the Find box or add a new item.</td></tr>}
+            </tbody>
+          </table>
+          <ItemMaintain key={draft ? 'new' : item.id} item={draft ? { id: '', desc: '', cls: 'Stock', price: 0, cost: 0, onHand: 0, reorder: 0, inactive: false } : item}
+            isNew={draft} existingIds={items.map(i => i.id)} onSave={save}
+            onNew={() => setDraft(true)}
+            onPrev={idx > 0 ? () => { setSel(items[idx - 1].id); setDraft(false); } : undefined}
+            onNext={idx >= 0 && idx < items.length - 1 ? () => { setSel(items[idx + 1].id); setDraft(false); } : undefined} />
+        </div>
+      )}
+      {tab === 'Adjustments' && <AdjustmentPane adjustments={adjustments} onAdd={a => setAdjustments(ls => [...ls, a])} />}
+      {tab === 'Build Assemblies' && <BuildPane builds={builds} onAdd={b => setBuilds(ls => [...ls, b])} />}
+      {tab === 'Serial Numbers' && <SerialPane serials={serials} onAdd={s => setSerials(ls => [...ls, s])} />}
+    </div>
+  );
+}
+
+const SESSION_ONLY = 'not stored in this preview: the synthetic record holds date, item, quantity and reason only, and nothing posts, costs or saves beyond this screen session';
+
+function AdjustmentPane({ adjustments, onAdd, items = ITEMS }: {
+  adjustments: StockAdjustment[]; onAdd: (a: StockAdjustment) => void; items?: Item[];
+}) {
+  const [date, setDate] = useState('2026-12-05');
+  const [item, setItem] = useState(items[0]?.id ?? '');
+  const [change, setChange] = useState('');
+  const [ref, setRef] = useState('');
+  const [reason, setReason] = useState('');
+  const [errs, setErrs] = useState<string[]>([]);
+  const idx = items.findIndex(i => i.id === item);
+  const cur = items[idx] ?? items[0];
+  const onHand = cur?.onHand ?? 0;
+  const newQty = onHand + (Number(change) || 0);
+  function reset() { setChange(''); setRef(''); setReason(''); setErrs([]); }
+  function step(d: number) { const t = items[idx + d]; if (t) setItem(t.id); }
+  function save() {
+    const e: string[] = [];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.');
+    if (!items.some(i => i.id === item)) e.push('Pick an item.');
+    const c = Number(change);
+    if (!Number.isInteger(c) || c === 0) e.push('Quantity adjustment must be a nonzero whole number (negative counts down).');
+    const r = ref.trim() || `ADJ-${String(adjustments.length + 1).padStart(3, '0')}`;
+    if (adjustments.some(a => a.id === r)) e.push('That reference is already used this session.');
+    setErrs(e);
+    if (e.length) return;
+    onAdd({ id: r, date, item, change: c, reason: reason.trim() });
+    reset();
+  }
+  return (
+    <div>
+      <div className="rtoolbar">
+        <span className="muted">{adjustments.length === 0 ? 'No adjustments yet this session.' : `${adjustments.length} adjustment${adjustments.length === 1 ? '' : 's'} this session.`} Effective on-hand = base on hand + adjustments.</span>
+        <span className="spacer" />
+        {adjustments.length > 0 && <button className="btn" onClick={() => download('stock-adjustments.csv', adjustmentCsv(adjustments))}>Export CSV</button>}
+      </div>
+      <Win title="Inventory Adjustments" bar={<>
+        <TBtn icon="✕" label="Close" onClick={reset} title="Clear the adjustment form (nothing is recorded until Save)" />
+        <TBtn icon="✚" label="New" onClick={reset} title="Start a blank adjustment" />
+        <TBtn icon="☰" label="List" disabled title="Adjustment list window is not modelled here; recorded adjustments are listed under this window" />
+        <TBtn icon="▣" label="Save" onClick={save} title="Record this adjustment for the session (validates item, date, quantity, reference)" />
+        <TBtn icon="✗" label="Delete" disabled title="Recorded adjustments cannot be deleted in this preview; they are session-only and vanish on reload" />
+        <TBtn icon="⇄" label="Serial No" disabled title="Serial tracking is not modelled for adjustments in this preview" />
+        <TBtn icon="?" label="Help" disabled title="Context help is not part of this preview" />
+      </>}
+        foot={`Preview only: ${SESSION_ONLY}.`}>
+        <div style={S.hdr}>
+          <div style={{ display: 'grid', gridTemplateColumns: '108px 190px 110px 1fr', columnGap: 6, rowGap: 5, alignItems: 'center' }}>
+            <L>Item ID:</L>
+            <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
+              <select style={{ ...S.inp, width: 150 }} value={item} onChange={e => setItem(e.target.value)} aria-label="Item ID" title="Item lookup: pick the item to adjust">
+                {items.map(i => <option key={i.id} value={i.id}>{i.id}</option>)}
+              </select>
+              <button type="button" style={S.arrow} onClick={() => step(-1)} disabled={idx <= 0} aria-label="Previous item" title={idx <= 0 ? 'Start of the item list' : 'Previous item in the list'}>◄</button>
+              <button type="button" style={S.arrow} onClick={() => step(1)} disabled={idx < 0 || idx >= items.length - 1} aria-label="Next item" title={idx < 0 || idx >= items.length - 1 ? 'End of the item list' : 'Next item in the list'}>►</button>
+            </div>
+            <L>Reference:</L>
+            <div><input style={{ ...S.inp, width: 150 }} value={ref} onChange={e => setRef(e.target.value)} placeholder="Optional; defaults to ADJ-001" maxLength={20} aria-label="Reference" /></div>
+
+            <L>Name:</L>
+            <div><input style={{ ...S.ro, width: 150 }} readOnly value={cur?.desc ?? ''} aria-label="Item name" title="From the selected synthetic item; edit it in Maintain Inventory Items" /></div>
+            <L>Date:</L>
+            <div style={{ display: 'flex', gap: 3 }}>
+              <input style={{ ...S.inp, width: 118 }} type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} aria-label="Date" />
+              <button type="button" style={S.arrow} disabled title="Calendar drop-down is placement only; use the date field's own picker">▦</button>
+            </div>
+
+            <L>Job:</L>
+            <div style={{ display: 'flex', gap: 3 }}>
+              <input style={{ ...S.ro, width: 150 }} readOnly value="" aria-label="Job" title={`Job: ${SESSION_ONLY}`} />
+              <button type="button" style={S.arrow} disabled title={`Job lookup: ${SESSION_ONLY}`}>⌕</button>
+            </div>
+            <span /><span />
+
+            <L>GL Source acct:</L>
+            <div style={{ display: 'flex', gap: 3 }}>
+              <input style={{ ...S.ro, width: 150 }} readOnly value="" aria-label="GL source account" title={`GL source account: ${SESSION_ONLY}`} />
+              <button type="button" style={S.arrow} disabled title={`GL source account lookup: ${SESSION_ONLY}`}>⌕</button>
+            </div>
+            <span style={{ gridColumn: '3 / -1', ...S.hint }}>(Account from which adjustment is taken)</span>
+
+            <L>Unit cost:</L>
+            <div><input style={{ ...S.ro, width: 150, textAlign: 'right' }} readOnly value={(cur?.cost ?? 0).toFixed(2)} aria-label="Unit cost" title="Last unit cost of the synthetic item; adjustments here are not costed" /></div>
+            <span /><span />
+
+            <L>Quantity on-hand:</L>
+            <div><input style={{ ...S.ro, width: 150, textAlign: 'right' }} readOnly value={onHand.toFixed(2)} aria-label="Quantity on-hand" title="Base on hand of the synthetic item; recorded adjustments below are not added to this figure" /></div>
+            <L>Adjust quantity by:</L>
+            <div><input style={{ ...S.inp, width: 150, textAlign: 'right' }} type="number" step="1" value={change} onChange={e => setChange(e.target.value)} placeholder="-2" aria-label="Adjust quantity by" /></div>
+
+            <L>New quantity:</L>
+            <div><input style={{ ...S.ro, width: 150, textAlign: 'right' }} readOnly value={newQty.toFixed(2)} aria-label="New quantity" title="Quantity on-hand + the adjustment typed above" /></div>
+            <L>Reason to adjust:</L>
+            <div><input style={{ ...S.inp, width: 150 }} value={reason} onChange={e => setReason(e.target.value)} placeholder="Synthetic count correction" maxLength={30} aria-label="Reason to adjust" /></div>
+          </div>
+        </div>
+        <div style={S.body}>
+          {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
+          <p className="muted">Preview only: adjustments shift the On Hand column this session and are lost on reload. No costing, G/L effect or posting.</p>
+        </div>
+      </Win>
+      <table className="grid">
+        <thead><tr><th scope="col">Reference</th><th scope="col">Date</th><th scope="col">Item ID</th><th scope="col" className="num">Quantity</th><th scope="col">Reason</th></tr></thead>
+        <tbody>
+          {adjustments.map(a => <tr key={a.id}><td>{a.id}</td><td>{fmtDate(a.date)}</td><td>{a.item}</td><td className="num">{a.change}</td><td>{a.reason}</td></tr>)}
+          {adjustments.length === 0 && <tr><td colSpan={5}>No adjustments yet this session. Record one above.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function BuildPane({ builds, onAdd, items = ITEMS }: {
+  builds: AssemblyBuild[]; onAdd: (b: AssemblyBuild) => void; items?: Item[];
+}) {
+  const keys = Object.keys(ASSEMBLY_COMPONENTS);
+  const [date, setDate] = useState('2026-12-05');
+  const [assembly, setAssembly] = useState(keys[0] ?? '');
+  const [qty, setQty] = useState('1');
+  const [supervisor, setSupervisor] = useState('');
+  const [reason, setReason] = useState('');
+  const [errs, setErrs] = useState<string[]>([]);
+  const comps = (ASSEMBLY_COMPONENTS as Record<string, { item: string; qty: number }[]>)[assembly] ?? [];
+  const unit = items.find(i => i.id === assembly);
+  const onHand = unit?.onHand ?? 0;
+  const need = Number(qty) || 0;
+  const idx = keys.indexOf(assembly);
+  function reset() { setQty('1'); setSupervisor(''); setReason(''); setErrs([]); }
+  function step(d: number) { const t = keys[idx + d]; if (t) setAssembly(t); }
+  function save() {
+    const e: string[] = [];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.');
+    if (!keys.includes(assembly)) e.push('Pick an assembly.');
+    const q = Number(qty);
+    if (!Number.isInteger(q) || q <= 0) e.push('Quantity must be a whole number above zero.');
+    setErrs(e);
+    if (e.length) return;
+    onAdd({ id: `BLD-${String(builds.length + 1).padStart(3, '0')}`, date, assembly, qty: q });
+    reset();
+  }
+  const roNum = { ...S.ro, width: 104, textAlign: 'right' as const, color: '#1c2733' };
+  return (
+    <div>
+      <div className="rtoolbar">
+        <span className="muted">{builds.length === 0 ? 'No builds yet this session.' : `${builds.length} build${builds.length === 1 ? '' : 's'} this session.`}</span>
+        <span className="spacer" />
+        {builds.length > 0 && <button className="btn" onClick={() => download('assembly-builds.csv', buildCsv(builds))}>Export CSV</button>}
+      </div>
+      <Win title="Build/Unbuild Assemblies" bar={<>
+        <TBtn icon="✕" label="Close" onClick={reset} title="Clear the build form (nothing is recorded until Save)" />
+        <TBtn icon="✚" label="New" onClick={reset} title="Start a blank build" />
+        <TBtn icon="▤" label="Open" disabled title="Opening a saved build is not modelled; saved builds are listed under this window" />
+        <TBtn icon="▣" label="Save" onClick={save} title="Record this build for the session (validates assembly, date and quantity)" />
+        <TBtn icon="✗" label="Delete" disabled title="Recorded builds cannot be deleted in this preview; they are session-only and vanish on reload" />
+        <TBtn icon="⇄" label="Serial No" disabled title={`Serial numbers: ${SESSION_ONLY}`} />
+        <TBtn icon="▤" label="Reports" caret disabled title="Assembly reports are not part of this preview" />
+        <TBtn icon="?" label="Help" disabled title="Context help is not part of this preview" />
+      </>}
+        foot={`Preview only: ${SESSION_ONLY}. Components are shown, not relieved.`}>
+        <div style={S.hdr}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <strong style={{ fontSize: 14 }}>Build/Unbuild Assembly</strong>
+              <button type="button" style={S.arrow} onClick={() => step(-1)} disabled={idx <= 0} aria-label="Previous assembly" title={idx <= 0 ? 'Start of the assembly list' : 'Previous assembly in the list'}>◄</button>
+              <button type="button" style={S.arrow} onClick={() => step(1)} disabled={idx < 0 || idx >= keys.length - 1} aria-label="Next assembly" title={idx < 0 || idx >= keys.length - 1 ? 'End of the assembly list' : 'Next assembly in the list'}>►</button>
+            </div>
+            <span style={S.hint}>Quantity figures use base on hand; stock adjustments are not applied.</span>
+          </div>
+          <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', marginTop: 6 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '78px 1fr', columnGap: 6, rowGap: 5, alignItems: 'center', flex: '1 1 320px' }}>
+              <L>Item ID:</L>
+              <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
+                <select style={{ ...S.inp, width: 132 }} value={assembly} onChange={e => setAssembly(e.target.value)} aria-label="Item ID" title="Item lookup: only items with a bill of materials can be built in this preview">
+                  {items.map(i => <option key={i.id} value={i.id} disabled={!keys.includes(i.id)}>{i.id}</option>)}
+                </select>
+                <button type="button" style={S.arrow} disabled title="The Item ID list above is the lookup here" aria-label="Look up assembly">⌕</button>
+              </div>
+
+              <L>Description:</L>
+              <input style={{ ...S.ro, width: 132 }} readOnly value={unit?.desc ?? ''} aria-label="Description" title="From the selected synthetic item; edit it in Maintain Inventory Items" />
+
+              <L>Date:</L>
+              <div style={{ display: 'flex', gap: 3 }}>
+                <input style={{ ...S.inp, width: 104 }} type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} aria-label="Date" />
+                <button type="button" style={S.arrow} disabled title="Calendar drop-down is placement only; use the date field's own picker">▦</button>
+              </div>
+
+              <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                <span style={S.label}>Action:</span>
+                <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                  <label style={S.chk}><input type="radio" name="build-action" checked readOnly title="Build is the recorded action this session" />Build</label>
+                  <label style={{ ...S.chk, color: '#9a958a' }} title={`Unbuild: ${SESSION_ONLY}; a build record holds no direction, so Unbuild is disabled`}><input type="radio" name="build-action" disabled />Unbuild</label>
+                </div>
+                <span style={{ ...S.label, marginLeft: 12 }}>Reference:</span>
+                <input style={{ ...S.ro, width: 132 }} readOnly value="" placeholder="BLD-###" aria-label="Reference" title="The session build number (BLD-001, BLD-002 …) is assigned on Save" />
+              </div>
+
+              <L>Qty:</L>
+              <input style={{ ...S.inp, width: 76, textAlign: 'right' }} type="number" min="1" step="1" value={qty} onChange={e => setQty(e.target.value)} aria-label="Quantity" />
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '104px 112px', columnGap: 6, rowGap: 4, alignItems: 'center' }}>
+              <L>Qty Available:</L><input style={roNum} readOnly value={onHand.toFixed(2)} aria-label="Qty Available" title="Base on hand of the assembly item" />
+              <L>Qty on Hand:</L><input style={roNum} readOnly value={onHand.toFixed(2)} aria-label="Qty on Hand" title="Base on hand of the assembly item" />
+              <L>Qty to Build: +</L><input style={roNum} readOnly value={need.toFixed(2)} aria-label="Qty to Build" title="Mirrors the Qty field" />
+              <L>New Qty on Hand:</L><input style={roNum} readOnly value={(onHand + need).toFixed(2)} aria-label="New Qty on Hand" title="Base on hand plus Qty to Build" />
+            </div>
+          </div>
+        </div>
+        <div style={S.body}>
+          {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
+          <div style={{ fontWeight: 700, margin: '2px 0 4px' }}>Components Used in Build</div>
+          {comps.length > 0 ? (
+            <table className="grid">
+              <thead><tr><th scope="col">Item ID</th><th scope="col">Description</th><th scope="col" className="num">Qty Required</th><th scope="col" className="num">Qty on Hand</th></tr></thead>
+              <tbody>{comps.map(c => {
+                const ci = items.find(i => i.id === c.item);
+                return <tr key={c.item}><td>{c.item}</td><td>{ci?.desc ?? ''}</td><td className="num">{c.qty * need}</td><td className="num">{(ci?.onHand ?? 0).toFixed(2)}</td></tr>;
+              })}</tbody>
+            </table>
+          ) : <p className="muted">No component list for this assembly.</p>}
+          <p className="muted">Preview only: build list is synthetic and session-only. Components are not relieved; no costing or posting occurs.</p>
+        </div>
+        <div style={{ ...S.foot, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '6px 12px' }}>
+          <span>Supervisor:</span>
+          <select style={{ ...S.inp, width: 150 }} value={supervisor} onChange={e => setSupervisor(e.target.value)} aria-label="Supervisor" title={`Supervisor is kept on this form only; ${SESSION_ONLY}`}>
+            <option value=""> </option>
+            {EMPLOYEES.map(e => <option key={e.id} value={e.id}>{e.id} — {e.name}</option>)}
+          </select>
+          <button type="button" style={S.arrow} disabled title="The Supervisor list above is the lookup here">⌕</button>
+          <span style={{ marginLeft: 12 }}>Reason:</span>
+          <input style={{ ...S.inp, flex: 1, minWidth: 160 }} value={reason} onChange={e => setReason(e.target.value)} aria-label="Reason" title={`Reason is kept on this form only; ${SESSION_ONLY}`} />
+        </div>
+      </Win>
+      <table className="grid">
+        <thead><tr><th scope="col">Build</th><th scope="col">Date</th><th scope="col">Assembly</th><th scope="col" className="num">Qty</th></tr></thead>
+        <tbody>
+          {builds.map(b => <tr key={b.id}><td>{b.id}</td><td>{fmtDate(b.date)}</td><td>{b.assembly}</td><td className="num">{b.qty}</td></tr>)}
+          {builds.length === 0 && <tr><td colSpan={4}>No builds yet this session. Record one above.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function SerialPane({ serials, onAdd }: { serials: SerialEntry[]; onAdd: (s: SerialEntry) => void }) {
+  const [item, setItem] = useState(ITEMS[0].id);
+  const [serial, setSerial] = useState('');
+  const [errs, setErrs] = useState<string[]>([]);
+  function save() {
+    const e: string[] = [];
+    const s = serial.trim();
+    if (!ITEMS.some(i => i.id === item)) e.push('Pick an item.');
+    if (!s) e.push('Serial number is required.');
+    else if (serials.some(x => x.item === item && x.serial.toLowerCase() === s.toLowerCase())) e.push('That serial is already listed for this item this session.');
+    setErrs(e);
+    if (e.length) return;
+    onAdd({ item, serial: s });
+    setSerial(''); setErrs([]);
+  }
+  return (
+    <div>
+      <div className="rtoolbar">
+        <span className="muted">{serials.length === 0 ? 'No serials yet this session.' : `${serials.length} serial${serials.length === 1 ? '' : 's'} this session.`}</span>
+        <span className="spacer" />
+        {serials.length > 0 && <button className="btn" onClick={() => download('serials.csv', serialCsv(serials))}>Export CSV</button>}
+      </div>
+      {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
+      <div className="entry-card">
+        <h2 className="h2">Serial Number List — preview</h2>
+        <div className="form">
+          <label className="fld"><span>Item</span><select value={item} onChange={e => setItem(e.target.value)}>{ITEMS.map(i => <option key={i.id} value={i.id}>{i.id} — {i.desc}</option>)}</select></label>
+          <label className="fld"><span>Serial number</span><input value={serial} onChange={e => setSerial(e.target.value)} placeholder="SN-001" /></label>
+        </div>
+        <div className="row-end"><button className="btn primary" onClick={save}>Record serial</button></div>
+        <p className="muted">Preview only: synthetic serial list is session-only and lost on reload. No costing, warranty or transaction tracking.</p>
+      </div>
+      <table className="grid">
+        <thead><tr><th scope="col">Item</th><th scope="col">Serial</th></tr></thead>
+        <tbody>
+          {serials.map((s, i) => <tr key={`${s.item}-${s.serial}-${i}`}><td>{s.item}</td><td>{s.serial}</td></tr>)}
+          {serials.length === 0 && <tr><td colSpan={2}>No serials yet this session. Record one above.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+/* ---------- maintain window (p-14-maintain-item) ---------- */
+
+const GL_HINT = '<Undefined Account>';
+const PRICE_LEVELS = ['Price Level 1', 'Price Level 2', 'Price Level 3'];
+const COST_METHODS = ['FIFO', 'LIFO', 'Average Cost', 'Specific Unit'];
+const LOCATIONS = ['', 'Warehouse 1', 'Warehouse 2'];
+const STOCKING_UM = ['', 'Each', 'Case', 'Pound', 'Hour'];
+const ITEM_TABS = ['General', 'Custom Fields', 'History', 'Bill of Materials', 'Item Attributes', 'Serial Numbers'];
+const CLASS_ALLOWS: Record<string, string[]> = {
+  'Bill of Materials': ['Assembly'],
+  'Item Attributes': ['Activity', 'Charge'],
+  'Serial Numbers': ['Stock'],
+};
+
+function L({ children }: { children: React.ReactNode }) { return <div style={S.label}>{children}</div>; }
+
+function Qty({ label, value }: { label: string; value: string }) {
+  return (
+    <div style={{ textAlign: 'right' }}>
+      <div>{label}</div>
+      <div aria-label={`${label} ${value}`}>{value}</div>
+    </div>
+  );
+}
+
+function Lookup() { return <span style={S.lk} aria-hidden="true" title="Lookup: shown for placement only in this preview">⌕</span>; }
+
+export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext, onNew }: {
+  item: Item; isNew: boolean; existingIds: string[]; onSave: (p: Item, isNew: boolean, previousId?: string) => void;
+  onPrev?: () => void; onNext?: () => void; onNew?: () => void;
+}) {
+  const [tab, setTab] = useState('General');
+  const [id, setId] = useState(item.id);
+  const [changingId, setChangingId] = useState(false);
+  const [newId, setNewId] = useState(item.id);
+  const [idErr, setIdErr] = useState('');
+  const [desc, setDesc] = useState(item.desc);
+  const [cls, setCls] = useState(item.cls);
+  const [price, setPrice] = useState(item.price.toFixed(2));
+  const [cost, setCost] = useState(item.cost.toFixed(2));
+  const [reorder, setReorder] = useState(item.reorder.toFixed(2));
+  const [inactive, setInactive] = useState(item.inactive);
+  const [commission, setCommission] = useState(Boolean(item.commission));
+  const [level, setLevel] = useState(PRICE_LEVELS[0]);
+  const [method, setMethod] = useState(COST_METHODS[0]);
+  const [glSales, setGlSales] = useState('');
+  const [glInv, setGlInv] = useState('');
+  const [glCogs, setGlCogs] = useState('');
+  const [taxType, setTaxType] = useState('1');
+  const [vendor, setVendor] = useState('');
+  const [buyer, setBuyer] = useState('');
+  const [bb, setBb] = useState(false);
+  const [bqty, setBQty] = useState('');
+  const [bunit, setBUnit] = useState('');
+  const [btotal, setBTotal] = useState('');
+  const [errs, setErrs] = useState<string[]>([]);
+  const [msg, setMsg] = useState('');
+  const later = (what: string) => setMsg(`Preview only: ${what} is not implemented here; nothing changed.`);
+
+  function reset() {
+    setId(item.id); setDesc(item.desc); setCls(item.cls);
+    setPrice(item.price.toFixed(2)); setCost(item.cost.toFixed(2)); setReorder(item.reorder.toFixed(2));
+    setInactive(item.inactive); setCommission(false); setErrs([]); setMsg('');
+  }
+
+  function save() {
+    const e: string[] = [];
+    const nid = id.trim();
+    if (!nid) e.push('Item ID is required.');
+    else if (nid.length > 20) e.push('Item ID is limited to 20 characters in this demo.');
+    else if (/[*?+]/.test(nid)) e.push('Item ID cannot contain * ? or +.');
+    else if (isNew && existingIds.includes(nid)) e.push('That Item ID already exists.');
+    if (!desc.trim()) e.push('Description is required.');
+    const p = Number(price), c = Number(cost), r = Number(reorder);
+    if (![p, c, r].every(Number.isFinite) || p < 0 || c < 0 || r < 0) e.push('Price, last unit cost and reorder quantity must be zero or more.');
+    setErrs(e);
+    if (e.length) return;
+    onSave({ id: nid, desc: desc.trim(), cls, price: p, cost: c, onHand: item.onHand, reorder: r, inactive, commission }, isNew, item.id);
+    setMsg(`Saved ${nid} for this preview screen only — values last until you leave the screen or reload. Nothing posts to the ledger.`);
+  }
+
+  function calcTotal() {
+    const q = Number(bqty), u = Number(bunit), t = Number(btotal);
+    if (bqty !== '' && bunit !== '' && (btotal === '' || Number.isNaN(t))) { setBTotal((q * u).toFixed(2)); return; }
+    if (bqty !== '' && btotal !== '' && (bunit === '' || Number.isNaN(u)) && q !== 0) { setBUnit((t / q).toFixed(4)); return; }
+    if (bunit !== '' && btotal !== '' && (bqty === '' || Number.isNaN(q)) && u !== 0) { setBQty(String(t / u)); }
+  }
+
+  const account = (value: string, set: (v: string) => void, label: string) => (
+    <>
+      <L>{label}</L>
+      <div style={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+        <select style={{ ...S.inp, width: 112 }} value={value} onChange={e => set(e.target.value)} aria-label={label}>
+          <option value=""> </option>
+          {ACCOUNTS.map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
+        </select>
+        <Lookup />
+      </div>
+      <span style={S.hint}>{value ? '' : GL_HINT}</span>
+    </>
+  );
+
+  const general = (
+    <>
+      <div style={{ display: 'grid', gridTemplateColumns: '92px 1fr', columnGap: 8, alignItems: 'start' }}>
+        <L>Description:</L>
+        <textarea rows={2} aria-label="Long item description" defaultValue="" style={{ ...S.inp, width: '100%', height: 32, resize: 'vertical', padding: 3 }} />
+      </div>
+      <div style={{ margin: '4px 0 8px' }}>
+        <span style={S.grp} title="Collapsible For Sales section header; shown for placement only">For Sales</span>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '260px 1fr', columnGap: 20 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '100px 1fr', columnGap: 6, rowGap: 4, alignItems: 'center' }}>
+          <L>Price Level:</L>
+          <div style={{ display: 'flex', gap: 3 }}>
+            <select style={{ ...S.inp, width: 96 }} value={level} onChange={e => setLevel(e.target.value)} aria-label="Price level">{PRICE_LEVELS.map(p => <option key={p}>{p}</option>)}</select>
+            <input style={{ ...S.inp, width: 66, textAlign: 'right' }} value={price} onChange={e => setPrice(e.target.value)} aria-label="Price level 1 amount" />
+          </div>
+          <div style={S.rb} />
+          <L>Last Unit Cost:</L>
+          <input style={{ ...S.inp, textAlign: 'right' }} value={cost} onChange={e => setCost(e.target.value)} aria-label="Last unit cost" />
+          <L>Cost Method:</L>
+          <select style={S.inp} value={method} onChange={e => setMethod(e.target.value)} aria-label="Cost method">{COST_METHODS.map(m => <option key={m}>{m}</option>)}</select>
+          <div style={S.rb} />
+          <L>UPC / SKU:</L>
+          <input style={S.inp} defaultValue="" aria-label="UPC or SKU" />
+          <L>Part Number:</L>
+          <input style={S.inp} defaultValue="" aria-label="Part number" />
+          <L>Item Type:</L>
+          <select style={S.inp} defaultValue="" aria-label="Item type"><option value=""> </option>{ITEM_CLASSES.map(c => <option key={c}>{c}</option>)}</select>
+          <L>Location:</L>
+          <select style={S.inp} defaultValue="" aria-label="Location">{LOCATIONS.map(l => <option key={l} value={l}>{l}</option>)}</select>
+          <L>Stocking U/M:</L>
+          <select style={S.inp} defaultValue="" aria-label="Stocking unit of measure">{STOCKING_UM.map(u => <option key={u} value={u}>{u}</option>)}</select>
+          <L>Weight:</L>
+          <input style={{ ...S.inp, textAlign: 'right' }} defaultValue="0.00" aria-label="Weight" />
+        </div>
+        <div>
+          <div style={{ display: 'grid', gridTemplateColumns: '140px auto 1fr', columnGap: 6, rowGap: 5, alignItems: 'center' }}>
+            {account(glSales, setGlSales, 'GL Sales Acct:')}
+            {account(glInv, setGlInv, 'GL Inventory Acct:')}
+            {account(glCogs, setGlCogs, 'GL Cost of Sales Acct:')}
+            <L>Item Tax Type:</L>
+            <div style={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+              <select style={{ ...S.inp, width: 112 }} value={taxType} onChange={e => setTaxType(e.target.value)} aria-label="Item tax type">{['1', '2', '3'].map(t => <option key={t}>{t}</option>)}</select>
+              <Lookup />
+            </div>
+            <span />
+          </div>
+          <div style={{ borderTop: '1px solid #b9b3a0', margin: '8px 0 6px' }} />
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 116px', columnGap: 12, rowGap: 6, alignItems: 'start' }}>
+            <Qty label="Qty on Hand:" value={item.onHand.toFixed(4)} />
+            <Qty label="Qty Available:" value={item.onHand.toFixed(4)} />
+            <div style={{ textAlign: 'right' }}>
+              <div>Minimum Stock:</div>
+              <input style={{ ...S.inp, width: '100%', textAlign: 'right' }} defaultValue="0.00" aria-label="Minimum stock" />
+            </div>
+            <Qty label="Qty on SOs/Proposals:" value="0.0000" />
+            <Qty label="Qty on POs:" value="0.0000" />
+            <div style={{ textAlign: 'right' }}>
+              <div>Reorder Quantity:</div>
+              <input style={{ ...S.inp, width: '100%', textAlign: 'right' }} value={reorder} onChange={e => setReorder(e.target.value)} aria-label="Reorder quantity" />
+            </div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr 20px', columnGap: 6, rowGap: 4, alignItems: 'center', marginTop: 10 }}>
+            <L>Preferred Vendor ID:</L>
+            <select style={S.inp} value={vendor} onChange={e => setVendor(e.target.value)} aria-label="Preferred vendor">
+              <option value=""> </option>
+              {VENDORS.map(v => <option key={v.id} value={v.id}>{v.id} — {v.name}</option>)}
+            </select>
+            <Lookup />
+            <L>Buyer ID:</L>
+            <select style={S.inp} value={buyer} onChange={e => setBuyer(e.target.value)} aria-label="Buyer">
+              <option value=""> </option>
+              {EMPLOYEES.map(e => <option key={e.id} value={e.id}>{e.id} — {e.name}</option>)}
+            </select>
+            <Lookup />
+          </div>
+          <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', alignItems: 'center', marginTop: 10 }}>
+            <span>Beginning Balances:</span>
+            <button type="button" style={S.arrow} onClick={() => setBb(v => !v)} aria-expanded={bb} title="Open the synthetic Beginning Balances pane (preview only)">▶</button>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+
+  const customFields = (
+    <div style={{ marginTop: 6 }}>
+      {['Custom Field 1:', 'Custom Field 2:', 'Custom Field 3:', 'Custom Field Description:'].map(c => (
+        <div key={c} style={{ display: 'grid', gridTemplateColumns: '150px 1fr', columnGap: 8, alignItems: 'center', maxWidth: 440, marginBottom: 6 }}>
+          <L>{c}</L>
+          <input style={S.inp} defaultValue="" aria-label={c} />
+        </div>
+      ))}
+      <p style={{ fontSize: 11, color: '#7a7666', margin: '8px 0 0' }}>Preview only: custom field labels and values are shown for placement and are not stored.</p>
+    </div>
+  );
+
+  const history = (
+    <div style={{ marginTop: 6 }}>
+      <p style={{ margin: '0 0 6px' }}>No transactions in this preview.</p>
+      <p style={{ fontSize: 11, color: '#7a7666', margin: 0 }}>Sales history, receipt history and costing layers are not in scope; nothing is calculated from posted activity.</p>
+    </div>
+  );
+
+  return (
+    <Win
+      title="Maintain Inventory Items"
+      bar={<>
+        <TBtn icon="✕" label="Close" onClick={reset} title="Discard unsaved edits on this form" />
+        <TBtn icon="☰" label="List" onClick={() => later('the List window')} />
+        <TBtn icon="▣" label="Save" onClick={save} />
+        <TBtn icon="✗" label="Delete" onClick={() => later('deleting an item')} />
+        <TBtn icon="⇄" label="Change ID" onClick={() => { setNewId(id); setIdErr(''); setChangingId(true); }} title="Give this item a new ID" />
+        <TBtn icon="✚" label="New" onClick={onNew ?? (() => later('creating a new item from here'))} />
+        <TBtn icon="⌕" label="Detail" onClick={() => later('the detail drill-down')} />
+        <TBtn icon="✎" label="Note" onClick={() => later('notes')} />
+        <TBtn icon="▤" label="Reports" caret onClick={() => later('item reports')} />
+        <TBtn icon="⇥" label="Attach" onClick={() => later('attachments')} />
+        <TBtn icon="?" label="Help" onClick={() => later('context help')} />
+      </>}
+      foot={msg || 'Preview only: synthetic values, session-only. Cost methods, G/L accounts, lookups and beginning balances are shown for placement and are not stored or posted.'}
+    >
+      {changingId && (
+        <div className="overlay" role="dialog" aria-modal="true" aria-label="Change Item ID">
+          <div className="dialog">
+            <div className="dialog-title"><span>Change Item ID</span><button className="x" onClick={() => setChangingId(false)} aria-label="Close Change Item ID">✕</button></div>
+            <p>Every record that refers to {item.id} follows the new ID in this preview session.</p>
+            <div className="form">
+              <label className="fld"><span>New Item ID</span><input value={newId} maxLength={20} onChange={e => setNewId(e.target.value)} aria-label="New Item ID" /></label>
+              {idErr && <p className="alert" role="alert">{idErr}</p>}
+            </div>
+            <div className="row-end">
+              <button className="btn" onClick={() => setChangingId(false)}>Cancel</button>
+              <button className="btn primary" onClick={() => {
+                const next = newId.trim();
+                if (!next) { setIdErr('Item ID is required.'); return; }
+                if (next.length > 20) { setIdErr('Item ID is limited to 20 characters in this demo.'); return; }
+                if (/[*?+]/.test(next)) { setIdErr('Item ID cannot contain * ? or +.'); return; }
+                if (next !== item.id && existingIds.includes(next)) { setIdErr('That Item ID already exists.'); return; }
+                setId(next); setChangingId(false); setMsg(`Renamed ${item.id} to ${next} for this preview screen only.`);
+              }}>OK</button>
+            </div>
+          </div>
+        </div>
+      )}
+      <div style={S.head}>
+        <L>Item ID:</L>
+        <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
+          <input style={{ ...S.inp, width: 140, background: isNew ? '#fff' : '#e3dfd0' }} value={id} readOnly={!isNew} maxLength={20} onChange={e => setId(e.target.value)} aria-label="Item ID" title={isNew ? undefined : 'Item IDs stay fixed once saved in this preview'} />
+          <button type="button" style={S.arrow} onClick={() => later('the item lookup')} aria-label="Look up item" title="Item lookup: preview only">⌕</button>
+        </div>
+        <div style={{ display: 'flex', gap: 3 }}>
+          <button type="button" style={S.arrow} onClick={onPrev} disabled={!onPrev} title={onPrev ? 'Previous item in the list' : 'Start of the list'} aria-label="Previous item">◄</button>
+          <button type="button" style={S.arrow} onClick={onNext} disabled={!onNext} title={onNext ? 'Next item in the list' : 'End of the list'} aria-label="Next item">►</button>
+        </div>
+        <div style={{ display: 'grid', gap: 3, alignContent: 'center' }}>
+          <label style={S.chk}><input type="checkbox" checked={inactive} onChange={e => setInactive(e.target.checked)} />Inactive</label>
+          <label style={S.chk}><input type="checkbox" checked={commission} onChange={e => setCommission(e.target.checked)} />Subject to Commission</label>
+        </div>
+
+        <L>Description:</L>
+        <div><input style={{ ...S.inp, width: 190 }} value={desc} maxLength={30} onChange={e => setDesc(e.target.value)} aria-label="Item description" /></div>
+        <span /><span />
+
+        <L>Item Class:</L>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          <select style={{ ...S.inp, width: 127 }} value={cls} onChange={e => setCls(e.target.value)} disabled={!isNew}
+            title={isNew ? undefined : 'Saved item class cannot change (reference behavior).'} aria-label="Item class">{ITEM_CLASSES.map(c => <option key={c}>{c}</option>)}</select>
+          <button type="button" style={{ ...S.link, whiteSpace: 'nowrap' }} onClick={() => later('item default settings')}>Set defaults</button>
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', gap: 1, padding: '8px 12px 0' }} role="tablist" aria-label="Item sections">
+        {ITEM_TABS.map(t => {
+          const allows = CLASS_ALLOWS[t];
+          const limit = !!allows;
+          const active = t === tab;
+          return (
+            <button key={t} type="button" role="tab" aria-selected={active} disabled={!!limit}
+              title={limit ? `${t} applies to ${allows.join(' / ')} items only and is disabled in this preview; this item's class is ${cls}.` : undefined}
+              style={{
+                flex: 1, border: '1px solid #8b94a1', borderBottom: active ? '1px solid #f7f5ea' : '1px solid #8b94a1',
+                background: active ? '#f7f5ea' : '#e9e4d2', padding: '4px 6px', fontSize: 11, marginRight: 1,
+                fontWeight: active ? 700 : 400, color: limit ? '#9a958a' : '#1c2733', fontStyle: limit ? 'italic' : 'normal',
+                cursor: limit ? 'default' : 'pointer', position: 'relative', top: 1,
+              }}
+              onClick={() => setTab(t)}>{t}</button>
+          );
+        })}
+      </div>
+
+      <div style={{ padding: '0 12px 12px' }}>
+        <div style={S.panel} role="tabpanel" aria-label={`${tab} tab`}>
+          {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
+          {tab === 'General' && general}
+          {tab === 'Custom Fields' && customFields}
+          {tab === 'History' && history}
+        </div>
+        {bb && (
+          <div style={{ border: '1px solid #8b94a1', marginTop: 8, background: '#f4f1e6' }}>
+            <div style={S.title}>
+              <span aria-hidden="true">❖</span><span>Beginning Balances</span>
+              <span style={{ flex: 1 }} />
+              <button style={S.tbBtn} onClick={() => setBb(false)} aria-label="Close beginning balances">✕</button>
+            </div>
+            <div style={{ padding: '8px 12px 4px' }}>
+              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                <label style={{ display: 'grid', gap: 2 }}><span>Quantity</span><input style={{ ...S.inp, width: 110, textAlign: 'right' }} value={bqty} onChange={e => setBQty(e.target.value)} /></label>
+                <label style={{ display: 'grid', gap: 2 }}><span>Unit cost</span><input style={{ ...S.inp, width: 110, textAlign: 'right' }} value={bunit} onChange={e => setBUnit(e.target.value)} /></label>
+                <label style={{ display: 'grid', gap: 2 }}><span>Total cost</span><input style={{ ...S.inp, width: 110, textAlign: 'right' }} value={btotal} onChange={e => setBTotal(e.target.value)} /></label>
+                <button className="btn sm" onClick={calcTotal}>Calculate</button>
+              </div>
+              <div style={{ color: '#7a7666', fontSize: 11, padding: '6px 0' }}>Preview only: enter any two of quantity, unit cost and total cost; Calculate fills the third. Nothing is saved or posted.</div>
+            </div>
+          </div>
+        )}
+      </div>
+    </Win>
+  );
+}
+
+/* ---------- payroll: employee list + pay entry ---------- */

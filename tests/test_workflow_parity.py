@@ -1,0 +1,829 @@
+"""Workflow-parity guard: the reference Peachtree layout elements matched from
+captures must stay present. Synthetic demo data only.
+
+Serves the built dist/ over a throwaway local HTTP server and drives the demo
+flow in headless Chromium. Skipped when dist/ has not been built.
+"""
+import http.server
+import os
+import socketserver
+import threading
+import unittest
+
+def norm(t):
+    """Captured evidence labels say Peachtree; the app is branded Fig Tree."""
+    return t.replace('Fig Tree', 'Peachtree')
+
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DIST = os.path.join(ROOT, 'dist')
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:  # pragma: no cover - environment without playwright
+    sync_playwright = None
+
+
+class _Quiet(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *a, **kw):
+        super().__init__(*a, directory=DIST, **kw)
+
+    def log_message(self, *a):  # noqa: D401 - silence test server
+        pass
+
+
+@unittest.skipUnless(os.path.isdir(DIST), 'dist/ not built')
+@unittest.skipUnless(sync_playwright, 'playwright not installed')
+class WorkflowParity(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.httpd = socketserver.TCPServer(('127.0.0.1', 0), _Quiet)
+        cls.url = f'http://127.0.0.1:{cls.httpd.server_address[1]}/'
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+        cls.pw = sync_playwright().start()
+        cls.browser = cls.pw.chromium.launch()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+        cls.httpd.shutdown()
+
+    def assert_order(self, text, labels, window):
+        cursor = 0
+        for label in labels:
+            found = text.find(label, cursor)
+            self.assertNotEqual(found, -1, f'{window}: {label!r} missing from {text!r}')
+            cursor = found + len(label)
+
+    def demo(self):
+        page = self.browser.new_page(viewport={'width': 1024, 'height': 768})
+        page.goto(self.url)
+        page.get_by_role('button', name='Enter demo only').click()
+        page.get_by_role('button', name='Open an existing company').wait_for()
+        page.get_by_text('Explore a sample company').click()
+        page.locator('aside[aria-label="Modules"]').wait_for()
+        return page
+
+    def test_startup_matches_c1(self):
+        page = self.browser.new_page(viewport={'width': 1024, 'height': 768})
+        page.goto(self.url)
+        page.get_by_role('button', name='Enter demo only').click()
+        page.get_by_role('button', name='Open an existing company').wait_for()
+        self.assertIn('Other Tasks:', page.locator('.startup-other').inner_text())
+        menus = page.locator('.topmenu .menu-btn').all_inner_texts()
+        self.assertEqual(menus, ['File', 'Options', 'Services', 'Help'])
+        page.close()
+
+    def test_menus_match_p18_p20_rf1(self):
+        page = self.demo()
+        page.get_by_role('button', name='Tasks', exact=True).click()
+        tasks = page.locator('.menu').first.inner_text()
+        for entry in ('Quotes/Sales Orders/Proposals', 'Sales/Invoicing', 'Receipts', 'Select for Deposit',
+                      'Purchase Orders', 'Purchases/Receive Inventory', 'Bills', 'Write Checks',
+                      'Account Register', 'General Journal Entry', 'Account Reconciliation', 'Void Checks'):
+            self.assertIn(entry, norm(tasks))
+        page.keyboard.press('Escape')
+        page.get_by_role('button', name='Tasks', exact=True).click()
+        self.assertEqual(page.locator('.menu[role="menu"] > li[role="separator"]').count(), 5,
+                         'Tasks menu must keep the five captured group separators')
+        page.get_by_role('menuitem', name='Shipments').hover()
+        page.wait_for_timeout(150)
+        shipments = page.locator('li.menu-has-sub').filter(has_text='Shipments').locator('.submenu').inner_text()
+        for entry in ('Track A Package', 'UPS.com', 'Shipping Registration Wizard'):
+            self.assertIn(entry, norm(shipments))
+        page.keyboard.press('Escape')
+        page.get_by_role('button', name='Maintain', exact=True).click()
+        maintain = page.locator('.menu').first.inner_text()
+        for entry in ('Customers/Prospects', 'Vendors', 'Employees/Sales Reps', 'Payroll',
+                      'Chart of Accounts', 'Budgets', 'Inventory Items', 'Item Prices', 'Job Costs',
+                      'Fixed Assets', 'Company Information', 'Memorized Transactions',
+                      'Default Information', 'Sales Taxes', 'Users'):
+            self.assertIn(entry, norm(maintain))
+        page.keyboard.press('Escape')
+        page.get_by_role('button', name='Reports & Forms', exact=True).click()
+        rf = page.locator('.menu').first.inner_text()
+        for entry in ('Forms', 'Report Groups', 'Report Styles', 'Crystal Report Designer'):
+            self.assertIn(entry, norm(rf))
+        page.keyboard.press('Escape')
+        page.get_by_role('button', name='Options', exact=True).click()
+        options = page.locator('.menu').first.inner_text()
+        for entry in ('Global', 'Change System Date', 'Define Internet Connection', 'Start with Last Opened Company', 'Default Information'):
+            self.assertIn(entry, norm(options))
+        page.close()
+
+    def test_menu_entries_land_on_the_captured_window(self):
+        """Each captured Tasks/Lists entry must open its own window, not just the module home."""
+        cases = [
+            ('Tasks', 'Account Reconciliation…', 'Account Reconciliation'),
+            ('Tasks', 'Write Checks…', 'Write Checks'),
+            ('Tasks', 'Select for Deposit…', 'Select for Deposit'),
+            ('Tasks', 'Account Register…', 'Account Register'),
+            ('Tasks', 'Sales/Invoicing…', 'Sales Invoices'),
+            ('Tasks', 'Enter Bills…', 'Vendor Bills'),
+            ('Tasks', 'Inventory Adjustments…', 'Adjustments'),
+            ('Tasks', 'Select for Payroll Entry…', 'Add earning'),
+            ('Lists', 'Chart of Accounts', 'Account List'),
+        ]
+        for menu, entry, target in cases:
+            page = self.demo()
+            page.get_by_role('button', name=menu, exact=True).click()
+            if entry == 'Enter Bills…':
+                page.get_by_role('menuitem', name='Bills').hover()
+                page.wait_for_timeout(150)
+            page.get_by_role('menuitem', name=entry, exact=True).click()
+            page.wait_for_timeout(150)
+            selected = page.get_by_role('tab', name=target, exact=True)
+            if selected.count() == 0:
+                self.assertIn(target, page.locator('.workarea').inner_text(), f'{entry} did not open {target}')
+            page.close()
+
+    def test_finance_charge_and_void_checks_match_p78_p79(self):
+        page = self.demo()
+        page.get_by_role('button', name='Tasks', exact=True).click()
+        page.get_by_role('menuitem', name='Finance Charge…', exact=True).click()
+        page.wait_for_timeout(150)
+        text = page.locator('.workarea').inner_text()
+        self.assert_order(text, ['Calculate Finance Charges', 'OK', 'Cancel', 'Help',
+                                 'Starting Customer Only', 'Starting Customer:', 'Ending Customer:',
+                                 'Type Mask', 'Date'], 'finance charge')
+        page.close()
+
+        page = self.demo()
+        page.get_by_role('button', name='Tasks', exact=True).click()
+        page.get_by_role('menuitem', name='Void Checks…', exact=True).click()
+        page.wait_for_timeout(150)
+        text = page.locator('.workarea').inner_text()
+        self.assert_order(text, ['Void Existing Checks', 'Account ID:', 'Void Date:', 'Number', 'Date',
+                                 'Source', 'Amount', 'Payee', 'Void', 'Close', 'Help'], 'void checks')
+        page.close()
+
+    def test_select_for_purchase_orders_matches_p82(self):
+        page = self.demo()
+        page.get_by_role('button', name='Tasks', exact=True).click()
+        page.get_by_role('menuitem', name='Select for Purchase Orders…', exact=True).click()
+        page.wait_for_timeout(150)
+        text = page.locator('.workarea').inner_text()
+        self.assert_order(text, [
+            'Select for Purchase Orders - Filter Selection', 'OK', 'Cancel', 'Help',
+            'Select items with', 'Item ID:', 'Select:', 'Item Class:', 'Stock', 'Assembly',
+            'Non-stock', 'Service', 'Labor', 'Item Type:', 'From:', 'To:',
+            'And items with', 'Vendor ID:', 'Buyer ID:',
+            'Display a list of items', 'Based on:', 'Quantity Available', 'Quantity On Hand',
+            'As of:', 'And stock status:', 'Out of stock', 'Below minimum stock',
+            'At or above minimum stock', 'And set order quantity to:',
+            'Greater of reorder quantity and quantity needed to bring to minimum',
+            'Bring quantity up to minimum stock', 'Reorder quantity',
+            'Quantity needed to fill SOs and accepted Proposals only',
+        ], 'select for purchase orders')
+        page.close()
+
+    def test_reconciliation_matches_p24(self):
+        page = self.demo()
+        page.get_by_role('button', name='Tasks', exact=True).click()
+        page.get_by_role('menuitem', name='Account Reconciliation…', exact=True).click()
+        page.wait_for_timeout(200)
+        text = page.locator('.workarea').inner_text()
+        for label in ('Account to Reconcile', 'Show', 'Statement Date', 'Uncleared', 'Cleared',
+                      'Autocleared', 'New Bank Record', 'Interest Income', 'Service Charges',
+                      'Statement Ending Balance', 'Outstanding Checks', 'Deposits in Transit',
+                      'GL (System) Balance', 'Unreconciled Difference', 'Beginning Transactions'):
+            self.assertIn(label, norm(text))
+        for column in ('Status', 'Reference', 'Deposit/Bank Credit', 'Check/Bank Debit', 'Payee/Description'):
+            self.assertIn(column, norm(text))
+        for action in ('Cancel', 'OK', 'Range', 'Print', 'Find', 'Row', 'Banking', 'Import', 'Detail', 'Adjust', 'Reports', 'Help'):
+            self.assertIn(action, norm(text))
+        page.close()
+
+    def test_deposit_matches_p31(self):
+        page = self.demo()
+        page.get_by_role('button', name='Tasks', exact=True).click()
+        page.get_by_role('menuitem', name='Select for Deposit…', exact=True).click()
+        page.wait_for_timeout(200)
+        text = page.locator('.workarea').inner_text()
+        for label in ('Select for Deposit', 'Account ID', 'Deposit Ticket Date', 'Deposit Ticket ID',
+                      'Received From', 'Payment Method', 'Check/Ref No.', 'Total Cash',
+                      'Total Checks', 'Total Other', 'Total Deposit'):
+            self.assertIn(label, norm(text))
+        page.close()
+
+    def test_register_matches_p38(self):
+        page = self.demo()
+        page.get_by_role('button', name='Tasks', exact=True).click()
+        page.get_by_role('menuitem', name='Account Register…', exact=True).click()
+        page.wait_for_timeout(200)
+        text = page.locator('.workarea').inner_text()
+        for label in ('Account Register', 'Cash Account', 'Show transactions for', 'Sort By', 'Total'):
+            self.assertIn(label, norm(text))
+        for column in ('Edit', 'Date', 'Type', 'Reference', 'Payee/Paid By', 'GL Account', 'Memo',
+                       'Payment', 'Receipt', 'Sales Tax', 'Balance'):
+            self.assertIn(column, norm(text))
+        for action in ('Select', 'Memorize', 'Refresh', 'Delete', 'Reconcile', 'Recur', 'Event'):
+            self.assertIn(action, norm(text))
+        page.close()
+
+    def test_report_view_matches_p48(self):
+        page = self.demo()
+        page.get_by_role('button', name='Reports & Forms', exact=True).click()
+        page.get_by_role('menuitem', name='General Ledger').click()
+        page.wait_for_timeout(200)
+        page.get_by_role('button', name='Display', exact=True).first.click()
+        page.wait_for_timeout(300)
+        view = page.locator('.workarea').inner_text()
+        for label in ('Close', 'Save', 'Print', 'Options', 'Columns', 'Fonts', 'Setup', 'Hide',
+                      'E-mail', 'Excel', 'PDF', 'Find', 'Help'):
+            self.assertIn(label, norm(view))
+        for label in ('SYNTHETIC DEMO CO.', 'Filter Criteria includes:'):
+            self.assertIn(label, norm(view))
+        self.assertIn('For the Period From', norm(view))
+        page.get_by_text('Close', exact=True).first.click()
+        page.wait_for_timeout(150)
+        page.get_by_role('button', name='Company Reports', exact=True).click()
+        page.locator('.sel-report', has_text='Audit Trail Report').first.click()
+        page.get_by_role('button', name='Display', exact=True).first.click()
+        page.wait_for_timeout(300)
+        audit = page.locator('.workarea').inner_text()
+        for column in ('Date', 'Time', 'User Name', 'Action', 'Window Name', 'Transaction ID',
+                       'Transaction Reference', 'Amount'):
+            self.assertIn(column, norm(audit))
+        self.assertIn('All Actions', norm(audit))
+        page.close()
+
+    def test_inventory_windows_match_p44_p45(self):
+        page = self.demo()
+        page.get_by_role('button', name='Inventory & Services').first.click()
+        page.wait_for_timeout(200)
+        page.get_by_role('button', name='Inventory Items', exact=True).first.click()
+        page.wait_for_timeout(200)
+        page.get_by_role('tab', name='Adjustments', exact=True).click()
+        page.wait_for_timeout(200)
+        adj = page.locator('.workarea').inner_text()
+        for label in ('Inventory Adjustments', 'Item ID', 'Reference', 'Name', 'Date', 'Job',
+                      'GL Source acct', 'Unit cost', 'Quantity on-hand', 'Adjust quantity by',
+                      'Reason to adjust', 'New quantity'):
+            self.assertIn(label, norm(adj))
+        for action in ('New', 'List', 'Save', 'Delete', 'Serial No', 'Help'):
+            self.assertIn(action, norm(adj))
+        page.get_by_role('tab', name='Build Assemblies', exact=True).click()
+        page.wait_for_timeout(200)
+        build = page.locator('.workarea').inner_text()
+        for label in ('Build/Unbuild Assemblies', 'Item ID', 'Description', 'Date', 'Reference',
+                      'Qty Available', 'Qty on Hand', 'Qty to Build', 'New Qty on Hand',
+                      'Build', 'Unbuild', 'Components Used in Build', 'Qty Required',
+                      'Supervisor', 'Reason'):
+            self.assertIn(label, norm(build))
+        page.close()
+
+    def test_jobs_and_tickets_match_p42_p43(self):
+        page = self.demo()
+        page.get_by_role('button', name='Inventory & Services').first.click()
+        page.wait_for_timeout(200)
+        page.get_by_role('button', name='Jobs', exact=True).first.click()
+        page.wait_for_timeout(200)
+        jobs = page.locator('.workarea').inner_text()
+        for label in ('Maintain Jobs', 'Job ID', 'Start Date', 'End Date', 'Inactive',
+                      'Use phases to track job in more detail', 'General',
+                      'Estimated Expenses & Revenue', 'Notes', 'Supervisor', 'For Customer',
+                      'Job Address', 'Job Type', 'PO Number', 'Percent Complete',
+                      'Job Beginning Balances', 'Customizable Fields', 'Second Contact',
+                      'Special Instruct.', 'Site Phone #', 'Contract Date', 'Work Phone #'):
+            self.assertIn(label, norm(jobs))
+        page.get_by_role('tab', name='Tickets', exact=True).click()
+        page.wait_for_timeout(200)
+        tickets = page.locator('.workarea').inner_text()
+        for label in ('Timesheet', 'Ticket Number', 'Whose Time Is To Be Billed?', 'Employee',
+                      'Vendor', 'Why Is This Ticket Being Recorded?', 'Ticket Details',
+                      'Activity Item', 'Invoice description', 'Time Details', 'Enter time',
+                      'Calculate time', 'Duration', 'Start Timer', 'Billing Details',
+                      'Billing status', 'Billing type', 'Billing rate', 'Payroll Details', 'Pay level'):
+            self.assertIn(label, norm(tickets))
+        page.close()
+
+    def test_employee_maintain_matches_p40(self):
+        page = self.demo()
+        page.get_by_role('button', name='Employees & Payroll').first.click()
+        page.wait_for_timeout(200)
+        page.get_by_text('Employees', exact=True).first.click()
+        page.wait_for_timeout(200)
+        text = page.locator('.workarea').inner_text()
+        for label in ('Maintain Employees & Sales Reps', 'Employee ID', 'Sales Rep', 'Inactive',
+                      'General', 'Additional Info', 'Pay Info', 'Withholding Info',
+                      'Vacation/Sick Time', 'Employee Fields', 'Company Fields',
+                      'Add Photo', 'Employee Beginning Balances', 'Customizable Fields'):
+            self.assertIn(label, norm(text))
+        page.close()
+
+    def test_customer_defaults_matches_p36(self):
+        page = self.demo()
+        page.get_by_role('button', name='Maintain', exact=True).click()
+        page.get_by_role('menuitem', name='Default Information').hover()
+        page.locator('li.menu-has-sub').filter(has_text='Default Information').get_by_role('menuitem', name='Customers…', exact=True).click()
+        page.wait_for_timeout(200)
+        text = page.locator('.workarea').inner_text()
+        for label in ('Customer Defaults', 'Terms and Credit', 'Account Aging', 'Custom Fields',
+                      'Finance Charges', 'Pay Methods', 'Standard Terms', 'Net due in',
+                      'Discount in', 'Credit Limit', 'Credit Status', 'GL Link Accounts',
+                      'GL Sales Account', 'Discount GL Account'):
+            self.assertIn(label, norm(text))
+        page.close()
+
+    def test_account_dialog_matches_p22(self):
+        page = self.demo()
+        page.get_by_role('button', name='Lists', exact=True).click()
+        page.get_by_role('menuitem', name='Chart of Accounts', exact=True).click()
+        page.wait_for_timeout(200)
+        page.get_by_role('button', name='New', exact=True).first.click()
+        page.wait_for_timeout(200)
+        dialog = page.locator('.workarea').inner_text()
+        for label in ('Maintain Chart of Accounts', 'Account ID', 'Inactive', 'Description',
+                      'Account Type', 'Account Beginning Balances', 'Period History'):
+            self.assertIn(label, norm(dialog))
+        for column in ('Debits', 'Credits', 'Period Activity', 'Running Balance'):
+            self.assertIn(column, norm(dialog))
+        order = page.locator('.workarea').inner_text()
+        self.assertLess(order.index('Delete'), order.index('Change ID'), 'capture order is Delete then Change ID')
+        page.close()
+
+    def test_company_menu_opens_its_own_view(self):
+        page = self.demo()
+        page.get_by_role('button', name='Maintain', exact=True).click()
+        page.get_by_role('menuitem', name='Company Information…', exact=True).click()
+        page.wait_for_timeout(250)
+        self.assertIn('Maintain Company Information', page.locator('.workarea').inner_text())
+        page.get_by_role('button', name='Tasks', exact=True).click()
+        page.get_by_role('menuitem', name='System').hover()
+        page.locator('li.menu-has-sub').filter(has_text='System').get_by_role('menuitem', name='Change Accounting Period…').click()
+        page.wait_for_timeout(250)
+        self.assertIn('Open Accounting Periods', page.locator('.workarea').inner_text())
+        page.close()
+
+    def test_year_end_wizard_matches_p60(self):
+        page = self.demo()
+        page.get_by_role('button', name='Company', exact=True).first.click()
+        page.wait_for_timeout(250)
+        page.get_by_text('Year-End Wizard', exact=True).first.click()
+        page.wait_for_timeout(300)
+        text = page.locator('.workarea').inner_text()
+        for label in ('Year-End Wizard - Welcome', 'Welcome to the Peachtree Year-End Wizard',
+                      'two open payroll tax years and two open fiscal years', 'Important',
+                      'Current Open Years', 'Fiscal Years', 'Payroll Tax Years',
+                      'January 1, 2026 to December 31, 2026', 'January 1, 2027 to December 31, 2027',
+                      'Click Next to continue.', 'Back', 'Next', 'Cancel', 'Help'):
+            self.assertIn(label, norm(text))
+        page.close()
+
+    def test_coach_tip_matches_p77(self):
+        page = self.demo()
+        tip = page.locator('[aria-label="Coach tip"]')
+        self.assertIn('Which accounts are affected?', tip.inner_text())
+        self.assertIn('2-line entry', tip.inner_text())
+        self.assertIn('Tell me more', tip.inner_text())
+        tip.get_by_role('button', name='Close coach tip').click()
+        page.wait_for_timeout(200)
+        self.assertEqual(page.locator('[aria-label="Coach tip"]').count(), 0)
+        page.close()
+
+    def test_services_menu_matches_p85(self):
+        page = self.demo()
+        page.get_by_role('button', name='Services', exact=True).click()
+        menu = norm(page.locator('.menu').first.inner_text())
+        expected = ['Check for Updates', 'My Peachtree Account', 'Credit Card Processing', 'Bill Pay',
+                    'Remote Access', 'Web Site Creation & Storefront', 'Obsolescence Information',
+                    'Peachtree Web Transaction Center', 'PeachSync Wizard', 'Peachtree Resource Center']
+        positions = [menu.index(label) for label in expected]
+        self.assertEqual(positions, sorted(positions), f'services menu order drifted: {menu!r}')
+        page.close()
+
+    def test_change_period_matches_p58(self):
+        page = self.demo()
+        page.get_by_role('button', name='Tasks', exact=True).click()
+        page.get_by_role('menuitem', name='System').hover()
+        page.locator('li.menu-has-sub').filter(has_text='System').get_by_role('menuitem', name='Change Accounting Period…').click()
+        page.wait_for_timeout(300)
+        text = page.locator('.workarea').inner_text()
+        for label in ('Change Accounting Period', 'Cancel', 'OK', 'Help', 'Open Accounting Periods',
+                      'Current Accounting Period', 'Open Fiscal Years', 'Open Payroll Tax Years',
+                      '01 - Jan 01, 2026 to Jan 31, 2026', '24 - Dec 01, 2027 to Dec 31, 2027',
+                      'January 1, 2027 to December 31, 2027'):
+            self.assertIn(label, norm(text))
+        page.close()
+
+    def test_weekly_timesheet_matches_p81(self):
+        page = self.demo()
+        page.get_by_role('button', name='Tasks', exact=True).click()
+        page.get_by_role('menuitem', name='Time/Expense').hover()
+        page.locator('li.menu-has-sub').filter(has_text='Time/Expense').get_by_role('menuitem', name='Weekly Timesheet…').click()
+        page.wait_for_timeout(300)
+        text = page.locator('.workarea').inner_text()
+        self.assert_order(text, ['Time Ticket Weekly Timesheet', 'Whose Time Is To Be Billed?', 'Employee',
+                                 'Vendor', 'Employee ID:', 'Employee name:', 'Copy Last Week',
+                                 'Timesheet Entry', 'Week including:', 'Previous Week', 'Next Week',
+                                 'Customer / Job / Administrative?', 'Customer / Job ID', 'Activity Item ID',
+                                 'Billing status', 'Billing type', 'Billing rate / amount', 'Pay level',
+                                 'Mon', 'Total hours', 'Daily Hours',
+                                 'represents a week of daily tickets'], 'weekly timesheet')
+        page.close()
+
+    def test_budgets_and_sales_taxes_match_p72_p74(self):
+        page = self.demo()
+        page.get_by_role('button', name='Maintain', exact=True).click()
+        page.get_by_role('menuitem', name='Budgets…', exact=True).click()
+        page.wait_for_timeout(250)
+        text = page.locator('.workarea').inner_text()
+        pos = 0
+        for label in ('Maintain Budgets', 'Budget Name:', 'Description:', 'Account Filters',
+                      'Department Mask:', 'Show Inactive', 'View Fiscal Year:', 'Account ID',
+                      'Account Name', 'Total', '1/31/26', '10/31/26'):
+            found = text.find(label, pos)
+            self.assertNotEqual(found, -1, f'{label} missing from the Maintain Budgets window')
+            pos = found + len(label)
+        page.get_by_role('button', name='Maintain', exact=True).click()
+        page.get_by_role('menuitem', name='Sales Taxes…', exact=True).click()
+        page.wait_for_timeout(250)
+        wizard = page.locator('.workarea').inner_text()
+        pos = 0
+        for label in ('Sales Taxes', 'What would you like to do?', 'Set up a new sales tax',
+                      'Edit an existing sales tax or sales tax agency',
+                      'Delete a sales tax or sales tax agency',
+                      'View all sales taxes and associated agencies', 'Close the sales tax wizard'):
+            found = wizard.find(label, pos)
+            self.assertNotEqual(found, -1, f'{label} missing from the sales tax wizard')
+            pos = found + len(label)
+        page.close()
+
+    def test_action_items_and_payroll_wizard_match_p34_p35(self):
+        page = self.demo()
+        page.get_by_role('button', name='Tasks', exact=True).click()
+        page.get_by_role('menuitem', name='Action Items…', exact=True).click()
+        page.wait_for_timeout(250)
+        items = page.locator('.workarea').inner_text()
+        for label in ('Action Items', 'Close', 'Print', 'Delete', 'Recur', 'Options', 'E-mail',
+                      'Event', 'Alert', 'Help', 'Alerts', 'To Do', 'Events',
+                      'Date Entered', 'Alert For', 'Alert Condition',
+                      "All To Do's and Events", 'Filtered to display event types'):
+            self.assertIn(label, items)
+        page.get_by_role('button', name='Maintain', exact=True).click()
+        page.get_by_role('menuitem', name='Payroll').hover()
+        page.locator('li.menu-has-sub').filter(has_text='Payroll').get_by_role('menuitem', name='Payroll Setup…', exact=True).click()
+        page.wait_for_timeout(250)
+        wizard = page.locator('.workarea').inner_text()
+        for label in ('Payroll Setup Wizard', 'Home', 'Payroll Options', 'Company Information',
+                      'Benefits', 'Taxes', 'Setup Complete', 'Help', 'Cancel',
+                      'Save for Later', 'Next'):
+            self.assertIn(label, wizard)
+        page.close()
+
+    def test_payroll_setup_options_and_company_info_match_p66_p70(self):
+        page = self.demo()
+        page.get_by_role('button', name='Maintain', exact=True).click()
+        page.get_by_role('menuitem', name='Payroll').hover()
+        page.locator('li.menu-has-sub').filter(has_text='Payroll').get_by_role('menuitem', name='Payroll Setup…', exact=True).click()
+        page.wait_for_timeout(250)
+        page.get_by_role('button', name='Payroll Options', exact=True).click()
+        page.wait_for_timeout(150)
+        options = page.locator('.workarea').inner_text()
+        pos = 0
+        # Page one is the Full Service / Do It Yourself choice.
+        for label in ('Payroll Options', 'Full Service Payroll', 'Do It Yourself In-House',
+                      'Call 1-800-336-1420 for more information.'):
+            found = options.find(label, pos)
+            self.assertNotEqual(found, -1, f'{label} missing from the payroll options page')
+            pos = found + len(label)
+        page.get_by_role('button', name='Next ›', exact=True).click()
+        page.wait_for_timeout(150)
+        inhouse = page.locator('.workarea').inner_text()
+        pos = 0
+        for label in ('Tax Update Service', 'Register Now', 'Do It Yourself'):
+            found = inhouse.find(label, pos)
+            self.assertNotEqual(found, -1, f'{label} missing from the in-house options page')
+            pos = found + len(label)
+        page.get_by_role('button', name='Next ›', exact=True).click()
+        page.wait_for_timeout(150)
+        other = page.locator('.workarea').inner_text()
+        pos = 0
+        for label in ('Other Payroll Options', 'Direct Deposit', 'E-filing'):
+            found = other.find(label, pos)
+            self.assertNotEqual(found, -1, f'{label} missing from the other options page')
+            pos = found + len(label)
+        page.get_by_role('button', name='Company Information', exact=True).click()
+        page.wait_for_timeout(150)
+        company = page.locator('.workarea').inner_text()
+        pos = 0
+        for label in ('Company name:', 'Federal Employer ID:', 'State Employer ID:', 'State:',
+                      'State Unemployment ID:', 'State Unemployment Rate:',
+                      'Do you want to record employee meals and tips?', 'required field'):
+            found = company.find(label, pos)
+            self.assertNotEqual(found, -1, f'{label} missing from the company information page')
+            pos = found + len(label)
+        page.get_by_role('button', name='Next ›', exact=True).click()
+        page.wait_for_timeout(150)
+        self.assertIn('You must specify a State before continuing with payroll setup.',
+                      page.locator('.workarea').inner_text())
+        page.close()
+
+    def test_reports_menu_matches_p55(self):
+        page = self.demo()
+        page.get_by_role('button', name='Reports & Forms', exact=True).click()
+        menu = norm(page.locator('.menu').first.inner_text())
+        expected = ['Forms', 'Accounts Receivable', 'Accounts Payable', 'Payroll', 'General Ledger',
+                    'Financial Statements', 'Inventory', 'Jobs', 'Account Reconciliation',
+                    'Time/Expense', 'Company', 'Crystal Reports', 'Internal Accounting Review',
+                    'Daily Register', 'Report Groups', 'Report Styles', 'Crystal Report Designer']
+        positions = [menu.index(label) for label in expected]
+        self.assertEqual(positions, sorted(positions), f'menu order drifted: {menu!r}')
+        page.get_by_role('menuitem', name='Report Groups…', exact=True).click()
+        page.wait_for_timeout(250)
+        self.assertIn('REPORTS & FORMS', page.locator('.workarea').inner_text())
+        page.close()
+
+    def test_forms_invoices_match_p93(self):
+        page = self.demo()
+        page.get_by_role('button', name='Reports & Forms', exact=True).click()
+        page.get_by_role('menuitem', name='General Ledger').click()
+        page.wait_for_timeout(250)
+        page.get_by_role('tab', name='Forms', exact=True).click()
+        page.wait_for_timeout(250)
+        page.get_by_role('button', name='Invoices and Packing Slips', exact=True).click()
+        page.wait_for_timeout(200)
+        text = page.locator('.workarea').inner_text()
+        for form in ('Inv w/Freight & B/O Preprinted', 'Invoice', 'Invoice Continuous', 'Negative Invoice',
+                     'Packing Slip', 'Service Invoice', 'Service Invoice w/ Item Detail'):
+            self.assertIn(form, norm(text))
+        page.close()
+
+    def test_forms_credit_memos_match_p92(self):
+        page = self.demo()
+        page.get_by_role('button', name='Reports & Forms', exact=True).click()
+        page.get_by_role('menuitem', name='General Ledger').click()
+        page.wait_for_timeout(250)
+        page.get_by_role('tab', name='Forms', exact=True).click()
+        page.wait_for_timeout(250)
+        page.get_by_role('button', name='Credit Memos', exact=True).click()
+        page.wait_for_timeout(200)
+        text = page.locator('.workarea').inner_text()
+        for label in ('Invoices and Packing Slips', 'Checks', 'Payroll Checks', 'Credit Memos',
+                      'Credit Memo', 'Credit Memo Continuous',
+                      'Order Peachtree Checks and Forms', 'Preview and Print', 'Customize'):
+            self.assertIn(label, norm(text))
+        self.assertEqual(page.locator('#form-description').input_value(), 'Use with plain paper.')
+        page.close()
+
+    def test_forms_tab_matches_p49(self):
+        page = self.demo()
+        page.get_by_role('button', name='Reports & Forms', exact=True).click()
+        page.get_by_role('menuitem', name='General Ledger').click()
+        page.wait_for_timeout(250)
+        page.get_by_role('tab', name='Forms', exact=True).click()
+        page.wait_for_timeout(250)
+        text = page.locator('.workarea').inner_text()
+        for label in ('Form Types', 'Customer Statements', 'Employee Labels and Letters',
+                      'Purchase Orders', 'Receipts and Deposits', 'Sales Orders',
+                      'Proposals, and Quotes', 'Tax Forms', 'Vendor Labels and Letters',
+                      'New Letter Template', 'Forms', 'Description', 'Close', 'Delete', 'Copy', 'Help'):
+            self.assertIn(label, norm(text))
+        page.get_by_role('button', name='Vendor Labels and Letters').click()
+        page.wait_for_timeout(200)
+        vendor = page.locator('.workarea').inner_text()
+        for form in ('Disputed Charge', 'Request Credit Increase', 'Vendor Labels 1 x 10',
+                     'Vendor Labels 3 x 10', 'Vendor Labels Continuous'):
+            self.assertIn(form, vendor)
+        page.close()
+
+    def test_financial_statement_and_inventory_report_lists_match_p88_p87(self):
+        page = self.demo()
+        page.get_by_role('button', name='Reports & Forms', exact=True).click()
+        page.get_by_role('menuitem', name='Financial Statements…', exact=True).click()
+        page.wait_for_timeout(250)
+        fin = page.locator('.sel-list').inner_text()
+        self.assertIn('Balance Sheets and Income Statements', fin)
+        self.assertIn('Standard Balance Sheet showing assets, liabilities, and capital.', fin)
+        self.assert_order(fin, [
+            '<Standard> Balance Sheet',
+            '<Standard> Balance Sheet/Budg.',
+            '<Standard> Cash Flow',
+            '<Standard> GL Account Summary',
+            '<Standard> Income - 12 Period',
+            '<Standard> Income 2 yrs',
+            '<Standard> Income Stmt',
+            '<Standard> Income/2 Budget-Per',
+            '<Standard> Income/2 Budget-YTD',
+            '<Standard> Income/Budget',
+            '<Standard> Income/Budget-Per',
+            '<Standard> Income/Budget-YTD',
+            '<Standard> Income/Earnings',
+            '<Standard> Retained Earnings',
+            '<Standard> Stmnt Changes',
+        ], 'Financial Statements')
+        page.get_by_role('button', name='Inventory', exact=True).click()
+        page.wait_for_timeout(250)
+        inv = page.locator('.sel-list').inner_text()
+        self.assertIn('Items and Services You Buy and Sell', inv)
+        self.assertIn('Quantity on hand, minimum stocking level, and reorder quantity', inv)
+        self.assert_order(inv, [
+            'Assemblies Adjustment Journal',
+            'Assembly List',
+            'Bill of Materials Report',
+            'Buyer Report',
+            'Component Use List',
+            'Cost of Goods Sold Journal',
+            'Inventory Adjustment Journal',
+            'Inventory Profitability Report',
+            'Inventory Reorder Worksheet',
+            'Inventory Stock Status Report',
+            'Inventory Unit Activity Report',
+            'Inventory Valuation Report',
+            'Item Costing Report',
+            'Item List',
+            'Item Master List',
+            'Item Price List',
+            'Physical Inventory List',
+        ], 'Inventory')
+        page.close()
+
+    def test_income_statement_output_matches_p90(self):
+        page = self.demo()
+        page.get_by_role('button', name='Reports & Forms', exact=True).click()
+        page.get_by_role('menuitem', name='Financial Statements…', exact=True).click()
+        page.wait_for_timeout(250)
+        page.locator('.sel-report', has_text='<Standard> Income Stmt').first.click()
+        page.get_by_role('button', name='Display', exact=True).first.click()
+        page.wait_for_timeout(300)
+        text = page.locator('.workarea').inner_text()
+        self.assert_order(text, [
+            'Income Stmt', 'File', 'Edit', 'Go To', 'Window', 'Help',
+            'Close', 'Save', 'Print', 'Options', 'Setup', 'Hide', 'E-mail', 'Excel', 'PDF',
+            'Preview', 'Design', 'Find', 'Help',
+            'Current Month', 'Year to Date',
+            'Revenues', 'Total Revenues', 'Cost of Sales', 'Total Cost of Sales', 'Gross Profit',
+            'Expenses', 'Total Expenses', 'Net Income',
+        ], 'income statement')
+        self.assertIn('SYNTHETIC DEMO CO.', norm(text))
+        self.assertIn('Income Statement', norm(text))
+        self.assertIn('For the Twelve Months Ending', norm(text))
+        page.close()
+
+    def test_balance_sheet_output_matches_p91(self):
+        page = self.demo()
+        page.get_by_role('button', name='Reports & Forms', exact=True).click()
+        page.get_by_role('menuitem', name='Financial Statements…', exact=True).click()
+        page.wait_for_timeout(250)
+        page.locator('.sel-report', has_text='<Standard> Balance Sheet').first.click()
+        page.get_by_role('button', name='Display', exact=True).first.click()
+        page.wait_for_timeout(300)
+        text = page.locator('.workarea').inner_text()
+        self.assert_order(text, [
+            'Balance Sheet', 'Close', 'Save', 'Print', 'Options', 'Setup', 'Hide', 'E-mail', 'Excel', 'PDF',
+            'Preview', 'Design', 'Find', 'Help',
+            'ASSETS', 'Current Assets', 'Total Current Assets',
+            'Property and Equipment', 'Total Property and Equipment',
+            'Other Assets', 'Total Other Assets', 'Total Assets',
+            'LIABILITIES AND CAPITAL', 'Current Liabilities', 'Total Current Liabilities',
+            'Long-Term Liabilities', 'Total Long-Term Liabilities', 'Total Liabilities',
+            'Capital', 'Total Capital', 'Total Liabilities and Capital',
+        ], 'balance sheet')
+        page.close()
+
+    def test_company_information_matches_p52(self):
+        page = self.demo()
+        page.get_by_role('button', name='Maintain', exact=True).click()
+        page.get_by_role('menuitem', name='Company Information…', exact=True).click()
+        page.wait_for_timeout(300)
+        text = page.locator('.workarea').inner_text()
+        for label in ('Maintain Company Information', 'Cancel', 'OK', 'Help', 'Company Name',
+                      'Address', 'City', 'ST', 'Zip', 'Country', 'Telephone', 'Fax',
+                      'State Employer ID', 'State Unemployment ID', 'Web Site', 'E-mail',
+                      'Fed Employer ID', 'Form of Business', 'Directory',
+                      'Posting Method', 'Accounting Method', 'Direct Deposit',
+                      'Peachtree Managed Payroll'):
+            self.assertIn(label, norm(text))
+        page.close()
+
+    def test_purchase_tiles_land_on_their_own_window(self):
+        page = self.demo()
+        page.get_by_role('button', name='Vendors & Purchases').first.click()
+        page.wait_for_timeout(200)
+        for tile, task in (('Receive Inventory', 'Receive Inventory'), ('Bills', 'Vendor Bills'), ('Pay Bills', 'Pay Bills')):
+            page.get_by_role('button', name=tile, exact=True).first.click()
+            page.wait_for_timeout(250)
+            self.assertEqual(page.locator('.workarea p[aria-live] strong').inner_text(), task)
+            page.get_by_role('button', name='Vendors & Purchases').first.click()
+            page.wait_for_timeout(250)
+        page.close()
+
+    def test_customer_home_tiles_open_their_own_windows(self):
+        cases = (('Sales Taxes', 'Set Up Sales Taxes'), ('Time and Expense Tickets', 'Time Ticket'), ('Finance Charges', 'Finance'),
+                 ('Quotes and Proposals', 'Quotes'), ('Sales Orders', 'Sales Orders'), ('Sales Invoices', 'Sales Invoices'))
+        page = self.demo()
+        page.get_by_role('button', name='Customers & Sales').first.click()
+        page.wait_for_timeout(200)
+        for tile, marker in cases:
+            page.locator('.tile', has_text=tile).first.click()
+            page.wait_for_timeout(300)
+            self.assertIn(marker, norm(page.locator('.workarea').inner_text()), f'{tile} opened the wrong window')
+            page.get_by_role('button', name='Customers & Sales').first.click()
+            page.wait_for_timeout(250)
+        page.close()
+
+    def test_purchase_order_entry_matches_p63(self):
+        page = self.demo()
+        page.get_by_role('button', name='Vendors & Purchases').first.click()
+        page.wait_for_timeout(200)
+        page.get_by_role('button', name='Purchase Orders').first.click()
+        page.wait_for_timeout(250)
+        text = page.locator('.workarea').inner_text()
+        pos = 0
+        for label in ('Purchase Order', 'Remit to:', 'Ship to:', 'Good thru:', 'PO No.:',
+                      'Discount amount', 'Terms', 'Ship via', 'A/P account', 'Quantity',
+                      'Received', 'Item', 'Description', 'GL Account', 'Unit Price', 'Amount',
+                      'Job', 'Purchase order total:'):
+            found = text.find(label, pos)
+            self.assertNotEqual(found, -1, f'{label} missing from the purchase order window')
+            pos = found + len(label)
+        page.close()
+
+    def test_customer_list_and_maintain(self):
+        page = self.demo()
+        page.get_by_role('button', name='Customers & Sales').first.click()
+        page.get_by_role('button', name='Customers', exact=True).first.click()
+        text = page.locator('.workarea').inner_text()
+        for column in ('Customer ID', 'Customer Name', 'Contact', 'Telephone 1', 'Type', 'Balance'):
+            self.assertIn(column, norm(text))
+        self.assertRegex(text, r'Customers Listed: \d+')
+        tabs = page.locator('[role="tab"]').all_inner_texts()
+        for tab in ('General', 'Contacts', 'Addresses', 'History', 'Sales Info', 'Payment & Credit'):
+            self.assertIn(tab, tabs)
+        page.close()
+
+    def test_general_journal_entry(self):
+        page = self.demo()
+        page.get_by_role('button', name='General Journal Entry').first.click()
+        page.get_by_role('button', name='New').first.click()
+        text = page.locator('.workarea').inner_text()
+        for column in ('Account', 'Description', 'Debit', 'Credit', 'Job'):
+            self.assertIn(column, norm(text))
+        self.assertIn('Out of Balance:', norm(text))
+        page.close()
+
+    def test_account_list(self):
+        page = self.demo()
+        page.get_by_role('button', name='Lists', exact=True).click()
+        page.get_by_role('menuitem', name='Chart of Accounts', exact=True).click()
+        text = page.locator('.workarea').inner_text()
+        for column in ('Account ID', 'Description', 'Type', 'Running Balance'):
+            self.assertIn(column, norm(text))
+        self.assertRegex(text, r'Accounts listed: \d+')
+        page.close()
+
+    def test_item_maintain(self):
+        page = self.demo()
+        page.get_by_role('button', name='Inventory & Services').first.click()
+        page.get_by_role('button', name='Inventory Items').first.click()
+        tabs = page.locator('[role="tab"]').all_inner_texts()
+        for tab in ('General', 'Custom Fields', 'History', 'Bill of Materials', 'Item Attributes', 'Serial Numbers'):
+            self.assertIn(tab, tabs)
+        text = page.locator('.workarea').inner_text()
+        self.assertIn('Subject to Commission', norm(text))
+        self.assertIn('Cost Method', norm(text))
+        page.close()
+
+    def test_company_home(self):
+        page = self.demo()
+        page.get_by_role('button', name='Company').first.click()
+        text = page.locator('.workarea').inner_text()
+        for panel in ('Company Tasks', 'Data Maintenance', 'Year-End Wizard',
+                      'Recently Used Financial Stmts', 'Company Reports',
+                      'Revenue: Year to Date', 'Company Information'):
+            self.assertIn(panel, norm(text))
+        page.close()
+
+    def test_payroll_home(self):
+        page = self.demo()
+        page.get_by_role('button', name='Employees & Payroll').first.click()
+        text = page.locator('.workarea').inner_text()
+        for tile in ('Employees', 'Users', '1099s', 'Payroll Setup', 'Time and Expense Tickets',
+                     'Pay Employees', 'Direct Deposit', 'Print Payroll Checks', 'Void Checks',
+                     'Recently Used Employee Reports'):
+            self.assertIn(tile, norm(text))
+        page.close()
+
+
+    def test_cash_flow_manager_matches_p84(self):
+        page = self.demo()
+        page.get_by_role('button', name='Analysis', exact=True).click()
+        page.get_by_role('menuitem', name='Cash Flow Manager…', exact=True).click()
+        page.wait_for_timeout(250)
+        text = page.locator('.workarea').inner_text()
+        self.assert_order(text, [
+            'Cash Flow Manager', 'Time frame:', 'Next 14 days',
+            'Change Cash Flow Settings', 'Starting Cash', 'Expected Incoming Cash',
+            'Expected Outgoing Cash', 'Select:', 'All', 'None', '+ Add new row',
+            'Include', 'Details', 'Account ID', 'Description', 'Starting Balance', 'Total:',
+            'Expected Cash Flow Totals', 'Starting cash:', 'Incoming:', 'Outgoing:',
+            'Ending cash:', 'Balance', 'Incoming', 'Outgoing',
+            'How can I improve my cash flow?',
+        ], 'cash flow manager')
+        page.close()
+
+
+if __name__ == '__main__':
+    unittest.main()

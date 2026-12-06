@@ -1,0 +1,195 @@
+# Capture → implementation matrix (workflow parity)
+
+Parity here means **workflow parity**: the same screens, the same placement of
+functions, the same navigation and the same flow, compared screen by screen
+against the reference Peachtree installation. It is not calculation or outcome
+parity, and nothing here claims accounting correctness.
+
+Evidence source: an offline disposable Windows clone running Peachtree with a
+synthetic company, plus an older capture set taken from a Peachtree Complete
+installation of a real company. Captures live outside the repository:
+
+- `~/projects/peachtree-vm/captures/p-01…p-25*.png` — synthetic Quantum fixture.
+- `~/projects/peachtree-vm/*.png` at the root — the older set (`c1`, `c2`, `cw2`,
+  `f3`, `f4`, `rf1…rf5`).
+
+**Provenance warning.** `cw2`, `rf1`, `rf3` and `rf4` show a real company name and
+must never be published, committed or linked from the public repository. Only the
+`p-*` synthetic set is safe to describe in public.
+
+Status words used below: **Aligned** = the captured layout, order and control
+states are reproduced. **Partial** = the layout exists but captured controls are
+disabled, missing or inert, and the gap is named. **Not implemented** = the
+behaviour the capture shows does not exist.
+
+## Captured reference screens
+
+| Capture | Screen | Implementation | Status |
+| --- | --- | --- | --- |
+| `p-01-customers-list.png` | Customer List window | `src/modules/ar.tsx` `CustomerWorkspace` | Partial: toolbar, search row, task panel, columns and count match; Settings, Send To and Outlook are disabled with reasons (no settings store, export target or mail client), while Refresh and Search work |
+| `p-02-employees-payroll-home.png` | Employees & Payroll home | `src/modules/payroll.tsx` | Partial: tile rows including the indented pay chain, the Employees grid with its Home Phone column, the 1099 Vendors panel, Recently Used Employee Reports and the vendor solutions panel match; the Users/1099s/Payroll Setup/Time and Expense Tickets/Reports/Forms tiles stay disabled with a reason instead of opening an unrelated pane |
+| `p-03…p-08` | Maintain Customers tabs | `src/modules/ar.tsx` `MaintainTabs` | Aligned: tab order General/Contacts/Addresses/History/Sales Info/Payment & Credit and per-tab field groups |
+| `p-09-vendor-list.png` | Vendor List window | `src/modules/ar.tsx` `VendorWorkspace` | Partial: window chrome and vendor columns match; same disabled Settings, Send To and Outlook with reasons, and a working Refresh |
+| `p-10…p-13` | Maintain Vendors tabs | `src/modules/ar.tsx` `MaintainTabs` | Aligned: General/Addresses/History/Purchase Info |
+| `p-14-maintain-item.png` | Maintain Inventory Items | `src/modules/inventory.tsx` | Partial: toolbar, header, tab strip and General groups match, and Change ID renames the item in place for the session; Subject to Commission is saved with the item for the session, while cost methods, G/L accounts and beginning balances stay placement-only |
+| `p-15-company-home.png` | Company module home | `src/modules/company.tsx` | Aligned: task tiles, data-maintenance list, side panels, revenue panel, company information |
+| `p-16-general-journal-list.png` | General Journal List | `src/modules/gl.tsx` | Partial: chrome, toolbar, date range, search row, columns and task/report panel match; Close is disabled because nothing supplies a close target and Settings is disabled with a reason |
+| `p-17-chart-of-accounts.png` | Account List | `src/modules/gl.tsx` `ChartList` | Partial: toolbar, search row, columns, task/report panel and count match; Close and the titlebar buttons are disabled without a close target, Settings is disabled with a reason, Refresh and Send To (CSV) work |
+| `p-18-tasks-menu.png` | Tasks menu | `src/main.tsx` menus | Partial: entry labels, order and separator rules match and each entry opens its own window; submenu contents were unverified from the capture because it shows collapsed parents, and the ones modelled follow the sibling captures |
+| `p-19-general-journal-entry.png` | General Journal Entry | `src/modules/gl.tsx` `JournalScreen` | Partial: window title, toolbar order, header, grid and Totals/Out of Balance footer match; Row opens insert and delete-last-row actions; Delete, Recur and Reports stay disabled and the Reverse Transaction box is shown but inert |
+| `p-20-maintain-menu.png` | Maintain menu | `src/main.tsx` menus | Partial: entries and order match with the Employees/Sales Reps, Payroll, Job Costs, Default Information and Users submenus; the Payroll and Default Information children are all disabled |
+| `p-21-sales-requires-ar-account.png` | Sales/Invoicing gate | not implemented | Reference blocks invoicing when the chart has no Accounts Receivable account and offers to create one. The preview does not block; deliberate difference |
+| `p-22-maintain-chart-of-accounts.png` | Maintain Chart of Accounts | `src/modules/gl.tsx` `MaintainChart` | Partial: toolbar order matches the capture (Delete before the greyed Change ID), account ID combo with record arrows, description, account type, the Inactive flag and the Period History grid match and save for the session; Account Beginning Balances now lists each account's imported opening figure (or says none were imported); Change ID and the titlebar buttons stay disabled because no backing store exists |
+| `p-23-account-types.png` | Account Type list | `src/modules/gl.tsx` `MaintainChart` | Partial: the dropdown offers the Peachtree type set, but the capture shows only the Accounts Payable entry, so the remaining labels are inferred rather than verified |
+| `p-24-account-reconciliation.png` | Account Reconciliation | `src/modules/banking.tsx` `ReconcilePane` | Partial: title, toolbar order, account/show/statement rows, cleared summary, six grid columns, key row, interest and service-charge groups and the totals block match. Print, Row, Banking, Import, Detail, Reports and Help are disabled, Beginning Transactions and the lookups are disabled, the menu row is inert text, the screen opens on synthetic data instead of the captured zero state, and the legend advertises Autocleared and New Bank Record although no path produces them |
+| `p-27-tasks-menu-clean.png` | Tasks menu | `src/main.tsx` menus | Aligned: entry labels, order and separator rules match the clean capture |
+| `p-28-tasks-shipments-submenu.png` | Tasks → Shipments submenu | `src/main.tsx` menus | Partial: the four captured entries (Shipments, Track A Package, UPS.com, Shipping Registration Wizard) exist in order and are disabled with reasons; the carrier actions themselves are not modelled |
+| `p-29-service-obsolescence-nag.png` | Sales/Invoicing blocked | not applicable | Evidence: this build refuses service-dependent windows with "This service is no longer available with this version of Peachtree… upgrade". Sales/Invoicing and other service-backed windows cannot be captured here, and upgrading the legacy install is out of bounds |
+| `p-30-receipts-select-cash-account.png` | Receipts cash-account prompt | not implemented | Evidence: Receipts, Write Checks and the other cash forms raise "Select a Cash Account" and the dialog offers no account even though the synthetic chart has a Cash account, so those windows cannot be reached |
+| `p-32-tasks-bills-submenu.png` | Tasks → Bills submenu | `src/main.tsx` menus | Aligned: Enter Bills and Pay Bills appear in the captured order and open the vendor-bill list and the payment list |
+| `p-33-purchases-receive-inventory.png` | Purchases/Receive Inventory | `src/modules/purchases.tsx` `ReceiveGoodsList` | Partial: window chrome, toolbar order, Vendor ID block, remit-to/ship-to boxes, date/invoice row, customer SO/invoice/terms/ship-via/A-P row, both apply banners, seven grid columns and the totals block match; Delete, Recur, Serial No, Note, Journal, Event, Layout, Reports, Attach, Help, both lookups and the titlebar buttons are disabled with reasons |
+| `p-66-payroll-wizard-options.png` | Payroll Setup Wizard — payroll options | `src/modules/payroll-setup.tsx` | Partial: the Full Service / Do It Yourself choice, both benefit lists and the external order links are reproduced; nothing is stored or filed |
+| `p-67-payroll-wizard-inhouse-options.png` | Payroll Setup Wizard — in-house choice | `src/modules/payroll-setup.tsx` | Partial: Tax Update Service versus Do It Yourself with Register Now; registration stays an external service |
+| `p-68-payroll-wizard-other-options.png` | Payroll Setup Wizard — direct deposit and e-filing | `src/modules/payroll-setup.tsx` | Partial: both paragraphs and their order links are reproduced, inert |
+| `p-69-payroll-wizard-company-info.png` | Payroll Setup Wizard — company information | `src/modules/payroll-setup.tsx` | Partial: employer IDs, required state, unemployment id and rate, meals-and-tips question and the required-field note; values stay in session state |
+| `p-70-payroll-wizard-state-required.png` | Payroll Setup Wizard — state required | `src/modules/payroll-setup.tsx` | Aligned: advancing without a state raises the captured sentence and stays on the page |
+| `p-72-maintain-budgets.png` | Maintain Budgets window | `src/modules/budgets.tsx` | Partial: toolbar order, File menu, budget name/description rows, account filters, fiscal year and the thirteen-column grid with month cells match; the synthetic chart has no income-statement accounts so the grid shows ruled blanks, and nothing is stored |
+| `p-73-budgets-file-menu.png` | Maintain Budgets File menu | `src/modules/budgets.tsx` | Aligned: New, Open Note, Save, Save As, Import, Export to Excel, Add Attachments, Print, Delete Budget, Close in that order; only New and Close act |
+| `p-74-sales-tax-wizard.png` | Set Up Sales Taxes wizard | `src/modules/sales-taxes.tsx` | Partial: heading, both paragraphs, the five choices and the footer order match; tax setup itself is not modelled and Next says so |
+| `p-75-maintain-fixed-assets-disabled.png` | Maintain ▸ Fixed Assets greyed | `src/main.tsx` menus | Aligned: the entry is present and inert with a reason |
+| `p-76-memorized-transactions-submenu.png` | Maintain ▸ Memorized Transactions submenu | `src/main.tsx` menus | Aligned: Quotes, Sales Invoices, Purchase Orders, Payments, General Journal Entries in that order, inert with reasons |
+| `p-78-calculate-finance-charges.png` | Calculate Finance Charges dialog | `src/modules/finance-dialogs.tsx` | Partial: button column, starting/ending customer, type mask and date match; charges are not computed or posted and the dialog says so |
+| `p-79-void-existing-checks.png` | Void Existing Checks dialog | `src/modules/finance-dialogs.tsx` | Partial: account and void-date row, the five grid columns and the Void/Close/Help order match; the synthetic company has no checks, and Void stays disabled |
+| `p-80-time-expense-submenu.png` | Tasks ▸ Time/Expense submenu | `src/main.tsx` menus | Aligned: Time Tickets, Weekly Timesheet, Expense Tickets in that order |
+| `p-81-weekly-timesheet.png` | Time Ticket Weekly Timesheet window | `src/modules/timesheet.tsx` | Partial: chrome, toolbar order, billing radios, employee row, week controls, the sixteen grid columns with week-derived day headers, daily hours footer and the info sentence match; nothing is stored and the week help link is inert |
+| `p-83-select-for-payment-submenu.png` | Tasks ▸ Select for Payment submenu | `src/main.tsx` menus | Aligned: Paper Checks and Electronic Payments in that order; both open the pay-bills pane because check and electronic selection dialogs are not modelled |
+| `p-86-crystal-reports-group.png` | Crystal Reports group in the report picker | `src/demo.ts` report catalogue | Partial: the twelve captured v2008 reports appear in order with captured descriptions; none of them can run without the vendor's Crystal runtime, so they open the honest placeholder |
+| `p-87-inventory-group-reports.png` | Inventory group in the report picker | `src/demo.ts` report catalogue | Partial: the seventeen captured reports appear in order with captured descriptions; the valuation, item list and stock status ones render, the rest show the placeholder |
+| `p-88-financial-statements-reports.png` | Financial Statements group in the report picker | `src/demo.ts` report catalogue | Partial: the fifteen captured standard statements appear in order with captured descriptions; the Standard Income Statement and Standard Balance Sheet render on p-90/p-91, the other thirteen open the honest placeholder |
+| `p-90-income-statement-output.png` | Standard Income Statement page | `src/modules/gl.tsx` income-statement branch | Partial: window chrome, toolbar order, the centred heading lines, both amount columns and the Revenues / Cost of Sales / Expenses sections with their totals match; with no income accounts in the synthetic chart every figure is 0.00 and no account rows appear |
+| `p-91-balance-sheet-output.png` | Standard Balance Sheet page | `src/modules/gl.tsx` balance-sheet branch | Partial: chrome, heading, the ASSETS and LIABILITIES AND CAPITAL sections with grouped totals and dollar formatting match; grouping follows the synthetic chart's account types, and empty groups show 0.00 |
+| `p-89-crystal-design-blocked.png` | Crystal report design attempt | — | Blocked: the reference itself refuses design work without a supported Crystal Reports install |
+| `p-85-services-menu.png` | Services menu (online services) | `src/main.tsx` menus | Partial: Check for Updates, My Peachtree Account, Credit Card Processing, Bill Pay, Remote Access, Web Site Creation & Storefront, Obsolescence Information, Peachtree Web Transaction Center, PeachSync Wizard and Peachtree Resource Center appear in captured order and are inert with reasons; the app also keeps a Local backup inspector entry the reference does not have |
+| `p-84-cash-flow-manager.png` | Cash Flow Manager window | `src/modules/cash-flow.tsx` | Partial: chrome, toolbar order, time-frame control and derived range, three tabs, include/details grid with totals, the totals panel and the bar chart with its three legend series match; incoming and outgoing rows are derived from synthetic customer and vendor credit figures because the demo exposes no open documents |
+| `p-82-select-for-purchase-orders.png` | Select for Purchase Orders filter dialog | `src/modules/po-filter.tsx` | Partial: the three group boxes, every captured radio and checkbox group and the button column match; the filtered list itself is not produced and OK says so |
+| `p-77-general-journal-coach-tip.png` | Coach tip card on the home screen | `src/main.tsx` | Aligned: the floating card, its title and advice, the "Tell me more…" link and the close box are reproduced; the card does not intercept clicks, and the link is inert with a reason |
+| `p-71-payroll-wizard-cancel-prompt.png` | Payroll Setup Wizard — cancel prompt | `src/modules/payroll-setup.tsx` | Aligned: Yes / No / Cancel prompt with the captured wording |
+| `p-63-purchase-order-entry.png` | Purchase Orders entry window | `src/modules/purchases.tsx` | Partial: window chrome, toolbar order, vendor/remit-to/ship-to blocks, date/good-thru/PO-number, close-PO and drop-ship, SO/invoice/discount/terms/ship-via/A-P row, the eight grid columns and the purchase-order total match; printing, e-mail, journal preview, layout and reports stay disabled with reasons |
+| `p-64-payments-cash-account-prompt.png` | Payments blocked by the empty cash-account list | — | Blocked: same defect as p-30, no cash account is offered although the chart has one, so the payment window cannot be captured |
+| `p-65-payroll-entry-service-obsolete.png` | Payroll Entry refuses as an obsolete service | — | Blocked: the same service obsolescence as p-29; the payroll entry window cannot be captured without upgrading, which is out of bounds |
+| `p-62-services-menu.png` | Print-form list (parent menu uncertain) | — | Evidence only: twelve form-printing entries were captured, but a later clean walk of the Services menu showed online-service entries instead, so the app does not place these twelve anywhere and records the ambiguity rather than guessing |
+| `p-59-analysis-menu.png` | Analysis menu | `src/main.tsx` menus | Partial: the captured Cash Flow Manager, Collection Manager, Payment Manager and Financial Manager entries and the Business Analytics submenu exist in order; all are disabled with reasons, and About This Preview is an extra entry |
+| `p-60-year-end-wizard-welcome.png` | Year-End Wizard welcome | `src/modules/company.tsx` `YearEndStub` | Partial: title, close box, heading, both captured paragraphs, the Important note, the Current Open Years columns with both years and the Back/Next/Cancel/Help footer match; Back on the first page and Help are disabled and no year is ever closed |
+| `p-58-change-accounting-period.png` | Change Accounting Period | `src/modules/change-period.tsx` `ChangeAccountingPeriod` | Partial: title, Cancel/OK/Help, the captured instruction paragraph, the 24 open-period rows with the current period highlighted, and the current period, open fiscal years and open payroll tax years panes match; OK applies to the session only, and Help plus the security lock state are not modelled |
+| `p-57-tasks-quotes-submenu.png` | Tasks → Quotes/Sales Orders/Proposals submenu | `src/main.tsx` menus | Partial: the three captured entries (Quotes, Sales Orders, Proposals) exist in order under the captured parent; Proposals is disabled with a reason and the other two open the sales workspace |
+| `p-55-reports-and-forms-menu.png` | Reports & Forms menu | `src/main.tsx` menus | Partial: Forms submenu, the eleven report groups in captured order (with Jobs, Time/Expense and Company shortened as in the reference), then Internal Accounting Review, Daily Register, Report Groups, Report Styles and Crystal Report Designer; only the groups, Report Groups and Forms open, the rest carry reasons |
+| `p-56-report-groups-empty.png` | Report Groups (empty) | `src/modules/gl.tsx` `ReportSelector` | Partial: the group opens with the captured "Report Groups: Customized Groups of Reports" heading and no rows, matching the reference fixture; creating groups is not modelled |
+| `p-54-general-journal-entry-clean.png` | General Journal Entry | `src/modules/gl.tsx` `JournalScreen` | Partial: window chrome, toolbar order, caption with record arrows, date/reverse/reference row, the five grid columns and the Totals/Out of Balance footer match; Delete, Recur, Row, Reports, Help and Reverse are disabled |
+| `p-53-maintain-users-submenu.png` | Maintain → Users submenu | `src/main.tsx` menus | Partial: the captured entries Set Up Users and Roles, Change My Password and Set Up Security exist in order; the first opens the session users pane, the other two are disabled with reasons. The reference greys out the first two because security is not enabled there |
+| `p-50-item-prices-no-items.png` | Item Prices with no items | `src/modules/inventory.tsx` | Evidence only: the reference refuses the window with "No items exist for this company." because the synthetic chart has no inventory items; the preview shows an empty item list instead of that dialog |
+| `p-51-maintain-default-information-submenu.png` | Maintain → Default Information submenu | `src/main.tsx` menus | Partial: the eight captured entries (Customers, Vendors, Employees, Payroll Setup Wizard, Inventory Items, Jobs, Statement/Invoices, General Ledger) exist in order; only Customers opens the captured dialog, the rest are disabled with reasons |
+| `p-52-maintain-company-information.png` | Maintain Company Information | `src/modules/company.tsx` `CompanyGeneral` | Partial: title, Cancel/OK/Help, the field order (name, address, city/state/zip, country, phone/fax, employer IDs, web site, e-mail, form of business, directory) and the bottom block (posting method, accounting method, direct deposit, managed payroll) match; www/e-mail/browse, Help, close, posting method, accounting method, direct deposit and managed payroll are disabled with reasons, and only name, address and telephone persist in the session |
+| `p-93-forms-tab-invoices.png` | Forms tab — Invoices and Packing Slips | `src/modules/gl.tsx` `FormsPicker` | Partial: the fifteen captured invoice, packing-slip and service-invoice forms appear in order with the captured "Use with plain paper." description on Invoice; Checks and Payroll Checks still have no captured lists and say so |
+| `p-92-forms-tab-credit-memos.png` | Forms tab — Credit Memos | `src/modules/gl.tsx` `FormsPicker` | Partial: the full captured Form Types list with its separator, the Credit Memo forms, the captured "Use with plain paper." description, the ordering link and the Preview and Print / Customize buttons match; Checks and Payroll Checks have no captured form lists and say so instead of inventing forms |
+| `p-49-select-report-forms-tab.png` | Select a Report or Form → Forms | `src/modules/gl.tsx` `FormsPicker` | Partial: the captured Form Types, the Forms list with its vendor templates, the New Letter Template link, the Description box and the Close/Delete/Copy/Help toolbar match; the sample letter preview is replaced by an honest placeholder and no letter templates are generated. Real-company capture with a private name — never publish |
+| `p-46-tasks-write-letters-submenu.png` | Tasks → Write Letters submenu | `src/main.tsx` menus | Partial: the captured Customer Letters, Employee Letters and Vendor Letters entries exist in one disabled Write Letters entry; letter templates are not modelled |
+| `p-47-select-report-or-form-clean.png` | Select a Report or Form | `src/modules/gl.tsx` `ReportSelector` | Partial: Reports/Forms tabs, the twelve report groups with icons, the two-pane list and descriptions match; Print, Send To, Styles, Copy and Help are missing and Forms is a placeholder |
+| `p-48-audit-trail-report-output.png` | Displayed report window | `src/modules/gl.tsx` `ReportView`, `src/demo.ts` `auditTrailRows` | Partial: the Audit Trail Report now exists under Company Reports with the captured columns and criteria, and the window chrome, toolbar, ruler, centred heading and footer match; named window with its own menus, captured toolbar order, numbered ruler, centred company/report/period heading, filter criteria line, grid and page footer; Save, Columns, Fonts, Setup, Hide, E-mail and Help are disabled, and dashed column guides are absent |
+| `p-44-build-unbuild-assemblies.png` | Build/Unbuild Assemblies | `src/modules/inventory.tsx` `BuildPane` | Partial: toolbar order, item combo with arrows, description/date/reference row, the four quantity readouts, Build/Unbuild radios, the Qty field, the four grid columns and the supervisor/reason footer match; Open, Delete, Serial No, Reports, Help, Unbuild and the lookups are disabled, and supervisor/reason are session-only |
+| `p-45-inventory-adjustments.png` | Inventory Adjustments | `src/modules/inventory.tsx` `AdjustmentPane` | Partial: toolbar order, item ID with arrows, reference/name/date row, job and GL-source row with the captured note, unit cost and the four quantity fields match; List, Delete, Serial No, Help, the job and GL-source fields and the calendar glyph are disabled, and the recorded adjustment stores only item, date, reference, quantity and reason |
+| `p-41-tasks-system-submenu.png` | Tasks → System submenu | `src/main.tsx` menus | Partial: the captured Data/Unpost/Change Accounting Period/Year-End Wizard/Purge Wizard entries exist in order with honest hints; the preview's System submenu carries Change Accounting Period and Company Information instead, and the wizard actions are not modelled |
+| `p-42-time-tickets.png` | Time Tickets | `src/modules/jobs.tsx` `TicketPane` | Partial: toolbar order, ticket banner, the six field groups and their controls match; Timesheet, Delete, Note, Attachments, Help, Start Timer and the payroll-applied flag are disabled, and the customer/activity/billing fields are session-only |
+| `p-43-maintain-jobs.png` | Maintain Jobs | `src/modules/jobs.tsx` `JobMaintain` | Partial: toolbar order, job-ID combo with record arrows, start/end dates, inactive flag, phases checkbox, the three tabs in order and the General layout with the five custom fields match; Delete, Change ID, Attachments, Help, Beginning Balances and the lookup are disabled, and several fields are session-only |
+| `p-38-account-register.png` | Account Register | `src/modules/banking.tsx` `BankRegister` | Partial: window chrome, toolbar order, cash-account and show-transactions row, eleven columns, first-row edit icons with Save, sort-by and total all match; Select, Memorize, Delete, Reconcile, Recur, Event, Help, the lookups and register posting are disabled with reasons, while clear and void still work |
+| `p-39-employee-setup-gate.png` | Employee setup gate | not implemented | Evidence only: opening Maintain Employees before payroll setup offers "would you like to do that now?" Yes/No/Help. The preview keeps a plain employee form with no gate |
+| `p-40-maintain-employee-general.png` | Maintain Employees & Sales Reps | `src/modules/payroll.tsx` `EmployeeMaintain` | Partial: window chrome, toolbar order, employee-ID combo with record arrows, Employee/Sales Rep/Both radios, name parts, the seven tabs in captured order and the General layout match; Delete, Change ID, Event, Log, Letters, Attachments, Help, the lookup, e-mail icons, Add Photo, Beginning Balances and the titlebar buttons are disabled; the tabs not captured say so in place |
+| `p-36-customer-defaults.png` | Customer Defaults dialog | `src/modules/ar.tsx` `CustomerDefaultsDialog` | Partial: window, five tab titles and order, Standard Terms radios, net/discount/limit/status fields and the GL link account group match; the other four tabs are honest placeholders because their layouts were not captured |
+| `p-35-payroll-setup-wizard.png` | Payroll Setup Wizard | `src/modules/payroll-setup.tsx` `PayrollSetupWizard` | Partial: title, close box, the six captured steps, the Home copy and the Help/Cancel/Save for Later/Back/Next footer match; Help is disabled and every step states that payroll setup is not stored and nothing is filed |
+| `p-34-action-items.png` | Action Items | `src/modules/action-items.tsx` `ActionItems` | Partial: window chrome, toolbar order, date, filter combo with the captured status line, the three tabs and the captured columns match; Print, Delete, Recur, Options, E-mail, Event, Alert and Help are disabled, and the rows are synthetic and read-only |
+| `p-31-select-for-deposit.png` | Select for Deposit | `src/modules/banking.tsx` `DepositList` | Partial: titlebar, menu row, toolbar order, account/date/ticket header, six grid columns and the Total Cash + Checks + Other = Deposit row match; Print, both All buttons, Help, the account lookup and the calendar are disabled |
+| `p-25-options-menu.png` | Options menu | `src/main.tsx` menus | Partial: entries match, but Global, Change System Date, Define Internet Connection and Start with Last Opened Company are disabled while the capture shows them actionable, Start with Last Opened Company is checked in the capture and not here, the Default Information children are all disabled, and Settings/About are extra entries |
+| `c1.png` | Startup | `src/ui/common.tsx` `StartupScreen` | Partial: banner, two primary buttons and Other Tasks match; Create new company is disabled and the convert link is static text |
+| `c2.png` | Open company dialog | `src/ui/common.tsx` `OpenDialog` | Partial: company selector instead of the recent-company list with Last Modified |
+| `cw2.png` | Customers & Sales module home | `src/main.tsx` `customers-home`, `src/ui/common.tsx` `ModuleHome` | Partial: task map rows, tab strip, banner, shortcuts and Resource Center match; real-company capture, not publishable |
+| `f3.png`, `f4.png` | Startup menus, File menu | `src/main.tsx` | Partial: directory, restore and exit entries match; Online Backup/Restore is missing and Select Period, Close Company, Delete Company and Save Deposit Ticket are extra entries not in the capture |
+| `rf1.png` | Reports & Forms menu | `src/main.tsx` menus | Partial: Forms submenu with its twelve entries, report groups, Report Groups, Report Styles and Crystal Report Designer match; form output is not modelled. Real-company capture, not publishable |
+| `rf2.png` / `rf3.png` | Select a Report or Form | `src/modules/gl.tsx` `ReportSelector` | Partial: Reports/Forms tabs, two-pane list and description match; Print, Send To, Styles, Copy and Help are missing and the Forms tab is a placeholder. Real-company capture, not publishable |
+| `rf4.png` | Report options / columns | `src/modules/gl.tsx` `ReportView` | Partial: filter options only; the Columns/Fonts dialog is absent. Real-company capture, not publishable |
+| `rf5.png` | Report viewer | `src/modules/gl.tsx` `ReportView` | Partial: toolbar order, criteria line, totals, drills and now the centred header block and ruler; no saved layouts, and PDF/Excel are limited to CSV export |
+
+## Navigation
+
+Captured Tasks and Lists entries each open their own window rather than the
+module home: reconciliation, write checks, deposits, register, sales invoicing,
+bills, inventory adjustments, payroll entry, chart of accounts and the job and
+time-ticket entries. `tests/test_workflow_parity.py` clicks those entries and
+asserts the landed window, so a menu that silently drops back to a module home
+fails the guard.
+
+## Known dead controls
+
+Controls that look live but only report a gap are now disabled with a title
+instead of silently doing nothing: list Settings/Send To, maintain-dialog
+Delete/Event/Log/Letters/Reports/Attachments and the contact/address no-ops, the
+unmodelled payroll task tiles, the report links that need a report handler, and
+the module banner Refresh. Refresh, Search, Send To (CSV) and the payroll
+"View Detailed List" now do the thing they name.
+
+Still open: the startup convert link is static text and Create new company is
+disabled; `Void Checks` has no dedicated window and routes to the account
+register, where voiding exists.
+
+## Not yet captured (implementation inferred, marked unverified)
+
+- Vendors & Purchases, Inventory & Services and Banking module homes.
+- Purchase order, receive inventory, bill, pay bills and apply payment windows.
+- Sales quote, order, invoice, receipt and apply-receipt windows.
+- Time ticket, job cost and maintain job windows.
+- Banking register, select for deposit and write checks windows.
+- Employee maintain window and pay-entry window.
+- Company setup dialogs (periods, users, backup/restore wizard, year-end, purge).
+- Report output for each group beyond the General Ledger samples.
+
+Those screens follow the local help-topic inventories plus the shell conventions
+above. Do not describe them as matching until captures exist and the comparison
+is recorded here.
+
+## Guest input path (resolved) and the remaining capture blockers
+
+The earlier AR/AP blocker is gone. Accounts `1100 Synthetic Receivables`
+(Accounts Receivable) and `2100 Synthetic Payables` (Accounts Payable) now exist in
+the disposable synthetic company, added keyboard-only in the guest:
+
+- `alt-m` opens Maintain; four `down` presses reach `Chart of Accounts…`; `enter`
+  opens Maintain Chart of Accounts on a blank record.
+- Type the ID, `tab`, type the description, `tab` to Account Type, then use `up`/`down`
+  to move the closed combo one entry at a time. Typing into that combo still
+  mis-selects, and `alt-down` does not open it, so arrow steps are the reliable path.
+- Save is `File > Save` inside the dialog (`alt-f`, `down`, `down`, `enter`). The
+  `ctrl-s` and toolbar accelerators do not save here, and a silent no-op leaves the
+  record unsaved; verify by reopening and typing the ID.
+- Pointer input is still unusable (clicks at known coordinates do nothing), so every
+  guest action stays keyboard-only.
+
+Two blockers now stand in front of the remaining entry windows, both recorded as
+evidence rather than assumptions:
+
+1. **Service obsolescence** (`p-29`). Sales/Invoicing raises "This service is no
+   longer available with this version of Peachtree… upgrade". The legacy install
+   must not be updated, so service-backed windows cannot be captured from this
+   build. That includes the sales entry window and anything else routed through the
+   same check.
+2. **Cash account prompt** (`p-30`). Receipts opens "Select a Cash Account" whose
+   list is empty even though the chart has a `Cash` type account, so the receipt
+   window is unreachable until that lookup is satisfied.
+
+Next capture candidates that do not depend on either blocker: Purchase Orders,
+Bills, Write Checks, Account Register, Select for Deposit, Employees and Pay Entry.
+Capture those before concluding anything about the sales/purchase forms.
+
+## How to capture more
+
+The clone runs headless with a private VNC socket and no network. Keyboard menu
+navigation is reliable; pointer clicks drift, so prefer `alt-<menu letter>` plus
+arrow keys. Helper: `~/projects/peachtree-vm/vncbridge.py` bridges the socket to
+`127.0.0.1:5901` for `vncdotool`. Navigation only, never save or post.

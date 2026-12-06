@@ -1,0 +1,58 @@
+# Production shape for Fig Tree: the app plus its own PostgreSQL.
+# Dokploy can consume this file directly (Compose application) or the same image alone.
+# Nothing here is secret; every value comes from the environment (see .env.example).
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-sage}
+      POSTGRES_USER: ${POSTGRES_USER:-sage}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sage} -d ${POSTGRES_DB:-sage}"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    # Not published: only the app container reaches it over the compose network.
+    networks: [internal]
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PORT: 8080
+      SAGE_STATIC_DIR: /app/dist
+      SAGE_DATABASE_URL: postgres://${POSTGRES_USER:-sage}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-sage}?sslmode=disable
+      SAGE_ORIGIN: ${SAGE_ORIGIN:?set SAGE_ORIGIN, e.g. https://tidal-ledger.example}
+      SAGE_CSRF_KEY: ${SAGE_CSRF_KEY:?set SAGE_CSRF_KEY, 32+ random bytes, base64}
+      SAGE_TRUSTED_PROXIES: ${SAGE_TRUSTED_PROXIES:-}
+      SAGE_PASSWORD_LOGIN: ${SAGE_PASSWORD_LOGIN:-true}
+      # Leave the transport blank for a Google-only deployment; the server validates the rest.
+      SAGE_MAIL_TRANSPORT: ${SAGE_MAIL_TRANSPORT:-}
+      SAGE_MAIL_FROM: ${SAGE_MAIL_FROM:-}
+      SAGE_MAIL_FROM_NAME: ${SAGE_MAIL_FROM_NAME:-Fig Tree}
+      SAGE_SMTP_HOST: ${SAGE_SMTP_HOST:-}
+      SAGE_SMTP_PORT: ${SAGE_SMTP_PORT:-587}
+      SAGE_SMTP_USER: ${SAGE_SMTP_USER:-}
+      SAGE_SMTP_PASS: ${SAGE_SMTP_PASS:-}
+      SAGE_SMTP_TLS: ${SAGE_SMTP_TLS:-starttls}
+      SAGE_BREVO_API_KEY: ${SAGE_BREVO_API_KEY:-}
+      SAGE_GOOGLE_CLIENT_ID: ${SAGE_GOOGLE_CLIENT_ID:-}
+      SAGE_GOOGLE_CLIENT_SECRET: ${SAGE_GOOGLE_CLIENT_SECRET:-}
+    ports:
+      # Bind locally; the reverse proxy (Traefik in Dokploy) terminates TLS.
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    networks: [internal]
+
+volumes:
+  db:
+
+networks:
+  internal:

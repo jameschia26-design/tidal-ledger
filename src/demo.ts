@@ -1,0 +1,914 @@
+// Synthetic demo fixtures, report catalog, and CSV builders for the Fig Tree preview.
+// Everything here is invented demo data. No real company values.
+export type Account = { id: string; desc: string; type: string; typeCode: string; inactive?: boolean };
+
+let ACCOUNT_DATA: Account[] = [
+  { id: '1000', desc: 'Synthetic Cash', type: 'Cash', typeCode: '0' },
+  // Receivable/payable accounts mirror the reference fixture; their type codes are
+  // not verified against Fig Tree exports yet, so they stay blank rather than invented.
+  { id: '1100', desc: 'Synthetic Receivables', type: 'Accounts Receivable', typeCode: '' },
+  { id: '2100', desc: 'Synthetic Payables', type: 'Accounts Payable', typeCode: '' },
+  { id: '3000', desc: 'Synthetic Capital', type: 'Equity', typeCode: '16' },
+  { id: '3100', desc: 'Synthetic Retained Earnings', type: 'Equity', typeCode: '18' },
+];
+
+export type JLine = { account: string; desc: string; debit: number; credit: number };
+export type JEntry = {
+  id: number; date: string; ref: string; memo: string; posted: boolean; lines: JLine[];
+};
+
+// Mirrors tests/test_synthetic_fixture.py: one balanced funding entry, Dec 5 2026.
+export function seedEntries(): JEntry[] {
+  return [{
+    id: 1, date: '2026-12-05', ref: 'JE-1', memo: 'Synthetic funding', posted: true,
+    lines: [
+      { account: '1000', desc: 'Synthetic funding', debit: 1250, credit: 0 },
+      { account: '3000', desc: 'Synthetic funding', debit: 0, credit: 1250 },
+    ],
+  }];
+}
+
+export type Party = { id: string; name: string; phone: string; balance: number };
+
+let CUSTOMER_DATA: Party[] = [
+  { id: 'C001', name: 'Synthetic Customer A', phone: '(555) 010-0001', balance: 0 },
+  { id: 'C002', name: 'Synthetic Customer B', phone: '(555) 010-0002', balance: 0 },
+  { id: 'C003', name: 'Synthetic Customer C', phone: '(555) 010-0003', balance: 0 },
+];
+
+let VENDOR_DATA: Party[] = [
+  { id: 'V001', name: 'Synthetic Vendor A', phone: '(555) 020-0001', balance: 0 },
+  { id: 'V002', name: 'Synthetic Vendor B', phone: '(555) 020-0002', balance: 0 },
+];
+
+// Synthetic maintain-form fixtures. Invented demo values only; never real company data.
+export type Item = {
+  id: string; desc: string; cls: string; price: number; cost: number;
+  onHand: number; reorder: number; inactive: boolean;
+  commission?: boolean;
+};
+
+export const ITEM_CLASSES = [
+  'Stock', 'Non-stock', 'Service', 'Labor', 'Assembly', 'Activity', 'Charge', 'Description Only',
+];
+
+export let ITEMS: Item[] = [
+  { id: 'I001', desc: 'Synthetic Stock Widget', cls: 'Stock', price: 25, cost: 12, onHand: 100, reorder: 20, inactive: false },
+  { id: 'I002', desc: 'Synthetic Service Hour', cls: 'Service', price: 85, cost: 0, onHand: 0, reorder: 0, inactive: false },
+  { id: 'I003', desc: 'Synthetic Labor Hour', cls: 'Labor', price: 45, cost: 18, onHand: 0, reorder: 0, inactive: false },
+  { id: 'I004', desc: 'Synthetic Assembly Kit', cls: 'Assembly', price: 120, cost: 60, onHand: 10, reorder: 5, inactive: false },
+  { id: 'I005', desc: 'Synthetic Non-stock Supply', cls: 'Non-stock', price: 9.5, cost: 4, onHand: 0, reorder: 0, inactive: false },
+  { id: 'I006', desc: 'Synthetic Retired Part', cls: 'Stock', price: 15, cost: 7, onHand: 0, reorder: 0, inactive: true },
+];
+
+export type Employee = { id: string; name: string; payMethod: string; frequency: string; rate: number; phone: string; address?: string; taxStatus?: string; allowances?: number; ddBank?: string; ddAccount?: string };
+
+export let EMPLOYEES: Employee[] = [
+  { id: 'E001', name: 'Synthetic Employee A', payMethod: 'Hourly', frequency: 'Weekly', rate: 22.5, phone: '(555) 030-0001', address: '1 Synthetic Way', taxStatus: 'Single', allowances: 1, ddBank: 'Synthetic Bank', ddAccount: '****0001' },
+  { id: 'E002', name: 'Synthetic Employee B', payMethod: 'Salary', frequency: 'Biweekly', rate: 1200, phone: '(555) 030-0002', address: '2 Synthetic Way', taxStatus: 'Married', allowances: 2, ddBank: 'Synthetic Bank', ddAccount: '****0002' },
+  { id: 'E003', name: 'Synthetic Employee C', payMethod: 'Hourly - Time Ticket', frequency: 'Weekly', rate: 19.75, phone: '(555) 030-0003', address: '3 Synthetic Way', taxStatus: 'Single', allowances: 0, ddBank: '', ddAccount: '' },
+];
+
+export type Job = { id: string; desc: string; customer: string; status: string; estimate: number; actual: number };
+
+export const JOBS: Job[] = [
+  { id: 'J001', desc: 'Synthetic Jobsite A', customer: 'C001', status: 'Open', estimate: 5000, actual: 1250 },
+  { id: 'J002', desc: 'Synthetic Jobsite B', customer: 'C002', status: 'Closed', estimate: 3000, actual: 3000 },
+  { id: 'J003', desc: 'Synthetic Admin Job', customer: '', status: 'Open', estimate: 0, actual: 0 },
+];
+
+// Session-only inventory + job fixtures. Invented demo values only.
+export type StockAdjustment = { id: string; date: string; item: string; change: number; reason: string };
+export type AssemblyBuild = { id: string; date: string; assembly: string; qty: number };
+export type SerialEntry = { item: string; serial: string };
+export type CostCode = { code: string; desc: string };
+export type JobPhase = { id: string; job: string; code: string; desc: string; estimate: number; actual: number };
+export type TimeTicket = { id: string; date: string; employee: string; job: string; hours: number; desc: string };
+export type JobCostRow = { job: string; desc: string; estimate: number; actual: number; ticketHours: number; ticketValue: number };
+
+export const ASSEMBLY_COMPONENTS: Record<string, { item: string; qty: number }[]> = {
+  I004: [{ item: 'I001', qty: 2 }, { item: 'I005', qty: 1 }],
+};
+
+export const COST_CODES: CostCode[] = [
+  { code: 'LAB', desc: 'Synthetic labor' },
+  { code: 'MAT', desc: 'Synthetic materials' },
+  { code: 'SITE', desc: 'Synthetic site work' },
+  { code: 'ADMIN', desc: 'Synthetic admin' },
+];
+
+export const JOB_PHASES: JobPhase[] = [
+  { id: 'J001-01', job: 'J001', code: 'SITE', desc: 'Synthetic site prep', estimate: 2000, actual: 500 },
+  { id: 'J001-02', job: 'J001', code: 'LAB', desc: 'Synthetic install labor', estimate: 3000, actual: 750 },
+  { id: 'J002-01', job: 'J002', code: 'MAT', desc: 'Synthetic materials', estimate: 3000, actual: 3000 },
+];
+
+export const TIME_TICKETS: TimeTicket[] = [
+  { id: 'T001', date: '2026-12-04', employee: 'E001', job: 'J001', hours: 8, desc: 'Synthetic site work' },
+  { id: 'T002', date: '2026-12-05', employee: 'E003', job: 'J001', hours: 4, desc: 'Synthetic install help' },
+];
+
+export type Period = { n: number; start: string; end: string; status: string };
+
+export const PERIODS: Period[] = [
+  { n: 1, start: '2026-01-01', end: '2026-01-31', status: 'Closed' },
+  { n: 2, start: '2026-02-01', end: '2026-02-28', status: 'Closed' },
+  { n: 3, start: '2026-03-01', end: '2026-03-31', status: 'Closed' },
+  { n: 4, start: '2026-04-01', end: '2026-04-30', status: 'Closed' },
+  { n: 5, start: '2026-05-01', end: '2026-05-31', status: 'Closed' },
+  { n: 6, start: '2026-06-01', end: '2026-06-30', status: 'Closed' },
+  { n: 7, start: '2026-07-01', end: '2026-07-31', status: 'Closed' },
+  { n: 8, start: '2026-08-01', end: '2026-08-31', status: 'Closed' },
+  { n: 9, start: '2026-09-01', end: '2026-09-30', status: 'Closed' },
+  { n: 10, start: '2026-10-01', end: '2026-10-31', status: 'Closed' },
+  { n: 11, start: '2026-11-01', end: '2026-11-30', status: 'Open' },
+  { n: 12, start: '2026-12-01', end: '2026-12-31', status: 'Current' },
+];
+
+export type BankTxn = { date: string; ref: string; desc: string; payment: number; deposit: number; cleared: boolean; void?: boolean; account?: string };
+
+export const BANK_TXNS: BankTxn[] = [
+  { date: '2026-12-01', ref: 'DEP-101', desc: 'Synthetic receipt batch', payment: 0, deposit: 500, cleared: true },
+  { date: '2026-12-03', ref: '101', desc: 'Synthetic vendor payment', payment: 200, deposit: 0, cleared: true },
+  { date: '2026-12-05', ref: 'JE-1', desc: 'Synthetic funding', payment: 0, deposit: 1250, cleared: false },
+  { date: '2026-12-10', ref: '102', desc: 'Synthetic expense check', payment: 150, deposit: 0, cleared: false },
+  { date: '2026-12-15', ref: 'DEP-102', desc: 'Synthetic receipt in transit', payment: 0, deposit: 300, cleared: false },
+  { date: '2026-11-28', ref: '99', desc: 'Synthetic prior outstanding', payment: 75, deposit: 0, cleared: false },
+];
+
+export type CustomerDetail = {
+  id: string; contact: string; address: string; terms: string; credit: number; taxable: boolean;
+};
+
+export const CUSTOMER_DETAILS: CustomerDetail[] = [
+  { id: 'C001', contact: 'Synthetic Contact A', address: '1 Synthetic Way', terms: 'Net 30', credit: 5000, taxable: true },
+  { id: 'C002', contact: 'Synthetic Contact B', address: '2 Synthetic Way', terms: 'Net 15', credit: 2500, taxable: true },
+  { id: 'C003', contact: 'Synthetic Contact C', address: '3 Synthetic Way', terms: 'Due on receipt', credit: 1000, taxable: false },
+];
+
+export type VendorDetail = {
+  id: string; contact: string; address: string; terms: string; credit: number; form1099: string;
+};
+
+export const VENDOR_DETAILS: VendorDetail[] = [
+  { id: 'V001', contact: 'Synthetic Buyer A', address: '4 Synthetic Way', terms: 'Net 30', credit: 5000, form1099: 'None' },
+  { id: 'V002', contact: 'Synthetic Buyer B', address: '5 Synthetic Way', terms: 'Net 15', credit: 2500, form1099: 'MISC' },
+];
+
+let COMPANY_DATA = {
+  name: 'Synthetic Demo Co.', address: '1 Synthetic Way', phone: '(555) 000-0000',
+  fiscalYear: 'Jan-Dec 2026', method: 'Accrual', posting: 'Real-time (demo)',
+};
+
+// Live bindings: the local seed swap in `applySeed` replaces these arrays, and
+// every module that imports them sees the replacement.
+export let ACCOUNTS: Account[] = ACCOUNT_DATA;
+export let CUSTOMERS: Party[] = CUSTOMER_DATA;
+export let VENDORS: Party[] = VENDOR_DATA;
+export let COMPANY_INFO = COMPANY_DATA;
+// Opening balances from a supplied list export. Empty for the synthetic demo.
+export let OPENING_BALANCES: Map<string, number> = new Map();
+// True once a local seed replaces the fixtures, so report notes stop claiming to be synthetic.
+export let SEEDED = false;
+
+export type LocalSeed = {
+  company: string;
+  accounts: { id: string; desc: string; type?: string; balance?: number }[];
+  customers: { name: string; id?: string; balance?: number }[];
+  vendors: { name: string; id?: string; balance?: number }[];
+  employees?: { id?: string; name: string; payMethod?: string }[];
+  items?: { id?: string; desc: string; cls?: string; price?: number; cost?: number }[];
+  entries?: { date: string; ref?: string; memo?: string; lines: JLine[] }[];
+  balances?: string;
+};
+
+/** Swap the synthetic fixtures for a locally imported company. Opening balances
+ *  appear only when the importer was given a list export; nothing is invented. */
+export function applySeed(seed: LocalSeed): void {
+  SEEDED = true;
+  if (seed.accounts.length) {
+    ACCOUNTS = seed.accounts.map(a => ({ id: a.id, desc: a.desc, type: a.type ?? 'Unclassified', typeCode: '' }));
+    // List-export balances already include every posted transaction, so imported
+    // entries are subtracted to leave a true balance forward. Otherwise the same
+    // movements would count twice. ponytail: one cut-off for the whole import; a
+    // per-period split belongs with real transaction decoding.
+    const moved = new Map<string, number>();
+    for (const e of seed.entries ?? []) for (const l of e.lines) {
+      moved.set(l.account, (moved.get(l.account) ?? 0) + (l.debit ?? 0) - (l.credit ?? 0));
+    }
+    OPENING_BALANCES = new Map(seed.accounts.filter(a => typeof a.balance === 'number')
+      .map(a => [a.id, Math.round(((a.balance as number) - (moved.get(a.id) ?? 0)) * 100) / 100]));
+  }
+  if (seed.customers.length) {
+    CUSTOMERS = seed.customers.map((c, i) => ({ id: c.id || `C${String(i + 1).padStart(3, '0')}`, name: c.name, phone: '', balance: c.balance ?? 0 }));
+  }
+  if (seed.vendors.length) {
+    VENDORS = seed.vendors.map((v, i) => ({ id: v.id || `V${String(i + 1).padStart(3, '0')}`, name: v.name, phone: '', balance: v.balance ?? 0 }));
+  }
+  if (seed.employees?.length) {
+    EMPLOYEES = seed.employees.map((e, i) => ({
+      id: e.id || `E${String(i + 1).padStart(3, '0')}`, name: e.name,
+      payMethod: e.payMethod || 'Hourly', frequency: '', rate: 0, phone: '',
+    }));
+  }
+  if (seed.items?.length) {
+    ITEMS = seed.items.map(i => ({
+      id: i.id || '', desc: i.desc, cls: i.cls || '', price: i.price ?? 0,
+      cost: i.cost ?? 0, onHand: 0, reorder: 0, inactive: false,
+    }));
+  }
+  COMPANY_INFO = { ...COMPANY_DATA, name: seed.company };
+}
+
+export type DemoRole = 'Admin' | 'Accountant' | 'Viewer';
+export const USER_ROLES: DemoRole[] = ['Admin', 'Accountant', 'Viewer'];
+export type DemoUser = { id: string; name: string; role: DemoRole };
+
+// Synthetic users only. Never real company values.
+export const DEMO_USERS: DemoUser[] = [
+  { id: 'U001', name: 'Synthetic Admin', role: 'Admin' },
+  { id: 'U002', name: 'Synthetic Accountant', role: 'Accountant' },
+  { id: 'U003', name: 'Synthetic Viewer', role: 'Viewer' },
+];
+
+export function userCsv(list: DemoUser[]): string {
+  const body = list.map(u => [u.id, u.name, u.role].join(','));
+  return 'User ID,Name,Role\n' + body.join('\n') + '\n';
+}
+
+export type DemoCompany = { name: string; address: string; phone: string; fiscalYear: string; method: string; posting: string };
+
+export type DemoBackup = {
+  kind: 'figtree-demo-backup'; version: 1; exportedAt: string; note: string;
+  company: DemoCompany; periods: Period[]; users: DemoUser[]; entries: JEntry[];
+};
+
+export function buildDemoBackup(company: DemoCompany, periods: Period[], users: DemoUser[], entries: JEntry[]): DemoBackup {
+  return {
+    kind: 'figtree-demo-backup', version: 1, exportedAt: new Date().toISOString(),
+    note: 'Demo-only snapshot. Not a .ptb backup. Restores into this preview session only.',
+    company: { ...company }, periods: periods.map(p => ({ ...p })),
+    users: users.map(u => ({ ...u })),
+    entries: entries.map(e => ({ ...e, lines: e.lines.map(l => ({ ...l })) })),
+  };
+}
+
+const BACKUP_STATUSES = ['Open', 'Closed', 'Current'];
+
+// Validates an unknown parsed-JSON value as a demo backup snapshot.
+// Rejects .ptb binaries and anything that is not our JSON shape.
+export function parseDemoBackup(raw: unknown): { ok: true; data: DemoBackup } | { ok: false; errors: string[] } {
+  const errs: string[] = [];
+  const b = raw as Partial<DemoBackup> | null;
+  if (!b || typeof b !== 'object') return { ok: false, errors: ['File is not a demo backup snapshot.'] };
+  if (b.kind !== 'figtree-demo-backup') errs.push('Not a demo backup file (missing figtree-demo-backup marker). Real .ptb backups are not imported.');
+  if (b.version !== 1) errs.push('Unsupported backup version. Expected version 1.');
+  const c = b.company as Partial<DemoCompany> | undefined;
+  if (!c || typeof c.name !== 'string' || !c.name.trim()) errs.push('Company name is required.');
+  if (!c || typeof c.address !== 'string') errs.push('Company address must be text.');
+  if (!c || typeof c.phone !== 'string') errs.push('Company phone must be text.');
+  if (!Array.isArray(b.periods)) errs.push('Periods must be a list.');
+  else b.periods.forEach((p, i) => {
+    const q = p as Partial<Period>;
+    if (typeof q.n !== 'number' || !Number.isInteger(q.n) || q.n < 1) errs.push(`Period row ${i + 1}: number must be a positive integer.`);
+    if (typeof q.start !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(q.start)) errs.push(`Period row ${i + 1}: start must be YYYY-MM-DD.`);
+    if (typeof q.end !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(q.end)) errs.push(`Period row ${i + 1}: end must be YYYY-MM-DD.`);
+    if (typeof q.status !== 'string' || !BACKUP_STATUSES.includes(q.status)) errs.push(`Period row ${i + 1}: status must be Open, Closed or Current.`);
+  });
+  if (!Array.isArray(b.users)) errs.push('Users must be a list.');
+  else b.users.forEach((u, i) => {
+    const q = u as Partial<DemoUser>;
+    if (typeof q.id !== 'string' || !q.id.trim()) errs.push(`User row ${i + 1}: ID is required.`);
+    if (typeof q.name !== 'string' || !q.name.trim()) errs.push(`User row ${i + 1}: name is required.`);
+    if (q.role !== 'Admin' && q.role !== 'Accountant' && q.role !== 'Viewer') errs.push(`User row ${i + 1}: role must be Admin, Accountant or Viewer.`);
+  });
+  if (!Array.isArray(b.entries)) errs.push('Journal entries must be a list.');
+  else b.entries.forEach((e, i) => {
+    const q = e as Partial<JEntry>;
+    if (typeof q.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(q.date)) errs.push(`Entry row ${i + 1}: date must be YYYY-MM-DD.`);
+    if (typeof q.ref !== 'string' || !q.ref.trim()) errs.push(`Entry row ${i + 1}: reference is required.`);
+    if (!Array.isArray(q.lines) || q.lines.length === 0) { errs.push(`Entry row ${i + 1}: needs at least one line.`); return; }
+    let d = 0, cc = 0;
+    for (const l of q.lines) {
+      if (typeof l.account !== 'string' || !l.account) { errs.push(`Entry row ${i + 1}: line account is required.`); break; }
+      if (typeof l.debit !== 'number' || typeof l.credit !== 'number' || l.debit < 0 || l.credit < 0) { errs.push(`Entry row ${i + 1}: amounts must be zero or more.`); break; }
+      d += l.debit; cc += l.credit;
+    }
+    if (Math.abs(d - cc) > 0.004) errs.push(`Entry row ${i + 1}: out of balance.`);
+  });
+  if (errs.length) return { ok: false, errors: errs };
+  return { ok: true, data: b as DemoBackup };
+}
+
+export type RunKind = 'chart' | 'journal' | 'ledger' | 'trial' | 'customers' | 'vendors' | 'items' | 'employees' | 'jobs' | 'periods' | 'company-info' | 'users'
+  | 'sales-journal' | 'cash-receipts' | 'purchase-journal' | 'cash-disbursements'
+  | 'customer-ledger' | 'vendor-ledger' | 'invoice-register' | 'quote-register'
+  | 'aged-receivables' | 'aged-payables'
+  | 'payroll-checks' | 'payroll-earnings' | 'payroll-tax'
+  | 'inventory-valuation' | 'stock-status' | 'job-cost' | 'time-tickets' | 'audit-trail'
+  | 'income-statement'
+  | 'balance-sheet';
+export type ReportDef = { name: string; desc: string; run?: RunKind };
+export type ReportGroup = { name: string; blurb: string; reports: ReportDef[] };
+
+export type ReportPreset = { account?: string; ref?: string; find?: string };
+
+// Category names and covered-report descriptions follow the Fig Tree selector
+// (screenshots rf2/rf3). Unlisted reports carry plain functional descriptions.
+export const REPORT_GROUPS: ReportGroup[] = [
+  {
+    name: 'Accounts Receivable', blurb: 'Customers and sales',
+    reports: [
+      { name: 'AR print', desc: 'Custom version of Aged Receivables. Customers with outstanding invoices sorted by aging category.' },
+      { name: 'Aged Receivables', desc: 'Customers with outstanding invoices sorted by aging category.', run: 'aged-receivables' },
+      { name: 'Cash Receipts Journal', desc: 'Money received from customers displayed in journal format (showing debits and credits).', run: 'cash-receipts' },
+      { name: 'Contact List', desc: 'Contact information for each customer, including contact name, phone number, job title, and address.', run: 'customers' },
+      { name: 'Customer Ledgers', desc: 'Customers with detail transaction information and outstanding balances.', run: 'customer-ledger' },
+      { name: 'Customer List', desc: 'Contact information for every customer, including name and telephone number.', run: 'customers' },
+      { name: 'Customer Management Detail', desc: 'Invoices that are due with customer credit and balance information.' },
+      { name: 'Customer Master File List', desc: 'Detail information for every customer.', run: 'customers' },
+      { name: 'Customer Sales History', desc: 'Sales history for each customer, including cash sales (receipts).' },
+      { name: 'Customer Transaction History', desc: 'Invoices and related transactions, by customer.' },
+      { name: 'Invoice Register', desc: 'Invoice list showing date, quote number, customer name, and invoice amount.', run: 'invoice-register' },
+      { name: 'Items Sold to Customers', desc: 'Quantity, amount, cost of sales, gross profit, and gross margin of items sold to customers.' },
+      { name: 'Picklist Report', desc: 'Items on open sales orders. Used to pull items to fulfill a sales invoice.' },
+      { name: 'Prospect List', desc: 'Contact information for prospects, including name and telephone number.' },
+      { name: 'Quote Register', desc: 'Quote list showing quote date, quote-good-thru date, customer name, and quote amount.', run: 'quote-register' },
+      { name: 'Sales Backorder Report', desc: 'Items on open sales orders. Can include drop shipments.' },
+      { name: 'Sales Journal', desc: 'Sales transactions displayed in journal format (showing debits and credits).', run: 'sales-journal' },
+    ],
+  },
+  {
+    name: 'Accounts Payable', blurb: 'Vendors and purchases',
+    reports: [
+      { name: 'Vendor List', desc: 'Contact information for every vendor, including name and telephone number.', run: 'vendors' },
+      { name: 'Aged Payables', desc: 'Vendors with outstanding bills sorted by aging category.', run: 'aged-payables' },
+      { name: 'Cash Disbursements Journal', desc: 'Money paid to vendors displayed in journal format.', run: 'cash-disbursements' },
+      { name: 'Purchase Journal', desc: 'Purchase transactions displayed in journal format.', run: 'purchase-journal' },
+      { name: 'Vendor Ledgers', desc: 'Vendors with detail transaction information and outstanding balances.', run: 'vendor-ledger' },
+    ],
+  },
+  {
+    name: 'Payroll', blurb: 'Employees and payroll',
+    reports: [
+      { name: 'Employee List', desc: 'Basic information for every employee.', run: 'employees' },
+      { name: 'Payroll Journal', desc: 'Payroll checks displayed in journal format (stub demo amounts).', run: 'payroll-checks' },
+      { name: 'Earnings Register', desc: 'Gross, deductions and net by employee and check (synthetic stub rows).', run: 'payroll-earnings' },
+      { name: 'Tax Liability', desc: 'Withholding and employer stub liability by employee (synthetic stub rows).', run: 'payroll-tax' },
+      { name: 'Quarterly Earnings Report', desc: 'Employee earnings summarized by quarter.' },
+    ],
+  },
+  {
+    name: 'General Ledger', blurb: 'Account information',
+    reports: [
+      { name: 'GL', desc: 'Custom version of General Ledger. Transactions in each account for the date or period range you select.', run: 'ledger' },
+      { name: 'JV', desc: 'Custom version of General Journal. Posted general ledger transactions displayed in journal format (showing debits and credits).', run: 'journal' },
+      { name: 'TB', desc: 'Custom version of General Ledger Trial Balance. Account balances as of the date or period you select.', run: 'trial' },
+      { name: 'Account Variance', desc: 'Budget versus actual amounts and variance percent by period.' },
+      { name: 'Budget', desc: 'Budget amounts for the period and year-to-date.' },
+      { name: 'Cash Account Register', desc: 'Transactions in a cash account including a running balance.' },
+      { name: 'Chart of Accounts', desc: 'General ledger account numbers, descriptions, and account types.', run: 'chart' },
+      { name: 'General Journal', desc: 'Posted general ledger transactions displayed in journal format (showing debits and credits).', run: 'journal' },
+      { name: 'General Ledger', desc: 'Transactions in each account for the date or period range you select.', run: 'ledger' },
+      { name: 'General Ledger Trial Balance', desc: 'Account balances as of the date or period you select.', run: 'trial' },
+      { name: 'Transaction Detail Report', desc: 'All transactions matching your search criteria.', run: 'journal' },
+      { name: 'Working Trial Balance', desc: 'Worksheet to make adjustments to account balances.' },
+    ],
+  },
+  {
+    name: 'Financial Statements', blurb: 'Balance Sheets and Income Statements',
+    reports: [
+      { name: '<Standard> Balance Sheet', desc: 'Standard Balance Sheet showing assets, liabilities, and capital.', run: 'balance-sheet' },
+      { name: '<Standard> Balance Sheet/Budg.', desc: 'Assets, liabilities, and capital as of a date with the corresponding budget balances.' },
+      { name: '<Standard> Cash Flow', desc: 'Cash receipts, cash payments, and change in cash over a specified time.' },
+      { name: '<Standard> GL Account Summary', desc: 'Beginning balance, activity, and ending balances by account.' },
+      { name: '<Standard> Income - 12 Period', desc: 'Income and expenses for companies that use 12 periods per fiscal year.' },
+      { name: '<Standard> Income 2 yrs', desc: 'Income and expenses for the current period and year-to-date this year and last year.' },
+      { name: '<Standard> Income Stmt', desc: 'Income and expenses for the current period and year-to-date, including percentage of total per balance.', run: 'income-statement' },
+      { name: '<Standard> Income/2 Budget-Per', desc: 'Compares period income and expenses to two budgets.' },
+      { name: '<Standard> Income/2 Budget-YTD', desc: 'Compares year-to-date income and expenses to two budgets.' },
+      { name: '<Standard> Income/Budget', desc: 'Compares period and year-to-date income and expenses to budgeted amounts.' },
+      { name: '<Standard> Income/Budget-Per', desc: 'Compares period income and expenses to budgeted amounts and to actual amounts from last year.' },
+      { name: '<Standard> Income/Budget-YTD', desc: 'Compares year-to-date income and expenses to year-to-date budgeted amounts and to actual amounts from last year.' },
+      { name: '<Standard> Income/Earnings', desc: 'Combines the Income Statement and Statement of Retained Earnings for the current period and year-to-date.' },
+      { name: '<Standard> Retained Earnings', desc: 'Shows the Statement of Retained Earnings for the current period and year-to-date.' },
+      { name: '<Standard> Stmnt Changes', desc: 'Statement of changes in financial position for the current period and year-to-date.' },
+    ],
+  },
+  {
+    name: 'Inventory', blurb: 'Items and Services You Buy and Sell',
+    reports: [
+      { name: 'Assemblies Adjustment Journal', desc: 'General ledger transactions generated when assemblies were built or unbuilt.' },
+      { name: 'Assembly List', desc: 'Assembly items and the number of components used in each assembly.' },
+      { name: 'Bill of Materials Report', desc: 'Assemblies and information on components, including number, cost, and estimated cost to build.' },
+      { name: 'Buyer Report', desc: 'Items by Buyer ID showing preferred vendor.' },
+      { name: 'Component Use List', desc: 'Components and their respective assemblies.' },
+      { name: 'Cost of Goods Sold Journal', desc: 'Cost of sales for each item at the time that they are sold.' },
+      { name: 'Inventory Adjustment Journal', desc: 'Inventory adjustments displayed in journal format (showing debits and credits).' },
+      { name: 'Inventory Profitability Report', desc: 'Units sold, cost, gross profit margin, adjustments, and percent of total profit.' },
+      { name: 'Inventory Reorder Worksheet', desc: 'Worksheet to determine reorder amounts for stock and assembly items below minimum stock levels, including backorders and quantities on order.' },
+      { name: 'Inventory Stock Status Report', desc: 'Quantity on hand, minimum stocking level, and reorder quantity for all inventory items (synthetic rows).', run: 'stock-status' },
+      { name: 'Inventory Unit Activity Report', desc: 'Item purchases and sales for the current period or a selected date range.' },
+      { name: 'Inventory Valuation Report', desc: 'Value and average cost for all items that are in stock.', run: 'inventory-valuation' },
+      { name: 'Item Costing Report', desc: 'Items with costing information for quantities received and sold.' },
+      { name: 'Item List', desc: 'Item information including ID, description, class, type, and quantity on hand.', run: 'items' },
+      { name: 'Item Master List', desc: 'Detail information for all items.' },
+      { name: 'Item Price List', desc: 'Items with quantity on hand and each available sales price.' },
+      { name: 'Physical Inventory List', desc: 'Worksheet to check the actual number of items in a physical inventory vs. what Fig Tree reports as the quantity on hand.' },
+    ],
+  },
+  {
+    name: 'Job Reports', blurb: 'Jobs and costs',
+    reports: [{ name: 'Job Cost Report', desc: 'Costs and revenue summarized by job.', run: 'job-cost' }],
+  },
+  {
+    name: 'Account Reconciliation', blurb: 'Bank reconciliation',
+    reports: [{ name: 'Bank Reconciliation Report', desc: 'Reconciled and outstanding bank transactions.' }],
+  },
+  {
+    name: 'Time/Expense Reports', blurb: 'Time and expenses',
+    reports: [{ name: 'Time and Expense Report', desc: 'Hours and expenses by employee and ticket.', run: 'time-tickets' }],
+  },
+  {
+    name: 'Company Reports', blurb: 'Company setup information',
+    reports: [
+      { name: 'Audit Trail Report', desc: 'Changes made to maintenance items and transactions showing the ID of the user that made the latest change.', run: 'audit-trail' },
+      { name: 'Chart of Accounts', desc: 'General ledger account numbers, descriptions, and account types.', run: 'chart' },
+      { name: 'Company Information', desc: 'Name, address, and fiscal period setup.', run: 'company-info' },
+      { name: 'Period List', desc: 'Fiscal periods with start, end and status.', run: 'periods' },
+      { name: 'User List', desc: 'Session users with roles (synthetic records).', run: 'users' },
+    ],
+  },
+  {
+    name: 'Crystal Reports', blurb: 'Advanced Reporting Options',
+    reports: [
+      { name: 'Aged Payables v2008', desc: 'Lists each vendor with outstanding invoices sorted in the appropriate aging categories (Crystal 2008).' },
+      { name: 'Aged Receivables v2008', desc: 'Lists each customer with outstanding invoices sorted in the appropriate aging categories (Crystal 2008).' },
+      { name: 'Customer Balance Graph v2008', desc: 'Shows each customer and their balance in text and graphical format (Crystal 2008).' },
+      { name: 'Customer Detail List v2008', desc: 'Lists detail information for each customer as entered in Maintain Customers/Prospects, including sales and payment information (Crystal 2008).' },
+      { name: 'Customer Sales by Item v2008', desc: 'Lists information by inventory ID and description followed by customer sales information, including date of purchase, invoice number, and quantity purchased (Crystal 2008).' },
+      { name: 'Customer Sales by Month v2008', desc: 'Shows sales by customer by month in a cross tab (spreadsheet) format (Crystal 2008).' },
+      { name: 'Inventory Labels v2008', desc: 'Prints inventory labels in LL-30W format, 30 labels per page (Crystal 2008).' },
+      { name: 'Items Sold by Month v2008', desc: 'Shows items sold by month in a cross tab (spreadsheet) format (Crystal 2008).' },
+      { name: 'Purchases by Unit Price v2008', desc: 'Lists purchases for items in unit price order to help you select a vendor for your next purchase (Crystal 2008).' },
+      { name: 'Vendor Balance Graph v2008', desc: 'Shows each vendor and their balance in text and graphical format (Crystal 2008).' },
+      { name: 'Vendor Detail List v2008', desc: 'Lists detail information for each vendor as entered in Maintain Vendors, including purchase and payment information (Crystal 2008).' },
+      { name: 'Void Check Register v2008', desc: 'Lists all voided disbursement and payroll checks for the selected date range (Crystal 2008).' },
+    ],
+  },
+  {
+    // The reference shows this group with no rows: no custom report groups exist in the fixture.
+    name: 'Report Groups', blurb: 'Customized groups of reports',
+    reports: [],
+  },
+];
+
+export function findReport(name: string): ReportDef | null {
+  for (const g of REPORT_GROUPS) for (const r of g.reports) if (r.name === name) return r;
+  return null;
+}
+
+export function fmtDate(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${m}/${d}/${String(y).slice(2)}`;
+}
+
+// Blank for zero, like the printed trial balance grid.
+export function fmtCell(n: number): string {
+  if (!n) return '';
+  return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+export function maxDate(entries: JEntry[]): string {
+  return entries.reduce((a, e) => (e.date > a ? e.date : a), '2026-12-05');
+}
+
+export type AuditTrailRow = {
+  date: string; time: string; user: string; action: string; window: string;
+  trxId: string; trxRef: string; amount: number;
+};
+
+// Session journal entries shown as audit trail Adds. The capture prints
+// "Not Available" for time and user (p-48).
+export function auditTrailRows(entries: JEntry[]): AuditTrailRow[] {
+  return [...entries]
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)
+    .map(e => ({
+      date: e.date, time: 'Not Available', user: 'Not Available', action: 'Add',
+      window: 'General Journal Entry', trxId: e.ref, trxRef: e.memo,
+      amount: e.lines.reduce((a, l) => a + l.debit, 0),
+    }));
+}
+
+export function auditTrailCsv(rows: AuditTrailRow[]): string {
+  const body = rows.map(r => [fmtDate(r.date), r.time, r.user, r.action, r.window, r.trxId, r.trxRef, r.amount.toFixed(2)].join(','));
+  return 'Date,Time,User Name,Action,Window Name,Transaction ID,Transaction Reference,Amount\n' + body.join('\n') + '\n';
+}
+
+// Signed balances, debit-positive. postedOnly mirrors the posted-status filter.
+export function balances(entries: JEntry[], asOf: string, postedOnly: boolean): Map<string, number> {
+  const out = new Map<string, number>(OPENING_BALANCES);
+  for (const e of entries) {
+    if (e.date > asOf) continue;
+    if (postedOnly && !e.posted) continue;
+    for (const l of e.lines) out.set(l.account, (out.get(l.account) ?? 0) + l.debit - l.credit);
+  }
+  return out;
+}
+
+// Column layouts below mirror the observed export headers parsed by
+// chart_of_accounts_csv.py and general_journal_csv.py (synthetic values only).
+// ponytail: period maps to calendar month; Fig Tree fiscal periods differ.
+export const CHART_HEADER =
+  'Account ID,Account Description,Account Type,Inactive,Tax Code,Next Check Number,Current Balance,1099 Settings';
+
+export function chartCsv(bals: Map<string, number>): string {
+  const rows = ACCOUNTS.map(a =>
+    [a.id, a.desc, a.typeCode, 'FALSE', '', '', (bals.get(a.id) ?? 0).toFixed(2), '0'].join(','));
+  return CHART_HEADER + '\n' + rows.join('\n') + '\n';
+}
+
+export const JOURNAL_HEADER =
+  'Date,Reference,Date Clear in Bank Rec,Number of Distributions,G/L Account,Description,Amount,' +
+  'Job ID,Used for Reimbursable Expenses,Transaction Period,Transaction Number,' +
+  'Consolidated Transaction,Recur Number,Recur Frequency';
+
+export function journalCsv(entries: JEntry[]): string {
+  const sorted = [...entries].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.id - b.id);
+  const rows: string[] = [];
+  for (const e of sorted) {
+    const period = String(Number(e.date.slice(5, 7)));
+    for (const l of e.lines) {
+      const amount = (l.debit - l.credit).toFixed(2);
+      rows.push([fmtDate(e.date), e.ref, '', String(e.lines.length), l.account, l.desc || e.memo,
+        amount, '', 'FALSE', period, String(e.id), 'FALSE', '0', '0'].join(','));
+    }
+  }
+  return JOURNAL_HEADER + '\n' + rows.join('\n') + '\n';
+}
+
+export type TrialRow = { id: string; desc: string; debit: number; credit: number };
+
+export function trialCsv(rows: TrialRow[], totalD: number, totalC: number): string {
+  const body = rows.map(r => [r.id, r.desc, r.debit.toFixed(2), r.credit.toFixed(2)].join(','));
+  body.push(['TOTAL', '', totalD.toFixed(2), totalC.toFixed(2)].join(','));
+  return 'Account ID,Account Description,Debit,Credit\n' + body.join('\n') + '\n';
+}
+
+export function partyCsv(kind: string, list: Party[]): string {
+  const body = list.map(p => [p.id, p.name, p.phone, p.balance.toFixed(2)].join(','));
+  return `${kind} ID,Name,Phone,Balance\n` + body.join('\n') + '\n';
+}
+
+export function itemCsv(list: Item[]): string {
+  const body = list.map(i => [i.id, i.desc, i.cls, i.price.toFixed(2), i.onHand, i.inactive ? 'TRUE' : 'FALSE'].join(','));
+  return 'Item ID,Description,Class,Price,On Hand,Inactive\n' + body.join('\n') + '\n';
+}
+
+export function employeeCsv(list: Employee[]): string {
+  const body = list.map(e => [e.id, e.name, e.payMethod, e.frequency, e.rate, e.phone].join(','));
+  return 'Employee ID,Name,Pay Method,Frequency,Rate,Phone\n' + body.join('\n') + '\n';
+}
+
+export function jobCsv(list: Job[]): string {
+  const body = list.map(j => [j.id, j.desc, j.customer, j.status, j.estimate.toFixed(2), j.actual.toFixed(2)].join(','));
+  return 'Job ID,Description,Customer,Status,Estimate,Actual\n' + body.join('\n') + '\n';
+}
+
+export const stockStatus = (item: Item): string =>
+  item.onHand <= 0 ? 'Out' : item.onHand <= item.reorder ? 'Reorder' : 'OK';
+
+export const itemValue = (item: Item): number => item.onHand * item.cost;
+
+export function inventoryValuationCsv(list: Item[]): string {
+  const body = list.map(i => [i.id, i.desc, i.cls, String(i.onHand), i.cost.toFixed(2), itemValue(i).toFixed(2)].join(','));
+  const total = list.reduce((a, i) => a + itemValue(i), 0);
+  body.push(['TOTAL', '', '', '', '', total.toFixed(2)].join(','));
+  return 'Item ID,Description,Class,On Hand,Unit Cost,Value\n' + body.join('\n') + '\n';
+}
+
+export function stockStatusCsv(list: Item[]): string {
+  const body = list.map(i => [i.id, i.desc, String(i.onHand), String(i.reorder), stockStatus(i)].join(','));
+  return 'Item ID,Description,On Hand,Reorder,Status\n' + body.join('\n') + '\n';
+}
+
+export function adjustmentCsv(list: StockAdjustment[]): string {
+  const body = list.map(a => [a.id, a.date, a.item, String(a.change), a.reason].join(','));
+  return 'Adjustment ID,Date,Item,Change,Reason\n' + body.join('\n') + '\n';
+}
+
+export function buildCsv(list: AssemblyBuild[]): string {
+  const body = list.map(b => [b.id, b.date, b.assembly, String(b.qty)].join(','));
+  return 'Build ID,Date,Assembly,Qty\n' + body.join('\n') + '\n';
+}
+
+export function serialCsv(list: SerialEntry[]): string {
+  const body = list.map(s => [s.item, s.serial].join(','));
+  return 'Item,Serial\n' + body.join('\n') + '\n';
+}
+
+export function phaseCsv(list: JobPhase[]): string {
+  const body = list.map(p => [p.id, p.job, p.code, p.desc, p.estimate.toFixed(2), p.actual.toFixed(2)].join(','));
+  return 'Phase ID,Job,Cost Code,Description,Estimate,Actual\n' + body.join('\n') + '\n';
+}
+
+export function costCodeCsv(list: CostCode[]): string {
+  const body = list.map(c => [c.code, c.desc].join(','));
+  return 'Cost Code,Description\n' + body.join('\n') + '\n';
+}
+
+export function timeTicketCsv(list: TimeTicket[]): string {
+  const body = list.map(t => [t.id, t.date, t.employee, t.job, String(t.hours), t.desc].join(','));
+  return 'Ticket ID,Date,Employee,Job,Hours,Description\n' + body.join('\n') + '\n';
+}
+
+// Synthetic job-cost roll-up: job estimate/actual plus ticket hours valued at employee rate.
+export function jobCostRows(jobs: Job[], tickets: TimeTicket[], employees: Employee[]): JobCostRow[] {
+  const rate = new Map(employees.map(e => [e.id, e.rate]));
+  return jobs.map(j => {
+    const jt = tickets.filter(t => t.job === j.id);
+    const ticketHours = jt.reduce((a, t) => a + t.hours, 0);
+    const ticketValue = jt.reduce((a, t) => a + t.hours * (rate.get(t.employee) ?? 0), 0);
+    return { job: j.id, desc: j.desc, estimate: j.estimate, actual: j.actual, ticketHours, ticketValue };
+  });
+}
+
+export function jobCostCsv(rows: JobCostRow[]): string {
+  const body = rows.map(r => [r.job, r.desc, r.estimate.toFixed(2), r.actual.toFixed(2),
+    String(r.ticketHours), r.ticketValue.toFixed(2), (r.actual + r.ticketValue).toFixed(2),
+    (r.estimate - r.actual - r.ticketValue).toFixed(2)].join(','));
+  return 'Job,Description,Estimate,Actual,Ticket Hours,Ticket Value,Total Cost,Variance\n' + body.join('\n') + '\n';
+}
+
+export function periodCsv(list: Period[]): string {
+  const body = list.map(p => [p.n, p.start, p.end, p.status].join(','));
+  return 'Period,Start,End,Status\n' + body.join('\n') + '\n';
+}
+
+export function companyInfoCsv(): string {
+  const c = COMPANY_INFO;
+  const rows = [
+    ['Company name', c.name], ['Address', c.address], ['Phone', c.phone],
+    ['Fiscal year', c.fiscalYear], ['Accounting method', c.method], ['Posting method', c.posting],
+  ];
+  return 'Field,Value\n' + rows.map(r => r.join(',')).join('\n') + '\n';
+}
+
+export function bankTxnCsv(list: BankTxn[]): string {
+  const body = list.map(r => [r.date, r.ref, r.desc, r.payment.toFixed(2), r.deposit.toFixed(2), r.cleared ? 'TRUE' : 'FALSE', r.void ? 'VOID' : ''].join(','));
+  return 'Date,Reference,Description,Payment,Deposit,Cleared,Void\n' + body.join('\n') + '\n';
+}
+
+/* ---------- sales/purchase journals + ledgers (synthetic stubs, session-only) ---------- */
+
+export type SalesPurchDocs = {
+  quotes: Quote[]; orders: SalesOrder[]; invoices: Invoice[];
+  receipts: Receipt[]; pos: PurchaseOrder[]; grs: GoodsReceipt[];
+  bills: VendorBill[]; payments: VendorPayment[];
+};
+
+export const invoiceBalance = (inv: Invoice, receipts: Receipt[]): number =>
+  invoiceTotal(inv) - receipts.filter(r => r.invoice === inv.id).reduce((a, r) => a + r.amount, 0);
+
+export const billBalance = (bill: VendorBill, payments: VendorPayment[]): number =>
+  bill.amount - payments.filter(p => p.bill === bill.id).reduce((a, p) => a + p.amount, 0);
+
+export type LedgerRow = { party: string; date: string; type: string; ref: string; charge: number; payment: number; balance: number; applied: string };
+
+function ledgerRows(charges: { party: string; date: string; type: string; ref: string; amount: number; applied: string }[], paydowns: { party: string; date: string; type: string; ref: string; amount: number; applied: string }[]): LedgerRow[] {
+  const by = new Map<string, { date: string; type: string; ref: string; charge: number; payment: number; applied: string }[]>();
+  const push = (party: string, e: { date: string; type: string; ref: string; charge: number; payment: number; applied: string }) => {
+    const l = by.get(party) ?? []; l.push(e); by.set(party, l);
+  };
+  for (const c of charges) push(c.party, { date: c.date, type: c.type, ref: c.ref, charge: c.amount, payment: 0, applied: c.applied });
+  for (const p of paydowns) push(p.party, { date: p.date, type: p.type, ref: p.ref, charge: 0, payment: p.amount, applied: p.applied });
+  const out: LedgerRow[] = [];
+  for (const [party, es] of [...by.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    es.sort((a, b) => a.date.localeCompare(b.date) || a.ref.localeCompare(b.ref));
+    let bal = 0;
+    for (const e of es) { bal += e.charge - e.payment; out.push({ party, ...e, balance: bal }); }
+  }
+  return out;
+}
+
+export const customerLedgerRows = (docs: SalesPurchDocs): LedgerRow[] => ledgerRows(
+  docs.invoices.map(i => ({ party: i.customer, date: i.date, type: 'Invoice', ref: i.id, amount: invoiceTotal(i), applied: [i.quote, i.order].filter(Boolean).join(', ') || '-' })),
+  docs.receipts.map(r => ({ party: r.customer, date: r.date, type: 'Receipt', ref: r.id, amount: r.amount, applied: r.applyId ? `into ${r.invoice} ${r.applyId}` : (r.invoice ? `into ${r.invoice}` : '-') })));
+
+export const vendorLedgerRows = (docs: SalesPurchDocs): LedgerRow[] => ledgerRows(
+  docs.bills.map(b => ({ party: b.vendor, date: b.date, type: 'Bill', ref: b.id, amount: b.amount, applied: b.po ? `from ${b.po}` : '-' })),
+  docs.payments.map(p => ({ party: p.vendor, date: p.date, type: 'Payment', ref: p.id, amount: p.amount, applied: p.applyId ? `into ${p.bill} ${p.applyId}` : (p.bill ? `into ${p.bill}` : '-') })));
+
+export const quoteRegisterCsv = (list: Quote[]): string =>
+  'Quote ID,Customer,Date,Good Thru,Status,Amount\n' +
+  list.map(q => [q.id, q.customer, q.date, q.goodThru, q.status, docTotal(q.lines).toFixed(2)].join(',')).join('\n') + '\n';
+
+export const docSource = (d: { quote?: string; order?: string }): string =>
+  [d.quote, d.order].filter(Boolean).join('+') || '-';
+
+export const invoiceRegisterCsv = (list: Invoice[], receipts: Receipt[]): string =>
+  'Invoice ID,Customer,Date,Source,Subtotal,Tax,Total,Balance\n' +
+  list.map(i => [i.id, i.customer, i.date, docSource(i), docTotal(i.lines).toFixed(2),
+    i.tax.toFixed(2), invoiceTotal(i).toFixed(2), invoiceBalance(i, receipts).toFixed(2)].join(',')).join('\n') + '\n';
+
+export const salesJournalCsv = (list: Invoice[]): string =>
+  'Date,Reference,Customer,Debit,Credit\n' +
+  list.map(i => [i.date, i.id, i.customer, invoiceTotal(i).toFixed(2), invoiceTotal(i).toFixed(2)].join(',')).join('\n') + '\n';
+
+export const cashReceiptsCsv = (list: Receipt[]): string =>
+  'Date,Reference,Customer,Invoice,Debit,Credit\n' +
+  list.map(r => [r.date, r.id, r.customer, r.invoice, r.amount.toFixed(2), r.amount.toFixed(2)].join(',')).join('\n') + '\n';
+
+export const purchaseJournalCsv = (list: VendorBill[]): string =>
+  'Date,Reference,Vendor Invoice,Vendor,Debit,Credit\n' +
+  list.map(b => [b.date, b.id, b.invoiceNo, b.vendor, b.amount.toFixed(2), b.amount.toFixed(2)].join(',')).join('\n') + '\n';
+
+export const cashDisbursementsCsv = (list: VendorPayment[]): string =>
+  'Date,Reference,Bill,Vendor,Debit,Credit\n' +
+  list.map(p => [p.date, p.id, p.bill, p.vendor, p.amount.toFixed(2), p.amount.toFixed(2)].join(',')).join('\n') + '\n';
+
+export const customerLedgerCsv = (rows: LedgerRow[]): string =>
+  'Customer,Date,Type,Reference,Applied,Charge,Payment,Balance\n' +
+  rows.map(r => [r.party, r.date, r.type, r.ref, `"${r.applied}"`, r.charge.toFixed(2), r.payment.toFixed(2), r.balance.toFixed(2)].join(',')).join('\n') + '\n';
+
+export const vendorLedgerCsv = (rows: LedgerRow[]): string =>
+  'Vendor,Date,Type,Reference,Applied,Charge,Payment,Balance\n' +
+  rows.map(r => [r.party, r.date, r.type, r.ref, `"${r.applied}"`, r.charge.toFixed(2), r.payment.toFixed(2), r.balance.toFixed(2)].join(',')).join('\n') + '\n';
+
+/* ---------- aging (synthetic net-30 due dates, session docs included) ---------- */
+
+export type AgingRow = { party: string; ref: string; date: string; due: string; balance: number; cur: number; d30: number; d60: number; d90: number };
+
+const bucket = (ageDays: number, bal: number): [number, number, number, number] =>
+  ageDays <= 0 ? [bal, 0, 0, 0] : ageDays <= 30 ? [0, bal, 0, 0] : ageDays <= 60 ? [0, 0, bal, 0] : [0, 0, 0, bal];
+
+const daysBetween = (a: string, b: string): number =>
+  Math.round((Date.parse(a) - Date.parse(b)) / 86400000);
+
+// ponytail: a seeded company has balances but no decoded invoices, so each party
+// shows one balance-forward line. Bucketed detail arrives with transaction import.
+const balanceForward = (parties: Party[], asOf: string): AgingRow[] =>
+  parties.filter(p => Math.abs(p.balance) > 0.004).map(p => ({
+    party: p.name, ref: 'Balance forward', date: asOf, due: asOf,
+    balance: p.balance, cur: p.balance, d30: 0, d60: 0, d90: 0,
+  })).sort((a, b) => a.party.localeCompare(b.party));
+
+export const agedReceivables = (docs: SalesPurchDocs, asOf: string): AgingRow[] =>
+  SEEDED ? balanceForward(CUSTOMERS, asOf) :
+  docs.invoices
+    .map(i => {
+      const bal = invoiceBalance(i, docs.receipts);
+      if (bal <= 0.004) return null;
+      const due = addDays(i.date, 30);
+      const [cur, d30, d60, d90] = bucket(daysBetween(asOf, due), bal);
+      return { party: i.customer, ref: i.id, date: i.date, due, balance: bal, cur, d30, d60, d90 };
+    })
+    .filter((r): r is AgingRow => r !== null)
+    .sort((a, b) => a.party.localeCompare(b.party) || a.due.localeCompare(b.due));
+
+export const agedPayables = (docs: SalesPurchDocs, asOf: string): AgingRow[] =>
+  SEEDED ? balanceForward(VENDORS, asOf) :
+  docs.bills
+    .map(b => {
+      const bal = billBalance(b, docs.payments);
+      if (bal <= 0.004) return null;
+      const due = addDays(b.date, 30);
+      const [cur, d30, d60, d90] = bucket(daysBetween(asOf, due), bal);
+      return { party: b.vendor, ref: b.id, date: b.date, due, balance: bal, cur, d30, d60, d90 };
+    })
+    .filter((r): r is AgingRow => r !== null)
+    .sort((a, b) => a.party.localeCompare(b.party) || a.due.localeCompare(b.due));
+
+export const addDays = (iso: string, days: number): string => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+
+export const agingCsv = (rows: AgingRow[], who: string): string =>
+  `${who},Reference,Date,Due,Balance,Current,1-30,31-60,61-90+\n` +
+  rows.map(r => [r.party, r.ref, r.date, r.due, r.balance.toFixed(2), r.cur.toFixed(2), r.d30.toFixed(2), r.d60.toFixed(2), r.d90.toFixed(2)].join(',')).join('\n') + '\n';
+
+export const salesOrderListCsv = (list: SalesOrder[]): string =>
+  'Order ID,Customer,Date,Source,Status,Amount\n' +
+  list.map(o => [o.id, o.customer, o.date, o.quote || '-', o.status, docTotal(o.lines).toFixed(2)].join(',')).join('\n') + '\n';
+
+export const receiptListCsv = (list: Receipt[]): string =>
+  'Receipt ID,Customer,Invoice,Date,Amount,Apply\n' +
+  list.map(r => [r.id, r.customer, r.invoice, r.date, r.amount.toFixed(2), r.applyId || '-'].join(',')).join('\n') + '\n';
+
+export const poListCsv = (list: PurchaseOrder[]): string =>
+  'PO ID,Vendor,Date,Status,Amount\n' +
+  list.map(p => [p.id, p.vendor, p.date, p.status, docTotal(p.lines).toFixed(2)].join(',')).join('\n') + '\n';
+
+export const goodsReceiptListCsv = (list: GoodsReceipt[]): string =>
+  'Receipt ID,PO,Date,Received,Amount\n' +
+  list.map(g => [g.id, g.po, g.date, g.lines.map(l => `${l.item}x${l.qty}`).join(';'), docTotal(g.lines).toFixed(2)].join(',')).join('\n') + '\n';
+
+export const billListCsv = (list: VendorBill[], payments: VendorPayment[]): string =>
+  'Bill ID,Vendor,Invoice No,Date,Source,Amount,Balance\n' +
+  list.map(b => [b.id, b.vendor, b.invoiceNo, b.date, b.po || '-', b.amount.toFixed(2), billBalance(b, payments).toFixed(2)].join(',')).join('\n') + '\n';
+
+export const paymentListCsv = (list: VendorPayment[]): string =>
+  'Payment ID,Vendor,Bill,Date,Amount,Apply\n' +
+  list.map(p => [p.id, p.vendor, p.bill, p.date, p.amount.toFixed(2), p.applyId || '-'].join(',')).join('\n') + '\n';
+
+/* ---------- sales + purchase fixtures (all synthetic, never real company values) ---------- */
+
+export type DocLine = { item: string; qty: number; price: number };
+export const docTotal = (lines: DocLine[]): number =>
+  lines.reduce((a, l) => a + l.qty * l.price, 0);
+
+export type Quote = { id: string; customer: string; date: string; goodThru: string; lines: DocLine[]; status: string };
+export type SalesOrder = { id: string; customer: string; date: string; lines: DocLine[]; status: string; quote?: string };
+export type Invoice = { id: string; customer: string; date: string; quote: string; order?: string; lines: DocLine[]; tax: number };
+export type Receipt = { id: string; customer: string; invoice: string; date: string; amount: number; applyId?: string };
+export type PurchaseOrder = { id: string; vendor: string; date: string; lines: DocLine[]; status: string };
+export type GoodsReceipt = { id: string; po: string; date: string; lines: DocLine[] };
+export type VendorBill = { id: string; vendor: string; invoiceNo: string; date: string; amount: number; po?: string; lines?: DocLine[] };
+export type VendorPayment = { id: string; vendor: string; bill: string; date: string; amount: number; applyId?: string };
+
+export const QUOTES: Quote[] = [
+  { id: 'Q001', customer: 'C001', date: '2026-12-02', goodThru: '2026-12-31', status: 'Open', lines: [{ item: 'I001', qty: 4, price: 25 }] },
+  { id: 'Q002', customer: 'C002', date: '2026-12-04', goodThru: '2026-12-31', status: 'Accepted', lines: [{ item: 'I002', qty: 2, price: 85 }] },
+];
+
+export const SALES_ORDERS: SalesOrder[] = [
+  { id: 'SO001', customer: 'C001', date: '2026-12-03', status: 'Open', lines: [{ item: 'I001', qty: 4, price: 25 }] },
+  { id: 'SO002', customer: 'C003', date: '2026-12-04', status: 'Fulfilled', lines: [{ item: 'I005', qty: 10, price: 9.5 }] },
+];
+
+export const INVOICES: Invoice[] = [
+  { id: 'INV001', customer: 'C001', date: '2026-12-04', quote: 'Q001', tax: 6, lines: [{ item: 'I001', qty: 4, price: 25 }] },
+  { id: 'INV002', customer: 'C002', date: '2026-12-05', quote: 'Q002', tax: 0, lines: [{ item: 'I002', qty: 2, price: 85 }] },
+];
+
+export const RECEIPTS: Receipt[] = [
+  { id: 'R001', customer: 'C001', invoice: 'INV001', date: '2026-12-05', amount: 50 },
+];
+
+export const PURCHASE_ORDERS: PurchaseOrder[] = [
+  { id: 'PO001', vendor: 'V001', date: '2026-12-02', status: 'Open', lines: [{ item: 'I001', qty: 20, price: 12 }] },
+  { id: 'PO002', vendor: 'V002', date: '2026-12-03', status: 'Received', lines: [{ item: 'I005', qty: 30, price: 4 }] },
+];
+
+export const GOODS_RECEIPTS: GoodsReceipt[] = [
+  { id: 'GR001', po: 'PO002', date: '2026-12-04', lines: [{ item: 'I005', qty: 30, price: 4 }] },
+];
+
+export const VENDOR_BILLS: VendorBill[] = [
+  { id: 'BILL001', vendor: 'V001', invoiceNo: 'VINV-101', date: '2026-12-04', amount: 240 },
+  { id: 'BILL002', vendor: 'V002', invoiceNo: 'VINV-102', date: '2026-12-05', amount: 120 },
+];
+
+export const VENDOR_PAYMENTS: VendorPayment[] = [
+  { id: 'PAY001', vendor: 'V001', bill: 'BILL001', date: '2026-12-05', amount: 100 },
+];
+
+export const invoiceTotal = (inv: Invoice): number => docTotal(inv.lines) + inv.tax;
+
+export type PayCheck = { date: string; id: string; name: string; gross: number; net: number; cash: string; void?: boolean; payEnd?: string; deductions?: number; checkNo?: string };
+
+// Synthetic payroll stubs. Never real company values.
+export const PAY_CHECKS: PayCheck[] = [
+  { date: '2026-12-05', id: 'E001', name: 'Synthetic Employee A', gross: 900, net: 810, cash: '1000', payEnd: '2026-12-05', deductions: 90, checkNo: '501' },
+  { date: '2026-12-05', id: 'E002', name: 'Synthetic Employee B', gross: 1200, net: 1080, cash: '1000', payEnd: '2026-12-05', deductions: 120, checkNo: '502' },
+];
+
+export type PayrollTaxRow = { id: string; name: string; quarter: string; gross: number; withholding: number; fica: number };
+
+export const PAYROLL_TAX_ROWS: PayrollTaxRow[] = [
+  { id: 'E001', name: 'Synthetic Employee A', quarter: 'Q4 2026', gross: 900, withholding: 90, fica: 68.85 },
+  { id: 'E002', name: 'Synthetic Employee B', quarter: 'Q4 2026', gross: 1200, withholding: 120, fica: 91.8 },
+];
+
+export type DepositSlip = { id: string; date: string; account: string; receipts: string[]; total: number; memo: string };
+
+export function payCheckCsv(list: PayCheck[]): string {
+  const body = list.map(c => [c.date, c.checkNo ?? '', c.id, c.name, c.gross.toFixed(2), (c.deductions ?? c.gross - c.net).toFixed(2), c.net.toFixed(2), c.cash, c.void ? 'VOID' : ''].join(','));
+  return 'Check Date,Check No,Employee ID,Employee Name,Gross,Deductions,Net,Cash Account,Void\n' + body.join('\n') + '\n';
+}
+
+export function payrollEarningsCsv(list: PayCheck[]): string {
+  const body = list.map(c => [c.date, c.payEnd ?? c.date, c.id, c.name, c.gross.toFixed(2), (c.deductions ?? c.gross - c.net).toFixed(2), c.net.toFixed(2)].join(','));
+  return 'Check Date,Pay Period End,Employee ID,Employee Name,Gross,Deductions,Net\n' + body.join('\n') + '\n';
+}
+
+export function payrollTaxCsv(list: PayrollTaxRow[]): string {
+  const body = list.map(t => [t.quarter, t.id, t.name, t.gross.toFixed(2), t.withholding.toFixed(2), t.fica.toFixed(2)].join(','));
+  return 'Quarter,Employee ID,Employee Name,Gross,Withholding,FICA (stub)\n' + body.join('\n') + '\n';
+}
+
+export function depositSlipCsv(list: DepositSlip[]): string {
+  const body = list.map(d => [d.id, d.date, d.account, d.receipts.join(';'), d.total.toFixed(2), d.memo].join(','));
+  return 'Deposit ID,Date,Account,Receipts,Total,Memo\n' + body.join('\n') + '\n';
+}
+
+export function download(name: string, text: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
