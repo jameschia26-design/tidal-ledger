@@ -1,4 +1,4 @@
-# Authentication status against Tidal
+# Authentication status against the reference app
 
 Scope: what Tidal's sign-in page offers, what Fig Tree implements, and the evidence.
 

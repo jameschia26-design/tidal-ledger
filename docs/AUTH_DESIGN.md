@@ -57,7 +57,7 @@ All tests use synthetic identities and fixtures, temporary isolated storage, a c
 The session lives in one shared `__Host-` cookie, so a `Set-Cookie` that arrives late
 from an older tab can replace a newer session. `src/auth.ts` now serializes every
 cookie-setting call (password login, code verification, logout, Google start) on the
-origin-wide Web Locks lock `tidal-ledger-auth`, so two tabs cannot have those
+origin-wide Web Locks lock `fig-tree-auth`, so two tabs cannot have those
 exchanges in flight at the same time. `verify()` still re-reads `/me` inside the lock
 and fails closed when the issued cookie does not establish a session.
 

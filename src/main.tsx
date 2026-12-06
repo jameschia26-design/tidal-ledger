@@ -710,18 +710,18 @@ function App() {
         </div></main>
       </div>
       {coach && (view.name === 'business' || view.name === 'customers-home' || view.name === 'vendors-home') && (
-        <aside aria-label="Coach tip" style={{ position: 'fixed', right: 12, bottom: 46, width: 320, background: '#fdf6e3', border: '1px solid #8ba387', boxShadow: '0 3px 10px rgba(0,0,0,.25)', font: '12px Tahoma, Verdana, sans-serif', color: '#1c2733', zIndex: 40, pointerEvents: 'none' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'linear-gradient(#4f7a56,#2c4632)', color: '#fff', fontWeight: 700, padding: '3px 6px' }}>
+        <aside aria-label="Coach tip" className="coach-tip">
+          <div className="coach-head">
             <span>Which accounts are affected?</span><span style={{ flex: 1 }} />
             <button type="button" onClick={() => setCoach(false)} aria-label="Close coach tip"
-              title="Close this help tip" style={{ border: '1px solid #dfeade', background: '#dceadb', color: '#1f3325', width: 16, height: 14, lineHeight: '11px', fontSize: 9, padding: 0, pointerEvents: 'auto' }}>✕</button>
+              title="Close this help tip" className="coach-close">✕</button>
           </div>
-          <div style={{ display: 'flex', gap: 8, padding: '8px 8px 6px' }}>
-            <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: '50%', background: '#c98b4b', display: 'grid', placeItems: 'center', fontSize: 12 }}>🍑</span>
-            <p style={{ margin: 0, lineHeight: '17px' }}>When you make General Journal entries, you can use a 2-line entry to show which accounts are affected and if they are increased or decreased by the entry. Use Global Options to change the Line Item Entry Display.</p>
+          <div className="coach-body">
+            <span aria-hidden="true" className="coach-bulb">🍑</span>
+            <p>When you make General Journal entries, you can use a 2-line entry to show which accounts are affected and if they are increased or decreased by the entry. Use Global Options to change the Line Item Entry Display.</p>
           </div>
-          <div style={{ textAlign: 'right', padding: '0 8px 7px' }}>
-            <span style={{ color: '#2c4632', textDecoration: 'underline', cursor: 'default' }} title="Tell me more: the reference opens its help viewer; captured help topics are not wired into this preview">Tell me more…</span>
+          <div className="coach-foot">
+            <span title="Tell me more: the reference opens its help viewer; captured help topics are not wired into this preview">Tell me more…</span>
           </div>
         </aside>
       )}

@@ -72,9 +72,9 @@ Nothing was deployed; these checks used throwaway containers on this machine.
 
 ## Dokploy application (read-only inspection)
 
-The local Dokploy instance already holds a project `Tidal Ledger` and an application
-named `tidal-ledger` with the domain `tidal-ledger.goodsoil.cc` (HTTPS, Let's Encrypt,
-container port 80). Its build type is Dockerfile, its source is Git, and no repository
+The local Dokploy instance already holds a project and application under the old
+product name with the old domain (HTTPS, Let's Encrypt,
+container port 80), to be moved to `fig-tree.goodsoil.cc`. Its build type is Dockerfile, its source is Git, and no repository
 or branch is recorded yet. There is no database service attached to it.
 
 Before an approved deployment this application needs:
