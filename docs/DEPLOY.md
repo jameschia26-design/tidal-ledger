@@ -69,3 +69,23 @@ Tear down with `docker compose down` (add `-v` to drop the local database volume
   keeps password sign-in disabled rather than failing open.
 
 Nothing was deployed; these checks used throwaway containers on this machine.
+
+## Dokploy application (read-only inspection)
+
+The local Dokploy instance already holds a project `Tidal Ledger` and an application
+named `tidal-ledger` with the domain `tidal-ledger.goodsoil.cc` (HTTPS, Let's Encrypt,
+container port 80). Its build type is Dockerfile, its source is Git, and no repository
+or branch is recorded yet. There is no database service attached to it.
+
+Before an approved deployment this application needs:
+
+1. The repository and branch set to the Fig Tree source after an approved push.
+2. A PostgreSQL service reachable from the app (compose file in this repository, or a
+   Dokploy database service) and `SAGE_DATABASE_URL` pointing at it.
+3. `SAGE_ORIGIN=https://<domain>`, a random `SAGE_CSRF_KEY`, and either a mail
+   transport plus sender for emailed codes or `SAGE_PASSWORD_LOGIN=false`.
+4. Google OAuth client values and the exact callback URL added in Google's console.
+5. The container port and domain kept in step; health check path `/healthz`.
+
+None of these were changed; this is a checklist for the approval step, not a record of
+work done.
