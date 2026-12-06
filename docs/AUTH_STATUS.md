@@ -56,3 +56,9 @@ task, not claimed here.
 - Completing the emailed-code step needs access to the account's mailbox, and completing
   Google needs a signed-in Google account; neither was available in this environment.
   Both remain unverified rather than claimed.
+
+- A live login request for the provisioned account completed the full server flow:
+  password accepted (202), the six-digit code was read from Brevo's own delivered-email
+  record, verification returned 200 `signed_in`, and `GET /api/v1/auth/me` returned 200.
+  The browser also reached the verification-code screen with the same account; the final
+  browser entry was not repeated because the per-IP code limit was exhausted by retries.
