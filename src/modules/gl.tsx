@@ -14,7 +14,7 @@ import type { Account, AssemblyBuild, BankTxn, CostCode, DemoBackup, DemoCompany
 
 
 import { FindBox, type PostFilter } from '../ui/common';
-import { advanceDate, useMemorized } from './memorized';
+import { advanceDate, nextJournalRef, useMemorized } from './memorized';
 import { sessionValue } from '../session';
 
 const ACCOUNT_TYPE_LABEL: Record<string, string> = {
@@ -646,7 +646,7 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
     const { errs, parsed } = collect();
     setErrors(errs);
     if (errs.length) return;
-    onSave({ id: draft?.id, key: draft?.key, date, ref: ref || `JE-${entries.length + 1}`, memo: parsed[0].desc, posted: draft?.posted ?? true, void: draft?.void, lines: parsed });
+    onSave({ id: draft?.id, key: draft?.key, date, ref: ref || nextJournalRef(entries), memo: parsed[0].desc, posted: draft?.posted ?? true, void: draft?.void, lines: parsed });
     blank(); setMemoMsg('');
   }
   function memorize() {
@@ -654,8 +654,10 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
     if (errs.length) { setErrors(errs); return; }
     const name = window.prompt('Name this memorized journal', 'Monthly journal');
     if (!name?.trim()) return;
+    // A template holds no document number (the next free one is taken at each run), and no
+    // date either: the form's date only seeds the first scheduled occurrence.
     setMemorized(ls => [...ls, { id: nextDocNo('MEM', ls), name: name.trim(), kind: 'journal', frequency: 'monthly',
-      nextDate: advanceDate(date, 'monthly'), body: { ref: ref.trim(), memo: parsed[0].desc, lines: parsed } }]);
+      nextDate: advanceDate(date, 'monthly'), body: { memo: parsed[0].desc, lines: parsed } }]);
     setErrors([]); setMemoMsg(`Memorized “${name.trim()}” for ${advanceDate(date, 'monthly')}. Template only; nothing posted.`);
   }
 
@@ -708,7 +710,7 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
             </label>
           </div>
           <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6 }}>
-            Reference: <input value={ref} onChange={e => setRef(e.target.value)} placeholder={`JE-${entries.length + 1}`} style={{ ...S.inp, width: 150 }} aria-label="Reference" />
+            Reference: <input value={ref} onChange={e => setRef(e.target.value)} placeholder={nextJournalRef(entries)} style={{ ...S.inp, width: 150 }} aria-label="Reference" />
           </label>
         </div>
         <table className="grid compact" aria-label="Journal entry lines">
