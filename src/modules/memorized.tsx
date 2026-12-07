@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   ACCOUNTS, CUSTOMERS, EMPLOYEES, INVOICES, ITEMS, MEMORIZED, SALES_TAXES, VENDOR_BILLS, VENDORS,
-  docTotal, documentEntry, fmtDate, isActiveSalesRep, taxAmount,
+  docTotal, documentEntry, fmtDate, isActiveSalesRep, nextDocNo, salesDocLists, taxAmount,
 } from '../demo';
 import type { DocLine, Invoice, JLine, Memorized, PostResult, VendorBill } from '../demo';
 import type { MemorizedKind } from '../company';
@@ -45,8 +45,6 @@ export function dueCount(nextDate: string, frequency: Memorized['frequency'], on
   return n;
 }
 
-const nextNo = (prefix: string, list: { id: string }[]) => `${prefix}${String(list.length + 1).padStart(3, '0')}`;
-
 export function MemorizedList({ onPost, onJournal, onClose }: {
   onPost?: (kind: 'invoice' | 'bill', doc: Invoice | VendorBill) => PostResult;
   onJournal?: (e: { date: string; ref: string; memo: string; posted: boolean; lines: JLine[] }) => void;
@@ -87,7 +85,7 @@ export function MemorizedList({ onPost, onJournal, onClose }: {
       if (b.taxCode && !taxRec) { setMsg(`${m.name}: sales tax ${b.taxCode} is no longer in this company, so nothing was posted.`); setBad(true); return; }
       if (b.rep && !EMPLOYEES.some(e => e.id === b.rep && isActiveSalesRep(e))) { setMsg(`${m.name}: sales rep ${b.rep} is no longer active, so nothing was posted.`); setBad(true); return; }
       const net = docTotal(b.lines);
-      const doc: InvoiceDoc = { id: nextNo('INV', invoices), customer: b.customer, date, quote: '', tax: taxRec ? taxAmount(net, taxRec.rate) : 0, taxCode: taxRec?.id, lines: b.lines,
+      const doc: InvoiceDoc = { id: nextDocNo('INV', invoices, ...salesDocLists()), customer: b.customer, date, quote: '', tax: taxRec ? taxAmount(net, taxRec.rate) : 0, taxCode: taxRec?.id, lines: b.lines,
         terms: b.terms, shipTo: b.shipTo, rep: b.rep, po: b.po };
       const out = onPost?.('invoice', doc);
       if (!out?.ok) { setMsg(`${m.name}: could not run. ${out?.reason ?? 'No posting path is open.'}`); setBad(true); return; }
@@ -100,7 +98,7 @@ export function MemorizedList({ onPost, onJournal, onClose }: {
       if (b.lines.some(l => !ITEMS.some(i => i.id === l.item))) { setMsg(`${m.name}: an item on the template no longer exists.`); setBad(true); return; }
       const total = docTotal(b.lines);
       const discount = Number(b.discount) || 0;
-      const doc: VendorBill = { id: nextNo('BILL', bills), vendor: b.vendor, invoiceNo: b.invoiceNo || `MEM-${m.id}`, date, amount: Math.max(0, total - discount), lines: b.lines };
+      const doc: VendorBill = { id: nextDocNo('BILL', bills), vendor: b.vendor, invoiceNo: b.invoiceNo || `MEM-${m.id}`, date, amount: Math.max(0, total - discount), lines: b.lines };
       const out = onPost?.('bill', doc);
       if (!out?.ok) { setMsg(`${m.name}: could not run. ${out?.reason ?? 'No posting path is open.'}`); setBad(true); return; }
       setBills(ls => [...ls, doc]);

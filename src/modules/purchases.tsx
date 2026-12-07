@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
-import { ACCOUNTS, CREDIT_MEMOS, GOODS_RECEIPTS, JOBS, PURCHASE_ORDERS, VENDOR_BILLS, VENDOR_DETAILS, VENDOR_PAYMENTS, VENDOR_CREDIT_MEMOS, VENDORS, ITEMS, addDays, billBalance, billListCsv, creditApplyAmount, creditMemoApplied, docTotal, documentEntryFor, download, fmtDate, goodsReceiptListCsv, paymentListCsv, poListCsv, vendorCreditMemoListCsv, vendorCreditMemoTotal } from '../demo';
+import { ACCOUNTS, CREDIT_MEMOS, GOODS_RECEIPTS, JOBS, PURCHASE_ORDERS, VENDOR_BILLS, VENDOR_DETAILS, VENDOR_PAYMENTS, VENDOR_CREDIT_MEMOS, VENDORS, ITEMS, addDays, billBalance, billListCsv, creditApplyAmount, creditMemoApplied, docTotal, documentEntryFor, nextDocNo, download, fmtDate, goodsReceiptListCsv, paymentListCsv, poListCsv, vendorCreditMemoListCsv, vendorCreditMemoTotal } from '../demo';
 import type { DocLine, GoodsReceipt, JEntry, PostResult, PurchaseOrder, SalesPurchDocs, VendorBill, VendorCreditMemo, VendorPayment } from '../demo';
 import { VendorLedgerView } from './ar';
 import { LineDraft, LineEditor, blankDocLine, docLinesOf, postText } from './sales';
@@ -24,7 +24,7 @@ export function PurchaseWorkspace({ initialTab, onPost, entries, onOpenEntry, on
   function receivedFor(poId: string, item: string) { return grs.filter(g => g.po === poId).flatMap(g => g.lines).filter(l => l.item === item).reduce((n, l) => n + l.qty, 0); }
   function convertPo(po: PurchaseOrder) {
     if (bills.some(b => b.po === po.id)) { setTab('Vendor Bills'); return; }
-    const id = `BILL${String(bills.length + 1).padStart(3, '0')}`;
+    const id = nextDocNo('BILL', bills);
     const lines = po.lines.map(l => ({ ...l }));
     const doc = { id, vendor: po.vendor, invoiceNo: `PO-${po.id}`, date: '2026-12-05', amount: docTotal(lines), po: po.id, lines };
     setBills(ls => [...ls, doc]);
@@ -120,7 +120,7 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
     setClosePo(false); setDropShip(false); setLines([blankRcv()]); setErrs([]); setWarn('');
   }
   function save() {
-    const e: string[] = []; const id = number.trim() || `PO${String(pos.length + 1).padStart(3, '0')}`;
+    const e: string[] = []; const id = number.trim() || nextDocNo('PO', pos);
     if (pos.some(p => p.id === id)) e.push(`Purchase order ${id} already exists.`);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(goodThru)) e.push('Good thru must be YYYY-MM-DD.');
@@ -397,7 +397,7 @@ function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, on
     });
     if (!out.length && !e.length) e.push('Enter a quantity on at least one line.');
     setErrs(e); if (e.length) { setWarn(''); return; }
-    onAdd({ id: `GR${String(grs.length + 1).padStart(3, '0')}`, po, date, lines: out });
+    onAdd({ id: nextDocNo('GR', grs), po, date, lines: out });
     setWarn(`Receipt recorded${over ? ' within 10% of the remaining quantity' : ''}. Session only; nothing posts and inventory does not change.`);
     setInvoiceNo(''); setLines(target ? [blankRcv()] : [blankRcv()]); setPaid('0');
   }
@@ -550,7 +550,7 @@ function VendorBillList({ bills, payments, onAdd }: { bills: VendorBill[]; payme
   const shown = bills.filter(b => !find || `${b.id} ${b.vendor} ${b.invoiceNo}`.toLowerCase().includes(find.toLowerCase()));
   function save() {
     const parsed = docLinesOf(lines); const e = [...parsed.errs]; if (!invoiceNo.trim()) e.push('Vendor invoice number is required.');
-    const id = `BILL${String(bills.length + 1).padStart(3, '0')}`;
+    const id = nextDocNo('BILL', bills);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.');
     const total = docTotal(parsed.lines), disc = Number(discount || 0);
     if (!Number.isFinite(disc) || disc < 0) e.push('Discount must be zero or more.'); else if (disc - total > .004) e.push('Discount must not exceed the line total.');
@@ -562,7 +562,7 @@ function VendorBillList({ bills, payments, onAdd }: { bills: VendorBill[]; payme
     const parsed = docLinesOf(lines); const e = [...parsed.errs]; if (e.length) { setErrs(e); return; }
     const name = window.prompt('Name this memorized bill', 'Monthly bill');
     if (!name?.trim()) return;
-    setMemorized(ls => [...ls, { id: `MEM${String(ls.length + 1).padStart(3, '0')}`, name: name.trim(), kind: 'bill', frequency: 'monthly', nextDate: advanceDate(date, 'monthly'), body: { vendor, invoiceNo: invoiceNo.trim(), discount: Number(discount) || 0, lines: parsed.lines } }]);
+    setMemorized(ls => [...ls, { id: nextDocNo('MEM', ls), name: name.trim(), kind: 'bill', frequency: 'monthly', nextDate: advanceDate(date, 'monthly'), body: { vendor, invoiceNo: invoiceNo.trim(), discount: Number(discount) || 0, lines: parsed.lines } }]);
     setErrs([]); setMemoMsg(`Memorized “${name.trim()}” for ${advanceDate(date, 'monthly')}. Template only; nothing posted.`);
   }
   return <div>
@@ -589,7 +589,7 @@ function PayBillList({ payments, bills, onAdd }: { payments: VendorPayment[]; bi
   function save() { const e: string[] = []; if (!open.length) e.push('No open bills for this vendor.'); if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.');
     open.forEach(b => { const due = billBalance(b, payments), a = Number(amounts[b.id] || 0), d = Number(discounts[b.id] || 0); if (!Number.isFinite(a) || a < 0 || !Number.isFinite(d) || d < 0) e.push(`Payment and discount for ${b.id} must be zero or more.`); else if (a + d - due > .004) e.push(`Payment plus discount exceeds ${due.toFixed(2)} due on ${b.id}.`); });
     if (total <= 0) e.push('Enter a payment or discount against at least one bill.'); setErrs(e); if (e.length) return;
-    const applyId = `PAY${String(payments.length + 1).padStart(3, '0')}`; open.forEach(b => { const a = Number(amounts[b.id] || 0), d = Number(discounts[b.id] || 0); if (a + d > 0) onAdd({ id: `${applyId}-${b.id}`, vendor, bill: b.id, date, amount: a + d, applyId }); }); setAmounts({}); setDiscounts({}); setErrs([]);
+    const applyId = nextDocNo('PAY', payments); open.forEach(b => { const a = Number(amounts[b.id] || 0), d = Number(discounts[b.id] || 0); if (a + d > 0) onAdd({ id: `${applyId}-${b.id}`, vendor, bill: b.id, date, amount: a + d, applyId }); }); setAmounts({}); setDiscounts({}); setErrs([]);
   }
   const shown = payments.filter(p => !find || `${p.id} ${p.vendor} ${p.bill}`.toLowerCase().includes(find.toLowerCase()));
   function payAll() { setAmounts(Object.fromEntries(open.map(b => [b.id, billBalance(b, payments).toFixed(2)]))); }
@@ -608,7 +608,7 @@ function ApplyPaymentPane({ bills, payments, onAdd }: { bills: VendorBill[]; pay
   function applyAll() { setAmounts(Object.fromEntries(open.map(b => [b.id, billBalance(b, payments).toFixed(2)]))); }
   function save() { const e: string[] = []; if (!open.length) e.push('No open bills for this vendor in this session.'); if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.'); let sum = 0;
     open.forEach(b => { const a = amounts[b.id] === undefined || amounts[b.id] === '' ? 0 : Number(amounts[b.id]), due = billBalance(b, payments); if (!Number.isFinite(a) || a < 0) e.push(`Amount for ${b.id} must be zero or more.`); else if (a - due > .004) e.push(`Over-apply on ${b.id}: ${due.toFixed(2)} is due.`); else sum += a; });
-    if (sum <= 0) e.push('Enter an amount against at least one bill.'); setErrs(e); if (e.length) { setSaved(''); return; } const applyId = `PA${String(payments.length + 1).padStart(3, '0')}`;
+    if (sum <= 0) e.push('Enter an amount against at least one bill.'); setErrs(e); if (e.length) { setSaved(''); return; } const applyId = nextDocNo('PA', payments);
     open.forEach(b => { const a = Number(amounts[b.id] || 0); if (a > .004) onAdd({ id: `${applyId}-${b.id}`, vendor, bill: b.id, date, amount: a, applyId }); }); setAmounts({}); setErrs([]); setSaved(`Applied ${sum.toFixed(2)} as ${applyId}. Session only; nothing posts.`);
   }
   return <div>{errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}{saved && <p className="ok" role="status">{saved}</p>}
@@ -680,7 +680,7 @@ function VendorCreditPane({ credits, bills, payments, entries, onOpenEntry, onAd
     if (total - 0.004 <= 0) e.push('Credit total must be more than zero.');
     setErrs(e);
     if (e.length) return;
-    const id = `VCM${String(credits.length + 1).padStart(3, '0')}`;
+    const id = nextDocNo('VCM', credits);
     const memo: VendorCreditMemo = {
       id, vendor, date, creditNo: id, reason: reason.trim() || undefined,
       lines: parsed.lines, appliedTo: applied > 0 && target ? target.id : undefined,
@@ -713,7 +713,7 @@ function VendorCreditPane({ credits, bills, payments, entries, onOpenEntry, onAd
           </label>
           <label className="fld"><span>Remit to</span><input value={`${vName}${vd?.address ? `, ${vd.address}` : ''}`} readOnly title="Remit to comes from the vendor record; read-only here" /></label>
           <label className="fld"><span>Date</span><input type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} /></label>
-          <label className="fld"><span>Credit No.</span><input value={`VCM${String(credits.length + 1).padStart(3, '0')}`} readOnly /></label>
+          <label className="fld"><span>Credit No.</span><input value={nextDocNo('VCM', credits)} readOnly /></label>
           <label className="fld"><span>Terms</span>
             <select value={terms} onChange={e => setTerms(e.target.value)}>{['Net 30', 'Net 15', '2% 10 Net 30', 'Due on receipt'].map(t => <option key={t}>{t}</option>)}</select>
           </label>

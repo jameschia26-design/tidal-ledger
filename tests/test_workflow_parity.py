@@ -619,12 +619,12 @@ class WorkflowParity(unittest.TestCase):
         page.get_by_role('button', name='Record split receipt').click()
         page.wait_for_timeout(300)
         message = page.get_by_role('status').first.inner_text()
-        self.assertIn('Applied 20.00 as A002 across 1 invoice(s). Posted to the general journal.', message)
+        self.assertIn('Applied 20.00 as A001 across 1 invoice(s). Posted to the general journal.', message)
         self.assertNotIn('failed', message)
         page.get_by_role('button', name='Tasks', exact=True).click()
         page.get_by_role('menuitem', name='General Journal Entry…', exact=True).click()
         page.wait_for_timeout(400)
-        self.assertIn('A002-INV001', page.locator('.workarea').inner_text())
+        self.assertIn('A001-INV001', page.locator('.workarea').inner_text())
         page.close()
 
     def test_weekly_timesheet_matches_p81(self):
