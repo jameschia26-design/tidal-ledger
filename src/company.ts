@@ -65,6 +65,9 @@ export type CompanyMemorized = {
 
 export type CompanyFixedAsset = {
   id: string; description: string; cls: string; dateAcquired: string;
+  // A stable identity the register assigns once and never changes, so editing the ID
+  // cannot move or re-post the months already depreciated in the journal.
+  assetKey?: string;
   cost: number; salvage: number; lifeMonths: number; method: 'Straight-line';
   assetAccount: string; accumDepAccount: string; expenseAccount: string;
   accumulated: number; inactive?: boolean;
