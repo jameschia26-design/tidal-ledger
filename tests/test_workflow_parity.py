@@ -704,7 +704,7 @@ class WorkflowParity(unittest.TestCase):
         for label in ('Maintain Company Information', 'Cancel', 'OK', 'Help', 'Company Name',
                       'Address', 'City', 'ST', 'Zip', 'Country', 'Telephone', 'Fax',
                       'State Employer ID', 'State Unemployment ID', 'Web Site', 'E-mail',
-                      'Fed Employer ID', 'Form of Business',
+                      'Fed Employer ID', 'Form of Business',  # 'Directory' dropped: removed under card 236
                       'Posting Method', 'Accounting Method', 'Direct Deposit',
                       'Peachtree Managed Payroll'):
             self.assertIn(label, norm(text))
