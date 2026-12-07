@@ -79,7 +79,7 @@ class WorkflowParity(unittest.TestCase):
         page = self.demo()
         page.get_by_role('button', name='Tasks', exact=True).click()
         tasks = page.locator('.menu').first.inner_text()
-        for entry in ('Quotes/Sales Orders/Proposals', 'Sales/Invoicing', 'Receipts', 'Select for Deposit',
+        for entry in ('Quotes & Sales Orders', 'Sales/Invoicing', 'Receipts', 'Select for Deposit',
                       'Purchase Orders', 'Purchases/Receive Inventory', 'Bills', 'Write Checks',
                       'Account Register', 'General Journal Entry', 'Account Reconciliation', 'Void Checks'):
             self.assertIn(entry, norm(tasks))
@@ -89,8 +89,9 @@ class WorkflowParity(unittest.TestCase):
         # under board card 262, so no empty group is left behind.
         self.assertEqual(page.locator('.menu[role="menu"] > li[role="separator"]').count(), 4,
                          'Tasks menu must keep four group separators after the Letters removal')
-        # Deliberate removal (board card 230): Shipments is gone from this build.
+        # Deliberate removal (board cards 230, 254): Shipments and Proposals are gone.
         self.assertNotIn('Shipments', norm(tasks))
+        self.assertNotIn('Proposals', norm(tasks))
         page.keyboard.press('Escape')
         page.get_by_role('button', name='Maintain', exact=True).click()
         maintain = page.locator('.menu').first.inner_text()
@@ -102,7 +103,7 @@ class WorkflowParity(unittest.TestCase):
         page.keyboard.press('Escape')
         page.get_by_role('button', name='Reports & Forms', exact=True).click()
         rf = page.locator('.menu').first.inner_text()
-        for entry in ('Forms', 'Report Groups', 'Report Styles'):  # card 231 removed Crystal Report Designer
+        for entry in ('Forms', 'Report Groups'):  # cards 231/257 removed Crystal Report Designer and the three deferred reports
             self.assertIn(entry, norm(rf))
         page.keyboard.press('Escape')
         page.get_by_role('button', name='Options', exact=True).click()
@@ -176,7 +177,7 @@ class WorkflowParity(unittest.TestCase):
             'At or above minimum stock', 'And set order quantity to:',
             'Greater of reorder quantity and quantity needed to bring to minimum',
             'Bring quantity up to minimum stock', 'Reorder quantity',
-            'Quantity needed to fill SOs and accepted Proposals only',
+            'Quantity needed to fill SOs only',
         ], 'select for purchase orders')
         page.close()
 
@@ -592,10 +593,11 @@ class WorkflowParity(unittest.TestCase):
         menu = norm(page.locator('.menu').first.inner_text())
         expected = ['Forms', 'Accounts Receivable', 'Accounts Payable', 'Payroll', 'General Ledger',
                     'Financial Statements', 'Inventory', 'Jobs', 'Account Reconciliation',
-                    'Time/Expense', 'Company', 'Crystal Reports', 'Internal Accounting Review',
-                    'Daily Register', 'Report Groups', 'Report Styles']
-        # Deliberate removal (board card 231): no Crystal Report Designer entry.
-        self.assertNotIn('Crystal Report Designer', menu)
+                    'Time/Expense', 'Company', 'Crystal Reports', 'Report Groups']
+        # Deliberate removals: card 231 removed Crystal Report Designer; card 257 hid
+        # Internal Accounting Review, Daily Register and Report Styles until built.
+        for gone in ('Crystal Report Designer', 'Internal Accounting Review', 'Daily Register', 'Report Styles'):
+            self.assertNotIn(gone, menu)
         positions = [menu.index(label) for label in expected]
         self.assertEqual(positions, sorted(positions), f'menu order drifted: {menu!r}')
         page.get_by_role('menuitem', name='Report Groups…', exact=True).click()
@@ -645,7 +647,7 @@ class WorkflowParity(unittest.TestCase):
         text = page.locator('.workarea').inner_text()
         for label in ('Form Types', 'Customer Statements', 'Employee Labels and Letters',
                       'Purchase Orders', 'Receipts and Deposits', 'Sales Orders',
-                      'Proposals, and Quotes', 'Tax Forms', 'Vendor Labels and Letters',
+                      'Sales Orders and Quotes', 'Tax Forms', 'Vendor Labels and Letters',
                       'New Letter Template', 'Forms', 'Description', 'Close', 'Delete', 'Copy', 'Help'):
             self.assertIn(label, norm(text))
         page.get_by_role('button', name='Vendor Labels and Letters').click()
@@ -809,7 +811,7 @@ class WorkflowParity(unittest.TestCase):
 
     def test_customer_home_tiles_open_their_own_windows(self):
         cases = (('Sales Taxes', 'Set Up Sales Taxes'), ('Time and Expense Tickets', 'Time Ticket'), ('Finance Charges', 'Finance'),
-                 ('Quotes and Proposals', 'Quotes'), ('Sales Orders', 'Sales Orders'), ('Sales Invoices', 'Sales Invoices'))
+                 ('Quotes', 'Quotes'), ('Sales Orders', 'Sales Orders'), ('Sales Invoices', 'Sales Invoices'))
         page = self.demo()
         page.get_by_role('button', name='Customers & Sales').first.click()
         page.wait_for_timeout(200)

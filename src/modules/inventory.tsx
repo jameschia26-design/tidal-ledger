@@ -567,7 +567,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
               <div>Minimum Stock:</div>
               <input style={{ ...S.inp, width: '100%', textAlign: 'right' }} defaultValue="0.00" aria-label="Minimum stock" />
             </div>
-            <Qty label="Qty on SOs/Proposals:" value="0.0000" />
+            <Qty label="Qty on SOs:" value="0.0000" />
             <Qty label="Qty on POs:" value="0.0000" />
             <div style={{ textAlign: 'right' }}>
               <div>Reorder Quantity:</div>

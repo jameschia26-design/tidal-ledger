@@ -163,7 +163,7 @@ export function SelectForPurchaseOrders({ onClose }: { onClose?: () => void } = 
                 <div />
                 <Radio group="po-order-qty" value="reorder" checked={orderQty === 'reorder'} onChange={setOrderQty} wrap>Reorder quantity</Radio>
                 <div />
-                <Radio group="po-order-qty" value="fill" checked={orderQty === 'fill'} onChange={setOrderQty} wrap>Quantity needed to fill SOs and accepted Proposals only</Radio>
+                <Radio group="po-order-qty" value="fill" checked={orderQty === 'fill'} onChange={setOrderQty} wrap>Quantity needed to fill SOs only</Radio>
               </div>
             </div>
           </Group>

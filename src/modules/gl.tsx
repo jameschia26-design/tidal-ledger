@@ -759,7 +759,7 @@ const FORM_TYPES = [
   'Invoices and Packing Slips', 'Checks', 'Payroll Checks', '-----',
   'Credit Memos', 'Customer Labels and Letters', 'Customer Statements',
   'Employee Labels and Letters', 'Purchase Orders', 'Receipts and Deposits',
-  'Sales Orders, Proposals, and Quotes', 'Tax Forms', 'Vendor Labels and Letters',
+  'Sales Orders and Quotes', 'Tax Forms', 'Vendor Labels and Letters',
 ];
 const FORM_CATALOG: Record<string, { name: string; desc: string }[]> = {
   'Invoices and Packing Slips': [
@@ -813,9 +813,8 @@ const FORM_CATALOG: Record<string, { name: string; desc: string }[]> = {
     { name: 'Packing Slip - Laser', desc: 'Packing slip for a shipment on plain laser paper.' },
     { name: 'Picking Ticket - Laser', desc: 'Warehouse picking ticket on plain laser paper.' },
   ],
-  'Sales Orders, Proposals, and Quotes': [
+  'Sales Orders and Quotes': [
     { name: 'Quote - Laser', desc: 'Customer quote on plain laser paper.' },
-    { name: 'Proposal - Laser', desc: 'Customer proposal on plain laser paper.' },
   ],
   'Tax Forms': [
     { name: '1099-NEC Copy B', desc: 'Recipient copy of the annual 1099-NEC.' },

@@ -312,7 +312,6 @@ function App() {
           { label: 'Customers', go: () => go({ name: 'customers' }) },
           { label: 'Contacts', go: () => go({ name: 'customers' }) },
           { label: 'Quotes', go: () => go({ name: 'sales', tab: 'Quotes' }) },
-          { label: 'Proposals', go: () => go({ name: 'sales' }) },
           { label: 'Sales Orders', go: () => go({ name: 'sales', tab: 'Sales Orders' }) },
           { label: 'Sales Invoices', go: () => go({ name: 'sales', tab: 'Sales Invoices' }) },
           { label: 'Receipts', go: () => go({ name: 'sales', tab: 'Receive Money' }) },
@@ -388,10 +387,9 @@ function App() {
     },
     {
       label: 'Tasks', items: [
-        { label: 'Quotes/Sales Orders/Proposals', sub: [
+        { label: 'Quotes & Sales Orders', sub: [
           { label: 'Quotes…', go: () => go({ name: 'sales', tab: 'Quotes' }) },
           { label: 'Sales Orders…', go: () => go({ name: 'sales' }) },
-          { label: 'Proposals…', hint: 'Proposals are not modelled' },
         ] },
         { label: 'Sales/Invoicing…', go: () => go({ name: 'sales', tab: 'Sales Invoices' }) },
         { label: 'Receipts…', go: () => go({ name: 'sales', tab: 'Receive Money' }) },
@@ -431,14 +429,9 @@ function App() {
     },
     {
       label: 'Analysis', items: [
+        // Cash Flow Manager is implemented; the other Analysis entries are deferred
+        // until after workflow parity and are hidden rather than shown disabled.
         { label: 'Cash Flow Manager…', go: () => go({ name: 'cash-flow' }) },
-        { label: 'Collection Manager…', hint: 'Collections analysis is not modelled in this preview' },
-        { label: 'Payment Manager…', hint: 'Payments analysis is not modelled in this preview' },
-        { label: 'Financial Manager…', hint: 'Financial analysis is not modelled in this preview' },
-        { label: 'Business Analytics', sub: [
-          { label: 'Business Analytics…', hint: 'Analytics charts are not modelled in this preview' },
-        ] },
-        { label: 'About This Preview', go: () => go({ name: 'about' }) },
       ],
     },
     {
@@ -480,10 +473,7 @@ function App() {
           label: (g.name === 'Job Reports' ? 'Jobs' : g.name === 'Time/Expense Reports' ? 'Time/Expense' : g.name === 'Company Reports' ? 'Company' : g.name) + '…',
           go: () => go({ name: 'selector', group: g.name, report: (g.reports.find(r => r.run) ?? g.reports[0])?.name ?? '' }),
         })),
-        { label: 'Internal Accounting Review…', hint: 'Review worksheet is not modelled' },
-        { label: 'Daily Register…', hint: 'Daily register is not modelled' },
         { label: 'Report Groups…', go: () => go({ name: 'selector', group: 'Report Groups', report: '' }) },
-        { label: 'Report Styles…', hint: 'Report styles are not modelled' },
       ],
     },
     {
@@ -603,7 +593,7 @@ function App() {
               { label: 'Customers', row: 0, onGo: () => go({ name: 'customers' }) },
               { label: 'Jobs', row: 0, onGo: () => go({ name: 'jobs' }) },
               { label: 'Sales Taxes', row: 0, onGo: () => go({ name: 'sales-taxes' }) },
-              { label: 'Quotes and Proposals', row: 1, onGo: () => go({ name: 'sales', tab: 'Quotes' }) },
+              { label: 'Quotes', row: 1, onGo: () => go({ name: 'sales', tab: 'Quotes' }) },
               { label: 'Time and Expense Tickets', row: 1, onGo: () => go({ name: 'jobs', tab: 'Tickets' }) },
               { label: 'Sales Orders', row: 2, onGo: () => go({ name: 'sales', tab: 'Sales Orders' }) },
               { label: 'Sales Invoices', row: 3, onGo: () => go({ name: 'sales', tab: 'Sales Invoices' }) },
