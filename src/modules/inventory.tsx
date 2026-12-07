@@ -9,6 +9,7 @@ import {
 } from '../demo';
 import type { AssemblyBuild, Item, SerialEntry, StockAdjustment } from '../demo';
 import { FindBox } from '../ui/common';
+import { useCompanyDefaults } from '../defaults';
 
 /* ---------- captured chrome (inline: this file owns no stylesheet) ---------- */
 
@@ -74,6 +75,7 @@ function Win({ title, bar, foot, children }: {
 /* ---------- module task tabs ---------- */
 
 export function ItemWorkspace({ initialTab }: { initialTab?: string } = {}) {
+  const [companyDefaults] = useCompanyDefaults();
   const [tab, setTab] = useState(initialTab ?? 'Item List');
   const [items, setItems] = useState<Item[]>(ITEMS);
   const [adjustments, setAdjustments] = useState<StockAdjustment[]>([]);
@@ -118,7 +120,8 @@ export function ItemWorkspace({ initialTab }: { initialTab?: string } = {}) {
               {shown.length === 0 && <tr><td colSpan={8}>No inventory items match. Clear the Find box or add a new item.</td></tr>}
             </tbody>
           </table>
-          {(draft || item) ? <ItemMaintain key={draft ? 'new' : item!.id} item={draft ? { id: '', desc: '', cls: 'Stock', price: 0, cost: 0, onHand: 0, reorder: 0, inactive: false } : item!}
+          {(draft || item) ? <ItemMaintain key={draft ? 'new' : item!.id} item={draft ? { id: '', desc: '', cls: companyDefaults.items.defaultClass || 'Stock', price: 0, cost: 0, onHand: 0, reorder: 0, inactive: false } : item!}
+            defaults={companyDefaults}
             isNew={draft} existingIds={items.map(i => i.id)} onSave={save}
             onNew={() => setDraft(true)}
             onPrev={idx > 0 ? () => { setSel(items[idx - 1].id); setDraft(false); } : undefined}
@@ -439,8 +442,8 @@ function Qty({ label, value }: { label: string; value: string }) {
 }
 
 
-export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext, onNew }: {
-  item: Item; isNew: boolean; existingIds: string[]; onSave: (p: Item, isNew: boolean, previousId?: string) => void;
+export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext, onNew, defaults }: {
+  item: Item; isNew: boolean; existingIds: string[]; onSave: (p: Item, isNew: boolean, previousId?: string) => void; defaults?: import('../company').CompanyDefaults;
   onPrev?: () => void; onNext?: () => void; onNew?: () => void;
 }) {
   const [tab, setTab] = useState('General');
@@ -456,10 +459,11 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
   const [inactive, setInactive] = useState(item.inactive);
   const [commission, setCommission] = useState(Boolean(item.commission));
   const [level, setLevel] = useState(PRICE_LEVELS[0]);
-  const [method, setMethod] = useState(COST_METHODS[0]);
-  const [glSales, setGlSales] = useState('');
-  const [glInv, setGlInv] = useState('');
-  const [glCogs, setGlCogs] = useState('');
+  const classDefault = isNew ? defaults?.items.gl[item.cls] : undefined;
+  const [method, setMethod] = useState(classDefault?.costing || COST_METHODS[0]);
+  const [glSales, setGlSales] = useState(classDefault?.sales ?? '');
+  const [glInv, setGlInv] = useState(classDefault?.inventory ?? '');
+  const [glCogs, setGlCogs] = useState(classDefault?.cogs ?? '');
   const [taxType, setTaxType] = useState('1');
   const [vendor, setVendor] = useState('');
   const [buyer, setBuyer] = useState('');

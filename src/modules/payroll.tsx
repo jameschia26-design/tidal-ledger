@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ACCOUNTS, EMPLOYEES, PAY_CHECKS, SEEDED, download, employeeCsv, fmtDate, isSalesRep, payCheckCsv, repUsage, setEmployeeRecords } from '../demo';
 import type { Employee, PayCheck } from '../demo';
 import { FindBox } from '../ui/common';
+import { useCompanyDefaults } from '../defaults';
 
 /* Fig Tree default hourly pay levels are Regular and Overtime; additional named
    types are synthetic here. Withholding is entered by hand: no tax tables. */
@@ -118,6 +119,7 @@ export function EmployeeWorkspace({ initialTab, onReports }: { initialTab?: stri
 
 export function EmployeeList({ employees, sel, onSelect, onSave, onReport, filter = 'Employees' }: { employees: Employee[]; sel: string; onSelect: (id: string) => void; onSave: (p: Employee, isNew: boolean) => void; onReport?: (name: string) => void; filter?: 'Employees' | 'Sales Reps' }) {
   const [find, setFind] = useState('');
+  const [companyDefaults] = useCompanyDefaults();
   const [draft, setDraft] = useState(false);
   const reps = filter === 'Sales Reps';
   const pool = reps ? employees.filter(isSalesRep) : employees;
@@ -150,7 +152,7 @@ export function EmployeeList({ employees, sel, onSelect, onSave, onReport, filte
       </div>
       <p className="muted">Double-click a row to open it, as in the reference list. Records stay on this screen only.</p>
       <h2 className="h2">{draft ? (reps ? 'New Sales Rep' : 'New Employee') : `${reps ? 'Sales Rep' : 'Employee'}: ${emp?.id ?? '—'}`}</h2>
-      {emp || draft ? <EmployeeMaintain key={draft ? 'new' : emp.id} emp={draft ? { id: '', name: '', payMethod: 'Hourly', frequency: 'Weekly', rate: 0, phone: '', kind: reps ? 'Sales Rep' : 'Employee' } : emp} isNew={draft} existingIds={employees.map(e => e.id)} onSave={(p, isNew) => { onSave(p, isNew); setDraft(false); }}
+      {emp || draft ? <EmployeeMaintain key={draft ? 'new' : emp.id} emp={draft ? { id: '', name: '', payMethod: companyDefaults.employees.payMethod || 'Hourly', frequency: companyDefaults.employees.payFrequency || 'Weekly', rate: 0, phone: '', kind: reps ? 'Sales Rep' : 'Employee' } : emp} isNew={draft} existingIds={employees.map(e => e.id)} onSave={(p, isNew) => { onSave(p, isNew); setDraft(false); }}
         onNew={() => setDraft(true)} onReport={onReport}
         onPrev={!draft && idx > 0 ? () => onSelect(pool[idx - 1].id) : undefined}
         onNext={!draft && idx >= 0 && idx < pool.length - 1 ? () => onSelect(pool[idx + 1].id) : undefined} /> : <p className="muted">No employee records in this demo.</p>}

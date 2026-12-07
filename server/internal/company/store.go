@@ -163,6 +163,7 @@ type Doc struct {
 	VendorCreditMemos []VendorCreditMemo `json:"vendorCreditMemos,omitempty"`
 	Entries           []Entry            `json:"entries"`
 	Balances          string             `json:"balances,omitempty"`
+	Defaults          json.RawMessage    `json:"defaults,omitempty"`
 	// Records holds the sales and purchase documents (quotes, orders, invoices,
 	// receipts, bills, payments), each a JSON array the browser owns. Applied
 	// credits live on the invoice or bill, so they only restore from here.
@@ -208,6 +209,7 @@ type RecordsDoc struct {
 	VendorCreditMemos *[]VendorCreditMemo        `json:"vendorCreditMemos"`
 	Entries           *[]Entry                   `json:"entries"`
 	Records           map[string]json.RawMessage `json:"records"`
+	Defaults          *json.RawMessage           `json:"defaults"`
 }
 
 func applyRecords(doc *Doc, in RecordsDoc) {
@@ -228,6 +230,9 @@ func applyRecords(doc *Doc, in RecordsDoc) {
 	}
 	if in.Entries != nil {
 		doc.Entries = *in.Entries
+	}
+	if in.Defaults != nil {
+		doc.Defaults = append(json.RawMessage(nil), (*in.Defaults)...)
 	}
 	if len(in.Records) > 0 && doc.Records == nil {
 		doc.Records = map[string]json.RawMessage{}
@@ -320,6 +325,12 @@ func validate(doc Doc) error {
 	}
 	if err := validateRecords(doc.Records); err != nil {
 		return err
+	}
+	if len(doc.Defaults) > 0 {
+		text := strings.TrimSpace(string(doc.Defaults))
+		if len(text) == 0 || text[0] != '{' || !json.Valid(doc.Defaults) {
+			return errors.New("defaults must be a JSON object")
+		}
 	}
 	raw, err := json.Marshal(doc)
 	if err != nil {
@@ -495,6 +506,11 @@ func (s *PG) Merge(ctx context.Context, owner, id string, incoming Doc) (Doc, Me
 // for entries created in the browser.
 func merge(existing *Doc, incoming Doc) MergeStats {
 	var st MergeStats
+	// Defaults are company settings, not records: an import fills them only when
+	// the company has never saved any, so a re-import cannot overwrite local edits.
+	if len(existing.Defaults) == 0 && len(incoming.Defaults) > 0 {
+		existing.Defaults = append(json.RawMessage(nil), incoming.Defaults...)
+	}
 	accountIDs := map[string]bool{}
 	for _, a := range existing.Accounts {
 		accountIDs[strings.ToUpper(strings.TrimSpace(a.ID))] = true

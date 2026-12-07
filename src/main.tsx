@@ -21,11 +21,13 @@ import { FinanceChargeDialog, VoidExistingChecks } from './modules/finance-dialo
 import { WeeklyTimesheetWindow } from './modules/timesheet';
 import { SelectForPurchaseOrders } from './modules/po-filter';
 import { CashFlowManager } from './modules/cash-flow';
+import { VendorDefaultsDialog, EmployeeDefaultsDialog, InventoryDefaultsDialog, JobDefaultsDialog, StatementDefaultsDialog, GLDefaultsDialog } from './modules/defaults';
+import { DEFAULTS_KEY, demoDefaults, emptyDefaults } from './defaults';
 import { NewCompanyDialog } from './NewCompany';
 import { ImportCompanyDialog } from './ImportCompany';
 import { createCompany as saveCompany, getCompany, saveRecords } from './company';
-import type { CompanyDoc, CompanyInfo } from './company';
-import { PERSISTED_KEYS, clearSessionState, notifyRecordsChanged, onRecordsChanged, sessionSnapshot, setBeforeClear, setPersisting, setSessionValue } from './session';
+import type { CompanyDefaults, CompanyDoc, CompanyInfo } from './company';
+import { PERSISTED_KEYS, clearSessionState, notifyRecordsChanged, onRecordsChanged, sessionSnapshot, sessionValue, setBeforeClear, setPersisting, setSessionValue } from './session';
 import { readPtb } from './ptb';
 
 type MenuItem = { label: string; hint?: string; go?: () => void; sub?: MenuItem[]; sep?: boolean };
@@ -37,7 +39,8 @@ type View =
   | { name: 'inventory' } | { name: 'items'; tab?: string } | { name: 'jobs'; tab?: string }
   | { name: 'payroll'; tab?: string } | { name: 'banking'; tab?: string } | { name: 'company'; tab?: string }
   | { name: 'chart' } | { name: 'journal'; ref?: string }
-  | { name: 'customer-defaults' }
+  | { name: 'customer-defaults' } | { name: 'vendor-defaults' } | { name: 'employee-defaults' } | { name: 'item-defaults' }
+  | { name: 'job-defaults' } | { name: 'statement-defaults' } | { name: 'gl-defaults' }
   | { name: 'action-items' } | { name: 'payroll-setup' } | { name: 'change-period' }
   | { name: 'budgets' } | { name: 'sales-taxes'; action?: 'view' | 'edit' | 'delete' }
   | { name: 'finance-charge' } | { name: 'void-checks' } | { name: 'timesheet' } | { name: 'po-filter' } | { name: 'cash-flow' }
@@ -178,7 +181,7 @@ function App() {
       creditMemos: (snap['sales.credits'] ?? []) as never,
       vendorCreditMemos: (snap['purchase.vendorCredits'] ?? []) as never,
       entries: entriesRef.current.map(e => ({ key: e.key, date: e.date, ref: e.ref, memo: e.memo, posted: e.posted, lines: e.lines })),
-      records,
+      records, defaults: sessionValue<CompanyDefaults | undefined>(DEFAULTS_KEY, undefined),
     }).then(() => { if (saveTarget.current === target) { setImportErr(false); setImportMsg(m => (m.startsWith('Changes could not be saved') ? '' : m)); } })
       .catch(err => { setImportErr(true); setImportMsg(`Changes could not be saved: ${err instanceof Error ? err.message : 'unknown error'}. They are still on screen; the next edit tries again.`); });
   };
@@ -216,6 +219,7 @@ function App() {
     // place a saved company can carry them, so seed the session store here.
     setSessionValue('sales.credits', doc.creditMemos ?? []);
     setSessionValue('purchase.vendorCredits', doc.vendorCreditMemos ?? []);
+    setSessionValue(DEFAULTS_KEY, doc.defaults ?? emptyDefaults());
     // Documents, with the credits applied to each invoice and bill, come back as saved.
     for (const key of PERSISTED_KEYS) {
       const list = doc.records?.[key];
@@ -238,7 +242,7 @@ function App() {
       name: info.name, address: info.address, phone: info.phone, city: '', st: '', zip: '', country: '',
       fax: '', website: '', email: '', fedId: '', stateId: '', stateUnempId: '', formOfBusiness: '',
     };
-    const blank: CompanyDoc = { company: info.name, companyInfo, accounts: [], customers: [], vendors: [], employees: [], items: [], entries: [] };
+    const blank: CompanyDoc = { company: info.name, companyInfo, accounts: [], customers: [], vendors: [], employees: [], items: [], entries: [], defaults: emptyDefaults() };
     applyCompanyDoc(blank, 'New blank company created.');
     setNewCompany(false);
     if (binding) {
@@ -424,13 +428,13 @@ function App() {
         { label: 'Memorized Transactions', hint: 'Memorized transactions are not modelled' },
         { label: 'Default Information', sub: [
           { label: 'Customers…', go: () => go({ name: 'customer-defaults' }) },
-          { label: 'Vendors…', hint: 'Vendor defaults are not persisted' },
-          { label: 'Employees…', hint: 'Employee defaults are not persisted' },
+          { label: 'Vendors…', go: () => go({ name: 'vendor-defaults' }) },
+          { label: 'Employees…', go: () => go({ name: 'employee-defaults' }) },
           { label: 'Payroll Setup Wizard', go: () => go({ name: 'payroll-setup' }) },
-          { label: 'Inventory Items…', hint: 'Item defaults are not persisted' },
-          { label: 'Jobs…', hint: 'Job defaults are not persisted' },
-          { label: 'Statement/Invoices…', hint: 'Statement and invoice defaults are not modelled' },
-          { label: 'General Ledger…', hint: 'General ledger defaults are not persisted' },
+          { label: 'Inventory Items…', go: () => go({ name: 'item-defaults' }) },
+          { label: 'Jobs…', go: () => go({ name: 'job-defaults' }) },
+          { label: 'Statement/Invoices…', go: () => go({ name: 'statement-defaults' }) },
+          { label: 'General Ledger…', go: () => go({ name: 'gl-defaults' }) },
         ] },
         { label: 'Sales Taxes…', go: () => go({ name: 'sales-taxes' }) },
         { label: 'Users', sub: [
@@ -493,16 +497,6 @@ function App() {
       label: 'Options', items: [
         { label: 'Global…', hint: 'Global options are not modelled in this preview' },
         { label: 'Start with Last Opened Company', hint: 'Only one synthetic company exists here' },
-        { label: 'Default Information', sub: [
-          { label: 'Customers…', go: () => go({ name: 'customer-defaults' }) },
-          { label: 'Vendors…', hint: 'Vendor defaults are not persisted' },
-          { label: 'Employees…', hint: 'Employee defaults are not persisted' },
-          { label: 'Payroll Setup Wizard', hint: 'Payroll setup is not modelled' },
-          { label: 'Inventory Items…', hint: 'Item defaults are not persisted' },
-          { label: 'Jobs…', hint: 'Job defaults are not persisted' },
-          { label: 'Statement/Invoices…', hint: 'Statement and invoice defaults are not modelled' },
-          { label: 'General Ledger…', hint: 'General ledger defaults are not persisted' },
-        ] },
         { label: 'Settings', go: () => go({ name: 'settings' }) },
         { label: 'About This Preview', go: () => go({ name: 'about' }) },
       ],
@@ -705,6 +699,12 @@ function App() {
     if (view.name === 'banking') return <ReconcileWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onReceiveMoney={() => go({ name: 'sales', tab: 'Receive Money' })} />;
     if (view.name === 'company') return <CompanyWorkspace key={`${view.tab ?? 'default'}-${seedVersion}`} initialTab={view.tab} savedId={companyId} binding={binding} onInfoSaved={applyCompanyInfo} />;
     if (view.name === 'customer-defaults') return <CustomerDefaultsDialog />;
+    if (view.name === 'vendor-defaults') return <VendorDefaultsDialog />;
+    if (view.name === 'employee-defaults') return <EmployeeDefaultsDialog />;
+    if (view.name === 'item-defaults') return <InventoryDefaultsDialog />;
+    if (view.name === 'job-defaults') return <JobDefaultsDialog />;
+    if (view.name === 'statement-defaults') return <StatementDefaultsDialog />;
+    if (view.name === 'gl-defaults') return <GLDefaultsDialog />;
     if (view.name === 'action-items') return <ActionItems />;
     if (view.name === 'payroll-setup') return <PayrollSetupWizard onClose={() => go({ name: 'payroll' })} />;
     if (view.name === 'change-period') return <ChangeAccountingPeriod onClose={() => go({ name: 'company' })} onApply={() => setPeriodVersion(v => v + 1)} />;
@@ -776,9 +776,9 @@ function App() {
           ))}
         </div>
         <div className="session-bar"><span className="user-chip">{sessionLabel}</span><button className="link" onClick={() => go({ name: 'settings' })}>Settings</button><button className="link" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}</div>
-        <StartupScreen onOpen={() => setOpenDlg(true)} onCreate={() => setNewCompany(true)} onSample={() => { clearSessionState(); restoreSyntheticCompany(); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany('Synthetic Demo Co. — Dec 2026 (synthetic data only)'); }} />
+        <StartupScreen onOpen={() => setOpenDlg(true)} onCreate={() => setNewCompany(true)} onSample={() => { clearSessionState(); restoreSyntheticCompany(); setSessionValue(DEFAULTS_KEY, demoDefaults()); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany('Synthetic Demo Co. — Dec 2026 (synthetic data only)'); }} />
         <div className="statusbar" role="contentinfo"><span>No company open</span><span className="spacer" /><span>Synthetic data only in this preview</span></div>
-        {openDlg && <OpenDialog binding={binding} onPickSaved={id => void openSavedCompany(id)} onClose={() => setOpenDlg(false)} onPick={name => { clearSessionState(); restoreSyntheticCompany(); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
+        {openDlg && <OpenDialog binding={binding} onPickSaved={id => void openSavedCompany(id)} onClose={() => setOpenDlg(false)} onPick={name => { clearSessionState(); restoreSyntheticCompany(); setSessionValue(DEFAULTS_KEY, demoDefaults()); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
         {importMsg && <div className={importErr ? 'alert' : 'notice'} role={importErr ? 'alert' : 'status'} style={{ margin: '10px 16px' }}>{importMsg}</div>}
         {newCompany && <NewCompanyDialog onClose={() => setNewCompany(false)} onCreate={createCompany} />}
         {pendingImport && <ImportCompanyDialog doc={pendingImport.doc} suggestedName={pendingImport.suggestedName} binding={binding} onClose={() => setPendingImport(null)} onDone={(doc, message, id) => { setPendingImport(null); applyCompanyDoc(doc, message, id); }} />}
@@ -880,7 +880,7 @@ function App() {
           </div>
         </aside>
       )}
-      {openDlg && <OpenDialog binding={binding} onPickSaved={id => void openSavedCompany(id)} onClose={() => setOpenDlg(false)} onPick={name => { clearSessionState(); restoreSyntheticCompany(); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
+      {openDlg && <OpenDialog binding={binding} onPickSaved={id => void openSavedCompany(id)} onClose={() => setOpenDlg(false)} onPick={name => { clearSessionState(); restoreSyntheticCompany(); setSessionValue(DEFAULTS_KEY, demoDefaults()); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
       {newCompany && <NewCompanyDialog onClose={() => setNewCompany(false)} onCreate={createCompany} />}
       {pendingImport && <ImportCompanyDialog doc={pendingImport.doc} suggestedName={pendingImport.suggestedName} binding={binding} onClose={() => setPendingImport(null)} onDone={(doc, message, id) => { setPendingImport(null); applyCompanyDoc(doc, message, id); }} />}
       <input ref={backupInput} type="file" accept=".ptb" hidden aria-label="Choose a .ptb backup" onChange={e => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (f) void importBackup(f); }} />

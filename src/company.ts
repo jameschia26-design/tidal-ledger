@@ -24,6 +24,36 @@ export type CompanyVendorCreditMemo = {
   id: string; vendor: string; date: string; creditNo: string; reason?: string;
   lines: CompanyDocLine[]; appliedTo?: string;
 };
+// Maintain > Default Information. The dialogs edit one object per area; new
+// records read these values when they open a blank form.
+export type DefaultCustom = { labels: string[]; enabled: boolean[] };
+export type VendorDefaults = {
+  terms: string; netDays: string; discDays: string; discPct: string; creditLimit: string;
+  expenseAccount: string; discountAccount: string; purchaseDiscExpense: boolean;
+  ageBy: string; aging: string[]; custom: DefaultCustom; type1099: Record<string, string>;
+};
+export type EmployeeDefaults = { payMethod: string; payFrequency: string };
+export type ItemClassDefault = { sales: string; inventory: string; cogs: string; costing: string };
+export type InventoryDefaults = {
+  allowDuplicateSku: boolean; allowDuplicatePart: boolean; defaultClass: string;
+  includeOpenPOs: boolean; invoiceWarning: string; orderWarning: string;
+  autoDropShip: boolean; autoNonDropShip: boolean;
+  gl: Record<string, ItemClassDefault>; freightAccount: string;
+  taxTypes: { desc: string; taxable: boolean }[]; shipMethods: string[];
+  custom: DefaultCustom; priceLevels: { name: string; enabled: boolean; calc: string }[];
+};
+export type JobDefaults = { custom: DefaultCustom };
+export type StatementDefaults = {
+  printActivity: boolean; balanceAtLeast: string; invoiceDaysPastDue: string;
+  negativeBalances: string; zeroBalances: string; statementType: string; printCompany: boolean;
+  dunning: string[]; dunningDays: string[];
+};
+export type GLDefaults = { roundingAccount: string; segments: { desc: string; length: string; separator: string }[] };
+export type CompanyDefaults = {
+  vendors: VendorDefaults; employees: EmployeeDefaults; items: InventoryDefaults;
+  jobs: JobDefaults; statements: StatementDefaults; gl: GLDefaults;
+};
+
 export type CompanyDoc = {
   company: string;
   companyInfo?: CompanyInfo;
@@ -38,6 +68,7 @@ export type CompanyDoc = {
   vendorCreditMemos?: CompanyVendorCreditMemo[];
   entries: CompanyEntry[];
   balances?: string;
+  defaults?: CompanyDefaults;
   // Sales and purchase documents, one JSON list per screen key. Applied credits
   // live on the invoice or bill, so they only restore from here.
   records?: Record<string, unknown[]>;
@@ -88,7 +119,7 @@ export async function mergeCompany(binding: string, id: string, doc: CompanyDoc)
 export type RecordsEdit = {
   employees?: CompanyEmployee[]; salesTaxes?: CompanySalesTax[]; taxAgencies?: CompanyTaxAgency[];
   creditMemos?: CompanyCreditMemo[]; vendorCreditMemos?: CompanyVendorCreditMemo[];
-  entries?: CompanyEntry[]; records?: Record<string, unknown[]>;
+  entries?: CompanyEntry[]; records?: Record<string, unknown[]>; defaults?: CompanyDefaults;
 };
 export async function saveRecords(binding: string, id: string, edit: RecordsEdit): Promise<void> {
   const saved = await apiPut<SavedCompany>(`/companies/${encodeURIComponent(id)}/records`, edit, binding);

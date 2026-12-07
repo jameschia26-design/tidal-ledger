@@ -5,6 +5,7 @@ import {
 } from '../demo';
 import type { DemoCompany, DemoUser, Party, Period, SalesPurchDocs } from '../demo';
 import { FindBox } from '../ui/common';
+import { useCompanyDefaults } from '../defaults';
 
 /* Look, feel, placement and navigation only. Balances, posting and reports are
    synthetic preview values; nothing here is established accounting parity.
@@ -267,7 +268,7 @@ const SHIP_VIA = ['Airborne', 'FedEx', 'UPS', 'US Mail', 'Customer pickup'];
 const PRICE_LEVELS = ['Price Level 1', 'Price Level 2', 'Price Level 3'];
 const VENDOR_TYPES = ['', 'Supplier', 'Subcontractor', 'Service'];
 const TYPES_1099 = ['None', 'MISC', 'NEC'];
-const EXPENSE_ACCOUNTS = ['', '50000 · Cost of goods sold', '60000 · Operating expense'];
+const EXPENSE_ACCOUNTS = ['', ...ACCOUNTS.map(a => `${a.id} · ${a.desc}`)];
 const PERIOD_LABELS = ['Dec 31, 2026', 'Nov 30, 2026', 'Oct 31, 2026', 'Sep 30, 2026', 'Aug 31, 2026', 'Jul 31, 2026',
   'Jun 30, 2026', 'May 31, 2026', 'Apr 30, 2026', 'Mar 31, 2026', 'Feb 28, 2026', 'Jan 31, 2026'];
 
@@ -276,6 +277,9 @@ export function MaintainTabs({ kind, base, detail, onSave }: {
   onSave: (p: Party) => void;
 }) {
   const tabs = kind === 'customer' ? CUSTOMER_TABS : VENDOR_TABS;
+  const [companyDefaults] = useCompanyDefaults();
+  const blankParty = !base.name;
+  const vendor1099 = blankParty ? (Object.values(companyDefaults.vendors.type1099)[0] || 'None') : 'None';
   const [tab, setTab] = useState('General');
   const seedV = (): Record<string, string> => ({
     name: base.name, phone1: base.phone, phone2: '', fax: '', email: '', web: '',
@@ -283,7 +287,7 @@ export function MaintainTabs({ kind, base, detail, onSave }: {
     country: 'USA', salesTax: 'Tax code 1', custType: '', custom1: '', custom2: '', custom3: '', custom4: '', custom5: '',
     salRep: '', glSales: '', openPO: '', shipVia: 'Airborne', resale: '', priceLevel: 'Price Level 1',
     cardName: '', cardAddr: '', cardCity: '', cardSt: '', cardZip: '', cardCountry: 'USA', cardNo: '', expMonth: '', expYear: '',
-    payMethod: 'Check', cashAccount: '', vendorType: '', type1099: 'None', expenseAcct: '', purchaseRep: '', taxId: '',
+    payMethod: 'Check', cashAccount: '', vendorType: '', type1099: vendor1099, expenseAcct: blankParty && companyDefaults.vendors.expenseAccount ? (() => { const a = ACCOUNTS.find(x => x.id === companyDefaults.vendors.expenseAccount); return a ? `${a.id} · ${a.desc}` : ''; })() : '', purchaseRep: '', taxId: '',
     since: 'Dec 5, 2026', lastInvDate: '', lastInvAmt: '0.00', lastPayDate: '', lastPayAmt: '0.00', avgDays: '', lastStmt: '',
     nameTitle: 'Title', gender: '', jobTitle: '', terms: 'Use default terms', useCompany: 'Company Name', addrKind: 'Bill To',
     copyTo: kind === 'customer' ? 'Ship to Address 1' : 'Remit to Address 1',
@@ -420,7 +424,7 @@ export function MaintainTabs({ kind, base, detail, onSave }: {
           <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="web" v={v} set={set} width={140} /></div>
         </div>
       </div>
-      {customFields(['Office Manager', 'Account Rep', 'Special Note', '', ''])}
+      {customFields(blankParty && kind === 'vendor' ? companyDefaults.vendors.custom.labels : ['Office Manager', 'Account Rep', 'Special Note', '', ''])}
     </>
   );
 
