@@ -710,6 +710,35 @@ class WorkflowParity(unittest.TestCase):
             self.assertIn(label, norm(text))
         page.close()
 
+    def test_company_information_save_reaches_the_whole_workspace(self):
+        """Card 265/267: an edit updates the open company, and the sample mode says so."""
+        page = self.demo()
+        page.get_by_role('button', name='Maintain', exact=True).click()
+        page.get_by_role('menuitem', name='Company Information…', exact=True).click()
+        page.wait_for_timeout(250)
+        name_input = page.locator('.workarea input').first
+        self.assertEqual(name_input.input_value(), 'Synthetic Demo Co.')
+        name_input.fill('Synthetic Demo Co. Renamed')
+        page.get_by_role('button', name='OK', exact=True).click()
+        page.wait_for_timeout(250)
+        status = page.locator('.statusbar').inner_text()
+        self.assertIn('Synthetic Demo Co. Renamed', status)
+        self.assertIn('Sample company: changes are not saved', page.locator('.workarea').inner_text())
+        # Reopening the form keeps the edit, so the screen and the workspace agree.
+        page.get_by_role('button', name='Maintain', exact=True).click()
+        page.get_by_role('menuitem', name='Company Information…', exact=True).click()
+        page.wait_for_timeout(250)
+        self.assertEqual(page.locator('.workarea input').first.input_value(), 'Synthetic Demo Co. Renamed')
+        # Report headers read the same company record, so the rename reaches them too.
+        page.get_by_role('button', name='Reports & Forms', exact=True).click()
+        page.get_by_role('menuitem', name='Financial Statements…', exact=True).click()
+        page.wait_for_timeout(250)
+        page.locator('.sel-report', has_text='<Standard> Balance Sheet').first.click()
+        page.get_by_role('button', name='Display', exact=True).first.click()
+        page.wait_for_timeout(300)
+        self.assertIn('SYNTHETIC DEMO CO. RENAMED', page.locator('.workarea').inner_text())
+        page.close()
+
     def test_purchase_tiles_land_on_their_own_window(self):
         page = self.demo()
         page.get_by_role('button', name='Vendors & Purchases').first.click()

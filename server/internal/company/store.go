@@ -72,15 +72,35 @@ type Item struct {
 	Inactive bool    `json:"inactive,omitempty"`
 }
 
+// CompanyInfo is what Maintain > Company Information edits. It rides inside the
+// company document, so one write keeps the name and the details together.
+type CompanyInfo struct {
+	Name           string `json:"name,omitempty"`
+	Address        string `json:"address,omitempty"`
+	City           string `json:"city,omitempty"`
+	ST             string `json:"st,omitempty"`
+	Zip            string `json:"zip,omitempty"`
+	Country        string `json:"country,omitempty"`
+	Phone          string `json:"phone,omitempty"`
+	Fax            string `json:"fax,omitempty"`
+	Website        string `json:"website,omitempty"`
+	Email          string `json:"email,omitempty"`
+	FedID          string `json:"fedId,omitempty"`
+	StateID        string `json:"stateId,omitempty"`
+	StateUnempID   string `json:"stateUnempId,omitempty"`
+	FormOfBusiness string `json:"formOfBusiness,omitempty"`
+}
+
 type Doc struct {
-	Company   string     `json:"company"`
-	Accounts  []Account  `json:"accounts"`
-	Customers []Party    `json:"customers"`
-	Vendors   []Party    `json:"vendors"`
-	Employees []Employee `json:"employees"`
-	Items     []Item     `json:"items"`
-	Entries   []Entry    `json:"entries"`
-	Balances  string     `json:"balances,omitempty"`
+	Company     string       `json:"company"`
+	CompanyInfo *CompanyInfo `json:"companyInfo,omitempty"`
+	Accounts    []Account    `json:"accounts"`
+	Customers   []Party      `json:"customers"`
+	Vendors     []Party      `json:"vendors"`
+	Employees   []Employee   `json:"employees"`
+	Items       []Item       `json:"items"`
+	Entries     []Entry      `json:"entries"`
+	Balances    string       `json:"balances,omitempty"`
 }
 
 type Summary struct {
@@ -147,10 +167,86 @@ func (s *PG) Create(ctx context.Context, owner string, doc Doc) (Summary, error)
 	return Summary{ID: id, Name: doc.Company, UpdatedAt: updated, Accounts: len(doc.Accounts), Entries: len(doc.Entries)}, nil
 }
 
+const (
+	maxCompanyName = 120
+	maxCompanyInfo = 8 << 10
+)
+
+// validateInfo reads the saved name and Company Information out of an update
+// body. The document's own name is the stored one; the form's copy wins only
+// when it is filled in, so the two can never end up disagreeing.
+func validateInfo(doc Doc) (string, *CompanyInfo, error) {
+	name := strings.TrimSpace(doc.Company)
+	if info := doc.CompanyInfo; info != nil && strings.TrimSpace(info.Name) != "" {
+		name = strings.TrimSpace(info.Name)
+	}
+	if name == "" {
+		return "", nil, errors.New("company name is required")
+	}
+	if len([]rune(name)) > maxCompanyName {
+		return "", nil, errors.New("company name is too long")
+	}
+	info := doc.CompanyInfo
+	if info == nil {
+		info = &CompanyInfo{}
+	}
+	info.Name = name
+	raw, err := json.Marshal(info)
+	if err != nil {
+		return "", nil, errors.New("company information is not valid JSON")
+	}
+	if len(raw) > maxCompanyInfo {
+		return "", nil, errors.New("company information is too large")
+	}
+	return name, info, nil
+}
+
+// Update saves the company name and the Company Information fields. The editor
+// owns only those fields, so the sections it never loaded are left as they are
+// instead of being replaced by a possibly stale browser copy. Names stay
+// non-unique: two companies of the same name are allowed.
+func (s *PG) Update(ctx context.Context, owner, id string, doc Doc) (Summary, error) {
+	name, info, err := validateInfo(doc)
+	if err != nil {
+		return Summary{}, err
+	}
+	var sum Summary
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var raw []byte
+		if err := tx.QueryRow(ctx, `SELECT data FROM companies WHERE id = $1 AND owner_user_id = $2 FOR UPDATE`, id, owner).Scan(&raw); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return auth.ErrNotFound
+			}
+			return err
+		}
+		var stored Doc
+		if err := json.Unmarshal(raw, &stored); err != nil {
+			return err
+		}
+		stored.Company, stored.CompanyInfo = name, info
+		updated, err := json.Marshal(stored)
+		if err != nil {
+			return err
+		}
+		var at time.Time
+		if err := tx.QueryRow(ctx, `UPDATE companies SET name = $2, data = $3, updated_at = now() WHERE id = $1 RETURNING updated_at`, id, name, updated).Scan(&at); err != nil {
+			return err
+		}
+		sum = Summary{ID: id, Name: name, UpdatedAt: at, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}
+		return nil
+	})
+	if err != nil {
+		return Summary{}, err
+	}
+	return sum, nil
+}
+
 func (s *PG) List(ctx context.Context, owner string) ([]Summary, error) {
+	// jsonb_typeof guards documents saved without an accounts or entries array,
+	// where jsonb_array_length would raise instead of returning NULL.
 	rows, err := s.pool.Query(ctx, `SELECT id, name, updated_at,
-		COALESCE(jsonb_array_length(data->'accounts'), 0),
-		COALESCE(jsonb_array_length(data->'entries'), 0)
+		COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof(data->'accounts') = 'array' THEN data->'accounts' END), 0),
+		COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof(data->'entries') = 'array' THEN data->'entries' END), 0)
 		FROM companies WHERE owner_user_id = $1 ORDER BY updated_at DESC`, owner)
 	if err != nil {
 		return nil, err

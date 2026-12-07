@@ -102,8 +102,13 @@ export function OpenDialog({ onClose, onPick, onPickSaved, binding }: {
         <label className="fld"><span>Company</span>
           <select value={sel} onChange={e => setSel(e.target.value)} disabled={busy}>
             <option value={SAMPLE}>{SAMPLE}</option>
-            {saved.map(c => <option key={c.id} value={`saved:${c.id}`}>{c.name} — {c.entries} journal {c.entries === 1 ? 'entry' : 'entries'}</option>)}
+            {saved.map(c => <option key={c.id} value={`saved:${c.id}`}>{c.name}</option>)}
           </select>
+          {/* The entry count is metadata about the company, not part of its name. */}
+          {(() => {
+            const picked = saved.find(c => `saved:${c.id}` === sel);
+            return picked ? <span className="muted">{picked.entries} journal {picked.entries === 1 ? 'entry' : 'entries'} in this company</span> : null;
+          })()}
         </label>
         {loading && <p className="muted">Loading saved companies…</p>}
         {error && <p role="alert">{error}</p>}

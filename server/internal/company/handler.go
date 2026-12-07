@@ -13,6 +13,7 @@ type Store interface {
 	List(ctx context.Context, owner string) ([]Summary, error)
 	Create(ctx context.Context, owner string, doc Doc) (Summary, error)
 	Get(ctx context.Context, owner, id string) (Doc, error)
+	Update(ctx context.Context, owner, id string, doc Doc) (Summary, error)
 	Merge(ctx context.Context, owner, id string, doc Doc) (Doc, MergeStats, error)
 }
 
@@ -36,6 +37,7 @@ func NewHandler(store Store, a Authenticator) http.Handler {
 	mux.HandleFunc("GET /api/v1/companies", h.list)
 	mux.HandleFunc("POST /api/v1/companies", h.create)
 	mux.HandleFunc("GET /api/v1/companies/{id}", h.get)
+	mux.HandleFunc("PUT /api/v1/companies/{id}", h.update)
 	mux.HandleFunc("POST /api/v1/companies/{id}/import", h.merge)
 	return mux
 }
@@ -127,6 +129,39 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	write(w, http.StatusOK, doc)
+}
+
+// update saves the company name and Company Information. Like an import it is an
+// unsafe method, so origin + CSRF must pass and the session binding must match
+// the cookie that is acting.
+func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
+	if err := h.auth.Guard(r); err != nil {
+		fail(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	if len(id) < 16 || len(id) > 64 {
+		fail(w, http.StatusNotFound, "not_found")
+		return
+	}
+	doc, ok := decode(w, r)
+	if !ok {
+		return
+	}
+	summary, err := h.store.Update(r.Context(), p.User.ID, id, doc)
+	if errors.Is(err, auth.ErrNotFound) {
+		fail(w, http.StatusNotFound, "not_found")
+		return
+	}
+	if err != nil {
+		fail(w, http.StatusBadRequest, "bad_request")
+		return
+	}
+	write(w, http.StatusOK, summary)
 }
 
 func (h *Handler) merge(w http.ResponseWriter, r *http.Request) {

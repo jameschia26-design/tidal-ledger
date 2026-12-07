@@ -1,5 +1,6 @@
 // Synthetic demo fixtures, report catalog, and CSV builders for the Fig Tree preview.
 // Everything here is invented demo data. No real company values.
+import type { CompanyInfo } from './company';
 export type Account = { id: string; desc: string; type: string; typeCode: string; inactive?: boolean };
 
 // Heading hints mirror seed_import.py. Used only when an import carries no type;
@@ -256,7 +257,15 @@ export function userCsv(list: DemoUser[]): string {
   return 'User ID,Name,Role\n' + body.join('\n') + '\n';
 }
 
-export type DemoCompany = { name: string; address: string; phone: string; fiscalYear: string; method: string; posting: string };
+// `details` holds the saved Company Information form; name/address/phone stay at
+// the top because report headers and the status bar read them directly.
+export type DemoCompany = { name: string; address: string; phone: string; fiscalYear: string; method: string; posting: string; details?: CompanyInfo };
+
+/** Replace the live company record. Screens read COMPANY_INFO at render time, so
+ *  a save here reaches the status bar, report headers and company home at once. */
+export function setCompanyInfo(patch: Partial<DemoCompany>): void {
+  COMPANY_INFO = { ...COMPANY_INFO, ...patch };
+}
 /** Start a blank company in this browser session: no accounts, parties or
  *  journal. Peachtree would create a starter chart; Fig Tree leaves the lists
  *  empty so nothing pretends to be company data the operator did not enter. */

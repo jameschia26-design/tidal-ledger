@@ -221,3 +221,79 @@ func TestPGCompanyLifecycle(t *testing.T) {
 		t.Fatal("empty company name accepted")
 	}
 }
+
+func TestPGCompanyUpdate(t *testing.T) {
+	s := testPG(t)
+	ctx := context.Background()
+	doc := Doc{
+		Company:  "Synthetic Co-110126",
+		Accounts: []Account{{ID: "1000", Desc: "Cash"}, {ID: "3000", Desc: "Equity"}},
+		Entries: []Entry{{Key: "guid-1", Date: "2026-01-01", Ref: "JE-1", Lines: []Line{
+			{Account: "1000", Debit: 10}, {Account: "3000", Credit: 10},
+		}}},
+	}
+	created, err := s.Create(ctx, "owner-a", doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	upd, err := s.Update(ctx, "owner-a", created.ID, Doc{Company: "  Synthetic Co  ", CompanyInfo: &CompanyInfo{
+		Name: "Synthetic Co", Address: "1 Synthetic Way", City: "Synthetic City", ST: "ST", Zip: "00000",
+		Country: "United States", Phone: "(555) 000-0000", FormOfBusiness: "Corporation",
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if upd.ID != created.ID || upd.Name != "Synthetic Co" || upd.Accounts != 2 || upd.Entries != 1 {
+		t.Fatalf("update summary: %+v", upd)
+	}
+	if upd.UpdatedAt.IsZero() || upd.UpdatedAt.Before(created.UpdatedAt) {
+		t.Fatalf("updatedAt did not move: created=%v updated=%v", created.UpdatedAt, upd.UpdatedAt)
+	}
+
+	// The rename must show in the list the Open dialog reads, before any Get.
+	list, err := s.List(ctx, "owner-a")
+	if err != nil || len(list) != 1 || list[0].Name != "Synthetic Co" {
+		t.Fatalf("list after rename: %+v err=%v", list, err)
+	}
+
+	// Sections the editor never loaded are preserved, and the form fields are stored.
+	got, err := s.Get(ctx, "owner-a", created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Company != "Synthetic Co" || len(got.Accounts) != 2 || len(got.Entries) != 1 {
+		t.Fatalf("get after update: company=%q accounts=%d entries=%d", got.Company, len(got.Accounts), len(got.Entries))
+	}
+	if got.CompanyInfo == nil || got.CompanyInfo.City != "Synthetic City" || got.CompanyInfo.FormOfBusiness != "Corporation" || got.CompanyInfo.Name != "Synthetic Co" {
+		t.Fatalf("company info: %+v", got.CompanyInfo)
+	}
+
+	if _, err := s.Update(ctx, "owner-b", created.ID, Doc{Company: "Hijack"}); !errors.Is(err, auth.ErrNotFound) {
+		t.Fatalf("other owner update: %v", err)
+	}
+	if _, err := s.Update(ctx, "owner-a", "00000000000000000000000000000000", Doc{Company: "Gone"}); !errors.Is(err, auth.ErrNotFound) {
+		t.Fatalf("missing update: %v", err)
+	}
+	for _, bad := range []Doc{{Company: ""}, {Company: "   "}, {Company: strings.Repeat("x", 121)}} {
+		if _, err := s.Update(ctx, "owner-a", created.ID, bad); err == nil {
+			t.Fatalf("bad name accepted: %q", bad.Company)
+		}
+	}
+	if again, err := s.Get(ctx, "owner-a", created.ID); err != nil || again.Company != "Synthetic Co" {
+		t.Fatalf("rejected update changed the name: %q err=%v", again.Company, err)
+	}
+
+	// Duplicate names are allowed: names are labels, not keys.
+	second, err := s.Create(ctx, "owner-a", Doc{Company: "Other", Accounts: []Account{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Update(ctx, "owner-a", second.ID, Doc{Company: "Synthetic Co"}); err != nil {
+		t.Fatalf("duplicate name rejected: %v", err)
+	}
+	list, err = s.List(ctx, "owner-a")
+	if err != nil || len(list) != 2 {
+		t.Fatalf("duplicate names: %d rows err=%v", len(list), err)
+	}
+}

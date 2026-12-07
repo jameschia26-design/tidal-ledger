@@ -5,7 +5,7 @@ import Inspector from './Inspector';
 import SignIn from './SignIn';
 import * as auth from './auth';
 import { sessionChecks } from './session-check';
-import { ACCOUNTS, PERIODS, REPORT_GROUPS, SEEDED, applySeed, balances, createBlankCompany, documentEntry, restoreSyntheticCompany, seedEntries } from './demo';
+import { ACCOUNTS, PERIODS, REPORT_GROUPS, SEEDED, applySeed, balances, createBlankCompany, documentEntry, restoreSyntheticCompany, seedEntries, setCompanyInfo } from './demo';
 import type { JEntry, JLine, LocalSeed, ReportDef, ReportPreset } from './demo';
 import {
   AboutPanel, ChartList, CompanyWorkspace, CustomerDefaultsDialog, CustomerWorkspace, EmployeeWorkspace,
@@ -24,7 +24,7 @@ import { CashFlowManager } from './modules/cash-flow';
 import { NewCompanyDialog } from './NewCompany';
 import { ImportCompanyDialog } from './ImportCompany';
 import { createCompany as saveCompany, getCompany } from './company';
-import type { CompanyDoc } from './company';
+import type { CompanyDoc, CompanyInfo } from './company';
 import { clearSessionState } from './session';
 import { readPtb } from './ptb';
 
@@ -102,6 +102,9 @@ function App() {
   const [authMessage, setAuthMessage] = useState('');
   const [signingOut, setSigningOut] = useState(false);
   const [company, setCompany] = useState<string | null>(null);
+  // The saved company behind the open company, when it came from the server. No id
+  // means sample/unsaved: Company Information then stays session-only.
+  const [companyId, setCompanyId] = useState<string | null>(null);
   const [openDlg, setOpenDlg] = useState(false);
   const [newCompany, setNewCompany] = useState(false);
   const [importMsg, setImportMsg] = useState('');
@@ -156,12 +159,15 @@ function App() {
 
   const go = (v: View) => { setView(v); setMenu(null); };
   const binding = typeof identity === 'object' ? identity.sessionBinding : undefined;
-  const applyCompanyDoc = (doc: CompanyDoc, message: string) => {
+  const applyCompanyDoc = (doc: CompanyDoc, message: string, savedId?: string | null) => {
     clearSessionState();
+    setCompanyId(savedId ?? null);
     applySeed({
       company: doc.company, accounts: doc.accounts, customers: doc.customers, vendors: doc.vendors,
       employees: doc.employees, items: doc.items, entries: doc.entries, balances: doc.balances,
     });
+    // applySeed resets the live company record; restore what this document carries.
+    setCompanyInfo({ name: doc.company, address: doc.companyInfo?.address ?? '', phone: doc.companyInfo?.phone ?? '', details: doc.companyInfo });
     setEntries(doc.entries.map((e, i) => ({
       id: i + 1, key: e.key, date: e.date, ref: e.ref ?? '', memo: e.memo ?? '', posted: e.posted !== false,
       lines: e.lines.map(l => ({ account: l.account, desc: l.desc, debit: l.debit ?? 0, credit: l.credit ?? 0 })),
@@ -173,12 +179,16 @@ function App() {
   };
   const createCompany = (info: { name: string; address: string; phone: string; fiscalYear: string; method: string; posting: string }) => {
     createBlankCompany(info);
-    const blank: CompanyDoc = { company: info.name, accounts: [], customers: [], vendors: [], employees: [], items: [], entries: [] };
+    const companyInfo: CompanyInfo = {
+      name: info.name, address: info.address, phone: info.phone, city: '', st: '', zip: '', country: '',
+      fax: '', website: '', email: '', fedId: '', stateId: '', stateUnempId: '', formOfBusiness: '',
+    };
+    const blank: CompanyDoc = { company: info.name, companyInfo, accounts: [], customers: [], vendors: [], employees: [], items: [], entries: [] };
     applyCompanyDoc(blank, 'New blank company created.');
     setNewCompany(false);
     if (binding) {
       saveCompany(binding, blank)
-        .then(() => { setImportErr(false); setImportMsg(`Company “${info.name}” was saved to your account.`); })
+        .then(saved => { setCompanyId(saved.id); setImportErr(false); setImportMsg(`Company “${info.name}” was saved to your account.`); })
         .catch(err => { setImportErr(true); setImportMsg(`Company opened but could not be saved: ${err instanceof Error ? err.message : 'unknown error'}`); });
     }
   };
@@ -211,7 +221,7 @@ function App() {
     try {
       const doc = await getCompany(binding, id);
       if (typeof identityRef.current !== 'object' || identityRef.current.sessionBinding !== binding) return;
-      applyCompanyDoc(doc, `Opened “${doc.company}” from your saved companies.`);
+      applyCompanyDoc(doc, `Opened “${doc.company}” from your saved companies.`, id);
     } catch (err) {
       setOpenDlg(false);
       setImportErr(true); setImportMsg(err instanceof Error ? err.message : 'That company could not be opened.');
@@ -220,7 +230,7 @@ function App() {
   const changeIdentity = (next: typeof identity) => {
     const key = (v: typeof identity) => typeof v === 'object' ? `user:${v.sessionBinding}` : v;
     if (key(identityRef.current) !== key(next)) {
-      clearSessionState(); setCompany(null); setOpenDlg(false); setEntries(seedEntries()); go({ name: 'business' });
+      clearSessionState(); setCompany(null); setCompanyId(null); setOpenDlg(false); setEntries(seedEntries()); go({ name: 'business' });
     }
     identityRef.current = next;
     setIdentity(next);
@@ -263,6 +273,13 @@ function App() {
     } catch (err) { setAuthMessage(`${err instanceof Error ? err.message : 'Sign-out failed.'} Session status may have changed; recheck it.`); }
     finally { operation.current = false; checks.current?.end(); setSigningOut(false); }
   };
+  // A saved company's name changes in one place and every screen that reads the live
+  // company record follows, including report headers and the status bar.
+  const applyCompanyInfo = (info: CompanyInfo) => {
+    setCompanyInfo({ name: info.name, address: info.address, phone: info.phone, details: info });
+    setCompany(info.name);
+    setSeed(s => (s ? { ...s, company: info.name } : s));
+  };
   const sessionLabel = identity === 'demo' ? 'Demo only · No identity checked' : typeof identity === 'object' ? `${identity.email} · ${authMessage ? 'Session status uncertain' : 'Preview workspace'}` : '';
   const exitLabel = identity === 'demo' ? 'Exit demo' : 'Sign out';
   const sessionNotice = <>{authMessage && <span role="alert">{authMessage} </span>}{(authMessage || identity === 'demo') && <button className="link" disabled={signingOut} onClick={() => checks.current?.request(true)}>Recheck session</button>}</>;
@@ -277,11 +294,11 @@ function App() {
         { label: 'Import Backup (.ptb)…', go: () => backupInput.current?.click() },
         { label: 'Restore…', hint: 'Backup restore wizard not in scope; use Company > Backup' },
         { label: 'Select Period…', go: () => go({ name: 'company' }) },
-        { label: 'Close Company', go: () => { setCompany(null); go({ name: 'business' }); } },
+        { label: 'Close Company', go: () => { setCompany(null); setCompanyId(null); go({ name: 'business' }); } },
         { label: 'Delete Company…', hint: 'Not in scope in this preview' },
         { label: 'Save Deposit Ticket', hint: 'Preview keeps deposits in this session only' },
         { label: 'Print…', hint: 'Use the Print button on a displayed report', go: () => window.print() },
-        { label: 'Exit', go: () => { setCompany(null); go({ name: 'business' }); } },
+        { label: 'Exit', go: () => { setCompany(null); setCompanyId(null); go({ name: 'business' }); } },
       ],
     },
     {
@@ -642,7 +659,7 @@ function App() {
     if (view.name === 'jobs') return <JobWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
     if (view.name === 'payroll') return <EmployeeWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
     if (view.name === 'banking') return <ReconcileWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
-    if (view.name === 'company') return <CompanyWorkspace key={`${view.tab ?? 'default'}-${seedVersion}`} initialTab={view.tab} />;
+    if (view.name === 'company') return <CompanyWorkspace key={`${view.tab ?? 'default'}-${seedVersion}`} initialTab={view.tab} savedId={companyId} binding={binding} onInfoSaved={applyCompanyInfo} />;
     if (view.name === 'customer-defaults') return <CustomerDefaultsDialog />;
     if (view.name === 'action-items') return <ActionItems />;
     if (view.name === 'payroll-setup') return <PayrollSetupWizard onClose={() => go({ name: 'payroll' })} />;
@@ -715,12 +732,12 @@ function App() {
           ))}
         </div>
         <div className="session-bar"><span className="user-chip">{sessionLabel}</span><button className="link" onClick={() => go({ name: 'settings' })}>Settings</button><button className="link" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}</div>
-        <StartupScreen onOpen={() => setOpenDlg(true)} onCreate={() => setNewCompany(true)} onSample={() => { clearSessionState(); restoreSyntheticCompany(); setSeed(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany('Synthetic Demo Co. — Dec 2026 (synthetic data only)'); }} />
+        <StartupScreen onOpen={() => setOpenDlg(true)} onCreate={() => setNewCompany(true)} onSample={() => { clearSessionState(); restoreSyntheticCompany(); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany('Synthetic Demo Co. — Dec 2026 (synthetic data only)'); }} />
         <div className="statusbar" role="contentinfo"><span>No company open</span><span className="spacer" /><span>Synthetic data only in this preview</span></div>
-        {openDlg && <OpenDialog binding={binding} onPickSaved={id => void openSavedCompany(id)} onClose={() => setOpenDlg(false)} onPick={name => { clearSessionState(); restoreSyntheticCompany(); setSeed(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
+        {openDlg && <OpenDialog binding={binding} onPickSaved={id => void openSavedCompany(id)} onClose={() => setOpenDlg(false)} onPick={name => { clearSessionState(); restoreSyntheticCompany(); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
         {importMsg && <div className={importErr ? 'alert' : 'notice'} role={importErr ? 'alert' : 'status'} style={{ margin: '10px 16px' }}>{importMsg}</div>}
         {newCompany && <NewCompanyDialog onClose={() => setNewCompany(false)} onCreate={createCompany} />}
-        {pendingImport && <ImportCompanyDialog doc={pendingImport.doc} suggestedName={pendingImport.suggestedName} binding={binding} onClose={() => setPendingImport(null)} onDone={(doc, message) => { setPendingImport(null); applyCompanyDoc(doc, message); }} />}
+        {pendingImport && <ImportCompanyDialog doc={pendingImport.doc} suggestedName={pendingImport.suggestedName} binding={binding} onClose={() => setPendingImport(null)} onDone={(doc, message, id) => { setPendingImport(null); applyCompanyDoc(doc, message, id); }} />}
         <input ref={backupInput} type="file" accept=".ptb" hidden aria-label="Choose a .ptb backup" onChange={e => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (f) void importBackup(f); }} />
       </div>
     );
@@ -819,9 +836,9 @@ function App() {
           </div>
         </aside>
       )}
-      {openDlg && <OpenDialog binding={binding} onPickSaved={id => void openSavedCompany(id)} onClose={() => setOpenDlg(false)} onPick={name => { clearSessionState(); restoreSyntheticCompany(); setSeed(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
+      {openDlg && <OpenDialog binding={binding} onPickSaved={id => void openSavedCompany(id)} onClose={() => setOpenDlg(false)} onPick={name => { clearSessionState(); restoreSyntheticCompany(); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
       {newCompany && <NewCompanyDialog onClose={() => setNewCompany(false)} onCreate={createCompany} />}
-      {pendingImport && <ImportCompanyDialog doc={pendingImport.doc} suggestedName={pendingImport.suggestedName} binding={binding} onClose={() => setPendingImport(null)} onDone={(doc, message) => { setPendingImport(null); applyCompanyDoc(doc, message); }} />}
+      {pendingImport && <ImportCompanyDialog doc={pendingImport.doc} suggestedName={pendingImport.suggestedName} binding={binding} onClose={() => setPendingImport(null)} onDone={(doc, message, id) => { setPendingImport(null); applyCompanyDoc(doc, message, id); }} />}
       <input ref={backupInput} type="file" accept=".ptb" hidden aria-label="Choose a .ptb backup" onChange={e => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (f) void importBackup(f); }} />
       <div className="statusbar" role="contentinfo">
         <span>{seed ? seed.company : company}</span><span className="spacer" /><span>{sessionLabel}</span><button className="link" onClick={() => go({ name: 'settings' })}>Settings</button><button className="link" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}<span>Demo period {PERIODS.find(p => p.status === 'Current')?.n ?? 12} — {PERIODS.find(p => p.status === 'Current') ? `${PERIODS.find(p => p.status === 'Current')!.start} to ${PERIODS.find(p => p.status === 'Current')!.end}` : '12/01/26–12/31/26'}</span>

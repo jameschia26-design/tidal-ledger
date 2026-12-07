@@ -3,6 +3,8 @@ import {
   COMPANY_INFO, DEMO_USERS, PERIODS, SEEDED, USER_ROLES, buildDemoBackup, download, fmtDate, parseDemoBackup, periodCsv, userCsv,
 } from '../demo';
 import type { DemoBackup, DemoCompany, DemoRole, DemoUser, JEntry, Period } from '../demo';
+import { updateCompany } from '../company';
+import type { CompanyInfo } from '../company';
 
 
 import { CompanySession } from './ar';
@@ -97,7 +99,7 @@ function CompanyManagement({ onTab }: { onTab: (t: TaskTab) => void }) {
   return (
     <div className="entry-card">
       <h2 className="h2">Company Management</h2>
-      <p className="muted">The company setup screens this preview keeps. Each opens with session-only data; nothing is written outside this browser.</p>
+      <p className="muted">The company setup screens this preview keeps. Company Information saves to the company on your account; the other screens change this session only.</p>
       <table className="grid">
         <thead><tr><th scope="col">Screen</th><th scope="col">What it holds</th><th scope="col"><span className="vh">Open</span></th></tr></thead>
         <tbody>
@@ -197,10 +199,10 @@ function CompanyHome({ company, current, onTab, onOpen }: {
           <div className="side-head">Company Information <button className="link" onClick={() => onTab('Company Information')}>🖉 Edit Company Information</button></div>
           <div style={{ padding: '8px 10px 10px', fontSize: 12 }}>
             {[
-              ['State Employer ID:', '00-0000000 (synthetic)'],
-              ['Fed Employer ID:', '00-0000000 (synthetic)'],
-              ['State Unemployment ID:', '000000-0 (synthetic)'],
-              ['Form of Business:', 'Corporation'],
+              ['State Employer ID:', company.details?.stateId || '00-0000000 (synthetic)'],
+              ['Fed Employer ID:', company.details?.fedId || '00-0000000 (synthetic)'],
+              ['State Unemployment ID:', company.details?.stateUnempId || '000000-0 (synthetic)'],
+              ['Form of Business:', company.details?.formOfBusiness || 'Corporation'],
               ['Posting Method:', company.posting],
               ['Direct Deposit:', 'Inactive'],
               ['Fig Tree Payroll Service:', 'Inactive'],
@@ -209,7 +211,7 @@ function CompanyHome({ company, current, onTab, onOpen }: {
             ].map(([k, v]) => (
               <div key={k} style={infoRow}><span style={{ textAlign: 'right' }}>{k}</span><span className="muted" style={{ color: '#333', overflowWrap: 'anywhere' }}>{v}</span></div>
             ))}
-            <p className="muted" style={{ margin: '8px 0 0' }}>Synthetic identifiers and directory. Fig Tree shows the real company here; this preview shows placeholders. Current period: {current.n} ({fmtDate(current.start)}–{fmtDate(current.end)}).</p>
+            <p className="muted" style={{ margin: '8px 0 0' }}>{company.details ? 'Identifiers and form of business are the ones saved with this company.' : 'Synthetic identifiers. Fig Tree shows the real company here; this preview shows placeholders until the form is saved.'} Current period: {current.n} ({fmtDate(current.start)}–{fmtDate(current.end)}).</p>
           </div>
         </div>
       </div>
@@ -235,7 +237,12 @@ export function useCompanySession(entries: JEntry[]): CompanySession & { updateC
   };
 }
 
-export function CompanyWorkspace({ session, entries, onRestore, onOpenReport, initialTab }: { onOpenReport?: (name: string) => void; initialTab?: string; session?: CompanySession & { updateCompany: (c: DemoCompany) => void; periodsApi: { list: Period[]; setCurrent: (n: number) => void; setStatus: (n: number, s: string) => void; toggle: (n: number) => void }; usersApi: { list: DemoUser[]; setRole: (id: string, r: DemoRole) => void } }; entries?: JEntry[]; onRestore?: (b: DemoBackup) => void }) {
+export function CompanyWorkspace({ session, entries, onRestore, onOpenReport, initialTab, savedId, binding, onInfoSaved }: {
+  onOpenReport?: (name: string) => void; initialTab?: string; entries?: JEntry[]; onRestore?: (b: DemoBackup) => void;
+  // The saved company the workspace is editing, when this company came from the server.
+  savedId?: string | null; binding?: string; onInfoSaved?: (info: CompanyInfo) => void;
+  session?: CompanySession & { updateCompany: (c: DemoCompany) => void; periodsApi: { list: Period[]; setCurrent: (n: number) => void; setStatus: (n: number, s: string) => void; toggle: (n: number) => void }; usersApi: { list: DemoUser[]; setRole: (id: string, r: DemoRole) => void } };
+}) {
   // Menu entries can open a specific Company view (Maintain ▸ Company Information, Tasks ▸ System).
   const [tab, setTab] = useState<CompanyView | null>((initialTab as CompanyView) ?? null);
   const [hidden, setHidden] = useState(false);
@@ -255,7 +262,7 @@ export function CompanyWorkspace({ session, entries, onRestore, onOpenReport, in
         <button className="modbanner-btn" disabled style={{ background: 'none', border: 0, font: 'inherit', padding: 0, cursor: 'default' }} title="Refresh is not wired in this preview: there is no server data to reload, every figure is synthetic.">← Refresh</button>
         <span>System Date: 12/05/26</span>
         <span>Period {current.n} — {fmtDate(current.start)}–{fmtDate(current.end)}</span>
-        <span className="muted">ⓘ Synthetic company only; every edit here is session-only.</span>
+        <span className="muted">{savedId ? 'ⓘ Company Information saves to this company; the other setup screens change this session only.' : 'ⓘ Sample company; every edit here is session-only.'}</span>
       </div>
       {tab === null ? (
         <>
@@ -277,7 +284,8 @@ export function CompanyWorkspace({ session, entries, onRestore, onOpenReport, in
           </div>
           <p className="muted">{tab === 'Company Management' ? 'Company setup screens this preview keeps; open one below.' : TASK_INTRO[tab]}</p>
           {tab === 'Company Management' && <CompanyManagement onTab={setTab} />}
-          {tab === 'Company Information' && <CompanyGeneral company={s.company} onSave={s.updateCompany} onClose={() => setTab(null)} />}
+          {tab === 'Company Information' && <CompanyGeneral company={s.company} onSave={s.updateCompany} onClose={() => setTab(null)}
+            savedId={savedId} binding={binding} onInfoSaved={onInfoSaved} />}
           {tab === 'Accounting Periods' && <CompanyPeriods api={s.periodsApi} />}
           {tab === 'Users & Roles' && <CompanyUsers api={s.usersApi} />}
           {tab === 'Back Up / Restore' && <BackupPane company={s.company} periods={s.periods} users={s.users} entries={es} onRestore={restore} />}
@@ -307,15 +315,19 @@ type CompanyInfoForm = {
 };
 
 function companyForm(c: DemoCompany): CompanyInfoForm {
-  // A seeded company imports the name and chart only, so fields it did not bring stay
-  // blank instead of carrying synthetic stand-ins that look imported.
+  // Saved details win. A seeded company imports the name and chart only, so fields
+  // it did not bring stay blank instead of carrying synthetic stand-ins that look
+  // imported.
   const s = SEEDED;
+  const d = c.details;
+  const val = (v: string | undefined, fallback: string) => v ?? (s ? '' : fallback);
   return {
     name: c.name, address: c.address, phone: c.phone,
-    city: s ? '' : 'Synthetic City', st: s ? '' : 'ST', zip: s ? '' : '00000', country: 'United States',
-    fax: s ? '' : '(555) 000-0001', stateId: s ? '' : '00-0000000', stateUnempId: s ? '' : '000000-0',
-    website: s ? '' : 'https://example.invalid/synthetic', email: s ? '' : 'synthetic@example.invalid',
-    fedId: s ? '' : '00-0000000', form: 'Corporation',
+    city: val(d?.city, 'Synthetic City'), st: val(d?.st, 'ST'), zip: val(d?.zip, '00000'),
+    country: val(d?.country, 'United States'),
+    fax: val(d?.fax, '(555) 000-0001'), stateId: val(d?.stateId, '00-0000000'), stateUnempId: val(d?.stateUnempId, '000000-0'),
+    website: val(d?.website, 'https://example.invalid/synthetic'), email: val(d?.email, 'synthetic@example.invalid'),
+    fedId: val(d?.fedId, '00-0000000'), form: d?.formOfBusiness || 'Corporation',
     posting: /real/i.test(c.posting) ? 'Real-time' : 'Batch',
     method: c.method === 'Cash' ? 'Cash' : 'Accrual',
     directDeposit: 'Inactive', managedPayroll: 'Inactive',
@@ -331,14 +343,16 @@ function CField({ label, nowrap, children }: { label: string; nowrap?: boolean; 
   );
 }
 
-export function CompanyGeneral({ company, onSave, onClose }: {
+export function CompanyGeneral({ company, onSave, onClose, savedId, binding, onInfoSaved }: {
   company: DemoCompany; onSave: (c: DemoCompany) => void; onClose?: () => void;
+  savedId?: string | null; binding?: string; onInfoSaved?: (info: CompanyInfo) => void;
 }) {
   const start = companyForm(company);
   const [form, setForm] = useState<CompanyInfoForm>(start);
   const [base, setBase] = useState<CompanyInfoForm>(start);
   const [errs, setErrs] = useState<string[]>([]);
   const [saved, setSaved] = useState('');
+  const [busy, setBusy] = useState(false);
   const dirty = (Object.keys(form) as (keyof CompanyInfoForm)[]).some(k => form[k] !== base[k]);
   const set = (k: keyof CompanyInfoForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm(f => ({ ...f, [k]: e.target.value }));
@@ -347,16 +361,41 @@ export function CompanyGeneral({ company, onSave, onClose }: {
     // The reference closes the form on Cancel; only stay open when there is no parent to return to.
     onClose?.();
   }
-  function save() {
+  async function save() {
     const e: string[] = [];
-    if (!form.name.trim()) e.push('Company name is required.');
+    const name = form.name.trim();
+    if (!name) e.push('Company name is required.');
+    if ([...name].length > 120) e.push('Company name must be 120 characters or fewer.');
     if (!form.address.trim()) e.push('Address is required.');
     setErrs(e);
     if (e.length) return;
-    const next = { ...form, name: form.name.trim(), address: form.address.trim(), phone: form.phone.trim() };
-    onSave({ ...company, name: next.name, address: next.address, phone: next.phone });
-    setForm(next); setBase(next);
-    setSaved('Saved on this Company Setup screen only — lost on leaving the screen or reload. Nothing posts.');
+    const next = { ...form, name, address: form.address.trim(), phone: form.phone.trim() };
+    const info: CompanyInfo = {
+      name, address: next.address, phone: next.phone, city: form.city.trim(), st: form.st.trim(),
+      zip: form.zip.trim(), country: form.country.trim(), fax: form.fax.trim(), website: form.website.trim(),
+      email: form.email.trim(), fedId: form.fedId.trim(), stateId: form.stateId.trim(),
+      stateUnempId: form.stateUnempId.trim(), formOfBusiness: form.form,
+    };
+    const apply = () => {
+      onSave({ ...company, name: next.name, address: next.address, phone: next.phone, details: info });
+      onInfoSaved?.(info);
+      setForm(next); setBase(next);
+    };
+    // No saved company behind this form: be honest that the edit dies with the session.
+    if (!savedId || !binding) {
+      apply();
+      setSaved('Sample company: changes are not saved. Sign in, open a saved company, then save again to keep them.');
+      return;
+    }
+    setBusy(true); setSaved('');
+    try {
+      const summary = await updateCompany(binding, savedId, { company: next.name, companyInfo: info });
+      apply();
+      setSaved(`Saved to “${summary.name}”. The name and details now show throughout the workspace and in the saved companies list.`);
+    } catch (err) {
+      // Nothing was written: keep the edits in the form so the operator can retry.
+      setErrs([err instanceof Error ? err.message : 'The company details could not be saved. Nothing was changed.']);
+    } finally { setBusy(false); }
   }
   const wide = { gridColumn: '1 / -1' };
   return (
@@ -367,13 +406,13 @@ export function CompanyGeneral({ company, onSave, onClose }: {
           title={onClose ? 'Close this dialog' : 'This screen sits in the Company work area; close it from the task tabs above.'}>✕</button>
       </div>
       <div className="row-end" style={{ justifyContent: 'flex-start' }}>
-        <button className="btn" onClick={cancel} disabled={!dirty && !onClose}
+        <button className="btn" onClick={cancel} disabled={busy || (!dirty && !onClose)}
           title={!dirty && !onClose ? 'Cancel: nothing has changed and this screen has no parent to close back to' : 'Cancel: discard edits and close this form'}>Cancel</button>
-        <button className="btn primary" onClick={save}>OK</button>
+        <button className="btn primary" onClick={() => void save()} disabled={busy}>{busy ? 'Saving…' : 'OK'}</button>
         <button className="btn" disabled title="Fig Tree Help topics are not included in this preview.">Help</button>
       </div>
       {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
-      {saved && <p className="ok" role="status">{saved}</p>}
+      {saved && <p className={savedId ? 'ok' : 'muted'} role="status">{saved}</p>}
       <div style={FORM_GRID}>
         <CField label="Company Name"><input style={IN} value={form.name} onChange={set('name')} autoFocus /></CField>
         <CField label="Address"><input style={IN} value={form.address} onChange={set('address')} /></CField>
@@ -405,7 +444,7 @@ export function CompanyGeneral({ company, onSave, onClose }: {
       <div style={{ ...FORM_GRID, gridTemplateColumns: '1fr 1fr', marginTop: 10 }}>
         <CField label="Posting Method">
           <select style={{ ...IN, flex: '0 0 170px' }} value={form.posting} disabled
-            title="Posting method is fixed in this preview; only name, address and telephone are saved.">
+            title="Posting method is fixed in this preview. Saving keeps the other details on this company.">
             {POSTING_METHODS.map(m => <option key={m}>{m}</option>)}
           </select>
         </CField>
@@ -430,7 +469,7 @@ export function CompanyGeneral({ company, onSave, onClose }: {
           </CField>
         </div>
       </div>
-      <p className="muted">Fiscal year {company.fiscalYear} and the accounting method are fixed once the company exists. Only name, address and telephone update this session's company; the other fields are shown for layout and are not kept when you leave this tab. {dirty ? 'Unsaved changes.' : 'No changes.'}</p>
+      <p className="muted">Fiscal year {company.fiscalYear} and the accounting method are fixed once the company exists. Saving updates this whole workspace; for a company saved to your account it is kept there too. Duplicate company names are allowed. {dirty ? 'Unsaved changes.' : 'No changes.'}</p>
     </div>
   );
 }
