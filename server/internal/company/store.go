@@ -172,6 +172,7 @@ type Memorized struct {
 // register can be rebuilt without re-deriving it from journal descriptions.
 type FixedAsset struct {
 	ID              string  `json:"id"`
+	AssetKey        string  `json:"assetKey,omitempty"` // stable identity: journal keys use it, never the ID
 	Description     string  `json:"description"`
 	Cls             string  `json:"cls,omitempty"`
 	DateAcquired    string  `json:"dateAcquired"`
@@ -431,7 +432,7 @@ func validate(doc Doc) error {
 		return errors.New("company has too many fixed assets")
 	}
 	for _, a := range doc.FixedAssets {
-		if strings.TrimSpace(a.ID) == "" || strings.TrimSpace(a.Description) == "" || len(a.ID) > 64 || len(a.Description) > 200 || a.Cost < 0 || a.Salvage < 0 || a.LifeMonths < 0 || a.Accumulated < 0 {
+		if strings.TrimSpace(a.ID) == "" || strings.TrimSpace(a.Description) == "" || len(a.ID) > 64 || len(a.AssetKey) > 64 || len(a.Description) > 200 || a.Cost < 0 || a.Salvage < 0 || a.LifeMonths < 0 || a.Accumulated < 0 {
 			return errors.New("fixed asset needs an id, description and non-negative values")
 		}
 	}

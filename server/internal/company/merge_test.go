@@ -214,6 +214,33 @@ func TestMergeKeepsIncomingLegacyDuplicateFixedAssets(t *testing.T) {
 	}
 }
 
+// Card 247 audit: an asset's key is its stable identity, not a field to rebuild on
+// import. A merge carries it unchanged, so a renamed asset keeps the months already
+// posted under its key, and a repeat import still adds nothing.
+func TestMergeKeepsFixedAssetKeys(t *testing.T) {
+	existing := Doc{Company: "One", FixedAssets: []FixedAsset{
+		{ID: "FA009", AssetKey: "FA001", Description: "Renamed van", Cost: 100},
+	}}
+	incoming := Doc{Company: "Two", FixedAssets: []FixedAsset{
+		{ID: "FA009", AssetKey: "FA001", Description: "Imported copy", Cost: 100},
+		{ID: "LEG1", AssetKey: "LEG1#2", Description: "Legacy pair, second row", Cost: 200},
+	}}
+	merge(&existing, incoming)
+	if len(existing.FixedAssets) != 2 {
+		t.Fatalf("fixed assets = %+v", existing.FixedAssets)
+	}
+	if existing.FixedAssets[0].AssetKey != "FA001" {
+		t.Fatalf("existing key changed: %+v", existing.FixedAssets[0])
+	}
+	if existing.FixedAssets[1].AssetKey != "LEG1#2" {
+		t.Fatalf("incoming key was not carried: %+v", existing.FixedAssets[1])
+	}
+	merge(&existing, incoming)
+	if len(existing.FixedAssets) != 2 || existing.FixedAssets[1].AssetKey != "LEG1#2" {
+		t.Fatalf("repeat import changed the register: %+v", existing.FixedAssets)
+	}
+}
+
 // Card 246: recorded pay checks merge by check number, so a re-import neither
 // duplicates a numbered check nor loses one that has no number yet.
 func TestMergeAddsPayCheckByNumber(t *testing.T) {

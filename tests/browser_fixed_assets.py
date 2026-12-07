@@ -46,6 +46,19 @@ def edit_row(page, index):
     page.locator('table.grid').nth(0).locator('tbody tr').nth(index).get_by_role('button', name='Edit').click()
 
 
+def open_report(page, group_menu, report_name):
+    page.get_by_role('button', name='Reports & Forms', exact=True).click()
+    page.get_by_role('menuitem', name=group_menu).click()
+    page.get_by_role('button', name=report_name).click()
+    page.get_by_role('button', name='Display', exact=True).click()
+    expect(page.locator('table.grid').first).to_be_visible()
+    expect(page.locator('body')).to_contain_text(f'{report_name} · Page 1')
+
+
+def report_rows(page):
+    return page.locator('table.grid tbody tr')
+
+
 def new_asset(page, asset_id, description='Synthetic test asset'):
     page.get_by_role('button', name='New asset').click()
     page.get_by_label('Asset ID').fill(asset_id)
@@ -87,6 +100,18 @@ def scenario_spaced_id_and_duplicate_refusal(browser):
     page.get_by_role('button', name='Run depreciation').click()
     expect(page.get_by_role('status').filter(has_text='Posted depreciation for')).to_be_visible()
     expect(page.get_by_role('status').filter(has_text='SPC100 100.00')).to_be_visible()
+    # The Fixed Asset Register report carries the same figures as the register:
+    # FA001 24,000 cost, 720 accumulated (two months at 360); SPC100 6,000 cost,
+    # 200 accumulated (2026-12 and the accepted 2026-11 run at 100).
+    open_report(page, 'General Ledger…', 'Fixed Asset Register')
+    rows = report_rows(page)
+    expect(rows).to_have_count(3)  # FA001, SPC100, TOTAL
+    expect(rows.nth(0)).to_contain_text('FA001')
+    expect(rows.nth(0)).to_contain_text('720.00')
+    expect(rows.nth(1)).to_contain_text('SPC100')
+    expect(rows.nth(1)).to_contain_text('200.00')
+    total = page.locator('tr.total-row').inner_text().replace(',', '')
+    assert '30000.00' in total and '920.00' in total, total
     page.close()
 
 
@@ -237,10 +262,129 @@ def scenario_legacy_duplicates(browser):
     ctx.close()
 
 
+# A legacy pair that HAS posted depreciation: one journal row keyed by the shared ID
+# and both rows carrying accumulated depreciation. Before the stable asset key this
+# pair could never be renamed, and neither row could ever be depreciated again.
+LEGACY_PAID = {
+    'company': 'LEGACY PAID CO', 'accounts': LEGACY['accounts'],
+    'customers': [], 'vendors': [], 'employees': [], 'items': [], 'balances': 'none',
+    # Two journal rows carry the same key: the ID alone cannot say which row posted.
+    'entries': [{'key': 'dep-LEG1-2026-11', 'date': '2026-11-30', 'ref': 'DEP-LEG1-2026-11',
+                 'memo': 'Depreciation LEG1 2026-11', 'posted': True,
+                 'lines': [{'account': '6500', 'desc': 'Depreciation LEG1', 'debit': 200, 'credit': 0},
+                           {'account': '1550', 'desc': 'Accumulated depreciation LEG1', 'debit': 0, 'credit': 200}]},
+                {'key': 'dep-LEG1-2026-11', 'date': '2026-11-30', 'ref': 'DEP-LEG1-2026-11',
+                 'memo': 'Depreciation LEG1 2026-11', 'posted': True,
+                 'lines': [{'account': '6500', 'desc': 'Depreciation LEG1', 'debit': 100, 'credit': 0},
+                           {'account': '1550', 'desc': 'Accumulated depreciation LEG1', 'debit': 0, 'credit': 100}]}],
+    'fixedAssets': [
+        {'id': 'LEG1', 'description': 'Legacy paid first', 'cls': '', 'dateAcquired': '2026-01-01', 'cost': 2400, 'salvage': 0,
+         'lifeMonths': 12, 'method': 'Straight-line', 'assetAccount': '1500', 'accumDepAccount': '1550', 'expenseAccount': '6500', 'accumulated': 200},
+        {'id': 'LEG1', 'description': 'Legacy paid second', 'cls': '', 'dateAcquired': '2026-01-01', 'cost': 1200, 'salvage': 0,
+         'lifeMonths': 12, 'method': 'Straight-line', 'assetAccount': '1500', 'accumDepAccount': '1550', 'expenseAccount': '6500', 'accumulated': 100},
+    ],
+}
+
+
+def scenario_legacy_duplicates_depreciated(browser):
+    """Rename a legacy duplicate pair that has already posted depreciation.
+
+    The served company is the app's own saved-company path; each autosaved PUT is
+    merged back into the served document, so a reload is a real save/reopen round trip.
+    """
+    ctx = browser.new_context()
+    page = ctx.new_page()
+    watch(page)
+    puts = []
+    state = {'doc': json.loads(json.dumps(LEGACY_PAID))}
+    user = {'email': 'synthetic@example.test', 'session_binding': 'synthetic-binding', 'memberships': []}
+
+    def handle(route, request):
+        path = request.url.split('/api/v1', 1)[-1]
+        if path == '/auth/csrf':
+            return route.fulfill(status=200, content_type='application/json', body=json.dumps({'csrf': 'synthetic-csrf'}))
+        if path == '/auth/me':
+            return route.fulfill(status=200, content_type='application/json', body=json.dumps(user))
+        if path == '/companies' and request.method == 'GET':
+            return route.fulfill(status=200, content_type='application/json', body=json.dumps({'companies': [
+                {'id': 'PAID-1', 'name': 'LEGACY PAID CO', 'updatedAt': '2026-12-07T00:00:00Z', 'accounts': 3, 'entries': 1}]}))
+        if path == '/companies/PAID-1' and request.method == 'GET':
+            return route.fulfill(status=200, content_type='application/json', body=json.dumps(state['doc']))
+        if path == '/companies/PAID-1/records' and request.method == 'PUT':
+            body = request.post_data_json
+            puts.append(body)
+            for k in ('fixedAssets', 'entries'):
+                if body.get(k) is not None:
+                    state['doc'][k] = body[k]
+            return route.fulfill(status=200, content_type='application/json', body=json.dumps({'id': 'PAID-1', 'name': 'LEGACY PAID CO'}))
+        return route.fulfill(status=404, content_type='application/json', body='{"error":"not_found"}')
+
+    def open_company():
+        page.goto(BASE)
+        page.wait_for_timeout(600)
+        page.locator('button.startup-btn', has_text='Open an existing company').click()
+        page.locator('[role=dialog] select').select_option('saved:PAID-1')
+        page.get_by_role('button', name='OK').click()
+        expect(page.get_by_role('status').filter(has_text='Opened')).to_be_visible()
+        page.get_by_role('button', name='Maintain', exact=True).click()
+        page.get_by_role('menuitem', name='Fixed Assets').click()
+        expect(page.get_by_role('heading', name='Fixed Assets', exact=True)).to_be_visible()
+
+    page.route('**/api/v1/**', handle)
+    open_company()
+    rows = register_rows(page)
+    expect(rows).to_have_count(2)
+    expect(rows.nth(0)).to_contain_text('(duplicate ID)')
+    # Rename the second row: refused before the stable asset key existed.
+    edit_row(page, 1)
+    page.get_by_label('Asset ID').fill('LEG2')
+    page.get_by_role('button', name='Save asset').click()
+    expect(page.get_by_role('status').filter(has_text='Saved LEG2')).to_be_visible()
+    expect(page.locator('p.alert')).to_have_count(0)
+    expect(rows.nth(0)).not_to_contain_text('(duplicate ID)')
+    # Both journal rows for the shared ID are now attributed, one per row, so the month
+    # they already posted is not posted again for either row.
+    page.get_by_label('Depreciation month').fill('2026-11')
+    page.get_by_role('button', name='Run depreciation').click()
+    expect(page.get_by_role('status').filter(has_text='LEG1: 2026-11 already posted')).to_be_visible()
+    expect(page.get_by_role('status').filter(has_text='LEG2: 2026-11 already posted')).to_be_visible()
+    # The next month posts once for each row.
+    page.get_by_label('Depreciation month').fill('2026-12')
+    page.get_by_role('button', name='Run depreciation').click()
+    expect(page.get_by_role('status').filter(has_text='LEG1 200.00')).to_be_visible()
+    expect(page.get_by_role('status').filter(has_text='LEG2 100.00')).to_be_visible()
+    page.wait_for_timeout(900)
+    saved = [b for b in puts if b and b.get('fixedAssets')]
+    assert saved, 'no fixedAssets autosave captured'
+    assets = saved[-1]['fixedAssets']
+    assert [a['id'] for a in assets] == ['LEG1', 'LEG2'], assets
+    assert [a['assetKey'] for a in assets] == ['LEG1', 'LEG1#2'], assets
+    assert [a['accumulated'] for a in assets] == [400, 200], assets
+    keys = [e.get('key') for e in saved[-1]['entries']]
+    for k in ('dep-LEG1-2026-11', 'dep-LEG1#2-2026-11', 'dep-LEG1-2026-12', 'dep-LEG1#2-2026-12'):
+        assert keys.count(k) == 1, (k, keys)
+    # Report totals match the register: 3,600 cost, 600 accumulated.
+    open_report(page, 'General Ledger…', 'Fixed Asset Register')
+    rows = report_rows(page)
+    expect(rows).to_have_count(3)
+    total = page.locator('tr.total-row').inner_text().replace(',', '')
+    assert '3600.00' in total and '600.00' in total, total
+    # Save/reopen: the saved document is served back and nothing is posted twice.
+    open_company()
+    expect(register_rows(page)).to_have_count(2)
+    expect(register_rows(page).nth(1)).to_contain_text('LEG2')
+    page.get_by_label('Depreciation month').fill('2026-12')
+    page.get_by_role('button', name='Run depreciation').click()
+    expect(page.get_by_role('status').filter(has_text='Nothing posted')).to_be_visible()
+    page.close()
+    ctx.close()
+
+
 SCENARIOS = {
     'spaced': scenario_spaced_id_and_duplicate_refusal,
     'legacy-duplicates': scenario_legacy_duplicates,
     'legacy-spaced': scenario_legacy_spaced_id,
+    'legacy-paid-duplicates': scenario_legacy_duplicates_depreciated,
 }
 
 

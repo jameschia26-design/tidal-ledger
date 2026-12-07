@@ -22,7 +22,7 @@ import { WeeklyTimesheetWindow } from './modules/timesheet';
 import { SelectForPurchaseOrders } from './modules/po-filter';
 import { CashFlowManager } from './modules/cash-flow';
 import { MemorizedList } from './modules/memorized';
-import { FixedAssets } from './modules/fixed-assets';
+import { FixedAssets, withAssetKeys, reattributeDepKeys } from './modules/fixed-assets';
 import { VendorDefaultsDialog, EmployeeDefaultsDialog, InventoryDefaultsDialog, JobDefaultsDialog, StatementDefaultsDialog, GLDefaultsDialog } from './modules/defaults';
 import { DEFAULTS_KEY, demoDefaults, emptyDefaults } from './defaults';
 import { NewCompanyDialog } from './NewCompany';
@@ -253,7 +253,9 @@ function App() {
     setSessionValue('purchase.vendorCredits', doc.vendorCreditMemos ?? []);
     setSessionValue(DEFAULTS_KEY, doc.defaults ?? emptyDefaults());
     setSessionValue('memorized', doc.memorized ?? []);
-    setSessionValue('fixedAssets', doc.fixedAssets ?? []);
+    // One stable key per asset row; an older company gets the ID it was posted under.
+    const assets = withAssetKeys(doc.fixedAssets ?? []);
+    setSessionValue('fixedAssets', assets);
     setSessionValue('payrollTaxes', doc.payrollTaxes ?? []);
     setSessionValue('payChecks', doc.payChecks ?? []);
     // Documents, with the credits applied to each invoice and bill, come back as saved.
@@ -267,7 +269,7 @@ function App() {
       id: i + 1, key: e.key, date: e.date, ref: e.ref ?? '', memo: e.memo ?? '', posted: e.posted !== false, void: e.void,
       lines: e.lines.map(l => ({ account: l.account, desc: l.desc, debit: l.debit ?? 0, credit: l.credit ?? 0 })),
     }));
-    setEntries(migrateLegacyPayVoids(loaded, doc.payChecks ?? []));
+    setEntries(migrateLegacyPayVoids(reattributeDepKeys(assets, loaded), doc.payChecks ?? []));
     const imported = doc.accounts.length + doc.customers.length + doc.vendors.length + doc.entries.length > 0;
     setSeed(imported ? { company: doc.company, balances: doc.balances ?? 'none',
       employees: doc.employees.length > 0, items: doc.items.length > 0, entries: doc.entries.length } : null);
