@@ -14,6 +14,7 @@ type Store interface {
 	Create(ctx context.Context, owner string, doc Doc) (Summary, error)
 	Get(ctx context.Context, owner, id string) (Doc, error)
 	Update(ctx context.Context, owner, id string, doc Doc) (Summary, error)
+	SaveRecords(ctx context.Context, owner, id string, in RecordsDoc) (Summary, error)
 	Merge(ctx context.Context, owner, id string, doc Doc) (Doc, MergeStats, error)
 }
 
@@ -38,6 +39,7 @@ func NewHandler(store Store, a Authenticator) http.Handler {
 	mux.HandleFunc("POST /api/v1/companies", h.create)
 	mux.HandleFunc("GET /api/v1/companies/{id}", h.get)
 	mux.HandleFunc("PUT /api/v1/companies/{id}", h.update)
+	mux.HandleFunc("PUT /api/v1/companies/{id}/records", h.saveRecords)
 	mux.HandleFunc("POST /api/v1/companies/{id}/import", h.merge)
 	return mux
 }
@@ -153,6 +155,40 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	summary, err := h.store.Update(r.Context(), p.User.ID, id, doc)
+	if errors.Is(err, auth.ErrNotFound) {
+		fail(w, http.StatusNotFound, "not_found")
+		return
+	}
+	if err != nil {
+		fail(w, http.StatusBadRequest, "bad_request")
+		return
+	}
+	write(w, http.StatusOK, summary)
+}
+
+// saveRecords autosaves the sections the browser edits. Same guards as update:
+// origin + CSRF, a bound session, and the company must belong to the caller.
+func (h *Handler) saveRecords(w http.ResponseWriter, r *http.Request) {
+	if err := h.auth.Guard(r); err != nil {
+		fail(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	if len(id) < 16 || len(id) > 64 {
+		fail(w, http.StatusNotFound, "not_found")
+		return
+	}
+	var in RecordsDoc
+	r.Body = http.MaxBytesReader(w, r.Body, MaxDocument)
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		fail(w, http.StatusBadRequest, "bad_request")
+		return
+	}
+	summary, err := h.store.SaveRecords(r.Context(), p.User.ID, id, in)
 	if errors.Is(err, auth.ErrNotFound) {
 		fail(w, http.StatusNotFound, "not_found")
 		return

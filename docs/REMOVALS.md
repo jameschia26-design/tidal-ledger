@@ -44,6 +44,6 @@ tests/frontend-safety.mjs`, `npm run build`, `cd server && go test -count=1
 ./...`), source and built output greps clean, and a headless walk of every
 module and menu on the live site shows none of the removed items.
 
-Sales Taxes and Sales Tax Agencies are no longer placeholder Lists entries: both open the Set Up Sales Taxes window, which stores taxes and agencies in this session only (card 244). No feature was removed for that change.
+Sales Taxes and Sales Tax Agencies are no longer placeholder Lists entries: both open the Set Up Sales Taxes window, which saves taxes and agencies with a signed-in company and keeps them for the session only in the sample company (card 244). No feature was removed for that change.
 
 Credit Memos and Vendor Credit Memos are no longer "not modelled" List/Task entries: both open their captured forms in the sales and purchase workspaces, where a saved credit is applied to an open invoice or bill and any excess stays unapplied (cards 242/243). No feature was removed for that change.

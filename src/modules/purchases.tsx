@@ -32,12 +32,16 @@ export function PurchaseWorkspace({ initialTab, onPost, entries, onOpenEntry, on
     setTab('Vendor Bills');
   }
   // A vendor credit reduces the bill it names; anything left stays unapplied.
-  function addVendorCredit(m: VendorCreditMemo, appliedTo?: string, applied = 0) {
+  // Post first: a credit the chart cannot post is not saved and leaves the bill alone.
+  function addVendorCredit(m: VendorCreditMemo, appliedTo?: string, applied = 0): boolean {
+    const result = onPost?.('vendorCredit', m);
+    if (result && !result.ok) { setPostMsg(`Vendor credit not saved. ${result.reason}`); return false; }
     setVendorCredits(ls => [...ls, m]);
     if (appliedTo && applied > 0) {
       setBills(ls => ls.map(b => (b.id === appliedTo ? { ...b, credits: [...(b.credits ?? []), { id: m.id, amount: applied }] } : b)));
     }
-    setPostMsg(postText(onPost?.('vendorCredit', m), ''));
+    setPostMsg(postText(result, ''));
+    return true;
   }
   function applyVendorCredit(id: string, billId: string) {
     const memo = vendorCredits.find(x => x.id === id);
@@ -51,7 +55,7 @@ export function PurchaseWorkspace({ initialTab, onPost, entries, onOpenEntry, on
     setPostMsg(`Applied ${applied.toFixed(2)} of vendor credit ${id} to ${billId}.${left > 0.004 ? ` ${left.toFixed(2)} stays unapplied.` : ''}`);
   }
   return <div>
-    <div className="page-heading"><div className="eyebrow">TASKS</div><h1>Vendors &amp; Purchases</h1><p>Preview with synthetic data. Changes stay in this session and are lost on reload. Bills and payments post to the general journal.</p></div>
+    <div className="page-heading"><div className="eyebrow">TASKS</div><h1>Vendors &amp; Purchases</h1><p>Preview with synthetic data. The sample company is session-only and lost on reload; a signed-in company saves every change. Bills and payments post to the general journal.</p></div>
     <div className="taskmap" aria-label="Vendors and purchases tasks">
       {[
         [['Purchase Orders', 'Enter a purchase order']],
@@ -627,7 +631,7 @@ function parseVCreditLines(drafts: VCreditDraft[]): { lines: DocLine[]; errs: st
 function VendorCreditPane({ credits, bills, payments, entries, onOpenEntry, onAdd, onApply }: {
   credits: VendorCreditMemo[]; bills: VendorBill[]; payments: VendorPayment[]; entries: JEntry[];
   onOpenEntry?: (ref: string) => void;
-  onAdd: (m: VendorCreditMemo, appliedTo?: string, applied?: number) => void;
+  onAdd: (m: VendorCreditMemo, appliedTo?: string, applied?: number) => boolean;
   onApply: (memoId: string, billId: string) => void;
 }) {
   const [find, setFind] = useState('');
@@ -645,7 +649,7 @@ function VendorCreditPane({ credits, bills, payments, entries, onOpenEntry, onAd
 
   const vd = VENDOR_DETAILS.find(v => v.id === vendor);
   const vName = VENDORS.find(v => v.id === vendor)?.name ?? '';
-  const total = lines.reduce((a, l) => a + (Number(l.qty) || 0) * (Number(l.price) || 0), 0);
+  const total = docTotal(lines.map(l => ({ item: l.item, qty: Number(l.qty) || 0, price: Number(l.price) || 0 })));
   const openBills = bills.filter(b => b.vendor === vendor && billBalance(b, payments) > 0.004);
   const target = openBills.find(b => b.id === billId);
   const applied = mode === 'invoice' && target ? creditApplyAmount(total, billBalance(target, payments)) : 0;
@@ -672,7 +676,7 @@ function VendorCreditPane({ credits, bills, payments, entries, onOpenEntry, onAd
       id, vendor, date, creditNo: id, reason: reason.trim() || undefined,
       lines: parsed.lines, appliedTo: applied > 0 && target ? target.id : undefined,
     };
-    onAdd(memo, memo.appliedTo, applied);
+    if (!onAdd(memo, memo.appliedTo, applied)) return;
     setLines([blankVCredit()]); setReason(''); setReturnAuth(''); setErrs([]);
   }
   function applyNow(memo: VendorCreditMemo) {

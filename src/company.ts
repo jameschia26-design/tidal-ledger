@@ -4,7 +4,7 @@ export type CompanyLine = { account: string; desc: string; debit: number; credit
 export type CompanyEntry = { key?: string; date: string; ref: string; memo: string; posted: boolean; lines: CompanyLine[] };
 export type CompanyAccount = { id: string; desc: string; type?: string; typeCode?: string; balance?: number };
 export type CompanyParty = { id: string; name: string; phone?: string; balance: number };
-export type CompanyEmployee = { id: string; name: string; payMethod?: string; frequency?: string; rate?: number; phone?: string; kind?: 'Employee' | 'Sales Rep' | 'Both'; commission?: number; inactive?: boolean };
+export type CompanyEmployee = { id: string; name: string; payMethod?: string; frequency?: string; rate?: number; phone?: string; kind?: 'Employee' | 'Sales Rep' | 'Both'; commission?: number; inactive?: boolean; address?: string; taxStatus?: string; allowances?: number };
 export type CompanyItem = { id: string; desc: string; cls?: string; price?: number; cost?: number; onHand?: number; reorder?: number; inactive?: boolean };
 export type CompanyTaxAgency = { id: string; name: string; rate: number; vendor?: string; account: string; inactive?: boolean };
 export type CompanySalesTax = { id: string; name: string; rate: number; freight: boolean; agencies: string[]; inactive?: boolean };
@@ -38,6 +38,9 @@ export type CompanyDoc = {
   vendorCreditMemos?: CompanyVendorCreditMemo[];
   entries: CompanyEntry[];
   balances?: string;
+  // Sales and purchase documents, one JSON list per screen key. Applied credits
+  // live on the invoice or bill, so they only restore from here.
+  records?: Record<string, unknown[]>;
 };
 export type SavedCompany = { id: string; name: string; updatedAt: string; accounts: number; entries: number };
 export type MergeStats = {
@@ -78,6 +81,18 @@ export async function mergeCompany(binding: string, id: string, doc: CompanyDoc)
   const result = await apiPost<{ company?: CompanyDoc; stats?: MergeStats }>(`/companies/${encodeURIComponent(id)}/import`, doc, binding);
   if (!result?.company || !result.stats) throw new Error('The import could not be merged.');
   return { company: result.company, stats: result.stats };
+}
+
+// Autosave of what the screens edit: staff, taxes, credits, journal and documents.
+// Sections left out are kept as stored; the server never lets this touch the chart.
+export type RecordsEdit = {
+  employees?: CompanyEmployee[]; salesTaxes?: CompanySalesTax[]; taxAgencies?: CompanyTaxAgency[];
+  creditMemos?: CompanyCreditMemo[]; vendorCreditMemos?: CompanyVendorCreditMemo[];
+  entries?: CompanyEntry[]; records?: Record<string, unknown[]>;
+};
+export async function saveRecords(binding: string, id: string, edit: RecordsEdit): Promise<void> {
+  const saved = await apiPut<SavedCompany>(`/companies/${encodeURIComponent(id)}/records`, edit, binding);
+  if (typeof saved?.id !== 'string' || !saved.id) throw new Error('The changes could not be saved.');
 }
 
 // Saves the company name and Company Information. The server keeps every other

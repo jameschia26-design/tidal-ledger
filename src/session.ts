@@ -5,12 +5,32 @@ import { useCallback, useState } from 'react';
 // leave the journal disagreeing with the document list.
 const store = new Map<string, unknown>();
 
+// The records a signed-in company keeps on the server. Screens report edits here so
+// one autosave can write them; sample and demo companies simply have no listener.
+export const PERSISTED_KEYS = [
+  'sales.quotes', 'sales.orders', 'sales.invoices', 'sales.receipts', 'sales.credits',
+  'purchase.orders', 'purchase.receipts', 'purchase.bills', 'purchase.payments', 'purchase.vendorCredits',
+] as const;
+let onChange: (() => void) | undefined;
+let persisting = false;
+export function onRecordsChanged(fn: (() => void) | undefined) { onChange = fn; }
+export function notifyRecordsChanged() { onChange?.(); }
+/** True while the open company is a saved one, so screens can say where edits go. */
+export function setPersisting(on: boolean) { persisting = on; }
+export function isPersisting() { return persisting; }
+export function sessionSnapshot(): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of PERSISTED_KEYS) if (store.has(k)) out[k] = store.get(k);
+  return out;
+}
+
 export function useSessionState<T>(key: string, initial: T) {
   const [value, setValue] = useState<T>(() => (store.has(key) ? store.get(key) as T : initial));
   const set = useCallback((next: T | ((prev: T) => T)) => {
     setValue(prev => {
       const resolved = typeof next === 'function' ? (next as (p: T) => T)(prev) : next;
       store.set(key, resolved);
+      queueMicrotask(notifyRecordsChanged);
       return resolved;
     });
   }, [key]);
@@ -26,4 +46,7 @@ export function sessionValue<T>(key: string, fallback: T): T {
 export function setSessionValue<T>(key: string, value: T): void { store.set(key, value); }
 
 /** Called whenever the open company changes, so records never cross companies. */
-export function clearSessionState(): void { store.clear(); }
+export function clearSessionState(): void { beforeClear?.(); store.clear(); }
+let beforeClear: (() => void) | undefined;
+/** Lets the app write pending edits for the company being left, before its records are cleared. */
+export function setBeforeClear(fn: (() => void) | undefined) { beforeClear = fn; }

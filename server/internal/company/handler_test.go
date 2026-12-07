@@ -65,6 +65,20 @@ func (f *fakeStore) Update(_ context.Context, owner, id string, doc Doc) (Summar
 	return Summary{ID: id, Name: name, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}, nil
 }
 
+func (f *fakeStore) SaveRecords(_ context.Context, owner, id string, in RecordsDoc) (Summary, error) {
+	f.lastUser = owner
+	stored, ok := f.docs[id]
+	if !ok || f.owners[id] != owner {
+		return Summary{}, auth.ErrNotFound
+	}
+	if err := validateRecords(in.Records); err != nil {
+		return Summary{}, err
+	}
+	applyRecords(&stored, in)
+	f.docs[id] = stored
+	return Summary{ID: id, Name: stored.Company, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}, nil
+}
+
 func (f *fakeStore) Merge(_ context.Context, owner, id string, incoming Doc) (Doc, MergeStats, error) {
 	f.lastUser = owner
 	doc, ok := f.docs[id]
@@ -357,5 +371,47 @@ func TestHandlerUpdateAllowsDuplicateNames(t *testing.T) {
 	list, err := store.List(context.Background(), "owner-a")
 	if err != nil || len(list) != 2 {
 		t.Fatalf("duplicate names: %d rows, err=%v", len(list), err)
+	}
+}
+
+func TestHandlerSaveRecordsKeepsUntouchedSections(t *testing.T) {
+	store := newFakeStore()
+	store.docs[testID] = Doc{Company: "Synthetic Co", Accounts: []Account{{ID: "1000"}}, Employees: []Employee{{ID: "E1", Name: "Old"}}, Entries: []Entry{{Date: "2026-01-01"}}}
+	store.owners[testID] = "owner-a"
+	h := NewHandler(store, &fakeAuth{principal: owner("owner-a")})
+	path := "/api/v1/companies/" + testID + "/records"
+
+	body := `{"employees":[{"id":"E1","name":"Rep","kind":"Sales Rep","commission":12.34,"inactive":true,"address":"1 Test Way"}],` +
+		`"creditMemos":[{"id":"CM001","customer":"C1","date":"2026-12-05","creditNo":"CM001","lines":[{"item":"I1","qty":1,"price":25}],"tax":0,"appliedTo":"INV1"}],` +
+		`"records":{"sales.invoices":[{"id":"INV1","credits":[{"id":"CM001","amount":25}]}]}}`
+	if w := do(t, h, http.MethodPut, path, body, nil); w.Code != http.StatusOK {
+		t.Fatalf("save records: %d %s", w.Code, w.Body.String())
+	}
+	got := store.docs[testID]
+	if len(got.Employees) != 1 || got.Employees[0].Commission != 12.34 || !got.Employees[0].Inactive || got.Employees[0].Address != "1 Test Way" {
+		t.Fatalf("employees: %+v", got.Employees)
+	}
+	if len(got.Accounts) != 1 || len(got.Entries) != 1 {
+		t.Fatalf("sections the request omitted must stay: accounts=%d entries=%d", len(got.Accounts), len(got.Entries))
+	}
+	if len(got.CreditMemos) != 1 || got.CreditMemos[0].AppliedTo != "INV1" || string(got.Records["sales.invoices"]) == "" {
+		t.Fatalf("credits/records not stored: %+v", got)
+	}
+	// An explicitly empty list clears that section; an unknown list or a non-array is refused.
+	if w := do(t, h, http.MethodPut, path, `{"entries":[]}`, nil); w.Code != http.StatusOK || len(store.docs[testID].Entries) != 0 {
+		t.Fatalf("empty entries: %d", w.Code)
+	}
+	for _, bad := range []string{`{"records":{"evil":[]}}`, `{"records":{"sales.invoices":{"a":1}}}`, `{"records":{"sales.invoices":[1]}}`} {
+		if w := do(t, h, http.MethodPut, path, bad, nil); w.Code != http.StatusBadRequest {
+			t.Errorf("%s: %d, want 400", bad, w.Code)
+		}
+	}
+	other := NewHandler(store, &fakeAuth{principal: owner("owner-b")})
+	if w := do(t, other, http.MethodPut, path, `{}`, nil); w.Code != http.StatusNotFound {
+		t.Fatalf("other owner: %d, want 404", w.Code)
+	}
+	blocked := NewHandler(store, &fakeAuth{principal: owner("owner-a"), guardErr: errors.New("csrf")})
+	if w := do(t, blocked, http.MethodPut, path, `{}`, nil); w.Code != http.StatusForbidden {
+		t.Fatalf("guard: %d, want 403", w.Code)
 	}
 }

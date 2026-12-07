@@ -2,13 +2,13 @@ import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import { ACCOUNTS, INVOICES, SALES_TAXES, TAX_AGENCIES, setTaxRecords } from '../demo';
 import type { Invoice, SalesTax, TaxAgency } from '../demo';
-import { sessionValue } from '../session';
+import { isPersisting, sessionValue } from '../session';
 
 /* Captured layouts: p-314 (the five choices), p-315 (total rate and agency
    count), p-316 (the cancel prompt) and the View All Sales Taxes page, which is
    one master tax table above the selected tax's agency table. A tax is one or
-   more agencies, each with its own rate and payable account. Records are
-   session-only, like invoices; nothing is written to a company file. */
+   more agencies, each with its own rate and payable account. Edits save with
+   a signed-in company; the sample company stays session-only. */
 
 const S: Record<string, CSSProperties> = {
   win: { width: 690, maxWidth: '100%', border: '1px solid #6b7d68', borderRadius: '6px 6px 0 0', margin: '12px 0 18px', background: '#f4f1e6', font: '12px Tahoma, Verdana, sans-serif', color: '#1c2733', overflow: 'hidden' },
@@ -51,8 +51,8 @@ const CHOICES = [
 const ACCOUNTS_FOR_TAX = () => ACCOUNTS.filter(a => !a.inactive);
 
 type Page = 'choice' | 'new-rate' | 'new-agencies' | 'view';
-type Editor = { kind: 'tax'; id: string; name: string; taxId: string; freight: boolean }
-  | { kind: 'agency'; id: string; name: string; agencyId: string; rate: string; vendor: string; account: string };
+type Editor = { kind: 'tax'; id: string; name: string; taxId: string; freight: boolean; inactive: boolean }
+  | { kind: 'agency'; id: string; name: string; agencyId: string; rate: string; vendor: string; account: string; inactive: boolean };
 type AgencyDraft = { name: string; id: string; rate: string; vendor: string; account: string };
 type Action = 'view' | 'edit' | 'delete' | undefined;
 
@@ -97,7 +97,7 @@ export function SalesTaxWizard({ onClose, initialAction }: { onClose?: () => voi
   function closeNow() {
     setAskClose(false); setErrs([]); setNote(''); setEditor(null);
     const summary = changed
-      ? 'Sales tax changes stay in this session; nothing is written to a company file.'
+      ? (isPersisting() ? 'Sales tax changes are saved to this company.' : 'Sales tax changes stay in this session; the sample company is not saved.')
       : 'No sales tax was created, changed or deleted.';
     if (onClose) onClose(); else { setClosedNote(summary); setClosed(true); }
   }
@@ -148,18 +148,18 @@ export function SalesTaxWizard({ onClose, initialAction }: { onClose?: () => voi
     commit([...taxes, created], [...agencies, ...built]);
     setSelected(created.id); setPage('view'); setEditor(null);
     resetNew();
-    setNote(`Sales tax ${created.name} saved in this session. Nothing is written to a company file.`);
+    setNote(`Sales tax ${created.name} ${isPersisting() ? 'saved to this company.' : 'kept for this session only; the sample company is not saved.'}`);
   }
 
   /* ---- edit / delete ---- */
   function openEditTax() {
     if (!tax) { setErrs(['Select a sales tax in the first table first.']); return; }
     setErrs([]); setNote('');
-    setEditor({ kind: 'tax', id: tax.id, name: tax.name, taxId: tax.id, freight: tax.freight });
+    setEditor({ kind: 'tax', id: tax.id, name: tax.name, taxId: tax.id, freight: tax.freight, inactive: !!tax.inactive });
   }
   function openEditAgency(agency: TaxAgency) {
     setErrs([]); setNote('');
-    setEditor({ kind: 'agency', id: agency.id, name: agency.name, agencyId: agency.id, rate: fmtRate(agency.rate), vendor: agency.vendor ?? '', account: agency.account });
+    setEditor({ kind: 'agency', id: agency.id, name: agency.name, agencyId: agency.id, rate: fmtRate(agency.rate), vendor: agency.vendor ?? '', account: agency.account, inactive: !!agency.inactive });
   }
   function saveEditor() {
     if (!editor) return;
@@ -173,10 +173,10 @@ export function SalesTaxWizard({ onClose, initialAction }: { onClose?: () => voi
       setErrs(e);
       if (e.length) return;
       const id = editor.taxId.trim();
-      const next = taxes.map(t => t.id === editor.id ? { ...t, id, name: editor.name.trim(), freight: editor.freight } : t);
+      const next = taxes.map(t => t.id === editor.id ? { ...t, id, name: editor.name.trim(), freight: editor.freight, inactive: editor.inactive || undefined } : t);
       commit(next, agencies);
       if (selected === editor.id) setSelected(id);
-      setEditor(null); setNote(`Sales tax ${editor.name.trim()} updated in this session.`);
+      setEditor(null); setNote(`Sales tax ${editor.name.trim()} updated${isPersisting() ? ' and saved' : ' for this session only'}.`);
       return;
     }
     const r = Number(editor.rate);
@@ -189,7 +189,7 @@ export function SalesTaxWizard({ onClose, initialAction }: { onClose?: () => voi
     if (e.length) return;
     const id = editor.agencyId.trim();
     const nextAgencies = agencies.map(a => a.id === editor.id
-      ? { ...a, id, name: editor.name.trim(), rate: r, vendor: editor.vendor.trim() || undefined, account: editor.account }
+      ? { ...a, id, name: editor.name.trim(), rate: r, vendor: editor.vendor.trim() || undefined, account: editor.account, inactive: editor.inactive || undefined }
       : a);
     const nextTaxes = taxes.map(t => {
       if (!t.agencies.includes(editor.id)) return t;
@@ -198,7 +198,7 @@ export function SalesTaxWizard({ onClose, initialAction }: { onClose?: () => voi
       return { ...t, agencies: ids, rate: Math.round(sum * 1000) / 1000 };
     });
     commit(nextTaxes, nextAgencies);
-    setEditor(null); setNote(`Sales tax agency ${editor.name.trim()} updated in this session.`);
+    setEditor(null); setNote(`Sales tax agency ${editor.name.trim()} updated${isPersisting() ? ' and saved' : ' for this session only'}.`);
   }
 
   function deleteTax() {
@@ -213,7 +213,7 @@ export function SalesTaxWizard({ onClose, initialAction }: { onClose?: () => voi
     const nextAgencies = agencies.filter(a => !orphans.includes(a.id));
     commit(nextTaxes, nextAgencies);
     setSelected(nextTaxes[0]?.id ?? '');
-    setEditor(null); setErrs([]); setNote(`Sales tax ${tax.name} deleted from this session.`);
+    setEditor(null); setErrs([]); setNote(`Sales tax ${tax.name} deleted${isPersisting() ? ' and saved' : ' for this session only'}.`);
   }
 
   function deleteAgency(agency: TaxAgency) {
@@ -233,7 +233,7 @@ export function SalesTaxWizard({ onClose, initialAction }: { onClose?: () => voi
       : t);
     commit(nextTaxes, nextAgencies);
     if (selectedAgency === agency.id) setSelectedAgency('');
-    setEditor(null); setErrs([]); setNote(`Sales tax agency ${agency.name} deleted from this session.`);
+    setEditor(null); setErrs([]); setNote(`Sales tax agency ${agency.name} deleted${isPersisting() ? ' and saved' : ' for this session only'}.`);
   }
 
   /* ---- shared chrome ---- */
@@ -456,6 +456,8 @@ export function SalesTaxWizard({ onClose, initialAction }: { onClose?: () => voi
               <label style={S.label}><span style={{ width: 150 }}>ID:</span>
                 <input style={{ ...S.inp, flex: 1 }} value={editor.kind === 'tax' ? editor.taxId : editor.agencyId}
                   onChange={e => setEditor(editor.kind === 'tax' ? { ...editor, taxId: e.target.value } : { ...editor, agencyId: e.target.value })} aria-label="ID" /></label>
+              <label style={S.label}><span style={{ width: 150 }}>Inactive:</span>
+                <input type="checkbox" checked={editor.inactive} onChange={e => setEditor({ ...editor, inactive: e.target.checked })} aria-label="Inactive" /></label>
               {editor.kind === 'tax' ? (
                 <label style={S.label}><span style={{ width: 150 }}>Tax freight:</span>
                   <input type="checkbox" checked={editor.freight} onChange={e => setEditor({ ...editor, freight: e.target.checked })} aria-label="Tax freight" /></label>

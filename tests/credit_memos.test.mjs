@@ -131,3 +131,37 @@ test('the customer and vendor ledgers show a credit memo on the payment side', a
   assert.equal(vendor.length, 1);
   assert.equal(vendor[0].payment, 60);
 });
+
+test('an odd-cent credit memo posts a balanced entry: each line rounds once, total matches', async () => {
+  const demo = await load('src/demo.ts');
+  const odd = memo({ tax: 0, taxCode: undefined, lines: [{ item: 'I001', qty: 1.5, price: 0.01 }, { item: 'I001', qty: 1.5, price: 0.01 }] });
+  assert.equal(demo.creditMemoTotal(odd), 0.04);
+  const out = demo.documentEntry('creditMemo', odd);
+  assert.ok(out.entry, out.reason);
+  const debit = out.entry.lines.reduce((n, l) => n + l.debit, 0);
+  const credit = out.entry.lines.reduce((n, l) => n + l.credit, 0);
+  assert.equal(Math.round(debit * 100), Math.round(credit * 100));
+  const vendor = demo.documentEntry('vendorCredit', vendorMemo({ lines: [{ item: 'I001', qty: 1.5, price: 0.01 }, { item: 'I001', qty: 1.5, price: 0.01 }] }));
+  assert.ok(vendor.entry, vendor.reason);
+  assert.equal(demo.vendorCreditMemoTotal({ lines: [{ item: 'I001', qty: 1.5, price: 0.01 }, { item: 'I001', qty: 1.5, price: 0.01 }] }), 0.04);
+});
+
+test('the synthetic chart now carries an expense account so vendor credits post', async () => {
+  const demo = await load('src/demo.ts');
+  const out = demo.documentEntry('vendorCredit', vendorMemo());
+  assert.ok(out.entry, out.reason);
+  assert.equal(out.entry.lines.find(l => l.account === '5000').credit, 60);
+});
+
+test('a sales rep used on documents is counted, an inactive rep is not offered', async () => {
+  const demo = await load('src/demo.ts');
+  const reps = demo.EMPLOYEES.filter(demo.isActiveSalesRep).map(e => e.id);
+  assert.deepEqual(reps, ['E001', 'E004']);
+  demo.setEmployeeRecords(demo.EMPLOYEES.map(e => e.id === 'E004' ? { ...e, inactive: true } : e));
+  try {
+    assert.deepEqual(demo.EMPLOYEES.filter(demo.isActiveSalesRep).map(e => e.id), ['E001']);
+    assert.equal(demo.EMPLOYEES.find(e => e.id === 'E004').kind, 'Sales Rep');
+  } finally {
+    demo.restoreSyntheticCompany();
+  }
+});

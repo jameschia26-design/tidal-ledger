@@ -5,7 +5,7 @@ import Inspector from './Inspector';
 import SignIn from './SignIn';
 import * as auth from './auth';
 import { sessionChecks } from './session-check';
-import { ACCOUNTS, PERIODS, REPORT_GROUPS, SEEDED, applySeed, balances, createBlankCompany, documentEntry, restoreSyntheticCompany, seedEntries, setCompanyInfo } from './demo';
+import { ACCOUNTS, EMPLOYEES, PERIODS, REPORT_GROUPS, SALES_TAXES, SEEDED, TAX_AGENCIES, applySeed, balances, createBlankCompany, documentEntry, restoreSyntheticCompany, seedEntries, setCompanyInfo } from './demo';
 import type { JEntry, JLine, LocalSeed, PostResult, ReportDef, ReportPreset } from './demo';
 import {
   AboutPanel, ChartList, CompanyWorkspace, CustomerDefaultsDialog, CustomerWorkspace, EmployeeWorkspace,
@@ -23,9 +23,9 @@ import { SelectForPurchaseOrders } from './modules/po-filter';
 import { CashFlowManager } from './modules/cash-flow';
 import { NewCompanyDialog } from './NewCompany';
 import { ImportCompanyDialog } from './ImportCompany';
-import { createCompany as saveCompany, getCompany } from './company';
+import { createCompany as saveCompany, getCompany, saveRecords } from './company';
 import type { CompanyDoc, CompanyInfo } from './company';
-import { clearSessionState, setSessionValue } from './session';
+import { PERSISTED_KEYS, clearSessionState, notifyRecordsChanged, onRecordsChanged, sessionSnapshot, setBeforeClear, setPersisting, setSessionValue } from './session';
 import { readPtb } from './ptb';
 
 type MenuItem = { label: string; hint?: string; go?: () => void; sub?: MenuItem[]; sep?: boolean };
@@ -158,9 +158,54 @@ function App() {
   }, [identity, seed]);
 
   const go = (v: View) => { setView(v); setMenu(null); };
+  // Signed-in saved companies write every edit back to the server. Sample and demo
+  // companies have no saved id and stay session-only.
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveTarget = useRef<{ id: string; binding: string } | null>(null);
+  const flushSave = () => {
+    if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
+    const target = saveTarget.current;
+    if (!target) return;
+    const snap = sessionSnapshot();
+    const records: Record<string, unknown[]> = {};
+    for (const [k, v] of Object.entries(snap)) if (k !== 'sales.credits' && k !== 'purchase.vendorCredits') records[k] = v as unknown[];
+    saveRecords(target.binding, target.id, {
+      employees: EMPLOYEES.map(e => ({ id: e.id, name: e.name, payMethod: e.payMethod, frequency: e.frequency, rate: e.rate, phone: e.phone, kind: e.kind, commission: e.commission, inactive: e.inactive, address: e.address, taxStatus: e.taxStatus, allowances: e.allowances })),
+      salesTaxes: SALES_TAXES.map(t => ({ ...t, agencies: [...t.agencies] })),
+      taxAgencies: TAX_AGENCIES.map(a => ({ ...a })),
+      creditMemos: (snap['sales.credits'] ?? []) as never,
+      vendorCreditMemos: (snap['purchase.vendorCredits'] ?? []) as never,
+      entries: entriesRef.current.map(e => ({ key: e.key, date: e.date, ref: e.ref, memo: e.memo, posted: e.posted, lines: e.lines })),
+      records,
+    }).then(() => { if (saveTarget.current === target) { setImportErr(false); setImportMsg(m => (m.startsWith('Changes could not be saved') ? '' : m)); } })
+      .catch(err => { setImportErr(true); setImportMsg(`Changes could not be saved: ${err instanceof Error ? err.message : 'unknown error'}. They are still on screen; the next edit tries again.`); });
+  };
+  const flushRef = useRef(flushSave);
+  flushRef.current = flushSave;
+  useEffect(() => {
+    const live = typeof identity === 'object' && companyId ? { id: companyId, binding: identity.sessionBinding } : null;
+    saveTarget.current = live;
+    setPersisting(!!live);
+    setBeforeClear(() => flushRef.current());
+    onRecordsChanged(live ? () => {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      saveTimer.current = setTimeout(() => flushRef.current(), 400);
+    } : undefined);
+    return () => { onRecordsChanged(undefined); setBeforeClear(undefined); };
+  }, [identity, companyId]);
+  // The journal is app state, not session state, so it reports its own edits.
+  // Loading a company sets the journal too; that is not an edit and must not write.
+  const entriesLoaded = useRef(true);
+  useEffect(() => {
+    if (entriesLoaded.current) { entriesLoaded.current = false; return; }
+    notifyRecordsChanged();
+  }, [entries]);
   const binding = typeof identity === 'object' ? identity.sessionBinding : undefined;
   const applyCompanyDoc = (doc: CompanyDoc, message: string, savedId?: string | null) => {
     clearSessionState();
+    entriesLoaded.current = true;
     setCompanyId(savedId ?? null);
     applySeed({
       company: doc.company, accounts: doc.accounts, customers: doc.customers, vendors: doc.vendors,
@@ -171,6 +216,11 @@ function App() {
     // place a saved company can carry them, so seed the session store here.
     setSessionValue('sales.credits', doc.creditMemos ?? []);
     setSessionValue('purchase.vendorCredits', doc.vendorCreditMemos ?? []);
+    // Documents, with the credits applied to each invoice and bill, come back as saved.
+    for (const key of PERSISTED_KEYS) {
+      const list = doc.records?.[key];
+      if (key !== 'sales.credits' && key !== 'purchase.vendorCredits' && Array.isArray(list)) setSessionValue(key, list);
+    }
     // applySeed resets the live company record; restore what this document carries.
     setCompanyInfo({ name: doc.company, address: doc.companyInfo?.address ?? '', phone: doc.companyInfo?.phone ?? '', details: doc.companyInfo });
     setEntries(doc.entries.map((e, i) => ({
@@ -299,11 +349,11 @@ function App() {
         { label: 'Import Backup (.ptb)…', go: () => backupInput.current?.click() },
         { label: 'Restore…', hint: 'Backup restore wizard not in scope; use Company > Backup' },
         { label: 'Select Period…', go: () => go({ name: 'company' }) },
-        { label: 'Close Company', go: () => { setCompany(null); setCompanyId(null); go({ name: 'business' }); } },
+        { label: 'Close Company', go: () => { flushSave(); setCompany(null); setCompanyId(null); go({ name: 'business' }); } },
         { label: 'Delete Company…', hint: 'Not in scope in this preview' },
         { label: 'Save Deposit Ticket', hint: 'Preview keeps deposits in this session only' },
         { label: 'Print…', go: () => window.print() },
-        { label: 'Exit', go: () => { setCompany(null); setCompanyId(null); go({ name: 'business' }); } },
+        { label: 'Exit', go: () => { flushSave(); setCompany(null); setCompanyId(null); go({ name: 'business' }); } },
       ],
     },
     {

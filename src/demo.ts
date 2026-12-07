@@ -1,6 +1,7 @@
 // Synthetic demo fixtures, report catalog, and CSV builders for the Fig Tree preview.
 // Everything here is invented demo data. No real company values.
 import type { CompanyInfo } from './company';
+import { notifyRecordsChanged, sessionValue } from './session';
 export type Account = { id: string; desc: string; type: string; typeCode: string; inactive?: boolean };
 
 // Heading hints mirror seed_import.py. Used only when an import carries no type;
@@ -42,6 +43,7 @@ let ACCOUNT_DATA: Account[] = [
   { id: '3000', desc: 'Synthetic Capital', type: 'Equity', typeCode: '16' },
   { id: '3100', desc: 'Synthetic Retained Earnings', type: 'Equity', typeCode: '18' },
   { id: '4000', desc: 'Synthetic Sales Income', type: 'Income', typeCode: '' },
+  { id: '5000', desc: 'Synthetic Purchases', type: 'Cost of Sales', typeCode: '' },
 ];
 
 export type JLine = { account: string; desc: string; debit: number; credit: number };
@@ -98,6 +100,16 @@ export type Employee = { id: string; name: string; payMethod: string; frequency:
 // A sales rep is an employee flavour, not a separate record: the reference opens
 // one Maintain Employees & Sales Reps window with the Employee/Sales Rep/Both radios.
 export const isSalesRep = (e: Employee) => e.kind === 'Sales Rep' || e.kind === 'Both';
+/** A rep who can be picked on new documents; inactive reps stay listed but are not offered. */
+export const isActiveSalesRep = (e: Employee) => isSalesRep(e) && !e.inactive;
+/** How many quotes, orders and invoices name this rep. */
+export function repUsage(id: string): number {
+  let n = 0;
+  for (const [key, fallback] of [['sales.quotes', QUOTES], ['sales.orders', SALES_ORDERS], ['sales.invoices', INVOICES]] as const) {
+    n += sessionValue<{ rep?: string }[]>(key, fallback as { rep?: string }[]).filter(d => d.rep === id).length;
+  }
+  return n;
+}
 
 // A sales tax is one or more agencies; each agency carries its own rate and the
 // payable account the collected tax is credited to. Synthetic values only.
@@ -119,6 +131,13 @@ export let SALES_TAXES: SalesTax[] = [
  *  invoice form and posting engine read the same records it just edited. */
 export function setTaxRecords(taxes: SalesTax[], agencies: TaxAgency[]): void {
   SALES_TAXES = taxes; TAX_AGENCIES = agencies;
+  notifyRecordsChanged();
+}
+
+/** Employee and sales rep edits write here so every screen reads one list. */
+export function setEmployeeRecords(next: Employee[]): void {
+  EMPLOYEES = next;
+  notifyRecordsChanged();
 }
 
 export let EMPLOYEES: Employee[] = [
@@ -255,7 +274,7 @@ export type LocalSeed = {
   accounts: { id: string; desc: string; type?: string; typeCode?: string; balance?: number }[];
   customers: { name: string; id?: string; balance?: number }[];
   vendors: { name: string; id?: string; balance?: number }[];
-  employees?: { id?: string; name: string; payMethod?: string; kind?: EmployeeKind; commission?: number; inactive?: boolean }[];
+  employees?: { id?: string; name: string; payMethod?: string; frequency?: string; rate?: number; phone?: string; address?: string; taxStatus?: string; allowances?: number; kind?: EmployeeKind; commission?: number; inactive?: boolean }[];
   items?: { id?: string; desc: string; cls?: string; price?: number; cost?: number }[];
   salesTaxes?: SalesTax[];
   taxAgencies?: TaxAgency[];
@@ -284,8 +303,9 @@ export function applySeed(seed: LocalSeed): void {
   VENDORS = seed.vendors.map((v, i) => ({ id: v.id || `V${String(i + 1).padStart(3, '0')}`, name: v.name, phone: '', balance: v.balance ?? 0 }));
   EMPLOYEES = (seed.employees ?? []).map((e, i) => ({
     id: e.id || `E${String(i + 1).padStart(3, '0')}`, name: e.name,
-    payMethod: e.payMethod || 'Hourly', frequency: '', rate: 0, phone: '',
+    payMethod: e.payMethod || 'Hourly', frequency: e.frequency ?? '', rate: e.rate ?? 0, phone: e.phone ?? '',
     kind: e.kind ?? 'Employee', commission: e.commission ?? 0, inactive: e.inactive ?? false,
+    address: e.address, taxStatus: e.taxStatus, allowances: e.allowances,
   }));
   ITEMS = (seed.items ?? []).map(i => ({
     id: i.id || '', desc: i.desc, cls: i.cls || '', price: i.price ?? 0,
@@ -964,8 +984,11 @@ export const vendorCreditMemoListCsv = (list: VendorCreditMemo[], bills: VendorB
 /* ---------- sales + purchase fixtures (all synthetic, never real company values) ---------- */
 
 export type DocLine = { item: string; qty: number; price: number };
+// Each line is a whole-cent amount, exactly as it posts, so the document total and
+// the journal always agree even for odd quantities and prices.
+const cent = (n: number) => Math.round(n * 100) / 100;
 export const docTotal = (lines: DocLine[]): number =>
-  lines.reduce((a, l) => a + l.qty * l.price, 0);
+  cent(lines.reduce((a, l) => a + cent(l.qty * l.price), 0));
 
 export type Quote = { id: string; customer: string; date: string; goodThru: string; lines: DocLine[]; status: string };
 export type SalesOrder = { id: string; customer: string; date: string; lines: DocLine[]; status: string; quote?: string };
@@ -1147,8 +1170,19 @@ function taxShares(tax: number, taxCode: string | undefined, label: string): Tax
   })).filter(s => s.amount !== 0);
 }
 
-/** Entry for a business document, or the reason the chart cannot carry it. */
+/** Entry for a business document, or the reason the chart cannot carry it. An entry
+    that would not balance to the cent is refused rather than posted. */
 export function documentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBill | VendorPayment | CreditMemo | VendorCreditMemo, cashId?: string): PostOutcome {
+  const out = buildDocumentEntry(kind, doc, cashId);
+  if ('entry' in out) {
+    const debit = money(out.entry.lines.reduce((n, l) => n + l.debit, 0));
+    const credit = money(out.entry.lines.reduce((n, l) => n + l.credit, 0));
+    if (debit !== credit) return { reason: `The entry would not balance (debit ${debit.toFixed(2)}, credit ${credit.toFixed(2)}), so nothing posted.` };
+  }
+  return out;
+}
+
+function buildDocumentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBill | VendorPayment | CreditMemo | VendorCreditMemo, cashId?: string): PostOutcome {
   const a = postingAccounts();
   const need = (acct: Account | undefined, what: string) => acct ?? (() => { throw new Error(`No ${what} account in this company's chart, so nothing posted.`); })();
   try {

@@ -1,7 +1,7 @@
 import { cashAccounts } from '../demo';
 import { useState } from 'react';
 import {
-  CUSTOMER_DETAILS, CUSTOMERS, EMPLOYEES, GOODS_RECEIPTS, INVOICES, ITEMS, JOBS, PURCHASE_ORDERS, QUOTES, RECEIPTS, SALES_ORDERS, SALES_TAXES, VENDOR_BILLS, VENDOR_CREDIT_MEMOS, VENDOR_PAYMENTS, isSalesRep,
+  CUSTOMER_DETAILS, CUSTOMERS, EMPLOYEES, GOODS_RECEIPTS, INVOICES, ITEMS, JOBS, PURCHASE_ORDERS, QUOTES, RECEIPTS, SALES_ORDERS, SALES_TAXES, VENDOR_BILLS, VENDOR_CREDIT_MEMOS, VENDOR_PAYMENTS, isActiveSalesRep,
   CREDIT_MEMOS, creditApplyAmount, creditMemoApplied, creditMemoListCsv, creditMemoTotal,
   docSource, docTotal, documentEntryFor, download, fmtDate, invoiceBalance, invoiceRegisterCsv, invoiceTotal, taxAmount,
   quoteRegisterCsv, receiptListCsv, salesOrderListCsv,
@@ -106,10 +106,10 @@ function DocHeader({
       </label>
       <label className="fld"><span>Sales rep</span>
         <select value={rep} onChange={e => onRep(e.target.value)}>
-          {EMPLOYEES.filter(isSalesRep).map(e => <option key={e.id} value={e.id}>{e.id} — {e.name}</option>)}
-          {EMPLOYEES.some(isSalesRep) === false && !rep && <option value="">— none —</option>}
-          {/* A document saved with a plain employee as its rep keeps showing that id. */}
-          {rep && !EMPLOYEES.some(e => e.id === rep && isSalesRep(e)) && <option value={rep}>{rep} — saved rep</option>}
+          {EMPLOYEES.filter(isActiveSalesRep).map(e => <option key={e.id} value={e.id}>{e.id} — {e.name}</option>)}
+          {EMPLOYEES.some(isActiveSalesRep) === false && !rep && <option value="">— none —</option>}
+          {/* A document keeps showing its rep even after that rep became inactive or was removed. */}
+          {rep && !EMPLOYEES.some(e => e.id === rep && isActiveSalesRep(e)) && <option value={rep}>{rep} — saved rep</option>}
         </select>
       </label>
       <label className="fld"><span>PO number</span><input value={po} placeholder="Client PO (optional)" onChange={e => onPo(e.target.value)} /></label>
@@ -167,12 +167,17 @@ export function SalesWorkspace({ initialTab, onPost, entries, onOpenEntry }: {
     setMsg(`Invoice ${id} created from sales order ${o.id}. Order marked Fulfilled. ${postText(onPost?.('invoice', doc))}`);
   }
   // Save a credit memo and, when it is applied at entry, put the credit on the invoice.
-  function addCredit(m: CreditMemo, appliedTo?: string, applied = 0) {
+  // The journal entry comes first: a memo the chart cannot post is not saved, and
+  // never lowers what the customer owes. Returns whether it was saved.
+  function addCredit(m: CreditMemo, appliedTo?: string, applied = 0): boolean {
+    const result = onPost?.('creditMemo', m);
+    if (result && !result.ok) { setMsg(`Credit memo not saved. ${result.reason}`); return false; }
     setCredits(ls => [...ls, m]);
     if (appliedTo && applied > 0) {
       setInvoices(ls => ls.map(i => (i.id === appliedTo ? { ...i, credits: [...(i.credits ?? []), { id: m.id, amount: applied }] } : i)));
     }
-    setMsg(postText(onPost?.('creditMemo', m), ''));
+    setMsg(postText(result, ''));
+    return true;
   }
   function applyCredit(id: string, invoiceId: string) {
     const memo = credits.find(x => x.id === id);
@@ -189,7 +194,7 @@ export function SalesWorkspace({ initialTab, onPost, entries, onOpenEntry }: {
   return (
     <div>
       <div className="page-heading"><div className="eyebrow">TASKS</div><h1>Customers &amp; Sales</h1>
-        <p>Reference task order: Quotes → Sales Orders → Sales Invoices → Receive Money, with Apply Receipts and Customer Ledgers alongside. Synthetic preview; session-only, lost on reload. Saved documents post to the general journal.</p></div>
+        <p>Reference task order: Quotes → Sales Orders → Sales Invoices → Receive Money, with Apply Receipts and Customer Ledgers alongside. Synthetic preview; the sample company is session-only and lost on reload, a signed-in company saves every change. Saved documents post to the general journal.</p></div>
       {msg && <p className="ok" role="status">{msg}</p>}
       <div className="tabs" role="tablist" aria-label="Sales views">
         {flow.map(t => (
@@ -213,7 +218,7 @@ function useDocHeader() {
   const [date, setDate] = useState(TODAY);
   const [terms, setTerms] = useState(det?.terms ?? 'Net 30');
   const [shipTo, setShipTo] = useState(det?.address ?? '');
-  const [rep, setRep] = useState(EMPLOYEES.find(isSalesRep)?.id ?? '');
+  const [rep, setRep] = useState(EMPLOYEES.find(isActiveSalesRep)?.id ?? '');
   const [po, setPo] = useState('');
   function onCustomer(id: string) {
     const d = custDetail(id);
@@ -584,7 +589,7 @@ function parseCreditLines(drafts: CreditDraft[]): { lines: DocLine[]; errs: stri
 function CreditMemoPane({ credits, invoices, receipts, entries, onOpenEntry, onAdd, onApply }: {
   credits: CreditMemo[]; invoices: InvoiceX[]; receipts: Receipt[]; entries: JEntry[];
   onOpenEntry?: (ref: string) => void;
-  onAdd: (m: CreditMemo, appliedTo?: string, applied?: number) => void;
+  onAdd: (m: CreditMemo, appliedTo?: string, applied?: number) => boolean;
   onApply: (memoId: string, invoiceId: string) => void;
 }) {
   const [find, setFind] = useState('');
@@ -592,7 +597,7 @@ function CreditMemoPane({ credits, invoices, receipts, entries, onOpenEntry, onA
   const [date, setDate] = useState(TODAY);
   const [po, setPo] = useState('');
   const [terms, setTerms] = useState(CUSTOMER_DETAILS[0]?.terms ?? 'Net 30');
-  const [rep, setRep] = useState(EMPLOYEES.find(isSalesRep)?.id ?? '');
+  const [rep, setRep] = useState(EMPLOYEES.find(isActiveSalesRep)?.id ?? '');
   const [returnAuth, setReturnAuth] = useState('');
   const [reason, setReason] = useState('');
   const [taxCode, setTaxCode] = useState('');
@@ -604,9 +609,9 @@ function CreditMemoPane({ credits, invoices, receipts, entries, onOpenEntry, onA
 
   const det = CUSTOMER_DETAILS.find(d => d.id === cust);
   const taxRec = SALES_TAXES.find(t => t.id === taxCode && !t.inactive);
-  const net = lines.reduce((a, l) => a + (Number(l.qty) || 0) * (Number(l.price) || 0), 0);
+  const net = docTotal(lines.map(l => ({ item: l.item, qty: Number(l.qty) || 0, price: Number(l.price) || 0 })));
   const tax = taxRec ? taxAmount(net, taxRec.rate) : 0;
-  const total = net + tax;
+  const total = Math.round((net + tax) * 100) / 100;
   const openInvoices = invoices.filter(i => i.customer === cust && invoiceBalance(i, receipts) > 0.004);
   const target = openInvoices.find(i => i.id === invoiceId);
   const applied = mode === 'invoice' && target ? creditApplyAmount(total, invoiceBalance(target, receipts)) : 0;
@@ -634,7 +639,7 @@ function CreditMemoPane({ credits, invoices, receipts, entries, onOpenEntry, onA
       lines: parsed.lines, tax, taxCode: taxRec?.id,
       appliedTo: applied > 0 && target ? target.id : undefined,
     };
-    onAdd(memo, memo.appliedTo, applied);
+    if (!onAdd(memo, memo.appliedTo, applied)) return;
     setLines([blankCreditLine()]); setReason(''); setReturnAuth(''); setPo(''); setErrs([]);
   }
   function applyNow(memo: CreditMemo) {
@@ -669,8 +674,8 @@ function CreditMemoPane({ credits, invoices, receipts, entries, onOpenEntry, onA
           </label>
           <label className="fld"><span>Sales rep</span>
             <select value={rep} onChange={e => setRep(e.target.value)}>
-              {EMPLOYEES.filter(isSalesRep).map(e => <option key={e.id} value={e.id}>{e.id} — {e.name}</option>)}
-              {EMPLOYEES.some(isSalesRep) === false && !rep && <option value="">— none —</option>}
+              {EMPLOYEES.filter(isActiveSalesRep).map(e => <option key={e.id} value={e.id}>{e.id} — {e.name}</option>)}
+              {EMPLOYEES.some(isActiveSalesRep) === false && !rep && <option value="">— none —</option>}
             </select>
           </label>
           <label className="fld"><span>Return authorization</span><input value={returnAuth} onChange={e => setReturnAuth(e.target.value)} /></label>

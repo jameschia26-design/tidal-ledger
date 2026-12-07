@@ -158,9 +158,8 @@ class CreditMemos(unittest.TestCase):
         text = memo_row.inner_text()
         self.assertIn('BILL001', text)
         self.assertIn('60.00', text)
-        # The synthetic chart has no expense account, so the save must say it did
-        # not post rather than claiming success.
-        self.assertIn('No expense account', self.workbook(page))
+        # The synthetic chart carries a purchases account, so the credit posts.
+        self.assertIn('Posted VCM001 to the general journal.', self.workbook(page))
 
         page.locator('.taskmap .tile').filter(has_text='Vendor Bills').click()
         page.wait_for_timeout(200)

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ACCOUNTS, EMPLOYEES, PAY_CHECKS, SEEDED, download, employeeCsv, fmtDate, isSalesRep, payCheckCsv } from '../demo';
+import { ACCOUNTS, EMPLOYEES, PAY_CHECKS, SEEDED, download, employeeCsv, fmtDate, isSalesRep, payCheckCsv, repUsage, setEmployeeRecords } from '../demo';
 import type { Employee, PayCheck } from '../demo';
 import { FindBox } from '../ui/common';
 
@@ -21,8 +21,11 @@ export function EmployeeWorkspace({ initialTab, onReports }: { initialTab?: stri
   const [employees, setEmployees] = useState<Employee[]>(EMPLOYEES);
   const [sel, setSel] = useState((initialTab === 'Sales Reps' ? EMPLOYEES.filter(isSalesRep)[0] : EMPLOYEES[0])?.id ?? '');
   const [checks, setChecks] = useState<PayCheck[]>(PAY_CHECKS);
+  // Saved into the shared staff list, so invoices, other screens and the saved company see it.
   function saveEmp(p: Employee, isNew: boolean) {
-    setEmployees(ls => (isNew ? [...ls, p] : ls.map(e => (e.id === p.id ? p : e))));
+    const next = isNew ? [...EMPLOYEES, p] : EMPLOYEES.map(e => (e.id === p.id ? p : e));
+    setEmployeeRecords(next);
+    setEmployees(next);
     setSel(p.id);
   }
   function addCheck(c: PayCheck) { setChecks(cs => [...cs, c]); }
@@ -290,9 +293,14 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
     if (!Number.isFinite(r) || r < 0) e.push('Rate must be zero or more.');
     if (!Number.isFinite(a) || a < 0) e.push('Allowances must be zero or more.');
     if (kind !== 'Employee' && (!Number.isFinite(c) || c < 0 || c > 100)) e.push('Commission must be between 0 and 100.');
+    // A rep that documents already name cannot be switched off or turned back into a plain employee.
+    const wasRep = !isNew && (emp.kind === 'Sales Rep' || emp.kind === 'Both');
+    const used = wasRep ? repUsage(emp.id) : 0;
+    if (used > 0 && inactive && !emp.inactive) e.push(`${emp.id} is the sales rep on ${used} quote, order or invoice document${used === 1 ? '' : 's'}, so it cannot be made inactive.`);
+    if (used > 0 && kind === 'Employee') e.push(`${emp.id} is the sales rep on ${used} quote, order or invoice document${used === 1 ? '' : 's'}, so it must stay a sales rep.`);
     setErrs(e);
     if (e.length) return;
-    onSave({ id: nid, name, payMethod: method, frequency: freq, rate: r, phone: workPhone, address: fullAddress(), taxStatus, allowances: a, ddBank: bank, ddAccount: ddAcct, kind, commission: Number.isFinite(c) && c >= 0 ? c : 0, inactive }, isNew);
+    onSave({ id: nid, name, payMethod: method, frequency: freq, rate: r, phone: workPhone, address: fullAddress(), taxStatus, allowances: a, ddBank: bank, ddAccount: ddAcct, kind, commission: kind !== 'Employee' && Number.isFinite(c) && c >= 0 ? c : 0, inactive }, isNew);
     setSaved(`Saved ${nid} for this preview screen only — lost on leaving the screen or reload. Nothing posts.`);
     if (thenNew) onNew?.();
   }

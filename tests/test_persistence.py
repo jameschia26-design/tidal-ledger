@@ -1,0 +1,288 @@
+"""Cards 242-245: edits made in a signed-in company are saved and come back on reopen.
+
+Serves the built dist/ and drives headless Chromium against a small in-memory
+stand-in for the company API (same routes the Go server exposes). A synthetic blank
+company is created, edited on every screen the four cards touched, closed and
+reopened from the saved list; the stand-in must hold the edits and the reopened
+app must show them. Also proves a credit memo the chart cannot post is not saved
+and never lowers a bill or invoice. Synthetic data only; skipped without dist/.
+"""
+import http.server
+import json
+import os
+import socketserver
+import threading
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DIST = os.path.join(ROOT, 'dist')
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:  # pragma: no cover
+    sync_playwright = None
+
+CID = '0123456789abcdef0123456789abcdef'
+
+ACCOUNTS = [
+    {'id': '1000', 'desc': 'Synthetic Cash', 'type': 'Cash'},
+    {'id': '1100', 'desc': 'Synthetic Receivables', 'type': 'Accounts Receivable'},
+    {'id': '2100', 'desc': 'Synthetic Payables', 'type': 'Accounts Payable'},
+    {'id': '2200', 'desc': 'Synthetic Tax Payable', 'type': 'Other Current Liabilities'},
+    {'id': '4000', 'desc': 'Synthetic Sales', 'type': 'Income'},
+    {'id': '5000', 'desc': 'Synthetic Purchases', 'type': 'Cost of Sales'},
+]
+
+
+class _Quiet(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *a, **kw):
+        super().__init__(*a, directory=DIST, **kw)
+
+    def log_message(self, *a):
+        pass
+
+
+def seed_doc(accounts):
+    return {
+        'company': 'Persist Test Co', 'accounts': accounts,
+        'customers': [{'id': 'C1', 'name': 'Synthetic Customer', 'balance': 0}],
+        'vendors': [{'id': 'V1', 'name': 'Synthetic Vendor', 'balance': 0}],
+        'employees': [], 'items': [{'id': 'I1', 'desc': 'Synthetic Item', 'price': 25, 'cost': 10}],
+        'entries': [],
+        'salesTaxes': [], 'taxAgencies': [],
+    }
+
+
+@unittest.skipUnless(os.path.isdir(DIST), 'dist/ not built')
+@unittest.skipUnless(sync_playwright, 'playwright not installed')
+class Persistence(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.httpd = socketserver.TCPServer(('127.0.0.1', 0), _Quiet)
+        cls.url = f'http://127.0.0.1:{cls.httpd.server_address[1]}/'
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+        cls.pw = sync_playwright().start()
+        cls.browser = cls.pw.chromium.launch()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+        cls.httpd.shutdown()
+
+    def signed_in_page(self, doc):
+        """A page whose /api/v1 calls are answered by an in-memory company store."""
+        store = {'doc': doc, 'puts': 0, 'fail_next': False}
+        page = self.browser.new_page(viewport={'width': 1280, 'height': 900})
+        errors = []
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        page.on('dialog', lambda d: d.accept())
+
+        def api(route):
+            req = route.request
+            path = req.url.split('/api/v1', 1)[1].split('?')[0]
+            body = req.post_data_json if req.post_data else None
+
+            def send(data, status=200):
+                route.fulfill(status=status, content_type='application/json', body=json.dumps(data))
+            if path == '/auth/me':
+                return send({'email': 'tester@example.invalid', 'session_binding': 'bound'})
+            if path == '/auth/csrf':
+                return send({'csrf': 'token'})
+            summary = {'id': CID, 'name': store['doc']['company'], 'updatedAt': '2026-12-07T00:00:00Z',
+                       'accounts': len(store['doc']['accounts']), 'entries': len(store['doc']['entries'])}
+            if path == '/companies' and req.method == 'GET':
+                return send({'companies': [summary]})
+            if path == '/companies' and req.method == 'POST':
+                store['doc'] = body
+                return send(summary)
+            if path == f'/companies/{CID}' and req.method == 'GET':
+                return send(store['doc'])
+            if path == f'/companies/{CID}/records' and req.method == 'PUT':
+                if store['fail_next']:
+                    store['fail_next'] = False
+                    return send({'error': 'unavailable'}, 503)
+                store['puts'] += 1
+                for key in ('employees', 'salesTaxes', 'taxAgencies', 'creditMemos', 'vendorCreditMemos', 'entries'):
+                    if body.get(key) is not None:
+                        store['doc'][key] = body[key]
+                store['doc'].setdefault('records', {}).update(body.get('records') or {})
+                return send(summary)
+            return send({'error': 'not_found'}, 404)
+
+        page.route('**/api/v1/**', api)
+        page.goto(self.url)
+        page.get_by_role('button', name='Open an existing company').wait_for()
+        return page, errors, store
+
+    def open_saved(self, page):
+        page.get_by_role('button', name='Open an existing company').click()
+        page.locator('.dialog select').select_option(f'saved:{CID}')
+        page.get_by_role('button', name='OK', exact=True).click()
+        page.locator('aside[aria-label="Modules"]').wait_for()
+        page.wait_for_timeout(300)
+
+    def close_and_reopen(self, page):
+        page.get_by_role('button', name='File', exact=True).click()
+        page.get_by_role('menuitem', name='Close Company', exact=True).click()
+        page.wait_for_timeout(500)
+        self.open_saved(page)
+
+    def go_sales(self, page, tab):
+        page.get_by_role('button', name='Tasks', exact=True).click()
+        page.get_by_role('menuitem', name='Sales/Invoicing…', exact=True).click()
+        page.wait_for_timeout(200)
+        page.get_by_role('tab', name=tab, exact=True).click()
+        page.wait_for_timeout(200)
+
+    def test_rep_and_tax_edits_survive_navigation_and_reopen(self):
+        page, errors, store = self.signed_in_page(seed_doc(ACCOUNTS))
+        self.open_saved(page)
+
+        # Sales rep: create, edit commission and inactive, leave and come back.
+        page.get_by_role('button', name='Maintain', exact=True).click()
+        page.get_by_role('menuitem', name='Employees/Sales Reps').hover()
+        page.get_by_role('menuitem', name='Sales Reps…', exact=True).click()
+        page.get_by_role('button', name='New Sales Rep', exact=True).click()
+        page.get_by_label('Employee ID', exact=True).fill('REP1')
+        page.get_by_label('First', exact=True).fill('Synthetic')
+        page.get_by_label('Last', exact=True).fill('Seller')
+        page.get_by_label('Commission percent').fill('12.34')
+        page.get_by_role('button', name='Save', exact=True).click()
+        page.wait_for_timeout(300)
+        self.go_sales(page, 'Sales Invoices')
+        self.assertIn('REP1', page.get_by_label('Sales rep').inner_text(), 'a new rep must reach the invoice form')
+
+        page.get_by_role('button', name='Maintain', exact=True).click()
+        page.get_by_role('menuitem', name='Employees/Sales Reps').hover()
+        page.get_by_role('menuitem', name='Sales Reps…', exact=True).click()
+        self.assertEqual(page.get_by_label('Commission percent').input_value(), '12.34')
+        page.get_by_label('Inactive', exact=True).check()
+        page.get_by_role('button', name='Save', exact=True).click()
+        page.wait_for_timeout(300)
+        self.go_sales(page, 'Sales Invoices')
+        self.assertNotIn('REP1', page.get_by_label('Sales rep').inner_text(), 'an inactive rep is not offered')
+
+        # Sales tax: create, mark inactive, then it leaves the invoice tax list.
+        page.get_by_role('button', name='Lists', exact=True).click()
+        page.get_by_role('menuitem', name='Customers & Sales ▸', exact=True).hover()
+        page.locator('li.menu-has-sub').filter(has_text='Customers & Sales').get_by_role(
+            'menuitem', name='Sales Taxes', exact=True).click()
+        page.get_by_role('button', name='New tax', exact=True).click()
+        page.get_by_label('Sales tax name').fill('Synthetic Persist Tax')
+        page.get_by_label('Sales tax ID').fill('PTAX')
+        page.get_by_label('Total rate').fill('7.125')
+        page.get_by_role('button', name='Next ›', exact=True).click()
+        page.get_by_label('Agency 1 name').fill('Synthetic Persist Agency')
+        page.get_by_label('Agency 1 ID').fill('PAG')
+        page.get_by_label('Agency 1 rate').fill('7.125')
+        page.get_by_label('Agency 1 account').select_option('2200')
+        page.get_by_role('button', name='Finish', exact=True).click()
+        page.wait_for_timeout(300)
+        self.assertIn('saved to this company', page.locator('.workarea').inner_text())
+        page.get_by_role('button', name='Edit tax', exact=True).click()
+        page.get_by_label('Inactive', exact=True).check()
+        page.get_by_role('button', name='Save', exact=True).click()
+        page.wait_for_timeout(300)
+        self.assertIn('(inactive)', page.locator('.workarea').inner_text())
+        page.wait_for_timeout(700)
+
+        self.assertEqual(store['doc']['employees'][0]['commission'], 12.34)
+        self.assertTrue(store['doc']['employees'][0]['inactive'])
+        self.assertTrue(store['doc']['salesTaxes'][0]['inactive'])
+        self.assertEqual(store['doc']['taxAgencies'][0]['rate'], 7.125)
+
+        self.close_and_reopen(page)
+        page.get_by_role('button', name='Maintain', exact=True).click()
+        page.get_by_role('menuitem', name='Employees/Sales Reps').hover()
+        page.get_by_role('menuitem', name='Sales Reps…', exact=True).click()
+        self.assertEqual(page.get_by_label('Commission percent').input_value(), '12.34')
+        self.assertTrue(page.get_by_label('Inactive', exact=True).is_checked())
+        page.get_by_role('button', name='Lists', exact=True).click()
+        page.get_by_role('menuitem', name='Customers & Sales ▸', exact=True).hover()
+        page.locator('li.menu-has-sub').filter(has_text='Customers & Sales').get_by_role(
+            'menuitem', name='Sales Taxes', exact=True).click()
+        text = page.locator('.workarea').inner_text()
+        self.assertIn('Synthetic Persist Tax', text)
+        self.assertIn('(inactive)', text)
+        self.assertEqual(errors, [])
+        page.close()
+
+    def test_credit_memo_applied_amount_survives_reopen(self):
+        page, errors, store = self.signed_in_page(seed_doc(ACCOUNTS))
+        self.open_saved(page)
+        self.go_sales(page, 'Sales Invoices')
+        page.get_by_role('button', name='Save invoice', exact=True).click()
+        page.wait_for_timeout(300)
+        self.go_sales(page, 'Credit Memos')
+        page.get_by_label('Credit line 1 quantity').fill('1')
+        page.get_by_label('Invoice to apply the credit to').select_option('INV001')
+        page.get_by_role('button', name='Save credit memo', exact=True).click()
+        page.wait_for_timeout(300)
+        row = page.locator('table.grid').last.locator('tr', has_text='CM001').inner_text()
+        self.assertIn('INV001', row)
+        page.wait_for_timeout(700)
+        self.assertEqual(len(store['doc']['creditMemos']), 1)
+        self.assertEqual(store['doc']['records']['sales.invoices'][0]['credits'][0]['amount'], 25)
+        self.assertTrue(any(e['ref'] == 'CM001' for e in store['doc']['entries']))
+
+        self.close_and_reopen(page)
+        self.go_sales(page, 'Credit Memos')
+        row = page.locator('table.grid').last.locator('tr', has_text='CM001').inner_text()
+        cells = [c.strip() for c in row.split('\t')]
+        self.assertIn('25.00', cells, f'applied amount lost on reopen: {cells}')
+        self.assertIn('INV001', cells)
+        self.assertEqual(errors, [])
+        page.close()
+
+    def test_unpostable_credit_is_not_saved_and_leaves_balances_alone(self):
+        # A chart with no receivable, payable, income or expense accounts cannot post.
+        page, errors, store = self.signed_in_page(seed_doc([ACCOUNTS[0]]))
+        self.open_saved(page)
+        page.get_by_role('button', name='Lists', exact=True).click()
+        page.get_by_role('menuitem', name='Customers & Sales ▸', exact=True).hover()
+        page.locator('li.menu-has-sub').filter(has_text='Customers & Sales').get_by_role(
+            'menuitem', name='Credit Memos', exact=True).click()
+        page.get_by_label('Credit line 1 quantity').fill('1')
+        page.get_by_role('button', name='Save credit memo', exact=True).click()
+        page.wait_for_timeout(300)
+        text = page.locator('.workarea').inner_text()
+        self.assertIn('Credit memo not saved', text)
+        self.assertIn('No accounts receivable account', text)
+        self.assertIn('No credit memos match', text)
+        page.get_by_role('button', name='Lists', exact=True).click()
+        page.get_by_role('menuitem', name='Vendors & Purchases ▸', exact=True).hover()
+        page.locator('li.menu-has-sub').filter(has_text='Vendors & Purchases').get_by_role(
+            'menuitem', name='Vendor Credit Memos', exact=True).click()
+        page.get_by_label('Vendor credit line 1 quantity').fill('1')
+        page.get_by_label('Vendor credit line 1 unit price').fill('30')
+        page.get_by_role('button', name='Save vendor credit', exact=True).click()
+        page.wait_for_timeout(300)
+        text = page.locator('.workarea').inner_text()
+        self.assertIn('Vendor credit not saved', text)
+        self.assertIn('No vendor credit memos match', text)
+        page.wait_for_timeout(700)
+        self.assertFalse(store['doc'].get('creditMemos'))
+        self.assertFalse(store['doc'].get('vendorCreditMemos'))
+        self.assertEqual(errors, [])
+        page.close()
+
+    def test_failed_save_is_reported_and_retried_on_next_edit(self):
+        page, errors, store = self.signed_in_page(seed_doc(ACCOUNTS))
+        self.open_saved(page)
+        store['fail_next'] = True
+        self.go_sales(page, 'Sales Invoices')
+        page.get_by_role('button', name='Save invoice', exact=True).click()
+        page.wait_for_timeout(1200)
+        self.assertIn('Changes could not be saved', page.locator('body').inner_text())
+        self.assertEqual(store['puts'], 0)
+        page.get_by_role('button', name='Save invoice', exact=True).click()
+        page.wait_for_timeout(1200)
+        self.assertGreaterEqual(store['puts'], 1)
+        self.assertNotIn('Changes could not be saved', page.locator('body').inner_text())
+        self.assertEqual(len(store['doc']['records']['sales.invoices']), 2, 'the retry carries every edit, not just the last')
+        page.close()
+
+
+if __name__ == '__main__':
+    unittest.main()

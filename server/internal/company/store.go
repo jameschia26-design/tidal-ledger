@@ -62,6 +62,9 @@ type Employee struct {
 	Kind       string  `json:"kind,omitempty"`
 	Commission float64 `json:"commission,omitempty"`
 	Inactive   bool    `json:"inactive,omitempty"`
+	Address    string  `json:"address,omitempty"`
+	TaxStatus  string  `json:"taxStatus,omitempty"`
+	Allowances float64 `json:"allowances,omitempty"`
 }
 
 type Item struct {
@@ -160,6 +163,116 @@ type Doc struct {
 	VendorCreditMemos []VendorCreditMemo `json:"vendorCreditMemos,omitempty"`
 	Entries           []Entry            `json:"entries"`
 	Balances          string             `json:"balances,omitempty"`
+	// Records holds the sales and purchase documents (quotes, orders, invoices,
+	// receipts, bills, payments), each a JSON array the browser owns. Applied
+	// credits live on the invoice or bill, so they only restore from here.
+	Records map[string]json.RawMessage `json:"records,omitempty"`
+}
+
+// RecordKeys are the only document lists a company may carry in Records.
+var RecordKeys = map[string]bool{
+	"sales.quotes": true, "sales.orders": true, "sales.invoices": true, "sales.receipts": true,
+	"purchase.orders": true, "purchase.receipts": true, "purchase.bills": true, "purchase.payments": true,
+}
+
+const maxRecordList = 100000
+
+func validateRecords(records map[string]json.RawMessage) error {
+	for key, raw := range records {
+		if !RecordKeys[key] {
+			return errors.New("unknown record list " + key)
+		}
+		var items []json.RawMessage
+		if err := json.Unmarshal(raw, &items); err != nil {
+			return errors.New("record list " + key + " is not an array")
+		}
+		if len(items) > maxRecordList {
+			return errors.New("record list " + key + " is too long")
+		}
+		for _, it := range items {
+			if t := strings.TrimSpace(string(it)); len(t) == 0 || t[0] != '{' {
+				return errors.New("record list " + key + " holds a non-object")
+			}
+		}
+	}
+	return nil
+}
+
+// Records is what the browser autosaves after every edit. A nil section is left
+// as stored, so a client that does not know a section can never wipe it.
+type RecordsDoc struct {
+	Employees         *[]Employee                `json:"employees"`
+	SalesTaxes        *[]SalesTax                `json:"salesTaxes"`
+	TaxAgencies       *[]TaxAgency               `json:"taxAgencies"`
+	CreditMemos       *[]CreditMemo              `json:"creditMemos"`
+	VendorCreditMemos *[]VendorCreditMemo        `json:"vendorCreditMemos"`
+	Entries           *[]Entry                   `json:"entries"`
+	Records           map[string]json.RawMessage `json:"records"`
+}
+
+func applyRecords(doc *Doc, in RecordsDoc) {
+	if in.Employees != nil {
+		doc.Employees = *in.Employees
+	}
+	if in.SalesTaxes != nil {
+		doc.SalesTaxes = *in.SalesTaxes
+	}
+	if in.TaxAgencies != nil {
+		doc.TaxAgencies = *in.TaxAgencies
+	}
+	if in.CreditMemos != nil {
+		doc.CreditMemos = *in.CreditMemos
+	}
+	if in.VendorCreditMemos != nil {
+		doc.VendorCreditMemos = *in.VendorCreditMemos
+	}
+	if in.Entries != nil {
+		doc.Entries = *in.Entries
+	}
+	if len(in.Records) > 0 && doc.Records == nil {
+		doc.Records = map[string]json.RawMessage{}
+	}
+	for k, v := range in.Records {
+		doc.Records[k] = v
+	}
+}
+
+// SaveRecords replaces the sections the browser edits (staff, taxes, credits,
+// journal and documents) and leaves the chart, parties, items and company
+// details as stored.
+func (s *PG) SaveRecords(ctx context.Context, owner, id string, in RecordsDoc) (Summary, error) {
+	if err := validateRecords(in.Records); err != nil {
+		return Summary{}, err
+	}
+	var sum Summary
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var raw []byte
+		if err := tx.QueryRow(ctx, `SELECT data FROM companies WHERE id = $1 AND owner_user_id = $2 FOR UPDATE`, id, owner).Scan(&raw); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return auth.ErrNotFound
+			}
+			return err
+		}
+		var stored Doc
+		if err := json.Unmarshal(raw, &stored); err != nil {
+			return err
+		}
+		applyRecords(&stored, in)
+		if err := validate(stored); err != nil {
+			return err
+		}
+		updated, err := json.Marshal(stored)
+		if err != nil {
+			return err
+		}
+		var at time.Time
+		if err := tx.QueryRow(ctx, `UPDATE companies SET data = $2, updated_at = now() WHERE id = $1 RETURNING updated_at`, id, updated).Scan(&at); err != nil {
+			return err
+		}
+		sum = Summary{ID: id, Name: stored.Company, UpdatedAt: at, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}
+		return nil
+	})
+	return sum, err
 }
 
 type Summary struct {
@@ -204,6 +317,9 @@ func validate(doc Doc) error {
 		len(doc.Employees) > 100000 || len(doc.Items) > 100000 || len(doc.Entries) > 500000 ||
 		len(doc.CreditMemos) > 100000 || len(doc.VendorCreditMemos) > 100000 {
 		return errors.New("company has too many records")
+	}
+	if err := validateRecords(doc.Records); err != nil {
+		return err
 	}
 	raw, err := json.Marshal(doc)
 	if err != nil {

@@ -2,6 +2,7 @@ package company
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -295,5 +296,49 @@ func TestPGCompanyUpdate(t *testing.T) {
 	list, err = s.List(ctx, "owner-a")
 	if err != nil || len(list) != 2 {
 		t.Fatalf("duplicate names: %d rows err=%v", len(list), err)
+	}
+}
+
+func TestPGSaveRecordsRoundTrip(t *testing.T) {
+	s := testPG(t)
+	ctx := context.Background()
+	created, err := s.Create(ctx, "owner-a", Doc{Company: "Synthetic Co", Accounts: []Account{{ID: "1000", Desc: "Cash"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := RecordsDoc{
+		Employees:         &[]Employee{{ID: "E9", Name: "Synthetic Rep", Kind: "Sales Rep", Commission: 7.5, Inactive: true}},
+		SalesTaxes:        &[]SalesTax{{ID: "T1", Name: "Tax", Rate: 7.125, Agencies: []string{"A1"}, Inactive: true}},
+		TaxAgencies:       &[]TaxAgency{{ID: "A1", Name: "Agency", Rate: 7.125, Account: "1000"}},
+		CreditMemos:       &[]CreditMemo{{ID: "CM001", Customer: "C1", Date: "2026-12-05", CreditNo: "CM001", Lines: []DocLine{{Item: "I1", Qty: 1.5, Price: 0.01}}, AppliedTo: "INV1"}},
+		VendorCreditMemos: &[]VendorCreditMemo{{ID: "VCM001", Vendor: "V1", Date: "2026-12-05", CreditNo: "VCM001", Lines: []DocLine{{Item: "I1", Qty: 2, Price: 30}}}},
+		Entries:           &[]Entry{{Date: "2026-12-05", Ref: "CM001", Posted: true, Lines: []Line{{Account: "1000", Debit: 1}, {Account: "1000", Credit: 1}}}},
+		Records:           map[string]json.RawMessage{"sales.invoices": json.RawMessage(`[{"id":"INV1","credits":[{"id":"CM001","amount":25}]}]`)},
+	}
+	if _, err := s.SaveRecords(ctx, "owner-b", created.ID, in); !errors.Is(err, auth.ErrNotFound) {
+		t.Fatalf("other owner: %v", err)
+	}
+	sum, err := s.SaveRecords(ctx, "owner-a", created.ID, in)
+	if err != nil || sum.Entries != 1 || sum.Accounts != 1 {
+		t.Fatalf("save: %+v %v", sum, err)
+	}
+	got, err := s.Get(ctx, "owner-a", created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Employees) != 1 || got.Employees[0].Commission != 7.5 || !got.Employees[0].Inactive ||
+		len(got.SalesTaxes) != 1 || !got.SalesTaxes[0].Inactive || len(got.TaxAgencies) != 1 ||
+		len(got.CreditMemos) != 1 || got.CreditMemos[0].Lines[0].Qty != 1.5 || got.CreditMemos[0].AppliedTo != "INV1" ||
+		len(got.VendorCreditMemos) != 1 || len(got.Entries) != 1 || len(got.Accounts) != 1 {
+		t.Fatalf("round trip: %+v", got)
+	}
+	var invoices []struct {
+		Credits []struct{ Amount float64 } `json:"credits"`
+	}
+	if err := json.Unmarshal(got.Records["sales.invoices"], &invoices); err != nil || len(invoices) != 1 || invoices[0].Credits[0].Amount != 25 {
+		t.Fatalf("applied amount did not survive: %s %v", got.Records["sales.invoices"], err)
+	}
+	if _, err := s.SaveRecords(ctx, "owner-a", created.ID, RecordsDoc{Records: map[string]json.RawMessage{"nope": json.RawMessage(`[]`)}}); err == nil {
+		t.Fatal("unknown record list accepted")
 	}
 }
