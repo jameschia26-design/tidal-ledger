@@ -1,8 +1,7 @@
 # Deployment (Fig Tree on the Tencent VPS via Dokploy)
 
-Everything below is prepared but not executed. Each production action needs its own
-explicit go-ahead: DNS, Google OAuth client creation, the Dokploy application, and the
-first deploy.
+This records the deployment performed on 2026-12-06 and the checks that followed.
+Each new production change still needs its own explicit go-ahead.
 
 ## What runs
 
@@ -10,7 +9,7 @@ first deploy.
 - `db` — PostgreSQL 16, not published, reachable only by `app`.
 - Reverse proxy (Traefik, managed by Dokploy) terminates TLS for the domain.
 
-## Order of operations on the day
+## First deployment sequence (completed 2026-12-06)
 
 1. Generate secrets locally: `openssl rand -base64 48` for `SAGE_CSRF_KEY`; invent a
    strong `POSTGRES_PASSWORD`. Keep them out of the repository and out of chat.
@@ -68,43 +67,26 @@ Tear down with `docker compose down` (add `-v` to drop the local database volume
 - With `SAGE_PASSWORD_LOGIN=true` and no mail transport, the server logs a warning and
   keeps password sign-in disabled rather than failing open.
 
-Nothing was deployed; these checks used throwaway containers on this machine.
+These local checks used throwaway containers. The live deployment is recorded below.
 
-## Dokploy application (read-only inspection)
+## Production application (as deployed 2026-12-06)
 
-The local Dokploy instance already holds a project and application under the old
-product name with the old domain (HTTPS, Let's Encrypt,
-container port 80), to be moved to `fig-tree.goodsoil.cc`. Its build type is Dockerfile, its source is Git, and no repository
-or branch is recorded yet. There is no database service attached to it.
-
-Before an approved deployment this application needs:
-
-1. The repository and branch set to the Fig Tree source after an approved push.
-2. A PostgreSQL service reachable from the app (compose file in this repository, or a
-   Dokploy database service) and `SAGE_DATABASE_URL` pointing at it.
-3. `SAGE_ORIGIN=https://<domain>`, a random `SAGE_CSRF_KEY`, and either a mail
-   transport plus sender for emailed codes or `SAGE_PASSWORD_LOGIN=false`.
-4. Google OAuth client values and the exact callback URL added in Google's console.
-5. The container port and domain kept in step; health check path `/healthz`.
-
-Deployment performed on 2026-12-06 (evidence below).
-
-## Fig Tree production values (no secrets here)
-
-- Origin: `https://fig-tree.goodsoil.cc`.
-- Google authorized redirect URI: `https://fig-tree.goodsoil.cc/api/v1/auth/google/callback`.
-- Mail: Brevo API transport, sender name `Fig Tree`, sender address supplied in the
-  secret file.
-- Secret file on this machine: `~/.pi/secrets/figtree-prod.env`, mode 600, outside the
-  repository. It holds the CSRF key, database URL, Brevo key, Google client values and
-  trusted proxy CIDRs. Fill the blanks before deployment; never commit or paste it.
-- Database: the Dokploy application currently has none attached, so deployment also
-  creates a PostgreSQL service and points `SAGE_DATABASE_URL` at it.
-
+- The existing Dokploy application was updated in place to build source image
+  `registry.goodsoil.cc/fig-tree:latest`; its public name is Fig Tree.
+- A PostgreSQL service was attached to it; it is not published publicly and is reachable
+  only by the app.
+- The application origin is `https://fig-tree.goodsoil.cc`, container port 8080, health
+  path `/healthz`.
+- Secrets live only in the mode-600 local secret file and Dokploy environment variables;
+  none are in this repository.
+- Google OAuth uses the exact redirect URI
+  `https://fig-tree.goodsoil.cc/api/v1/auth/google/callback`.
+- Mail uses the Brevo API transport with sender name `Fig Tree`; the sender address is
+  supplied in the environment.
 
 ## Live deployment record (2026-12-06)
 
-- Application `tidal-ledger` updated in place to the image `registry.goodsoil.cc/fig-tree:latest`.
+- The existing Dokploy application was updated in place to the image `registry.goodsoil.cc/fig-tree:latest`.
 - PostgreSQL service `fig-tree-db-cqlvc3` (database `figtree`) created and attached; schema
   migrations ran on first start.
 - Domain `fig-tree.goodsoil.cc` created in Dokploy (container port 8080) and an A record added

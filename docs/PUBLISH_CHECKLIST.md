@@ -11,13 +11,13 @@ Run before any push, and re-run after new work.
 
 ## Last scan
 
-Re-run on 2026-12-06 before any push:
+Re-run on 2026-12-07:
 
 - `git ls-files` matched no data, backup, image or document files.
 - No environment value is committed; only variable names appear, plus obviously fake test addresses (`a@b.test`, `x.test`, `example.invalid`).
 - No private company names, account identifiers or balances in code, tests or docs.
 - Local paths in the research notes were genericised to `~/projects/...` so the public copy does not carry a home-directory path.
-- Still pending: the user's explicit approval for the push itself. The branch is local only.
+- `origin/main` is at `1c475fc`; any later commit still needs the user's explicit approval before a push. New verification docs and screenshots are not pushed automatically.
 
 ## Local seed data
 
