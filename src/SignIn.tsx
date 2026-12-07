@@ -17,7 +17,7 @@ export default function SignIn({ onEnter, onDemo, onRecheck, onOperation, messag
   return <main className="auth-page"><section className="auth-card" aria-labelledby="auth-title">
     <div className="startup-brand"><BrandMark /><Wordmark /></div>
     <h1 id="auth-title">{step === 'password' ? 'Sign in' : 'Enter verification code'}</h1>
-    <p className="auth-notice">Sign-in checks your identity with the server. Workspace screens and the local backup inspector are previews and are not protected by this sign-in. No backend accounting data exists.</p>
+    <p className="auth-notice">Sign-in checks your identity with the server. Saved companies belong to the signed-in account. The workspace and local backup inspector remain previews; demo mode is not saved.</p>
     {step === 'password' ? <>
       <form className="auth-form" onSubmit={e => { e.preventDefault(); void run(async () => { try { await auth.login(email, password); setStep('code'); } finally { setPassword(''); } }); }}>
         <label className="fld"><span>Email</span><input type="email" required maxLength={254} autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} /></label>

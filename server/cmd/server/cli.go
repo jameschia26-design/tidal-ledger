@@ -104,3 +104,31 @@ func passwordEnroll(ctx context.Context, svc *auth.Service, st auth.Store, args 
 	fmt.Fprintf(out, "password set for %s; existing sessions revoked\n", e)
 	return nil
 }
+
+// passwordRemove clears an enrolled password and revokes that user's sessions and
+// challenges. Google sign-in is unaffected; the operator can re-enroll later.
+func passwordRemove(ctx context.Context, st auth.Store, args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("password-remove", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	email := fs.String("email", "", "user email")
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
+		return errors.New("usage: server password-remove -email ADDRESS")
+	}
+	e, ok := auth.NormalizeEmail(*email)
+	if !ok {
+		return errors.New("invalid email")
+	}
+	u, err := st.UserByEmail(ctx, e)
+	if err != nil {
+		if errors.Is(err, auth.ErrNotFound) {
+			return errors.New("no such user")
+		}
+		return err
+	}
+	if err := st.SetPasswordHash(ctx, u.ID, ""); err != nil {
+		return err
+	}
+	_ = st.AppendAudit(ctx, auth.AuditEvent{At: nowFn(), Actor: "operator-cli", Action: "password_remove", Target: u.ID})
+	fmt.Fprintf(out, "password removed for %s; sessions revoked\n", e)
+	return nil
+}

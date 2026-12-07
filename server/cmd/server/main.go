@@ -4,6 +4,7 @@
 //	server serve
 //	server admin-create -email A -tenant T
 //	server password-enroll -email A     (password from stdin)
+//	server password-remove -email A     (revoke password sign-in and sessions)
 //
 // Configuration is environment only; see env.go and internal/auth/config.go.
 package main
@@ -45,8 +46,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 	if len(args) > 0 {
 		cmd, args = args[0], args[1:]
 	}
-	if cmd != "serve" && cmd != "admin-create" && cmd != "password-enroll" {
-		return fmt.Errorf("unknown command %q (serve, admin-create, password-enroll)", cmd)
+	if cmd != "serve" && cmd != "admin-create" && cmd != "password-enroll" && cmd != "password-remove" {
+		return fmt.Errorf("unknown command %q (serve, admin-create, password-enroll, password-remove)", cmd)
 	}
 	set, err := loadSettings(getenv)
 	if err != nil {
@@ -98,6 +99,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 	}
 	if cmd == "password-enroll" {
 		return passwordEnroll(ctx, svc, store, args, stdin, stdout)
+	}
+	if cmd == "password-remove" {
+		return passwordRemove(ctx, store, args, stdout)
 	}
 	if cfg.PasswordLogin && mailer == nil {
 		log.Warn("SAGE_PASSWORD_LOGIN is true but no mail transport is configured: password sign-in stays disabled")

@@ -264,6 +264,17 @@ func TestAdminCreateAndEnroll(t *testing.T) {
 	if passwordEnroll(ctx, svc, st, []string{"-email", "boss@x.test", "-password", "x"}, strings.NewReader("a long enough password\n"), &out) == nil {
 		t.Error("-password flag accepted")
 	}
+	out.Reset()
+	if err := passwordRemove(ctx, st, []string{"-email", "boss@x.test"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	u, _ = st.UserByEmail(ctx, "boss@x.test")
+	if u.PasswordHash != "" {
+		t.Fatal("password hash was not cleared")
+	}
+	if passwordRemove(ctx, st, []string{"-email", "ghost@x.test"}, &out) == nil {
+		t.Error("unknown user accepted")
+	}
 }
 
 func TestUnknownCommandFailsBeforeAnyIO(t *testing.T) {
