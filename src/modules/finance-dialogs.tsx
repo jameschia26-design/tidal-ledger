@@ -1,5 +1,8 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
+import { PAY_CHECKS, fmtDate } from '../demo';
+import type { PayCheck } from '../demo';
+import { useSessionState } from '../session';
 
 /* Captured layouts from p-78-calculate-finance-charges.png and
    p-79-void-existing-checks.png. Field placement, button order and the empty
@@ -28,6 +31,8 @@ const S: Record<string, CSSProperties> = {
   foot: { display: 'flex', justifyContent: 'flex-end', gap: 6, marginTop: 10 },
   closed: { padding: '6px 10px', fontSize: 11, color: '#3b3a33' },
 };
+
+const CELL: CSSProperties = { padding: '2px 4px', borderBottom: '1px solid #e4e0d2' };
 
 const LOOKUP_TITLE = 'Lookup: the captured company has no customer or account list to look up in this preview';
 
@@ -111,10 +116,21 @@ export function FinanceChargeDialog({ onClose }: { onClose?: () => void } = {}) 
   );
 }
 
-export function VoidExistingChecks({ onClose }: { onClose?: () => void } = {}) {
+export function VoidExistingChecks({ onClose, onVoidCheck }: { onClose?: () => void; onVoidCheck?: (checkNo: string, voided: boolean) => void } = {}) {
   const [closed, setClosed] = useState(false);
   const [account, setAccount] = useState('');
   const [date, setDate] = useState('2026-12-05');
+  // The same recorded checks the Payroll register keeps, so a check recorded
+  // there can be voided here and stays void on both screens.
+  const [checks, setChecks] = useSessionState<PayCheck[]>('payChecks', PAY_CHECKS);
+  const [selected, setSelected] = useState<number | null>(null);
+  const pick = selected !== null ? checks[selected] : undefined;
+  const voidCheck = () => {
+    if (selected === null || !pick || pick.void) return;
+    setChecks(cs => cs.map((c, i) => (i === selected ? { ...c, void: true } : c)));
+    if (pick.checkNo) onVoidCheck?.(pick.checkNo, true);
+    setSelected(null);
+  };
 
   const close = () => (onClose ? onClose() : setClosed(true));
 
@@ -122,7 +138,7 @@ export function VoidExistingChecks({ onClose }: { onClose?: () => void } = {}) {
     return (
       <section style={{ ...S.win, ...S.wide }} aria-label="Void Existing Checks">
         <TitleBar title="Void Existing Checks" closed />
-        <div style={S.closed}>Window closed. <button className="btn sm" onClick={() => setClosed(false)}>Reopen</button> No checks are voided.</div>
+        <div style={S.closed}>Window closed. <button className="btn sm" onClick={() => setClosed(false)}>Reopen</button> Nothing changes until you void a check.</div>
       </section>
     );
   }
@@ -149,13 +165,25 @@ export function VoidExistingChecks({ onClose }: { onClose?: () => void } = {}) {
               </tr>
             </thead>
             <tbody>
-              <tr><td style={{ height: 110 }} colSpan={5}>&nbsp;</td></tr>
+              {checks.length === 0
+                ? <tr><td style={{ height: 110 }} colSpan={5}>&nbsp;</td></tr>
+                : checks.map((c, i) => (
+                  <tr key={i} onClick={() => !c.void && setSelected(i)} title={c.void ? 'Already void' : 'Click to select this check'}
+                    style={{ cursor: c.void ? 'default' : 'pointer', background: selected === i ? '#e3ead9' : undefined, opacity: c.void ? 0.55 : 1 }}>
+                    <td style={CELL}>{c.checkNo ?? '—'}{c.void ? ' (void)' : ''}</td>
+                    <td style={CELL}>{fmtDate(c.date)}</td>
+                    <td style={CELL}>Payroll</td>
+                    <td style={CELL}>{c.net.toFixed(2)}</td>
+                    <td style={CELL}>{c.name}</td>
+                  </tr>
+                ))}
             </tbody>
           </table>
         </div>
         <div style={S.foot}>
-          <button type="button" style={S.btnOff} disabled title="Void: no checks are available in this synthetic company, so there is nothing to void">Void</button>
-          <button type="button" style={S.btn} onClick={close} title="Close this window; no checks are voided">Close</button>
+          <button type="button" style={pick && !pick.void ? S.btn : S.btnOff} disabled={!pick || !!pick.void} onClick={voidCheck}
+            title={pick && !pick.void ? `Void check ${pick.checkNo ?? pick.id}: marks it void in the register; no reversing entry is posted` : 'Void: select a recorded check above first'}>Void</button>
+          <button type="button" style={S.btn} onClick={close} title="Close this window; the register keeps the checks as they are">Close</button>
           <button type="button" style={S.btnOff} disabled title="Help: captured help topics are not wired into this preview">Help</button>
         </div>
       </div>

@@ -10,7 +10,7 @@ const store = new Map<string, unknown>();
 export const PERSISTED_KEYS = [
   'sales.quotes', 'sales.orders', 'sales.invoices', 'sales.receipts', 'sales.credits',
   'purchase.orders', 'purchase.receipts', 'purchase.bills', 'purchase.payments', 'purchase.vendorCredits',
-  'memorized', 'fixedAssets', 'payrollTaxes',
+  'memorized', 'fixedAssets', 'payrollTaxes', 'payChecks',
 ] as const;
 let onChange: (() => void) | undefined;
 let persisting = false;

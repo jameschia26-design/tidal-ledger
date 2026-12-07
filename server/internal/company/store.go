@@ -34,6 +34,7 @@ type Entry struct {
 	Ref    string `json:"ref"`
 	Memo   string `json:"memo"`
 	Posted bool   `json:"posted"`
+	Void   bool   `json:"void,omitempty"`
 	Lines  []Line `json:"lines"`
 }
 
@@ -201,6 +202,34 @@ type PayrollTax struct {
 	Inactive         bool    `json:"inactive,omitempty"`
 }
 
+// PayCheckTax is one tax line on a recorded pay check, kept so the register
+// can rebuild the check and Payroll Setup knows which taxes were used.
+type PayCheckTax struct {
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	Employee  float64 `json:"employee"`
+	Employer  float64 `json:"employer"`
+	Liability string  `json:"liability"`
+	Expense   string  `json:"expense,omitempty"`
+}
+
+// PayCheck is a recorded payroll check. It lives in the company document so the
+// register and the next check number survive leaving the Payroll screen.
+type PayCheck struct {
+	CheckNo       string        `json:"checkNo,omitempty"`
+	Date          string        `json:"date"`
+	ID            string        `json:"id"`
+	Name          string        `json:"name"`
+	Gross         float64       `json:"gross"`
+	Net           float64       `json:"net"`
+	Cash          string        `json:"cash"`
+	Void          bool          `json:"void,omitempty"`
+	PayEnd        string        `json:"payEnd,omitempty"`
+	Deductions    float64       `json:"deductions,omitempty"`
+	Taxes         []PayCheckTax `json:"taxes,omitempty"`
+	EmployerTaxes float64       `json:"employerTaxes,omitempty"`
+}
+
 type Doc struct {
 	Company           string             `json:"company"`
 	CompanyInfo       *CompanyInfo       `json:"companyInfo,omitempty"`
@@ -219,6 +248,7 @@ type Doc struct {
 	Memorized         []Memorized        `json:"memorized,omitempty"`
 	FixedAssets       []FixedAsset       `json:"fixedAssets,omitempty"`
 	PayrollTaxes      []PayrollTax       `json:"payrollTaxes,omitempty"`
+	PayChecks         []PayCheck         `json:"payChecks,omitempty"`
 	// Records holds the sales and purchase documents (quotes, orders, invoices,
 	// receipts, bills, payments), each a JSON array the browser owns. Applied
 	// credits live on the invoice or bill, so they only restore from here.
@@ -268,6 +298,7 @@ type RecordsDoc struct {
 	Memorized         *[]Memorized               `json:"memorized"`
 	FixedAssets       *[]FixedAsset              `json:"fixedAssets"`
 	PayrollTaxes      *[]PayrollTax              `json:"payrollTaxes"`
+	PayChecks         *[]PayCheck                `json:"payChecks"`
 }
 
 func applyRecords(doc *Doc, in RecordsDoc) {
@@ -300,6 +331,9 @@ func applyRecords(doc *Doc, in RecordsDoc) {
 	}
 	if in.PayrollTaxes != nil {
 		doc.PayrollTaxes = *in.PayrollTaxes
+	}
+	if in.PayChecks != nil {
+		doc.PayChecks = *in.PayChecks
 	}
 	if len(in.Records) > 0 && doc.Records == nil {
 		doc.Records = map[string]json.RawMessage{}
@@ -418,6 +452,20 @@ func validate(doc Doc) error {
 		}
 		if strings.TrimSpace(t.LiabilityAccount) == "" || t.Rate < 0 || t.WageLimit < 0 || t.MinAmount < 0 || t.MaxAmount < 0 {
 			return errors.New("payroll tax needs a liability account and non-negative values")
+		}
+	}
+	if len(doc.PayChecks) > 200000 {
+		return errors.New("company has too many pay checks")
+	}
+	for _, c := range doc.PayChecks {
+		if strings.TrimSpace(c.ID) == "" || strings.TrimSpace(c.Name) == "" || strings.TrimSpace(c.Date) == "" ||
+			len(c.ID) > 64 || len(c.Name) > 200 || c.Gross < 0 || c.Net < 0 || c.Deductions < 0 || c.EmployerTaxes < 0 {
+			return errors.New("pay check needs an employee id, name, date and non-negative amounts")
+		}
+		for _, t := range c.Taxes {
+			if strings.TrimSpace(t.ID) == "" || strings.TrimSpace(t.Liability) == "" || t.Employee < 0 || t.Employer < 0 {
+				return errors.New("pay check tax needs an id, liability account and non-negative amounts")
+			}
 		}
 	}
 	if len(doc.Memorized) > 100000 {
@@ -640,6 +688,26 @@ func merge(existing *Doc, incoming Doc) MergeStats {
 		}
 		taxIDs[key] = true
 		existing.PayrollTaxes = append(existing.PayrollTaxes, t)
+	}
+	// Pay checks are identified by their number; a blank number falls back to
+	// the date, employee and amounts so a re-import cannot duplicate a check.
+	checkKey := func(c PayCheck) string {
+		if key := strings.ToUpper(strings.TrimSpace(c.CheckNo)); key != "" {
+			return key
+		}
+		return c.Date + "|" + c.ID + "|" + strconv.FormatFloat(c.Gross, 'f', -1, 64) + "|" + strconv.FormatFloat(c.Net, 'f', -1, 64)
+	}
+	checkKeys := map[string]bool{}
+	for _, c := range existing.PayChecks {
+		checkKeys[checkKey(c)] = true
+	}
+	for _, c := range incoming.PayChecks {
+		key := checkKey(c)
+		if checkKeys[key] {
+			continue
+		}
+		checkKeys[key] = true
+		existing.PayChecks = append(existing.PayChecks, c)
 	}
 	memIDs := map[string]bool{}
 	for _, m := range existing.Memorized {
