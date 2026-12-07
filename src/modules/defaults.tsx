@@ -133,9 +133,11 @@ export function VendorDefaultsDialog() {
           <L>Discount GL Account</L><Sel label="Discount GL account" value={v.discountAccount} onChange={x => edit(d => { d.vendors.discountAccount = x; })} options={accounts} />
         </div>
         <div style={{ marginTop: 8 }}><Chk checked={v.purchaseDiscExpense} onChange={x => edit(d => { d.vendors.purchaseDiscExpense = x; })}>Purchase Disc-Expense Items</Chk></div>
+        <div role="note" style={{ ...S.hint, marginTop: 6 }}>Discount GL Account and Purchase Disc-Expense Items are saved with this company, but not yet used by vendor records.</div>
       </div>
     </div>
   </> : tab === 'Account Aging' ? <>
+    <div role="note" style={{ ...S.hint, marginBottom: 8 }}>Saved with this company, but not yet used: vendor aging columns are not modelled in this preview.</div>
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
       <div style={S.group}><span style={S.legend}>Age Invoices by</span><Radios name="vendor-age" value={v.ageBy} onChange={x => edit(d => { d.vendors.ageBy = x; })} options={AGING_BY} /></div>
       <div style={S.group}><span style={S.legend}>Aging Categories</span>
@@ -188,6 +190,7 @@ export function InventoryDefaultsDialog() {
   const { draft, edit, ok, cancel, msg } = useDraft();
   const v = draft.items;
   const accounts = accountOptions();
+  const storedNote = <div role="note" style={{ ...S.hint, marginBottom: 8 }}>Default Item Class and the item GL Accts defaults are used when a new item opens. Other settings on these tabs are saved with this company, but not yet used by item or sales screens.</div>;
   const body = tab === 'General' ? <>
     <div style={S.group}><span style={S.legend}>UPC / SKU</span><Chk checked={v.allowDuplicateSku} onChange={x => edit(d => { d.items.allowDuplicateSku = x; })}>Allow duplicate values in the UPC / SKU field</Chk></div>
     <div style={S.group}><span style={S.legend}>Part Number</span><Chk checked={v.allowDuplicatePart} onChange={x => edit(d => { d.items.allowDuplicatePart = x; })}>Allow duplicate values in the Part Number field when the items' Preferred Vendors are the same</Chk></div>
@@ -235,7 +238,7 @@ export function InventoryDefaultsDialog() {
     </tbody></table>
   </>;
   return <Frame title="Inventory Item Defaults" tabs={['General', 'Ordering', 'GL Accts/Costing', 'Taxes/Shipping', 'Custom Fields', 'Price Levels']} tab={tab} setTab={setTab}
-    onOk={ok} onCancel={cancel} message={msg} open={open} onOpen={() => setOpen(true)} onClose={() => { cancel(); setOpen(false); }}>{body}</Frame>;
+    onOk={ok} onCancel={cancel} message={msg} open={open} onOpen={() => setOpen(true)} onClose={() => { cancel(); setOpen(false); }}>{storedNote}{body}</Frame>;
 }
 
 export function JobDefaultsDialog() {
