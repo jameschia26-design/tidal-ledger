@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ACCOUNTS, FIXED_ASSETS, fmtDate } from '../demo';
+import { ACCOUNTS, FIXED_ASSETS, PERIODS, fmtDate } from '../demo';
 import type { FixedAsset, JEntry, JLine } from '../demo';
 import { useSessionState } from '../session';
 
@@ -32,11 +32,18 @@ export function FixedAssets({ entries, onJournal, onClose }: {
   function edit(a: FixedAsset) { setEditing(a.id); setDraft(structuredClone(a)); setMsg(''); setBad(false); }
   function save() {
     if (!draft) return;
-    if (!draft.id.trim() || !draft.description.trim()) { setMsg('Asset ID and description are required.'); setBad(true); return; }
+    const id = draft.id.trim();
+    if (!id || !draft.description.trim()) { setMsg('Asset ID and description are required.'); setBad(true); return; }
+    const original = editing === 'new' ? undefined : assets.find(a => a.id === editing);
+    const idChanged = !original || original.id.trim() !== id;
+    if (idChanged && assets.some(a => a !== original && a.id.trim().toUpperCase() === id.toUpperCase())) {
+      setMsg(`Asset ID ${id} is already used by another asset. Choose a different ID.`); setBad(true); return;
+    }
     if (draft.cost < 0 || draft.salvage < 0 || draft.lifeMonths <= 0) { setMsg('Cost and salvage must be non-negative; life must be more than zero months.'); setBad(true); return; }
     if (draft.salvage > draft.cost) { setMsg('Salvage cannot exceed cost.'); setBad(true); return; }
-    setAssets(ls => editing === 'new' ? [...ls, draft] : ls.map(a => (a.id === draft.id ? draft : a)));
-    setEditing(null); setDraft(null); setBad(false); setMsg(`Saved ${draft.id}. Nothing posted; depreciation posts when you run a period.`);
+    const next = { ...draft, id };
+    setAssets(ls => editing === 'new' ? [...ls, next] : ls.map(a => (a.id === editing ? next : a)));
+    setEditing(null); setDraft(null); setBad(false); setMsg(`Saved ${id}. Nothing posted; depreciation posts when you run a period.`);
   }
   function depFor(a: FixedAsset) {
     const monthly = (a.cost - a.salvage) / a.lifeMonths;
@@ -45,28 +52,48 @@ export function FixedAssets({ entries, onJournal, onClose }: {
   function run() {
     if (!/^\d{4}-\d{2}$/.test(month)) { setMsg('Choose a depreciation month.'); setBad(true); return; }
     const date = lastDay(month);
+    const currentMonth = PERIODS.find(p => p.status === 'Current')?.start.slice(0, 7) ?? '';
+    const idCount = new Map<string, number>();
+    for (const a of assets) { const k = a.id.trim().toUpperCase(); idCount.set(k, (idCount.get(k) ?? 0) + 1); }
     const posted: string[] = [], skipped: string[] = [];
-    const updates = new Map<string, number>();
-    for (const a of assets) {
-      if (!active(a)) continue;
+    const posts: { index: number; asset: FixedAsset; key: string; amount: number }[] = [];
+    assets.forEach((a, index) => {
+      if (!active(a)) return;
+      if ((idCount.get(a.id.trim().toUpperCase()) ?? 0) > 1) { skipped.push(`${a.id}: asset ID is duplicated in this company, so nothing posted for it`); return; }
+      const acquired = a.dateAcquired.slice(0, 7);
+      if (acquired && acquired > month) { skipped.push(`${a.id}: acquired ${acquired}, not depreciated for ${month}`); return; }
       const key = `dep-${a.id}-${month}`;
-      if (entries.some(e => e.key === key)) { skipped.push(`${a.id}: ${month} already posted`); continue; }
+      if (entries.some(e => e.key === key)) { skipped.push(`${a.id}: ${month} already posted`); return; }
       const amount = Math.round(depFor(a) * 100) / 100;
-      if (amount <= 0.004) { skipped.push(`${a.id}: fully depreciated`); continue; }
+      if (amount <= 0.004) { skipped.push(`${a.id}: fully depreciated`); return; }
       if (!a.expenseAccount || !a.accumDepAccount || !ACCOUNTS.some(x => x.id === a.expenseAccount) || !ACCOUNTS.some(x => x.id === a.accumDepAccount)) {
-        skipped.push(`${a.id}: depreciation expense or accumulated-depreciation account is missing`); continue;
+        skipped.push(`${a.id}: depreciation expense or accumulated-depreciation account is missing`); return;
       }
-      if (a.assetAccount && !ACCOUNTS.some(x => x.id === a.assetAccount)) { skipped.push(`${a.id}: asset account is missing`); continue; }
+      if (a.assetAccount && !ACCOUNTS.some(x => x.id === a.assetAccount)) { skipped.push(`${a.id}: asset account is missing`); return; }
+      posts.push({ index, asset: a, key, amount });
+    });
+    if (!posts.length) {
+      setBad(false);
+      setMsg(['Nothing posted.', skipped.length ? `Skipped: ${skipped.join('; ')}.` : ''].filter(Boolean).join(' '));
+      return;
+    }
+    if (currentMonth && month < currentMonth && !window.confirm(`Period ${month} is before the current period ${currentMonth}, so it is closed. Post depreciation for ${month} anyway?`)) {
+      setBad(false);
+      setMsg(`Nothing posted: ${month} is before the current period ${currentMonth} and you cancelled.`);
+      return;
+    }
+    for (const p of posts) {
+      const { asset: a, key, amount } = p;
       onJournal({ key, date, ref: `DEP-${a.id}-${month}`, memo: `Depreciation ${a.id} ${month}`, posted: true, lines: [
         { account: a.expenseAccount, desc: `Depreciation ${a.id}`, debit: amount, credit: 0 },
         { account: a.accumDepAccount, desc: `Accumulated depreciation ${a.id}`, debit: 0, credit: amount },
       ] });
-      updates.set(a.id, amount);
       posted.push(`${a.id} ${money(amount)}`);
     }
-    if (updates.size) setAssets(ls => ls.map(a => updates.has(a.id) ? { ...a, accumulated: Math.round((a.accumulated + updates.get(a.id)!) * 100) / 100 } : a));
+    const updates = new Map(posts.map(p => [p.index, p.amount]));
+    setAssets(ls => ls.map((a, i) => updates.has(i) ? { ...a, accumulated: Math.round((a.accumulated + updates.get(i)!) * 100) / 100 } : a));
     setBad(false);
-    setMsg([posted.length ? `Posted depreciation for ${posted.join(', ')}.` : 'Nothing posted.', skipped.length ? `Skipped: ${skipped.join('; ')}.` : ''].filter(Boolean).join(' '));
+    setMsg([`Posted depreciation for ${posted.join(', ')}.`, skipped.length ? `Skipped: ${skipped.join('; ')}.` : ''].filter(Boolean).join(' '));
   }
 
   return <div>
@@ -115,6 +142,6 @@ export function FixedAssets({ entries, onJournal, onClose }: {
       <tbody>{assets.map(a => <tr key={a.id}><td>{a.id}</td><td>{a.description}</td><td>{a.cls || '—'}</td><td className="num">{money(a.cost)}</td><td className="num">{money(a.accumulated)}</td><td className="num">{money(nbv(a))}</td></tr>)}
         {assets.length === 0 && <tr><td colSpan={6}>No assets to report.</td></tr>}</tbody>
     </table>
-    <p className="muted">A full month is charged in the acquisition month. Re-running a month is a no-op because the entry key is <code>dep-&lt;asset&gt;-&lt;yyyy-mm&gt;</code>. Closed periods still post here; the preview has no posting-period lock on this screen.</p>
+    <p className="muted">A full month is charged in the acquisition month, so an asset is never depreciated for a month before it was acquired. Re-running a month is a no-op because the entry key is <code>dep-&lt;asset&gt;-&lt;yyyy-mm&gt;</code>. A month before the current period is closed: Fig Tree asks before posting one.</p>
   </div>;
 }
