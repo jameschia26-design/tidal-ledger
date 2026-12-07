@@ -103,7 +103,7 @@ class Persistence(unittest.TestCase):
                     store['fail_next'] = False
                     return send({'error': 'unavailable'}, 503)
                 store['puts'] += 1
-                for key in ('employees', 'salesTaxes', 'taxAgencies', 'creditMemos', 'vendorCreditMemos', 'entries', 'defaults'):
+                for key in ('employees', 'salesTaxes', 'taxAgencies', 'creditMemos', 'vendorCreditMemos', 'entries', 'defaults', 'payChecks'):
                     if body.get(key) is not None:
                         store['doc'][key] = body[key]
                 store['doc'].setdefault('records', {}).update(body.get('records') or {})

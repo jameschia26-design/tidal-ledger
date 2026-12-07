@@ -28,7 +28,7 @@ import { DEFAULTS_KEY, demoDefaults, emptyDefaults } from './defaults';
 import { NewCompanyDialog } from './NewCompany';
 import { ImportCompanyDialog } from './ImportCompany';
 import { createCompany as saveCompany, getCompany, saveRecords } from './company';
-import type { CompanyDefaults, CompanyDoc, CompanyFixedAsset, CompanyInfo, CompanyMemorized, CompanyPayrollTax } from './company';
+import type { CompanyDefaults, CompanyDoc, CompanyFixedAsset, CompanyInfo, CompanyMemorized, CompanyPayCheck, CompanyPayrollTax } from './company';
 import { PERSISTED_KEYS, clearSessionState, notifyRecordsChanged, onRecordsChanged, sessionSnapshot, sessionValue, setBeforeClear, setPersisting, setSessionValue } from './session';
 import { readPtb } from './ptb';
 
@@ -201,18 +201,19 @@ function App() {
     if (!target) return;
     const snap = sessionSnapshot();
     const records: Record<string, unknown[]> = {};
-    for (const [k, v] of Object.entries(snap)) if (k !== 'sales.credits' && k !== 'purchase.vendorCredits' && k !== 'memorized' && k !== 'fixedAssets' && k !== 'payrollTaxes') records[k] = v as unknown[];
+    for (const [k, v] of Object.entries(snap)) if (!['sales.credits', 'purchase.vendorCredits', 'memorized', 'fixedAssets', 'payrollTaxes', 'payChecks'].includes(k)) records[k] = v as unknown[];
     saveRecords(target.binding, target.id, {
       employees: EMPLOYEES.map(e => ({ id: e.id, name: e.name, payMethod: e.payMethod, frequency: e.frequency, rate: e.rate, phone: e.phone, kind: e.kind, commission: e.commission, inactive: e.inactive, address: e.address, taxStatus: e.taxStatus, allowances: e.allowances, dob: e.dob, citizenship: e.citizenship, race: e.race, religion: e.religion, prFullCpf: e.prFullCpf, shgOverride: e.shgOverride })),
       salesTaxes: SALES_TAXES.map(t => ({ ...t, agencies: [...t.agencies] })),
       taxAgencies: TAX_AGENCIES.map(a => ({ ...a })),
       creditMemos: (snap['sales.credits'] ?? []) as never,
       vendorCreditMemos: (snap['purchase.vendorCredits'] ?? []) as never,
-      entries: entriesRef.current.map(e => ({ key: e.key, date: e.date, ref: e.ref, memo: e.memo, posted: e.posted, lines: e.lines })),
+      entries: entriesRef.current.map(e => ({ key: e.key, date: e.date, ref: e.ref, memo: e.memo, posted: e.posted, void: e.void, lines: e.lines })),
       records, defaults: sessionValue<CompanyDefaults | undefined>(DEFAULTS_KEY, undefined),
       memorized: (snap['memorized'] ?? []) as CompanyMemorized[],
       fixedAssets: (snap['fixedAssets'] ?? []) as CompanyFixedAsset[],
       payrollTaxes: (snap['payrollTaxes'] ?? []) as CompanyPayrollTax[],
+      payChecks: (snap['payChecks'] ?? []) as CompanyPayCheck[],
     }).then(() => { if (saveTarget.current === target) { setImportErr(false); setImportMsg(m => (m.startsWith('Changes could not be saved') ? '' : m)); } })
       .catch(err => { setImportErr(true); setImportMsg(`Changes could not be saved: ${err instanceof Error ? err.message : 'unknown error'}. They are still on screen; the next edit tries again.`); });
   };
@@ -254,15 +255,16 @@ function App() {
     setSessionValue('memorized', doc.memorized ?? []);
     setSessionValue('fixedAssets', doc.fixedAssets ?? []);
     setSessionValue('payrollTaxes', doc.payrollTaxes ?? []);
+    setSessionValue('payChecks', doc.payChecks ?? []);
     // Documents, with the credits applied to each invoice and bill, come back as saved.
     for (const key of PERSISTED_KEYS) {
       const list = doc.records?.[key];
-      if (key !== 'sales.credits' && key !== 'purchase.vendorCredits' && key !== 'memorized' && key !== 'fixedAssets' && key !== 'payrollTaxes' && Array.isArray(list)) setSessionValue(key, list);
+      if (!['sales.credits', 'purchase.vendorCredits', 'memorized', 'fixedAssets', 'payrollTaxes', 'payChecks'].includes(key) && Array.isArray(list)) setSessionValue(key, list);
     }
     // applySeed resets the live company record; restore what this document carries.
     setCompanyInfo({ name: doc.company, address: doc.companyInfo?.address ?? '', phone: doc.companyInfo?.phone ?? '', details: doc.companyInfo });
     setEntries(doc.entries.map((e, i) => ({
-      id: i + 1, key: e.key, date: e.date, ref: e.ref ?? '', memo: e.memo ?? '', posted: e.posted !== false,
+      id: i + 1, key: e.key, date: e.date, ref: e.ref ?? '', memo: e.memo ?? '', posted: e.posted !== false, void: e.void,
       lines: e.lines.map(l => ({ account: l.account, desc: l.desc, debit: l.debit ?? 0, credit: l.credit ?? 0 })),
     })));
     const imported = doc.accounts.length + doc.customers.length + doc.vendors.length + doc.entries.length > 0;
@@ -616,9 +618,16 @@ function App() {
   }, [menu]);
 
   function addEntry(d: { id?: number; key?: string; date: string; ref: string; memo: string; posted: boolean; lines: JLine[] }) {
-    setEntries(es => d.id
-      ? es.map(e => (e.id === d.id ? { ...e, ...d, id: e.id } : e))
-      : [...es, { ...d, id: es.reduce((n, e) => Math.max(n, e.id), 0) + 1 }]);
+    setEntries(es => {
+      if (d.id) return es.map(e => (e.id === d.id ? { ...e, ...d, id: e.id } : e));
+      // A payroll check posts once. Re-recording the same check replaces its row
+      // instead of adding a second PAY- entry for the same number.
+      if (d.key?.startsWith('pay-')) {
+        const hit = es.find(e => e.key === d.key);
+        if (hit) return es.map(e => (e.id === hit.id ? { ...d, id: hit.id } : e));
+      }
+      return [...es, { ...d, id: es.reduce((n, e) => Math.max(n, e.id), 0) + 1 }];
+    });
   }
   // Business documents become posted journal entries; the screen reports the outcome
   // rather than claiming a post that the chart could not carry.
@@ -629,7 +638,14 @@ function App() {
     return { ok: true, message: `Posted ${out.entry.ref} to the general journal.` };
   }
   function togglePost(id: number) {
-    setEntries(es => es.map(e => (e.id === id ? { ...e, posted: !e.posted } : e)));
+    // A voided check's journal row stays void: reposting it would bring back a
+    // balance the void removed.
+    setEntries(es => es.map(e => (e.id === id && !e.void ? { ...e, posted: !e.posted } : e)));
+  }
+  // Voiding a pay check also flags its journal row: no reversing copy is added,
+  // and balances leave the row out while the journal still shows it as void.
+  function setPayVoid(checkNo: string, voided: boolean) {
+    setEntries(es => es.map(e => (e.key === `pay-${checkNo}` ? { ...e, void: voided, posted: !voided } : e)));
   }
 
   function openSelector(group: string, report: string): View {
@@ -734,7 +750,7 @@ function App() {
     }
     if (view.name === 'items') return <ItemWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
     if (view.name === 'jobs') return <JobWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
-    if (view.name === 'payroll') return <EmployeeWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onReports={r => go(openSelector('Payroll', r ?? ''))} onJournal={addEntry} />;
+    if (view.name === 'payroll') return <EmployeeWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onReports={r => go(openSelector('Payroll', r ?? ''))} onJournal={addEntry} onVoidCheck={setPayVoid} />;
     if (view.name === 'banking') return <ReconcileWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onReceiveMoney={() => go({ name: 'sales', tab: 'Receive Money' })} />;
     if (view.name === 'company') return <CompanyWorkspace key={`${view.tab ?? 'default'}-${seedVersion}`} initialTab={view.tab} savedId={companyId} binding={binding} onInfoSaved={applyCompanyInfo} memberships={typeof identity === 'object' ? identity.memberships : undefined} />;
     if (view.name === 'customer-defaults') return <CustomerDefaultsDialog />;
@@ -752,7 +768,7 @@ function App() {
     if (view.name === 'budgets') return <BudgetsWindow onClose={() => go({ name: 'business' })} onReports={() => go(openSelector('General Ledger', 'Budget'))} />;
     if (view.name === 'sales-taxes') return <SalesTaxWizard initialAction={view.action} onClose={() => go({ name: 'business' })} />;
     if (view.name === 'finance-charge') return <FinanceChargeDialog onClose={() => go({ name: 'customers' })} />;
-    if (view.name === 'void-checks') return <VoidExistingChecks onClose={() => go({ name: 'banking', tab: 'Account Register' })} />;
+    if (view.name === 'void-checks') return <VoidExistingChecks onClose={() => go({ name: 'banking', tab: 'Account Register' })} onVoidCheck={setPayVoid} />;
     if (view.name === 'timesheet') return <WeeklyTimesheetWindow onClose={() => go({ name: 'business' })} />;
     if (view.name === 'po-filter') return <SelectForPurchaseOrders onClose={() => go({ name: 'purchases', tab: 'Receive Inventory' })} />;
     if (view.name === 'cash-flow') return <CashFlowManager onClose={() => go({ name: 'business' })} onReports={() => go(openSelector('Financial Statements', '<Standard> Cash Flow'))} />;

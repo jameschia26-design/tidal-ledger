@@ -10,7 +10,7 @@ import { useCompanyDefaults } from '../defaults';
    types are synthetic here. Payroll taxes come from the editable company table. */
 const PAY_LEVELS = ['Regular', 'Overtime', 'Double Time', 'Sick', 'Vacation', 'Bonus'];
 
-const PREVIEW_NOTE = 'Preview only. Synthetic staff and hours; every edit, check and void lives in this browser session and is lost on reload. Nothing posts to the ledger and nothing is filed.';
+const PREVIEW_NOTE = 'Preview only. Synthetic staff and hours; every edit, check and void lives in this browser session and is lost on reload. A recorded check posts to the general journal; nothing is filed.';
 
 type EarnRow = { level: string; hours: string; rate: string };
 type DedRow = { desc: string; amount: string };
@@ -18,11 +18,11 @@ type TaxLine = { id: string; name: string; employee: number; employer: number; l
 
 type PayPane = 'home' | 'Employees' | 'Sales Reps' | 'Pay Employees' | 'Check Register' | 'Payroll Setup';
 
-export function EmployeeWorkspace({ initialTab, onReports, onJournal }: { initialTab?: string; onReports?: (report?: string) => void; onJournal?: (entry: Omit<JEntry, 'id'>) => void } = {}) {
+export function EmployeeWorkspace({ initialTab, onReports, onJournal, onVoidCheck }: { initialTab?: string; onReports?: (report?: string) => void; onJournal?: (entry: Omit<JEntry, 'id'>) => void; onVoidCheck?: (checkNo: string, voided: boolean) => void } = {}) {
   const [pane, setPane] = useState<PayPane>((initialTab as PayPane) ?? 'home');
   const [employees, setEmployees] = useState<Employee[]>(EMPLOYEES);
   const [sel, setSel] = useState((initialTab === 'Sales Reps' ? EMPLOYEES.filter(isSalesRep)[0] : EMPLOYEES[0])?.id ?? '');
-  const [checks, setChecks] = useState<PayCheck[]>(PAY_CHECKS);
+  const [checks, setChecks] = useSessionState<PayCheck[]>('payChecks', PAY_CHECKS);
   // Saved into the shared staff list, so invoices, other screens and the saved company see it.
   function saveEmp(p: Employee, isNew: boolean) {
     const next = isNew ? [...EMPLOYEES, p] : EMPLOYEES.map(e => (e.id === p.id ? p : e));
@@ -31,7 +31,14 @@ export function EmployeeWorkspace({ initialTab, onReports, onJournal }: { initia
     setSel(p.id);
   }
   function addCheck(c: PayCheck) { setChecks(cs => [...cs, c]); }
-  function toggleVoid(i: number) { setChecks(cs => cs.map((c, j) => (j === i ? { ...c, void: !c.void } : c))); }
+  function toggleVoid(i: number) {
+    const c = checks[i];
+    if (!c) return;
+    const voided = !c.void;
+    setChecks(cs => cs.map((x, j) => (j === i ? { ...x, void: voided } : x)));
+    // Flag the journal row too, so the ledger stops counting a voided check.
+    if (c.checkNo) onVoidCheck?.(c.checkNo, voided);
+  }
   // Task map mirrors the reference module home (p-02-employees-payroll-home.png).
   // A tile with no `go` is a real control the preview cannot honour: disabled, with the reason in its title.
   // Column offsets follow p-02: the pay chain and the bottom row start one column in.
@@ -593,7 +600,7 @@ export function CheckRegister({ checks, onToggleVoid }: { checks: PayCheck[]; on
           <tr className="total-row"><td colSpan={3}>Totals — voids excluded ({live.length} live, {checks.length - live.length} void)</td><td className="num">{tg.toFixed(2)}</td><td className="num">{td.toFixed(2)}</td><td className="num">{tn.toFixed(2)}</td><td colSpan={2} /></tr>
         </tfoot>
       </table>
-      <p className="muted" aria-live="polite">Void keeps the check listed and out of the totals, as the reference does; nothing posts and no negative copy is created. This session only.</p>
+      <p className="muted" aria-live="polite">Void keeps the check listed and out of the totals, as the reference does; voiding posts no reversing entry and no negative copy is created. This session only.</p>
     </div>
   );
 }
@@ -759,7 +766,20 @@ export function PayEntry({ checks, onAdd, onPost }: { checks: PayCheck[]; onAdd:
 
 export function PayrollTaxTables() {
   const [rows, setRows] = useSessionState<PayrollTax[]>('payrollTaxes', PAYROLL_TAXES);
+  const [checks] = useSessionState<PayCheck[]>('payChecks', PAY_CHECKS);
+  const [note, setNote] = useState('');
   const update = (id: string, patch: Partial<PayrollTax>) => setRows(rs => rs.map(r => (r.id === id ? { ...r, ...patch } : r)));
+  // A tax on a recorded check stays in the table as inactive: removing it would
+  // leave that check's tax lines pointing at a row the company no longer has.
+  function remove(id: string) {
+    if (checks.some(c => (c.taxes ?? []).some(t => t.id === id))) {
+      update(id, { inactive: true });
+      setNote(`${id} is used on a recorded check; kept inactive.`);
+      return;
+    }
+    setRows(rs => rs.filter(x => x.id !== id));
+    setNote('');
+  }
   function add() {
     const n = rows.reduce((m, r) => Math.max(m, Number(/^CUSTOM(\d+)$/.exec(r.id)?.[1]) || 0), 0) + 1;
     const id = `CUSTOM${n}`;
@@ -785,13 +805,14 @@ export function PayrollTaxTables() {
               <td><select value={r.liabilityAccount} onChange={e => update(r.id, { liabilityAccount: e.target.value })} aria-label={`${r.id} liability account`}><option value=""> </option>{ACCOUNTS.map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}</select></td>
               <td><select value={r.expenseAccount ?? ''} onChange={e => update(r.id, { expenseAccount: e.target.value })} aria-label={`${r.id} expense account`}><option value=""> </option>{ACCOUNTS.filter(a => /expense/i.test(a.type)).map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}</select></td>
               <td><input type="checkbox" checked={!r.inactive} onChange={e => update(r.id, { inactive: !e.target.checked })} aria-label={`${r.id} active`} /></td>
-              <td><button className="btn sm" onClick={() => setRows(rs => rs.filter(x => x.id !== r.id))} aria-label={`Remove ${r.id}`}>✕</button></td>
+              <td><button className="btn sm" onClick={() => remove(r.id)} aria-label={`Remove ${r.id}`}>✕</button></td>
             </tr>
           ))}
           {rows.length === 0 && <tr><td colSpan={12} className="muted">No payroll taxes. Pay Employees will deduct nothing.</td></tr>}
         </tbody>
       </table>
       <div className="row-end"><button className="btn sm" onClick={add}>Add tax</button></div>
+      {note && <p className="muted" role="status" aria-live="polite">{note}</p>}
       <p className="muted">No filing, CPF submission, IR8A or bank file is produced. Additional wages, annual ceilings and leave accrual are outside this preview.</p>
     </div>
   );

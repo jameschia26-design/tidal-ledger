@@ -1,7 +1,7 @@
 import { apiGet, apiPost, apiPut } from './auth';
 
 export type CompanyLine = { account: string; desc: string; debit: number; credit: number };
-export type CompanyEntry = { key?: string; date: string; ref: string; memo: string; posted: boolean; lines: CompanyLine[] };
+export type CompanyEntry = { key?: string; date: string; ref: string; memo: string; posted: boolean; void?: boolean; lines: CompanyLine[] };
 export type CompanyAccount = { id: string; desc: string; type?: string; typeCode?: string; balance?: number };
 export type CompanyParty = { id: string; name: string; phone?: string; balance: number };
 export type CompanyEmployee = { id: string; name: string; payMethod?: string; frequency?: string; rate?: number; phone?: string; kind?: 'Employee' | 'Sales Rep' | 'Both'; commission?: number; inactive?: boolean; address?: string; taxStatus?: string; allowances?: number; dob?: string; citizenship?: string; race?: string; religion?: string; prFullCpf?: boolean; shgOverride?: string };
@@ -79,6 +79,14 @@ export type CompanyPayrollTax = {
   liabilityAccount: string; expenseAccount?: string; inactive?: boolean;
 };
 
+export type CompanyPayCheckTax = { id: string; name: string; employee: number; employer: number; liability: string; expense?: string };
+// A recorded pay check. Kept in the company document so the register and the
+// next check number survive leaving the Payroll screen.
+export type CompanyPayCheck = {
+  checkNo?: string; date: string; id: string; name: string; gross: number; net: number; cash: string;
+  void?: boolean; payEnd?: string; deductions?: number; taxes?: CompanyPayCheckTax[]; employerTaxes?: number;
+};
+
 export type CompanyDoc = {
   company: string;
   companyInfo?: CompanyInfo;
@@ -97,6 +105,7 @@ export type CompanyDoc = {
   memorized?: CompanyMemorized[];
   fixedAssets?: CompanyFixedAsset[];
   payrollTaxes?: CompanyPayrollTax[];
+  payChecks?: CompanyPayCheck[];
   // Sales and purchase documents, one JSON list per screen key. Applied credits
   // live on the invoice or bill, so they only restore from here.
   records?: Record<string, unknown[]>;
@@ -147,7 +156,7 @@ export async function mergeCompany(binding: string, id: string, doc: CompanyDoc)
 export type RecordsEdit = {
   employees?: CompanyEmployee[]; salesTaxes?: CompanySalesTax[]; taxAgencies?: CompanyTaxAgency[];
   creditMemos?: CompanyCreditMemo[]; vendorCreditMemos?: CompanyVendorCreditMemo[];
-  entries?: CompanyEntry[]; records?: Record<string, unknown[]>; defaults?: CompanyDefaults; memorized?: CompanyMemorized[]; fixedAssets?: CompanyFixedAsset[]; payrollTaxes?: CompanyPayrollTax[];
+  entries?: CompanyEntry[]; records?: Record<string, unknown[]>; defaults?: CompanyDefaults; memorized?: CompanyMemorized[]; fixedAssets?: CompanyFixedAsset[]; payrollTaxes?: CompanyPayrollTax[]; payChecks?: CompanyPayCheck[];
 };
 export async function saveRecords(binding: string, id: string, edit: RecordsEdit): Promise<void> {
   const saved = await apiPut<SavedCompany>(`/companies/${encodeURIComponent(id)}/records`, edit, binding);

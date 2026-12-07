@@ -56,7 +56,7 @@ let ACCOUNT_DATA: Account[] = [
 
 export type JLine = { account: string; desc: string; debit: number; credit: number };
 export type JEntry = {
-  id: number; key?: string; date: string; ref: string; memo: string; posted: boolean; lines: JLine[];
+  id: number; key?: string; date: string; ref: string; memo: string; posted: boolean; void?: boolean; lines: JLine[];
 };
 
 // Mirrors tests/test_synthetic_fixture.py: one balanced funding entry, Dec 5 2026.
@@ -648,6 +648,7 @@ export function balances(entries: JEntry[], asOf: string, postedOnly: boolean): 
   const out = new Map<string, number>(OPENING_BALANCES);
   for (const e of entries) {
     if (e.date > asOf) continue;
+    if (e.void) continue;
     if (postedOnly && !e.posted) continue;
     for (const l of e.lines) out.set(l.account, (out.get(l.account) ?? 0) + l.debit - l.credit);
   }
@@ -1312,7 +1313,8 @@ function buildDocumentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBill 
       const other = money(Math.max(0, deductions - employeeTaxes));
       if (other > 0) lines.push({ account: wages.id, desc: 'Other deductions', debit: 0, credit: other });
       lines.push({ account: cash.id, desc: `Check ${p.checkNo ?? p.id}`, debit: 0, credit: net });
-      return { entry: { date: p.date, ref: `PAY-${p.checkNo ?? p.id}`, memo: `Payroll check ${p.checkNo ?? p.id}, ${p.name}`, posted: true, lines } };
+      // The key makes posting idempotent: the same check can never add a second journal row.
+      return { entry: { key: `pay-${p.checkNo ?? p.id}`, date: p.date, ref: `PAY-${p.checkNo ?? p.id}`, memo: `Payroll check ${p.checkNo ?? p.id}, ${p.name}`, posted: true, lines } };
     }
     if (kind === 'vendorCredit') {
       const v = doc as VendorCreditMemo;

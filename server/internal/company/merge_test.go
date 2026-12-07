@@ -195,3 +195,28 @@ func TestMergeAddsFixedAssetsByID(t *testing.T) {
 		t.Fatalf("repeat import duplicated assets: %d", len(existing.FixedAssets))
 	}
 }
+
+// Card 246: recorded pay checks merge by check number, so a re-import neither
+// duplicates a numbered check nor loses one that has no number yet.
+func TestMergeAddsPayCheckByNumber(t *testing.T) {
+	existing := Doc{Company: "One", PayChecks: []PayCheck{
+		{CheckNo: "503", Date: "2026-12-05", ID: "E001", Name: "Synthetic Employee A", Gross: 900, Net: 719.5, Cash: "1000"},
+	}}
+	incoming := Doc{Company: "Two", PayChecks: []PayCheck{
+		{CheckNo: "503", Date: "2026-12-05", ID: "E001", Name: "Duplicate", Gross: 900, Net: 719.5, Cash: "1000"},
+		{CheckNo: "504", Date: "2026-12-05", ID: "E002", Name: "Synthetic Employee B", Gross: 1200, Net: 1000, Cash: "1000"},
+		{Date: "2026-12-06", ID: "E002", Name: "Synthetic Employee B", Gross: 1200, Net: 1000, Cash: "1000"},
+	}}
+	merge(&existing, incoming)
+	if len(existing.PayChecks) != 3 {
+		t.Fatalf("pay checks = %+v", existing.PayChecks)
+	}
+	if existing.PayChecks[0].Name != "Synthetic Employee A" || existing.PayChecks[1].CheckNo != "504" || existing.PayChecks[2].Date != "2026-12-06" {
+		t.Fatalf("pay checks = %+v", existing.PayChecks)
+	}
+	// Re-importing the same checks adds nothing.
+	merge(&existing, incoming)
+	if len(existing.PayChecks) != 3 {
+		t.Fatalf("re-import duplicated pay checks: %+v", existing.PayChecks)
+	}
+}

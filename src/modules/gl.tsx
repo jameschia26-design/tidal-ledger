@@ -541,6 +541,7 @@ function JournalList({ entries, onNew, onOpen, onClose, initialRef }: {
                   <td>
                     <button className="link" style={{ fontSize: 'inherit' }} onClick={() => setSel(e.id)}
                       onDoubleClick={() => onOpen(e)} title="Select, then Open, to review this entry">{e.ref || <span className="muted">(no reference)</span>}</button>
+                    {e.void && <span className="muted" title="Voided: this entry no longer counts in balances"> (void)</span>}
                   </td>
                   <td>{periodOf(e.date)}</td>
                   <td>{longDate(e.date)}</td>
@@ -588,7 +589,7 @@ const padLines = (ls: DraftLine[]) => [...ls, ...Array.from({ length: Math.max(0
 
 function JournalEntryForm({ entries, onSave, draft, onBack }: {
   entries: JEntry[];
-  onSave: (e: { id?: number; key?: string; date: string; ref: string; memo: string; posted: boolean; lines: JLine[] }) => void;
+  onSave: (e: { id?: number; key?: string; date: string; ref: string; memo: string; posted: boolean; void?: boolean; lines: JLine[] }) => void;
   draft: JEntry | null;
   onBack: () => void;
 }) {
@@ -645,7 +646,7 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
     const { errs, parsed } = collect();
     setErrors(errs);
     if (errs.length) return;
-    onSave({ id: draft?.id, key: draft?.key, date, ref: ref || `JE-${entries.length + 1}`, memo: parsed[0].desc, posted: draft?.posted ?? true, lines: parsed });
+    onSave({ id: draft?.id, key: draft?.key, date, ref: ref || `JE-${entries.length + 1}`, memo: parsed[0].desc, posted: draft?.posted ?? true, void: draft?.void, lines: parsed });
     blank(); setMemoMsg('');
   }
   function memorize() {
@@ -758,7 +759,7 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
 
 export function JournalScreen({ entries, onSave, onTogglePost, onClose, initialRef }: {
   entries: JEntry[];
-  onSave: (e: { id?: number; key?: string; date: string; ref: string; memo: string; posted: boolean; lines: JLine[] }) => void;
+  onSave: (e: { id?: number; key?: string; date: string; ref: string; memo: string; posted: boolean; void?: boolean; lines: JLine[] }) => void;
   onTogglePost: (id: number) => void;
   onClose?: () => void;
   initialRef?: string;
