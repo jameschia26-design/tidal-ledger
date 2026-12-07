@@ -1,4 +1,4 @@
-import { cashAccounts } from '../demo';
+import { cashAccounts, nextDocNo, salesDocLists } from '../demo';
 import { useState } from 'react';
 import {
   CUSTOMER_DETAILS, CUSTOMERS, EMPLOYEES, GOODS_RECEIPTS, INVOICES, ITEMS, JOBS, PURCHASE_ORDERS, QUOTES, RECEIPTS, SALES_ORDERS, SALES_TAXES, VENDOR_BILLS, VENDOR_CREDIT_MEMOS, VENDOR_PAYMENTS, isActiveSalesRep,
@@ -25,7 +25,6 @@ type InvoiceX = Invoice & Hdr;
 
 const custName = (id: string) => CUSTOMERS.find(c => c.id === id)?.name ?? id;
 const custDetail = (id: string) => CUSTOMER_DETAILS.find(d => d.id === id);
-const nextNo = (prefix: string, list: { id: string }[]) => `${prefix}${String(list.length + 1).padStart(3, '0')}`;
 const invStatus = (i: Invoice, receipts: Receipt[]) => {
   const due = invoiceBalance(i, receipts);
   if (due <= 0.004) return 'Paid';
@@ -142,7 +141,7 @@ export function SalesWorkspace({ initialTab, onPost, entries, onOpenEntry }: {
   const carry = (d: Hdr): Hdr => ({ shipTo: d.shipTo, terms: d.terms, rep: d.rep, po: d.po });
 
   function convertQuote(q: QuoteX) {
-    const id = nextNo('SO', orders);
+    const id = nextDocNo('SO', ...salesDocLists());
     if (!window.confirm(`Convert quote ${q.id} for ${custName(q.customer)} to sales order ${id}?`)) return;
     setOrders(ls => [...ls, { id, customer: q.customer, date: TODAY, status: 'Open', quote: q.id, lines: q.lines.map(l => ({ ...l })), ...carry(q) }]);
     setQuotes(ls => ls.map(x => (x.id === q.id ? { ...x, status: 'Accepted' } : x)));
@@ -150,7 +149,7 @@ export function SalesWorkspace({ initialTab, onPost, entries, onOpenEntry }: {
     setMsg(`Sales order ${id} created from quote ${q.id}. Quote marked Accepted. Preview only — nothing posts.`);
   }
   function convertQuoteDirect(q: QuoteX) {
-    const id = nextNo('INV', invoices);
+    const id = nextDocNo('INV', ...salesDocLists());
     if (!window.confirm(`Create invoice ${id} from quote ${q.id} directly? Fig Tree normally routes through a sales order.`)) return;
     const doc = { id, customer: q.customer, date: TODAY, quote: q.id, tax: 0, lines: q.lines.map(l => ({ ...l })), ...carry(q) };
     setInvoices(ls => [...ls, doc]);
@@ -159,7 +158,7 @@ export function SalesWorkspace({ initialTab, onPost, entries, onOpenEntry }: {
     setMsg(`Invoice ${id} created from quote ${q.id}. ${postText(onPost?.('invoice', doc))}`);
   }
   function convertOrder(o: OrderX) {
-    const id = nextNo('INV', invoices);
+    const id = nextDocNo('INV', ...salesDocLists());
     if (!window.confirm(`Convert sales order ${o.id} for ${custName(o.customer)} to invoice ${id}? The order will be marked Fulfilled.`)) return;
     const doc = { id, customer: o.customer, date: TODAY, quote: o.quote ?? '', order: o.id, tax: 0, lines: o.lines.map(l => ({ ...l })), ...carry(o) };
     setInvoices(ls => [...ls, doc]);
@@ -242,7 +241,7 @@ function QuoteList({ quotes, onAdd, onToOrder, onToInvoice }: { quotes: QuoteX[]
     if (!/^\d{4}-\d{2}-\d{2}$/.test(goodThru)) e.push('Good-thru must be YYYY-MM-DD.');
     setErrs(e);
     if (e.length) return;
-    onAdd({ id: nextNo('Q', quotes), customer: h.customer, date: h.date, goodThru, status: 'Open', lines: parsed.lines, terms: h.terms, shipTo: h.shipTo, rep: h.rep, po: h.po });
+    onAdd({ id: nextDocNo('Q', ...salesDocLists()), customer: h.customer, date: h.date, goodThru, status: 'Open', lines: parsed.lines, terms: h.terms, shipTo: h.shipTo, rep: h.rep, po: h.po });
     setLines([blankDocLine()]); setErrs([]);
   }
   return (
@@ -255,7 +254,7 @@ function QuoteList({ quotes, onAdd, onToOrder, onToInvoice }: { quotes: QuoteX[]
       {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
       <div className="entry-card">
         <h2 className="h2">New Quote</h2>
-        <DocHeader {...h} docNo={nextNo('Q', quotes)} />
+        <DocHeader {...h} docNo={nextDocNo('Q', ...salesDocLists())} />
         <div className="form">
           <label className="fld"><span>Good thru</span><input type="date" value={goodThru} min="2026-01-01" max="2026-12-31" onChange={e => setGoodThru(e.target.value)} /></label>
         </div>
@@ -290,7 +289,7 @@ function SalesOrderList({ orders, onAdd, onToInvoice }: { orders: OrderX[]; onAd
     if (!/^\d{4}-\d{2}-\d{2}$/.test(h.date)) e.push('Date must be YYYY-MM-DD.');
     setErrs(e);
     if (e.length) return;
-    onAdd({ id: nextNo('SO', orders), customer: h.customer, date: h.date, status: 'Open', lines: parsed.lines, terms: h.terms, shipTo: h.shipTo, rep: h.rep, po: h.po });
+    onAdd({ id: nextDocNo('SO', ...salesDocLists()), customer: h.customer, date: h.date, status: 'Open', lines: parsed.lines, terms: h.terms, shipTo: h.shipTo, rep: h.rep, po: h.po });
     setLines([blankDocLine()]); setErrs([]);
   }
   return (
@@ -303,7 +302,7 @@ function SalesOrderList({ orders, onAdd, onToInvoice }: { orders: OrderX[]; onAd
       {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
       <div className="entry-card">
         <h2 className="h2">New Sales Order</h2>
-        <DocHeader {...h} docNo={nextNo('SO', orders)} />
+        <DocHeader {...h} docNo={nextDocNo('SO', ...salesDocLists())} />
         <LineEditor lines={lines} onChange={setLines} taxable={custDetail(h.customer)?.taxable ?? true} />
         <div className="row-end"><button className="btn primary" onClick={save}>Save order</button></div>
         <p className="muted">Preview: orders do not reserve stock or post. Convert copies the lines and header into a new invoice this session.</p>
@@ -343,7 +342,7 @@ function InvoiceList({ invoices, receipts, entries, onOpenEntry, onAdd }: {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(h.date)) e.push('Date must be YYYY-MM-DD.');
     setErrs(e);
     if (e.length) return;
-    onAdd({ id: nextNo('INV', invoices), customer: h.customer, date: h.date, quote: '', tax, taxCode: taxRec?.id, lines: parsed.lines, terms: h.terms, shipTo: h.shipTo, rep: h.rep, po: h.po });
+    onAdd({ id: nextDocNo('INV', ...salesDocLists()), customer: h.customer, date: h.date, quote: '', tax, taxCode: taxRec?.id, lines: parsed.lines, terms: h.terms, shipTo: h.shipTo, rep: h.rep, po: h.po });
     setLines([blankDocLine()]); setTaxCode(''); setErrs([]); setMemoMsg('');
   }
   function memorize() {
@@ -351,7 +350,7 @@ function InvoiceList({ invoices, receipts, entries, onOpenEntry, onAdd }: {
     if (parsed.errs.length) { setErrs(parsed.errs); return; }
     const name = window.prompt('Name this memorized invoice', 'Monthly invoice');
     if (!name?.trim()) return;
-    setMemorized(ls => [...ls, { id: `MEM${String(ls.length + 1).padStart(3, '0')}`, name: name.trim(), kind: 'invoice',
+    setMemorized(ls => [...ls, { id: nextDocNo('MEM', ls), name: name.trim(), kind: 'invoice',
       frequency: 'monthly', nextDate: advanceDate(h.date, 'monthly'),
       body: { customer: h.customer, terms: h.terms, shipTo: h.shipTo, rep: h.rep, po: h.po, taxCode: taxRec?.id, lines: parsed.lines } }]);
     setErrs([]); setMemoMsg(`Memorized “${name.trim()}” for ${advanceDate(h.date, 'monthly')}. Template only; nothing posted.`);
@@ -366,7 +365,7 @@ function InvoiceList({ invoices, receipts, entries, onOpenEntry, onAdd }: {
       {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
       <div className="entry-card">
         <h2 className="h2">New Sales Invoice</h2>
-        <DocHeader {...h} docNo={nextNo('INV', invoices)} />
+        <DocHeader {...h} docNo={nextDocNo('INV', ...salesDocLists())} />
         <div className="form">
           <label className="fld"><span>Sales tax</span>
             <select value={taxCode} onChange={e => setTaxCode(e.target.value)} aria-label="Sales tax">
@@ -426,10 +425,10 @@ function ReceiveMoneyPane({ receipts, invoices, entries, onOpenEntry, onAdd, cas
     if (sum <= 0) e.push('Enter an amount against at least one invoice.');
     setErrs(e);
     if (e.length) { setSaved(''); return; }
-    let base = receipts.length;
+    const seen: { id: string }[][] = [salesDocLists().flat()];
     for (const i of open) {
       const a = Number(amounts[i.id] || 0);
-      if (a > 0.004) onAdd({ id: `R${String(++base).padStart(3, '0')}`, customer: cust, invoice: i.id, date, amount: a });
+      if (a > 0.004) { const id = nextDocNo('R', ...seen); seen.push([{ id }]); onAdd({ id, customer: cust, invoice: i.id, date, amount: a }); }
     }
     setAmounts({}); setErrs([]);
     setSaved(`Receipt recorded for ${sum.toFixed(2)} across ${open.filter(i => Number(amounts[i.id] || 0) > 0).length} invoice(s). Posted to the general journal; no bank transaction is created.`);
@@ -526,7 +525,7 @@ function ApplyReceiptPane({ invoices, receipts, cash, onAdd }: { invoices: Invoi
     if (sum <= 0) e.push('Enter an amount against at least one invoice.');
     setErrs(e);
     if (e.length) { setSaved(''); return; }
-    const applyId = `A${String(receipts.length + 1).padStart(3, '0')}`;
+    const applyId = nextDocNo('A', ...salesDocLists());
     const hit = open.filter(i => Number(amounts[i.id] || 0) > 0.004).length;
     const failures: string[] = [];
     for (const i of open) {
@@ -647,7 +646,7 @@ function CreditMemoPane({ credits, invoices, receipts, entries, onOpenEntry, onA
     if (total - 0.004 <= 0) e.push('Credit total must be more than zero.');
     setErrs(e);
     if (e.length) return;
-    const id = `CM${String(credits.length + 1).padStart(3, '0')}`;
+    const id = nextDocNo('CM', ...salesDocLists());
     const memo: CreditMemo = {
       id, customer: cust, date, creditNo: id, reason: reason.trim() || undefined,
       lines: parsed.lines, tax, taxCode: taxRec?.id,
@@ -681,7 +680,7 @@ function CreditMemoPane({ credits, invoices, receipts, entries, onOpenEntry, onA
           </label>
           <label className="fld"><span>Bill to</span><input value={det?.address ?? ''} readOnly title="Bill to comes from the customer record; read-only here" /></label>
           <label className="fld"><span>Date</span><input type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} /></label>
-          <label className="fld"><span>Credit No.</span><input value={`CM${String(credits.length + 1).padStart(3, '0')}`} readOnly /></label>
+          <label className="fld"><span>Credit No.</span><input value={nextDocNo('CM', ...salesDocLists())} readOnly /></label>
           <label className="fld"><span>Customer PO</span><input value={po} placeholder="Client PO (optional)" onChange={e => setPo(e.target.value)} /></label>
           <label className="fld"><span>Terms</span>
             <select value={terms} onChange={e => setTerms(e.target.value)}><option>Net 30</option><option>Net 15</option><option>Due on receipt</option></select>

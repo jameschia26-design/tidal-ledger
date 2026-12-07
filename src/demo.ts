@@ -1160,6 +1160,29 @@ export function postingAccounts() {
 const money = (n: number) => Math.round(n * 100) / 100;
 /** Sales tax for a net amount at a percentage rate, rounded to cents. */
 export const taxAmount = (net: number, rate: number): number => money(net * rate / 100);
+
+/** Next sequence number for a document prefix: one past the highest number any listed
+ *  record already uses, so a gap is never reused and a number held elsewhere never repeats.
+ *  Computed from the records themselves, never from a stored counter that can lag.
+ *  Split receipts carry a suffixed id (A003-INV001), so a suffix after '-' still counts. */
+export function docSeq(prefix: string, ...lists: { id: string }[][]): number {
+  const re = new RegExp(`^${prefix}(\\d+)(?:-|$)`);
+  let top = 0;
+  for (const list of lists) for (const d of list) {
+    const m = re.exec(d.id);
+    if (m) top = Math.max(top, Number(m[1]));
+  }
+  return top + 1;
+}
+export const nextDocNo = (prefix: string, ...lists: { id: string }[][]): string => `${prefix}${String(docSeq(prefix, ...lists)).padStart(3, '0')}`;
+/** Every sales document list as the session holds it now, so a number is checked against the latest records, not a render-time copy. */
+export function salesDocLists(): { id: string }[][] {
+  return [
+    sessionValue<{ id: string }[]>('sales.quotes', QUOTES), sessionValue<{ id: string }[]>('sales.orders', SALES_ORDERS),
+    sessionValue<{ id: string }[]>('sales.invoices', INVOICES), sessionValue<{ id: string }[]>('sales.receipts', RECEIPTS),
+    sessionValue<{ id: string }[]>('sales.credits', CREDIT_MEMOS),
+  ];
+}
 const itemDesc = (id: string) => ITEMS.find(i => i.id === id)?.desc ?? id;
 
 /** How much of a credit memo one invoice or bill can take: the smaller of the memo
