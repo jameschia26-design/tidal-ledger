@@ -428,6 +428,8 @@ class WorkflowParity(unittest.TestCase):
             if title == 'General Ledger Defaults':
                 page.get_by_role('tab', name='Account Segments').click()
                 self.assertIn('Total Account Length', page.locator('.workarea').inner_text())
+            if title in ('Statement/Invoices Defaults', 'General Ledger Defaults'):
+                self.assertIn('not yet used', text, f'{title} must say it is stored only')
         self.assertEqual(errors, [])
         page.close()
 
@@ -448,6 +450,40 @@ class WorkflowParity(unittest.TestCase):
         page.get_by_label('Net due in days').fill('99')
         page.get_by_role('button', name='Cancel', exact=True).click()
         self.assertEqual(page.get_by_label('Net due in days').input_value(), '45')
+        page.close()
+
+    def test_blank_company_vendor_defaults_stay_empty(self):
+        page = self.browser.new_page(viewport={'width': 1024, 'height': 768})
+        errors = []
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        page.goto(self.url)
+        page.get_by_role('button', name='Enter demo only').click()
+        page.get_by_role('button', name='Open an existing company').wait_for()
+        page.get_by_role('button', name='Create a new company').click()
+        page.get_by_label('Company name').fill('Synthetic Blank Defaults Co.')
+        page.get_by_role('button', name='Create Company', exact=True).click()
+        page.wait_for_timeout(250)
+        # The defaults dialogs list this company's empty chart, not the sample's.
+        page.get_by_role('button', name='Maintain', exact=True).click()
+        page.get_by_role('menuitem', name='Default Information').hover()
+        page.locator('li.menu-has-sub').filter(has_text='Default Information').get_by_role('menuitem', name='Vendors…', exact=True).click()
+        options = page.get_by_label('Expense account').locator('option').all_inner_texts()
+        self.assertEqual(options, ['<Undefined Account>'])
+        page.get_by_role('button', name='Cancel', exact=True).click()
+
+        page.get_by_role('button', name='Vendors & Purchases').first.click()
+        page.wait_for_timeout(250)
+        page.locator('.tile', has_text='Vendors').first.click()
+        page.wait_for_timeout(250)
+        page.get_by_role('button', name='New', exact=True).first.click()
+        page.wait_for_timeout(250)
+        self.assertEqual(page.get_by_label('expenseAcct').input_value(), '')
+        self.assertEqual(page.get_by_label('type1099').input_value(), 'None')
+        page.get_by_role('tab', name='Purchase Info', exact=True).click()
+        text = page.locator('.workarea').inner_text()
+        for expected in ('Net due in 0 days', 'Discount in 0 days', 'Discount Percent: 0.00 %', 'Credit Limit: $0.00'):
+            self.assertIn(expected, text)
+        self.assertEqual(errors, [])
         page.close()
 
     def test_account_dialog_matches_p22(self):

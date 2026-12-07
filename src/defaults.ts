@@ -1,8 +1,56 @@
-import { ACCOUNTS, ITEM_CLASSES } from './demo';
+import { ACCOUNTS, ITEM_CLASSES, type Account } from './demo';
 import { useSessionState } from './session';
-import type { CompanyDefaults, DefaultCustom } from './company';
+import type { CompanyDefaults, DefaultCustom, VendorDefaults } from './company';
 
 export const DEFAULTS_KEY = 'company.defaults';
+
+/* One account value format for the defaults dialogs and the record forms, so a
+   saved default can be found again after the chart changes per company. */
+export const ACCOUNT_SEP = ' · ';
+export function accountValue(id: string, chart: Account[] = ACCOUNTS): string {
+  const a = chart.find(x => x.id === id);
+  return a ? `${a.id}${ACCOUNT_SEP}${a.desc}` : '';
+}
+export function accountId(value: string): string {
+  return value.split(/\s+[·—]\s+/)[0]?.trim() ?? '';
+}
+/** The id only if this company's chart still carries it and it is not inactive. */
+export function usableAccount(id: string, chart: Account[] = ACCOUNTS): string {
+  return chart.find(a => a.id === id && !a.inactive)?.id ?? '';
+}
+export function accountOptions(blankLabel = '', chart: Account[] = ACCOUNTS): { value: string; label: string }[] {
+  return [{ value: '', label: blankLabel },
+    ...chart.filter(a => !a.inactive).map(a => ({ value: a.id, label: accountValue(a.id, chart) }))];
+}
+export function missingAccountNote(id: string, chart: Account[] = ACCOUNTS): string {
+  return id && !usableAccount(id, chart) ? `Default account ${id} is not in this chart; left blank` : '';
+}
+
+/* The vendor record's 1099 Type only knows None/MISC/NEC. Older defaults stored
+   labels such as "NEC Box 1"; map those onto the same list instead of inventing a code. */
+export const TYPES_1099 = ['None', 'MISC', 'NEC'];
+export function normalize1099(value: string | undefined): string {
+  const v = (value ?? '').trim();
+  if (!v || /^none$/i.test(v)) return 'None';
+  if (/\bNEC\b/i.test(v)) return 'NEC';
+  if (/\bMISC\b/i.test(v)) return 'MISC';
+  return 'None';
+}
+export function vendorDefault1099(v: VendorDefaults): string {
+  const forAccount = v.type1099[usableAccount(v.expenseAccount)];
+  return normalize1099(forAccount ?? Object.values(v.type1099).find(Boolean));
+}
+/** Net/discount/credit numbers a blank vendor shows for its chosen terms. */
+export function vendorTermsFor(v: VendorDefaults, terms: string): { netDays: string; discDays: string; discPct: string; creditLimit: string } {
+  const fromDefault = !terms || terms === 'Use default terms' || terms === v.terms;
+  const net = terms === 'Net 30' ? '30' : terms === 'Net 15' ? '15' : terms === 'Due on receipt' ? '0' : fromDefault ? v.netDays : '';
+  return {
+    netDays: net || '0',
+    discDays: fromDefault ? v.discDays || '0' : '0',
+    discPct: fromDefault ? v.discPct || '0.00' : '0.00',
+    creditLimit: v.creditLimit || '0.00',
+  };
+}
 
 const custom = (labels: string[], enabled: boolean[]): DefaultCustom => ({ labels: [...labels], enabled: [...enabled] });
 
