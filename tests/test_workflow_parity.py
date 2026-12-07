@@ -418,6 +418,61 @@ class WorkflowParity(unittest.TestCase):
             self.assertIn(label, norm(text))
         page.close()
 
+    def open_change_period(self, page):
+        page.get_by_role('button', name='Tasks', exact=True).click()
+        page.get_by_role('menuitem', name='System').hover()
+        page.locator('li.menu-has-sub').filter(has_text='System').get_by_role('menuitem', name='Change Accounting Period…').click()
+        page.wait_for_timeout(300)
+
+    def test_change_period_updates_the_shared_period_state(self):
+        # 209: periods 13-24 used to be listed but missing from the shared PERIODS,
+        # so OK did nothing; a closed period also became current without a warning.
+        page = self.demo()
+        self.open_change_period(page)
+        page.get_by_role('option', name='15 - Mar 01, 2027 to Mar 31, 2027').click()
+        page.get_by_role('button', name='OK', exact=True).click()
+        page.wait_for_timeout(400)
+        status = page.locator('.statusbar').inner_text()
+        self.assertIn('Demo period 15', status)
+        self.assertIn('2027-03-01 to 2027-03-31', status)
+        self.open_change_period(page)
+        self.assertEqual(page.get_by_label('Current Accounting Period').input_value(),
+                         '15 - Mar 01, 2027 to Mar 31, 2027')
+        page.get_by_role('option', name='05 - May 01, 2026 to May 31, 2026').click()
+        self.assertIn('Period 5 is Closed', page.get_by_role('status').first.inner_text())
+        page.get_by_role('button', name='Cancel', exact=True).click()
+        page.close()
+
+    def test_banking_receive_money_opens_the_receipts_tab(self):
+        # 209: the Banking tile fell through to a tab that does not exist.
+        page = self.demo()
+        page.get_by_role('button', name='Banking', exact=True).click()
+        page.wait_for_timeout(200)
+        page.locator('.tile').filter(has_text='Receive Money').click()
+        page.wait_for_timeout(300)
+        self.assertEqual(page.locator('.tab.active').inner_text(), 'Receive Money')
+        self.assertIn('Receive Money', page.locator('h2').first.inner_text())
+        page.close()
+
+    def test_split_receipt_claims_a_journal_post_only_when_posted(self):
+        # 208: a success string from the posting callback used to read as a failure.
+        page = self.demo()
+        page.get_by_role('button', name='Tasks', exact=True).click()
+        page.get_by_role('menuitem', name='Receipts…', exact=True).click()
+        page.get_by_role('tab', name='Apply Receipts').click()
+        page.wait_for_timeout(200)
+        page.get_by_label('Apply amount for INV001').fill('20')
+        page.get_by_role('button', name='Record split receipt').click()
+        page.wait_for_timeout(300)
+        message = page.get_by_role('status').first.inner_text()
+        self.assertIn('Applied 20.00 as A002 across 1 invoice(s). Posted to the general journal.', message)
+        self.assertNotIn('failed', message)
+        page.get_by_role('button', name='Tasks', exact=True).click()
+        page.get_by_role('menuitem', name='General Journal Entry…', exact=True).click()
+        page.wait_for_timeout(400)
+        self.assertIn('A002-INV001', page.locator('.workarea').inner_text())
+        page.close()
+
     def test_weekly_timesheet_matches_p81(self):
         page = self.demo()
         page.get_by_role('button', name='Tasks', exact=True).click()
@@ -671,7 +726,8 @@ class WorkflowParity(unittest.TestCase):
         ], 'income statement')
         self.assertIn('SYNTHETIC DEMO CO.', norm(text))
         self.assertIn('Income Statement', norm(text))
-        self.assertIn('For the Twelve Months Ending', norm(text))
+        # 209: the 24-month list must not push this year's report to Dec 2027.
+        self.assertIn('For the Twelve Months Ending December 31, 2026', norm(text))
         page.close()
 
     def test_balance_sheet_output_matches_p91(self):

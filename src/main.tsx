@@ -6,7 +6,7 @@ import SignIn from './SignIn';
 import * as auth from './auth';
 import { sessionChecks } from './session-check';
 import { ACCOUNTS, PERIODS, REPORT_GROUPS, SEEDED, applySeed, balances, createBlankCompany, documentEntry, restoreSyntheticCompany, seedEntries } from './demo';
-import type { JEntry, JLine, LocalSeed, ReportDef, ReportPreset } from './demo';
+import type { JEntry, JLine, LocalSeed, PostResult, ReportDef, ReportPreset } from './demo';
 import {
   AboutPanel, ChartList, CompanyWorkspace, CustomerDefaultsDialog, CustomerWorkspace, EmployeeWorkspace,
   ItemWorkspace, JobWorkspace, JournalScreen, ModuleHome, OpenDialog, PurchaseWorkspace,
@@ -528,11 +528,11 @@ function App() {
   }
   // Business documents become posted journal entries; the screen reports the outcome
   // rather than claiming a post that the chart could not carry.
-  function postDocument(kind: 'invoice' | 'receipt' | 'bill' | 'payment', doc: unknown, cashId?: string): string {
+  function postDocument(kind: 'invoice' | 'receipt' | 'bill' | 'payment', doc: unknown, cashId?: string): PostResult {
     const out = documentEntry(kind, doc as never, cashId);
-    if ('reason' in out) return out.reason;
+    if ('reason' in out) return { ok: false, reason: out.reason };
     addEntry(out.entry);
-    return `Posted ${out.entry.ref} to the general journal.`;
+    return { ok: true, message: `Posted ${out.entry.ref} to the general journal.` };
   }
   function togglePost(id: number) {
     setEntries(es => es.map(e => (e.id === id ? { ...e, posted: !e.posted } : e)));
@@ -641,7 +641,7 @@ function App() {
     if (view.name === 'items') return <ItemWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
     if (view.name === 'jobs') return <JobWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
     if (view.name === 'payroll') return <EmployeeWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
-    if (view.name === 'banking') return <ReconcileWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
+    if (view.name === 'banking') return <ReconcileWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onReceiveMoney={() => go({ name: 'sales', tab: 'Receive Money' })} />;
     if (view.name === 'company') return <CompanyWorkspace key={`${view.tab ?? 'default'}-${seedVersion}`} initialTab={view.tab} />;
     if (view.name === 'customer-defaults') return <CustomerDefaultsDialog />;
     if (view.name === 'action-items') return <ActionItems />;

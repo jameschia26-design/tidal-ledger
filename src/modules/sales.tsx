@@ -5,7 +5,7 @@ import {
   docSource, docTotal, download, fmtDate, invoiceBalance, invoiceRegisterCsv, invoiceTotal,
   quoteRegisterCsv, receiptListCsv, salesOrderListCsv,
 } from '../demo';
-import type { DocLine, Invoice, Quote, Receipt, SalesOrder, SalesPurchDocs } from '../demo';
+import type { DocLine, Invoice, PostResult, Quote, Receipt, SalesOrder, SalesPurchDocs } from '../demo';
 
 import { CustomerLedgerView } from './ar';
 import { FindBox } from '../ui/common';
@@ -111,7 +111,10 @@ function DocHeader({
   );
 }
 
-type PostFn = (kind: 'invoice' | 'receipt', doc: InvoiceX | Receipt, cashId?: string) => string;
+type PostFn = (kind: 'invoice' | 'receipt', doc: InvoiceX | Receipt, cashId?: string) => PostResult;
+
+/** Screen text for a posting outcome: only a real post says it went to the journal. */
+export const postText = (r: PostResult | undefined, fallback = 'Nothing posted.') => r ? (r.ok ? r.message : r.reason) : fallback;
 
 export function SalesWorkspace({ initialTab, onPost }: { initialTab?: string; onPost?: PostFn } = {}) {
   const [tab, setTab] = useState(initialTab ?? 'Quotes');
@@ -142,7 +145,7 @@ export function SalesWorkspace({ initialTab, onPost }: { initialTab?: string; on
     setInvoices(ls => [...ls, doc]);
     setQuotes(ls => ls.map(x => (x.id === q.id ? { ...x, status: 'Accepted' } : x)));
     setTab('Sales Invoices');
-    setMsg(`Invoice ${id} created from quote ${q.id}. ${onPost?.('invoice', doc) ?? 'Nothing posted.'}`);
+    setMsg(`Invoice ${id} created from quote ${q.id}. ${postText(onPost?.('invoice', doc))}`);
   }
   function convertOrder(o: OrderX) {
     const id = nextNo('INV', invoices);
@@ -151,7 +154,7 @@ export function SalesWorkspace({ initialTab, onPost }: { initialTab?: string; on
     setInvoices(ls => [...ls, doc]);
     setOrders(ls => ls.map(x => (x.id === o.id ? { ...x, status: 'Fulfilled' } : x)));
     setTab('Sales Invoices');
-    setMsg(`Invoice ${id} created from sales order ${o.id}. Order marked Fulfilled. ${onPost?.('invoice', doc) ?? 'Nothing posted.'}`);
+    setMsg(`Invoice ${id} created from sales order ${o.id}. Order marked Fulfilled. ${postText(onPost?.('invoice', doc))}`);
   }
   const flow = ['Quotes', 'Sales Orders', 'Sales Invoices', 'Receive Money', 'Apply Receipts', 'Customer Ledgers'];
   return (
@@ -166,9 +169,9 @@ export function SalesWorkspace({ initialTab, onPost }: { initialTab?: string; on
       </div>
       {tab === 'Quotes' && <QuoteList quotes={quotes} onAdd={q => setQuotes(ls => [...ls, q])} onToOrder={convertQuote} onToInvoice={convertQuoteDirect} />}
       {tab === 'Sales Orders' && <SalesOrderList orders={orders} onAdd={o => setOrders(ls => [...ls, o])} onToInvoice={convertOrder} />}
-      {tab === 'Sales Invoices' && <InvoiceList invoices={invoices} receipts={receipts} onAdd={i => { setInvoices(ls => [...ls, i]); const m = onPost?.('invoice', i); if (m) setMsg(m); }} />}
-      {tab === 'Receive Money' && <ReceiveMoneyPane invoices={invoices} receipts={receipts} cash={cash} onCash={setCash} onAdd={r => { setReceipts(ls => [...ls, r]); const m = onPost?.('receipt', r, cash); if (m) setMsg(m); }} />}
-      {tab === 'Apply Receipts' && <ApplyReceiptPane invoices={invoices} receipts={receipts} cash={cash} onAdd={r => { setReceipts(ls => [...ls, r]); return onPost?.('receipt', r, cash) ?? ''; }} />}
+      {tab === 'Sales Invoices' && <InvoiceList invoices={invoices} receipts={receipts} onAdd={i => { setInvoices(ls => [...ls, i]); setMsg(postText(onPost?.('invoice', i), '')); }} />}
+      {tab === 'Receive Money' && <ReceiveMoneyPane invoices={invoices} receipts={receipts} cash={cash} onCash={setCash} onAdd={r => { setReceipts(ls => [...ls, r]); setMsg(postText(onPost?.('receipt', r, cash), '')); }} />}
+      {tab === 'Apply Receipts' && <ApplyReceiptPane invoices={invoices} receipts={receipts} cash={cash} onAdd={r => { setReceipts(ls => [...ls, r]); return onPost?.('receipt', r, cash) ?? { ok: false, reason: 'Nothing posted.' }; }} />}
       {tab === 'Customer Ledgers' && <CustomerLedgerView docs={docs} />}
     </div>
   );
@@ -432,7 +435,7 @@ function ReceiveMoneyPane({ receipts, invoices, onAdd, cash, onCash }: { receipt
   );
 }
 
-function ApplyReceiptPane({ invoices, receipts, cash, onAdd }: { invoices: InvoiceX[]; receipts: Receipt[]; cash: string; onAdd: (r: Receipt) => string }) {
+function ApplyReceiptPane({ invoices, receipts, cash, onAdd }: { invoices: InvoiceX[]; receipts: Receipt[]; cash: string; onAdd: (r: Receipt) => PostResult }) {
   const [cust, setCust] = useState(CUSTOMERS[0]?.id ?? '');
   const [date, setDate] = useState(TODAY);
   const [amounts, setAmounts] = useState<Record<string, string>>({});
@@ -463,7 +466,7 @@ function ApplyReceiptPane({ invoices, receipts, cash, onAdd }: { invoices: Invoi
       const a = Number(amounts[i.id] || 0);
       if (a > 0.004) {
         const posted = onAdd({ id: `${applyId}-${i.id}`, customer: cust, invoice: i.id, date, amount: a, applyId });
-        if (posted) failures.push(posted);
+        if (!posted.ok) failures.push(posted.reason);
       }
     }
     setAmounts({}); setErrs([]);
