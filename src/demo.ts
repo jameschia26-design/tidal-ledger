@@ -409,7 +409,7 @@ export function parseDemoBackup(raw: unknown): { ok: true; data: DemoBackup } | 
 }
 
 export type RunKind = 'chart' | 'journal' | 'ledger' | 'trial' | 'customers' | 'vendors' | 'items' | 'employees' | 'jobs' | 'periods' | 'company-info' | 'users'
-  | 'sales-journal' | 'cash-receipts' | 'purchase-journal' | 'cash-disbursements'
+  | 'sales-journal' | 'cash-receipts' | 'purchase-journal' | 'cash-disbursements' | 'sales-tax'
   | 'customer-ledger' | 'vendor-ledger' | 'invoice-register' | 'quote-register'
   | 'aged-receivables' | 'aged-payables'
   | 'payroll-checks' | 'payroll-earnings' | 'payroll-tax'
@@ -444,6 +444,7 @@ export const REPORT_GROUPS: ReportGroup[] = [
       { name: 'Quote Register', desc: 'Quote list showing quote date, quote-good-thru date, customer name, and quote amount.', run: 'quote-register' },
       { name: 'Sales Backorder Report', desc: 'Items on open sales orders. Can include drop shipments.' },
       { name: 'Sales Journal', desc: 'Sales transactions displayed in journal format (showing debits and credits).', run: 'sales-journal' },
+      { name: 'Sales Tax Summary', desc: 'Sales tax collected by agency and payable account for the selected dates.', run: 'sales-tax' },
     ],
   },
   {
@@ -1139,13 +1140,11 @@ function taxShares(tax: number, taxCode: string | undefined, label: string): Tax
   const left = cents - shares.reduce((n, c) => n + c, 0);
   raw.map((r, i) => [r - Math.floor(r), i] as const).sort((x, y) => y[0] - x[0])
     .slice(0, left).forEach(([, i]) => { shares[i] += 1; });
-  const split = new Map<string, number>();
-  agencies.forEach((agency, i) => {
-    split.set(agency.account, money((split.get(agency.account) ?? 0) + shares[i] / 100));
-  });
-  return [...split].filter(([, amount]) => amount !== 0).map(([account, amount]) => ({
-    account, amount, desc: `${agencies.find(x => x.account === account)?.name ?? agencies[0].name}, ${label}`,
-  }));
+  // Keep one line per agency even when two agencies share a payable account, so
+  // the tax summary can report each agency's share rather than a merged total.
+  return agencies.map((agency, i) => ({
+    account: agency.account, amount: money(shares[i] / 100), desc: `${agency.name}, ${label}`,
+  })).filter(s => s.amount !== 0);
 }
 
 /** Entry for a business document, or the reason the chart cannot carry it. */

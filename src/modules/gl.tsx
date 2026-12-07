@@ -2,7 +2,7 @@ import { Fragment, useMemo, useRef, useState } from 'react';
 import {
   ACCOUNTS, ASSEMBLY_COMPONENTS, BANK_TXNS, COMPANY_INFO, COST_CODES, CREDIT_MEMOS, CUSTOMER_DETAILS, CUSTOMERS, DEMO_USERS, EMPLOYEES,
   GOODS_RECEIPTS, INVOICES, ITEM_CLASSES, ITEMS, JOB_PHASES, JOBS, PAYROLL_TAX_ROWS, PAY_CHECKS, PERIODS, PURCHASE_ORDERS, QUOTES,
-  OPENING_BALANCES, RECEIPTS, REPORT_GROUPS, SALES_ORDERS, SEEDED, TIME_TICKETS, USER_ROLES, VENDOR_BILLS, VENDOR_CREDIT_MEMOS, VENDOR_DETAILS, VENDOR_PAYMENTS, VENDORS,
+  OPENING_BALANCES, RECEIPTS, REPORT_GROUPS, SALES_ORDERS, SEEDED, TAX_AGENCIES, TIME_TICKETS, USER_ROLES, VENDOR_BILLS, VENDOR_CREDIT_MEMOS, VENDOR_DETAILS, VENDOR_PAYMENTS, VENDORS,
   addDays, auditTrailCsv, auditTrailRows, agedPayables, agedReceivables, agingCsv, adjustmentCsv, balances, bankTxnCsv, billBalance, billListCsv, buildCsv, buildDemoBackup, cashDisbursementsCsv, cashReceiptsCsv, chartCsv,
   costCodeCsv, customerLedgerCsv, customerLedgerRows, depositSlipCsv, docSource, docTotal, download, employeeCsv, fmtCell, fmtDate,
   companyInfoCsv, goodsReceiptListCsv, inventoryValuationCsv, invoiceBalance, invoiceRegisterCsv, invoiceTotal, itemCsv, itemValue, jobCostCsv,
@@ -1168,6 +1168,20 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
       csv = payCheckCsv(list);
       criteria = `Synthetic payroll stubs. Session void flags are reflected; session paychecks are not reflected here. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
     }
+  } else if (kind === 'sales-tax') {
+    const collected = new Map<string, number>();
+    for (const e of filtered) for (const l of e.lines) {
+      const agency = TAX_AGENCIES.find(a => l.desc.startsWith(`${a.name},`));
+      if (agency) collected.set(agency.id, (collected.get(agency.id) ?? 0) + l.credit - l.debit);
+    }
+    let list = TAX_AGENCIES.filter(a => zero || Math.abs(collected.get(a.id) ?? 0) > 0.004);
+    list = [...list].sort((a, b) => sort === 'desc' ? a.name.localeCompare(b.name) : a.id.localeCompare(b.id));
+    headers = ['Sales Tax Agency', 'Agency ID', 'Account', 'Rate', 'Tax Collected'];
+    rows = list.map(a => ({ cells: [a.name, a.id, `${a.account} ${accDesc.get(a.account) ?? ''}`.trim(), `${a.rate.toFixed(3)}%`, (collected.get(a.id) ?? 0).toFixed(2)], numIdx: [3, 4], accountText: a.account }));
+    const total = list.reduce((n, a) => n + (collected.get(a.id) ?? 0), 0);
+    totalRow = ['TOTAL', '', '', '', total.toFixed(2)];
+    csv = 'Sales Tax Agency,Agency ID,Account,Rate,Tax Collected\n' + list.map(a => [a.name, a.id, a.account, a.rate.toFixed(3), (collected.get(a.id) ?? 0).toFixed(2)].join(',')).join('\n') + '\n';
+    criteria = `Date range ${fmtDate(from)}–${fmtDate(to)}. Tax posted to agency payable accounts, ${posted === 'all' ? 'posted and unposted' : posted}. ${zero ? 'Zero agencies included.' : 'Zero agencies excluded.'}`;
   } else if (kind === 'jobs') {
     const rq = ref.toLowerCase();
     let jlist = JOBS.filter(j => !rq || `${j.id} ${j.desc} ${j.customer} ${j.status}`.toLowerCase().includes(rq));

@@ -229,6 +229,27 @@ class SalesTaxes(unittest.TestCase):
         self.assertEqual(errors, [])
         page.close()
 
+    def test_sales_tax_summary_report_uses_agency_lines(self):
+        page, errors = self.sample()
+        self.open_invoices(page)
+        self.save_invoice_with_tax(page, 'TAX001')
+        page.get_by_role('button', name='Reports & Forms', exact=True).click()
+        page.get_by_role('menuitem', name='Accounts Receivable…', exact=True).click()
+        page.wait_for_timeout(300)
+        page.get_by_text('Sales Tax Summary', exact=True).click()
+        page.get_by_role('button', name='Display', exact=True).click()
+        page.wait_for_timeout(300)
+        text = page.locator('.workarea').inner_text()
+        self.assertIn('Sales Tax Agency', text)
+        self.assertIn('Synthetic City Tax', text)
+        self.assertIn('Synthetic County Tax', text)
+        self.assertIn('1.00', text)
+        self.assertIn('0.50', text)
+        self.assertIn('TOTAL', text)
+        self.assertNotIn('Synthetic State Tax', text)
+        self.assertEqual(errors, [])
+        page.close()
+
     def test_blank_company_shows_empty_tax_tables(self):
         page, errors = self.blank()
         self.open_sales_taxes_list(page)
