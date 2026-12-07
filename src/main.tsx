@@ -107,6 +107,12 @@ function App() {
   const [importMsg, setImportMsg] = useState('');
   // Success reads as information; only failures use the error palette (card 217).
   const [importErr, setImportErr] = useState(false);
+  // Success is a one-time notice; failures stay until the next action replaces them.
+  useEffect(() => {
+    if (!importMsg || importErr) return;
+    const timer = setTimeout(() => setImportMsg(''), 5000);
+    return () => clearTimeout(timer);
+  }, [importMsg, importErr]);
   const [pendingImport, setPendingImport] = useState<{ doc: CompanyDoc; suggestedName: string } | null>(null);
   const backupInput = useRef<HTMLInputElement>(null);
   const [coach, setCoach] = useState(true);
