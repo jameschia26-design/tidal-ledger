@@ -31,12 +31,11 @@ proves a verified Google identity.
 - One session at most under concurrent callbacks or concurrent code verification.
 - Cookie-ordering race between tabs closed with an origin-wide Web Lock.
 
-## Not proven locally
+## What offline tests do not prove
 
 Google's real endpoints, HTTPS, mail delivery and PostgreSQL behaviour on the server are
-not exercised by offline tests. The offline suite injects OIDC and mail fixtures. Live
-sign-in must be verified after an approved deployment, which is tracked as the deployment
-task, not claimed here.
+not exercised by the offline suite, which injects OIDC and mail fixtures. The live checks
+below are separate evidence from a deployed browser session.
 
 ## Reproduce
 
@@ -44,21 +43,20 @@ task, not claimed here.
     node --test tests/auth-client.mjs tests/frontend-safety.mjs tests/auth-preview.mjs
 
 
-## Live deployment checks (2026-12-06)
+## Live deployment checks (2026-12-07)
 
-- Password step on `https://fig-tree.goodsoil.cc` accepted the provisioned credential and
-  moved the browser to the verification-code step.
-- Brevo delivered the six-digit code (Brevo event `delivered`, subject `Your Fig Tree
-  sign-in code`); the code itself is not recorded anywhere.
-- Google button starts the authorization request with the exact callback
-  `https://fig-tree.goodsoil.cc/api/v1/auth/google/callback`, but Google rejects it with
-  `Error 400: redirect_uri_mismatch` until that URI is registered on the OAuth client.
-- Completing the emailed-code step needs access to the account's mailbox, and completing
-  Google needs a signed-in Google account; neither was available in this environment.
-  Both remain unverified rather than claimed.
-
-- A live login request for the provisioned account completed the full server flow:
-  password accepted (202), the six-digit code was read from Brevo's own delivered-email
-  record, verification returned 200 `signed_in`, and `GET /api/v1/auth/me` returned 200.
-  The browser also reached the verification-code screen with the same account; the final
-  browser entry was not repeated because the per-IP code limit was exhausted by retries.
+- `https://fig-tree.goodsoil.cc/` returns 200 and `/healthz` returns 200 with a valid
+  Let's Encrypt certificate (valid to 2027-03-06).
+- The complete email-code flow was exercised in a real browser against the live site with
+  the provisioned administrator account: password accepted (202), the six-digit Brevo
+  code delivered and read from the mailbox, verification returned 200 `signed_in`, the
+  startup screen appeared, and the saved-company Open dialog loaded without errors.
+  The code itself is not recorded anywhere.
+- Google sign-in starts at `accounts.google.com` with the exact callback
+  `https://fig-tree.goodsoil.cc/api/v1/auth/google/callback`, `openid email` scope, state,
+  nonce and PKCE. Google no longer reports `redirect_uri_mismatch`; following the
+  authorization URL reaches Google's sign-in page (302 from the start endpoint).
+- The operator confirmed a successful live Google sign-in through the registered callback
+  on 2026-12-07. No account-specific profile data is recorded.
+- Manual password sign-in for the Google-managed accounts was removed after this check;
+  `admin@goodsoil.cc` remains the password bootstrap account.

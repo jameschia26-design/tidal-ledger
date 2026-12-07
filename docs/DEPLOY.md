@@ -114,7 +114,9 @@ Deployment performed on 2026-12-06 (evidence below).
 - The served page title is `Fig Tree`; the page contains neither old product name.
 - Brevo accepted and delivered a sign-in code to the provisioned account (delivery event
   recorded in Brevo on 2026-12-06 21:16 +08:00).
-- Google sign-in currently stops at Google with `Error 400: redirect_uri_mismatch`: the
-  callback `https://fig-tree.goodsoil.cc/api/v1/auth/google/callback` still has to be added
-  to the OAuth client in Google's console. That console is not accessible from this
-  environment, so the callback registration is outstanding.
+- Google sign-in is registered and verified: the start endpoint returns the exact
+  callback `https://fig-tree.goodsoil.cc/api/v1/auth/google/callback`, Google accepts the
+  client and redirect, and the operator confirmed a successful live Google sign-in on
+  2026-12-07.
+- The full emailed-code flow was verified in a browser on 2026-12-07 with the bootstrap
+  administrator account; `/healthz` and the saved-company Open dialog both responded.
