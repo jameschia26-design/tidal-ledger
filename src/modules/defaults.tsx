@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ACCOUNTS, ITEM_CLASSES } from '../demo';
 import type { CompanyDefaults } from '../company';
-import { cloneDefaults, useCompanyDefaults } from '../defaults';
+import { TYPES_1099, accountOptions, cloneDefaults, normalize1099, useCompanyDefaults } from '../defaults';
 import { isPersisting } from '../session';
 
 /* Maintain > Default Information. Tabs, labels and order follow captures p-197..200,
@@ -31,7 +31,6 @@ const S: Record<string, React.CSSProperties> = {
   td: { border: '1px solid #b9b3a0', padding: '1px 3px', background: '#fff' },
 };
 
-const ACCOUNT_OPTIONS = ACCOUNTS.map(a => ({ value: a.id, label: `${a.id} · ${a.desc}` }));
 const WARNINGS = ['Do not warn me', 'Warn if inventory item is out of stock, based on quantity on hand', 'Warn if inventory item is out of stock, based on quantity available'];
 const AGING_BY = ['Invoice Date', 'Due Date'];
 const STATEMENT_TYPES = ['Balance Forward', 'Open Item'];
@@ -71,9 +70,9 @@ function CustomFields({ value, onChange }: { value: { labels: string[]; enabled:
   </>;
 }
 
-function Frame({ title, tabs, tab, setTab, children, onOk, onCancel, message, onClose, open, onOpen }: {
+function Frame({ title, tabs, tab, setTab, children, onOk, onCancel, message, onClose, open, onOpen, foot }: {
   title: string; tabs: string[]; tab: string; setTab: (t: string) => void; children: React.ReactNode;
-  onOk: () => void; onCancel: () => void; message: string; onClose: () => void; open: boolean; onOpen: () => void;
+  onOk: () => void; onCancel: () => void; message: string; onClose: () => void; open: boolean; onOpen: () => void; foot?: string;
 }) {
   if (!open) return <section style={S.win} aria-label={`${title} (closed)`}>
     <div style={S.title}><span aria-hidden="true">❖</span><span>{title}</span></div>
@@ -96,7 +95,7 @@ function Frame({ title, tabs, tab, setTab, children, onOk, onCancel, message, on
         <button className="btn sm" disabled title="Help topics are not bundled with this preview">Help</button>
       </div>
     </div>
-    <div style={S.foot}>{message || 'OK keeps these defaults for this company. They are used when a new record opens; saved companies keep them with the company.'}</div>
+    <div style={S.foot}>{message || foot || 'OK keeps these defaults for this company. They are used when a new record opens; saved companies keep them with the company.'}</div>
   </section>;
 }
 
@@ -115,6 +114,7 @@ export function VendorDefaultsDialog() {
   const [open, setOpen] = useState(true);
   const { draft, edit, ok, cancel, msg } = useDraft();
   const v = draft.vendors;
+  const accounts = accountOptions('<Undefined Account>');
   const body = tab === 'Payment Terms' ? <>
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
       <div style={S.group}><span style={S.legend}>Standard Terms</span>
@@ -129,8 +129,8 @@ export function VendorDefaultsDialog() {
       <div style={{ ...S.group, gridColumn: '1 / -1' }}><span style={S.legend}>GL Link Accounts</span>
         <div style={{ ...S.hint, textAlign: 'center' }}>Sets Default Accounts for new Vendor Records; the Expense Account can also be changed in each Vendor Record.</div>
         <div style={{ ...S.grid, gridTemplateColumns: '140px 230px', marginTop: 8 }}>
-          <L>Expense Account</L><Sel label="Expense account" value={v.expenseAccount} onChange={x => edit(d => { d.vendors.expenseAccount = x; })} options={[{ value: '', label: '<Undefined Account>' }, ...ACCOUNT_OPTIONS]} />
-          <L>Discount GL Account</L><Sel label="Discount GL account" value={v.discountAccount} onChange={x => edit(d => { d.vendors.discountAccount = x; })} options={[{ value: '', label: '<Undefined Account>' }, ...ACCOUNT_OPTIONS]} />
+          <L>Expense Account</L><Sel label="Expense account" value={v.expenseAccount} onChange={x => edit(d => { d.vendors.expenseAccount = x; })} options={accounts} />
+          <L>Discount GL Account</L><Sel label="Discount GL account" value={v.discountAccount} onChange={x => edit(d => { d.vendors.discountAccount = x; })} options={accounts} />
         </div>
         <div style={{ marginTop: 8 }}><Chk checked={v.purchaseDiscExpense} onChange={x => edit(d => { d.vendors.purchaseDiscExpense = x; })}>Purchase Disc-Expense Items</Chk></div>
       </div>
@@ -155,12 +155,12 @@ export function VendorDefaultsDialog() {
     <div style={S.hint}>G/L accounts and the 1099 box used for new vendors. Every account currently in the chart is listed.</div>
     <table style={S.table}><thead><tr><th style={S.th}>G/L Account ID</th><th style={S.th}>G/L Account Description</th><th style={S.th}>1099 Settings</th></tr></thead>
       <tbody>{ACCOUNTS.map(a => <tr key={a.id}><td style={S.td}>{a.id}</td><td style={S.td}>{a.desc}</td><td style={S.td}>
-        <select style={{ ...S.inp, width: '100%' }} aria-label={`1099 setting for ${a.id}`} value={v.type1099[a.id] ?? ''} onChange={e => edit(d => { d.vendors.type1099[a.id] = e.target.value; })}>
-          {['', 'INT Box 1 or MISC Box 7', 'MISC Box 1', 'MISC Box 3', 'MISC Box 7', 'NEC Box 1', 'NEC Box 2', 'None'].map(o => <option key={o} value={o}>{o || ' '}</option>)}
+        <select style={{ ...S.inp, width: '100%' }} aria-label={`1099 setting for ${a.id}`} value={normalize1099(v.type1099[a.id])} onChange={e => edit(d => { d.vendors.type1099[a.id] = e.target.value; })}>
+          {TYPES_1099.map(o => <option key={o} value={o}>{o}</option>)}
         </select></td></tr>)}
         {ACCOUNTS.length === 0 && <tr><td style={S.td} colSpan={3}>This company has no chart accounts yet.</td></tr>}
       </tbody></table>
-    <div style={{ marginTop: 8 }}><button className="btn sm" onClick={() => edit(d => { d.vendors.type1099 = Object.fromEntries(ACCOUNTS.map(a => [a.id, 'INT Box 1 or MISC Box 7'])); })}>Reset Default</button></div>
+    <div style={{ marginTop: 8 }}><button className="btn sm" onClick={() => edit(d => { d.vendors.type1099 = Object.fromEntries(ACCOUNTS.map(a => [a.id, 'MISC'])); })}>Reset Default</button></div>
   </>;
   return <Frame title="Vendor Defaults" tabs={['Payment Terms', 'Account Aging', 'Custom Fields', '1099 Settings']} tab={tab} setTab={setTab}
     onOk={ok} onCancel={cancel} message={msg} open={open} onOpen={() => setOpen(true)} onClose={() => { cancel(); setOpen(false); }}>{body}</Frame>;
@@ -187,6 +187,7 @@ export function InventoryDefaultsDialog() {
   const [open, setOpen] = useState(true);
   const { draft, edit, ok, cancel, msg } = useDraft();
   const v = draft.items;
+  const accounts = accountOptions();
   const body = tab === 'General' ? <>
     <div style={S.group}><span style={S.legend}>UPC / SKU</span><Chk checked={v.allowDuplicateSku} onChange={x => edit(d => { d.items.allowDuplicateSku = x; })}>Allow duplicate values in the UPC / SKU field</Chk></div>
     <div style={S.group}><span style={S.legend}>Part Number</span><Chk checked={v.allowDuplicatePart} onChange={x => edit(d => { d.items.allowDuplicatePart = x; })}>Allow duplicate values in the Part Number field when the items' Preferred Vendors are the same</Chk></div>
@@ -209,13 +210,13 @@ export function InventoryDefaultsDialog() {
         const row = v.gl[cls] ?? { sales: '', inventory: '', cogs: '', costing: '' };
         const setRow = (patch: Partial<typeof row>) => edit(d => { d.items.gl[cls] = { ...row, ...patch }; });
         return <tr key={cls}><td style={S.td}>{cls}</td>
-          <td style={S.td}><Sel label={`${cls} sales account`} width="100%" value={row.sales} onChange={x => setRow({ sales: x })} options={[{ value: '', label: '' }, ...ACCOUNT_OPTIONS]} /></td>
-          <td style={S.td}><Sel label={`${cls} inventory account`} width="100%" value={row.inventory} onChange={x => setRow({ inventory: x })} options={[{ value: '', label: '' }, ...ACCOUNT_OPTIONS]} /></td>
-          <td style={S.td}><Sel label={`${cls} cost of sales account`} width="100%" value={row.cogs} onChange={x => setRow({ cogs: x })} options={[{ value: '', label: '' }, ...ACCOUNT_OPTIONS]} /></td>
+          <td style={S.td}><Sel label={`${cls} sales account`} width="100%" value={row.sales} onChange={x => setRow({ sales: x })} options={accounts} /></td>
+          <td style={S.td}><Sel label={`${cls} inventory account`} width="100%" value={row.inventory} onChange={x => setRow({ inventory: x })} options={accounts} /></td>
+          <td style={S.td}><Sel label={`${cls} cost of sales account`} width="100%" value={row.cogs} onChange={x => setRow({ cogs: x })} options={accounts} /></td>
           <td style={S.td}><Sel label={`${cls} costing method`} width="100%" value={row.costing} onChange={x => setRow({ costing: x })} options={COSTINGS} /></td></tr>;
       })}</tbody></table>
     <div style={{ ...S.grid, gridTemplateColumns: 'auto 180px', marginTop: 10 }}>
-      <L>GL Freight Account</L><Sel label="GL freight account" value={v.freightAccount} onChange={x => edit(d => { d.items.freightAccount = x; })} options={[{ value: '', label: '' }, ...ACCOUNT_OPTIONS]} />
+      <L>GL Freight Account</L><Sel label="GL freight account" value={v.freightAccount} onChange={x => edit(d => { d.items.freightAccount = x; })} options={accounts} />
       <span /><span style={S.hint}>This GL link is for freight charges in Sales/Invoicing.</span>
     </div>
   </> : tab === 'Taxes/Shipping' ? <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -251,6 +252,7 @@ export function StatementDefaultsDialog() {
   const [open, setOpen] = useState(true);
   const { draft, edit, ok, cancel, msg } = useDraft();
   const v = draft.statements;
+  const notice = <div style={{ ...S.hint, marginBottom: 8 }} role="note">Saved with this company, but not yet used: printed statements and invoices are not modelled in this preview, so these options do not change any form or posting.</div>;
   const body = tab === 'Statement Print Options' ? <>
     <div style={S.group}><span style={S.legend}>Activity and Balance Print Options</span>
       <div style={{ ...S.hint, marginBottom: 6 }}>Print statements for customer accounts with:</div>
@@ -275,7 +277,8 @@ export function StatementDefaultsDialog() {
     </div>
   </>;
   return <Frame title="Statement/Invoices Defaults" tabs={['Statement Print Options', 'Dunning Messages']} tab={tab} setTab={setTab}
-    onOk={ok} onCancel={cancel} message={msg} open={open} onOpen={() => setOpen(true)} onClose={() => { cancel(); setOpen(false); }}>{body}</Frame>;
+    foot="Saved with this company. These options do not change forms, printed statements or posting in this preview."
+    onOk={ok} onCancel={cancel} message={msg} open={open} onOpen={() => setOpen(true)} onClose={() => { cancel(); setOpen(false); }}>{notice}{body}</Frame>;
 }
 
 export function GLDefaultsDialog() {
@@ -283,11 +286,13 @@ export function GLDefaultsDialog() {
   const [open, setOpen] = useState(true);
   const { draft, edit, ok, cancel, msg } = useDraft();
   const v = draft.gl;
+  const accounts = accountOptions('<Undefined Account>');
   const total = v.segments.reduce((n, s) => n + (Number(s.length) || 0), 0);
+  const notice = <div style={{ ...S.hint, marginBottom: 8 }} role="note">Saved with this company, but not yet used: posting-date rules and retained-earnings defaults are not modelled in this preview, so the rounding account and account segments are stored for reference only.</div>;
   const body = tab === 'Rounding Account' ? <>
     <div style={{ ...S.hint, marginBottom: 8 }}>Rounding Account</div>
     <div style={{ ...S.grid, gridTemplateColumns: '80px 260px 1fr' }}>
-      <L>Number</L><Sel label="Rounding account" value={v.roundingAccount} onChange={x => edit(d => { d.gl.roundingAccount = x; })} options={[{ value: '', label: '<Undefined Account>' }, ...ACCOUNT_OPTIONS]} /><span>{ACCOUNTS.find(a => a.id === v.roundingAccount)?.desc ?? ''}</span>
+      <L>Number</L><Sel label="Rounding account" value={v.roundingAccount} onChange={x => edit(d => { d.gl.roundingAccount = x; })} options={accounts} /><span>{ACCOUNTS.find(a => a.id === v.roundingAccount)?.desc ?? ''}</span>
     </div>
   </> : <>
     <div style={S.hint}>Account Structure: total includes the sum of the lengths plus the segment separators. Maximum account length is 15.</div>
@@ -300,5 +305,6 @@ export function GLDefaultsDialog() {
     <div style={{ marginTop: 8, textAlign: 'right' }}>Total Account Length: <strong>{total}</strong>{total > 15 && <> — over the 15-character maximum</>}</div>
   </>;
   return <Frame title="General Ledger Defaults" tabs={['Rounding Account', 'Account Segments']} tab={tab} setTab={setTab}
-    onOk={ok} onCancel={cancel} message={msg} open={open} onOpen={() => setOpen(true)} onClose={() => { cancel(); setOpen(false); }}>{body}</Frame>;
+    foot="Saved with this company. These options do not change forms, printed statements or posting in this preview."
+    onOk={ok} onCancel={cancel} message={msg} open={open} onOpen={() => setOpen(true)} onClose={() => { cancel(); setOpen(false); }}>{notice}{body}</Frame>;
 }

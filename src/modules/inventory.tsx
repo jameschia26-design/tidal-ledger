@@ -9,7 +9,7 @@ import {
 } from '../demo';
 import type { AssemblyBuild, Item, SerialEntry, StockAdjustment } from '../demo';
 import { FindBox } from '../ui/common';
-import { useCompanyDefaults } from '../defaults';
+import { missingAccountNote, usableAccount, useCompanyDefaults } from '../defaults';
 
 /* ---------- captured chrome (inline: this file owns no stylesheet) ---------- */
 
@@ -460,10 +460,14 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
   const [commission, setCommission] = useState(Boolean(item.commission));
   const [level, setLevel] = useState(PRICE_LEVELS[0]);
   const classDefault = isNew ? defaults?.items.gl[item.cls] : undefined;
+  const baseAccount = (id?: string) => (id ? usableAccount(id) : '');
+  const missingDefaults = isNew
+    ? [classDefault?.sales, classDefault?.inventory, classDefault?.cogs].filter((id): id is string => !!id && !usableAccount(id))
+    : [];
   const [method, setMethod] = useState(classDefault?.costing || COST_METHODS[0]);
-  const [glSales, setGlSales] = useState(classDefault?.sales ?? '');
-  const [glInv, setGlInv] = useState(classDefault?.inventory ?? '');
-  const [glCogs, setGlCogs] = useState(classDefault?.cogs ?? '');
+  const [glSales, setGlSales] = useState(baseAccount(classDefault?.sales));
+  const [glInv, setGlInv] = useState(baseAccount(classDefault?.inventory));
+  const [glCogs, setGlCogs] = useState(baseAccount(classDefault?.cogs));
   const [taxType, setTaxType] = useState('1');
   const [vendor, setVendor] = useState('');
   const [buyer, setBuyer] = useState('');
@@ -510,7 +514,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
       <div style={{ display: 'flex', gap: 2, alignItems: 'center' }}>
         <select style={{ ...S.inp, width: 112 }} value={value} onChange={e => set(e.target.value)} aria-label={label}>
           <option value=""> </option>
-          {ACCOUNTS.map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
+          {ACCOUNTS.filter(a => !a.inactive).map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
         </select>
       </div>
       <span style={S.hint}>{value ? '' : GL_HINT}</span>
@@ -519,6 +523,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
 
   const general = (
     <>
+      {missingDefaults.map(id => <div key={id} role="note" style={S.hint}>{missingAccountNote(id)}</div>)}
       <div style={{ display: 'grid', gridTemplateColumns: '92px 1fr', columnGap: 8, alignItems: 'start' }}>
         <L>Description:</L>
         <textarea rows={2} aria-label="Long item description" defaultValue="" style={{ ...S.inp, width: '100%', height: 32, resize: 'vertical', padding: 3 }} />

@@ -5,7 +5,7 @@ import {
 } from '../demo';
 import type { DemoCompany, DemoUser, Party, Period, SalesPurchDocs } from '../demo';
 import { FindBox } from '../ui/common';
-import { useCompanyDefaults } from '../defaults';
+import { TYPES_1099, accountOptions, accountValue, missingAccountNote, usableAccount, useCompanyDefaults, vendorDefault1099, vendorTermsFor } from '../defaults';
 
 /* Look, feel, placement and navigation only. Balances, posting and reports are
    synthetic preview values; nothing here is established accounting parity.
@@ -267,8 +267,6 @@ const GL_ACCOUNTS = ['', '40000 · Sales', '41000 · Service revenue'];
 const SHIP_VIA = ['Airborne', 'FedEx', 'UPS', 'US Mail', 'Customer pickup'];
 const PRICE_LEVELS = ['Price Level 1', 'Price Level 2', 'Price Level 3'];
 const VENDOR_TYPES = ['', 'Supplier', 'Subcontractor', 'Service'];
-const TYPES_1099 = ['None', 'MISC', 'NEC'];
-const EXPENSE_ACCOUNTS = ['', ...ACCOUNTS.map(a => `${a.id} · ${a.desc}`)];
 const PERIOD_LABELS = ['Dec 31, 2026', 'Nov 30, 2026', 'Oct 31, 2026', 'Sep 30, 2026', 'Aug 31, 2026', 'Jul 31, 2026',
   'Jun 30, 2026', 'May 31, 2026', 'Apr 30, 2026', 'Mar 31, 2026', 'Feb 28, 2026', 'Jan 31, 2026'];
 
@@ -279,7 +277,11 @@ export function MaintainTabs({ kind, base, detail, onSave }: {
   const tabs = kind === 'customer' ? CUSTOMER_TABS : VENDOR_TABS;
   const [companyDefaults] = useCompanyDefaults();
   const blankParty = !base.name;
-  const vendor1099 = blankParty ? (Object.values(companyDefaults.vendors.type1099)[0] || 'None') : 'None';
+  const vendorDefaults = companyDefaults.vendors;
+  const accountChoices = accountOptions();
+  const defaultExpenseAccount = usableAccount(vendorDefaults.expenseAccount);
+  const expenseNote = blankParty ? missingAccountNote(vendorDefaults.expenseAccount) : '';
+  const vendor1099 = blankParty ? vendorDefault1099(vendorDefaults) : 'None';
   const [tab, setTab] = useState('General');
   const seedV = (): Record<string, string> => ({
     name: base.name, phone1: base.phone, phone2: '', fax: '', email: '', web: '',
@@ -287,9 +289,9 @@ export function MaintainTabs({ kind, base, detail, onSave }: {
     country: 'USA', salesTax: 'Tax code 1', custType: '', custom1: '', custom2: '', custom3: '', custom4: '', custom5: '',
     salRep: '', glSales: '', openPO: '', shipVia: 'Airborne', resale: '', priceLevel: 'Price Level 1',
     cardName: '', cardAddr: '', cardCity: '', cardSt: '', cardZip: '', cardCountry: 'USA', cardNo: '', expMonth: '', expYear: '',
-    payMethod: 'Check', cashAccount: '', vendorType: '', type1099: vendor1099, expenseAcct: blankParty && companyDefaults.vendors.expenseAccount ? (() => { const a = ACCOUNTS.find(x => x.id === companyDefaults.vendors.expenseAccount); return a ? `${a.id} · ${a.desc}` : ''; })() : '', purchaseRep: '', taxId: '',
+    payMethod: 'Check', cashAccount: '', vendorType: '', type1099: vendor1099, expenseAcct: blankParty && defaultExpenseAccount ? accountValue(defaultExpenseAccount) : '', purchaseRep: '', taxId: '',
     since: 'Dec 5, 2026', lastInvDate: '', lastInvAmt: '0.00', lastPayDate: '', lastPayAmt: '0.00', avgDays: '', lastStmt: '',
-    nameTitle: 'Title', gender: '', jobTitle: '', terms: 'Use default terms', useCompany: 'Company Name', addrKind: 'Bill To',
+    nameTitle: 'Title', gender: '', jobTitle: '', terms: blankParty && vendorDefaults.terms ? vendorDefaults.terms : 'Use default terms', useCompany: 'Company Name', addrKind: 'Bill To',
     copyTo: kind === 'customer' ? 'Ship to Address 1' : 'Remit to Address 1',
     defPay: 'Mailing Address', defPO: 'Mailing Address', defShip: 'Mailing Address',
   });
@@ -392,7 +394,11 @@ export function MaintainTabs({ kind, base, detail, onSave }: {
         <L>Mailing Address:</L>
         <div><Text k="addr1" v={v} set={set} width={193} /></div>
         <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
-          <L>*Expense Account:</L><Pick k="expenseAcct" v={v} set={set} options={EXPENSE_ACCOUNTS} width={145} />
+          <L>*Expense Account:</L>
+          <div>
+            <Pick k="expenseAcct" v={v} set={set} options={accountChoices.map(o => o.label)} width={145} />
+            {expenseNote && <div role="note" style={{ ...S.hint, marginTop: 2 }}>{expenseNote}</div>}
+          </div>
         </div>
 
         <L>City, ST, Zip:</L>
@@ -673,6 +679,9 @@ export function MaintainTabs({ kind, base, detail, onSave }: {
     </>
   );
 
+  const termsOptions = Array.from(new Set(['Use default terms', ...(vendorDefaults.terms ? [vendorDefaults.terms] : []), 'Net 30', 'Net 15', 'Due on receipt']));
+  const termsShown = vendorTermsFor(vendorDefaults, v.terms);
+
   const purchaseInfo = (
     <>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.15fr', gap: 12, marginTop: 10 }}>
@@ -708,12 +717,12 @@ export function MaintainTabs({ kind, base, detail, onSave }: {
       </div>
       <div style={S.group}>
         <span style={S.legend}>Terms and Credit</span>
-        <Pick k="terms" v={v} set={set} options={['Use default terms', 'Net 30', 'Net 15', 'Due on receipt']} width={160} />
+        <Pick k="terms" v={v} set={set} options={termsOptions} width={160} />
         <div style={{ marginTop: 14, fontSize: 12, lineHeight: '16px' }}>
-          <div>Net due in 30 days</div>
-          <div>Discount in 0 days</div>
-          <div>Discount Percent: 0.00 %</div>
-          <div>Credit Limit: ${(detail?.credit ?? 0).toFixed(2)}</div>
+          <div>Net due in {termsShown.netDays} days</div>
+          <div>Discount in {termsShown.discDays} days</div>
+          <div>Discount Percent: {termsShown.discPct} %</div>
+          <div>Credit Limit: ${termsShown.creditLimit}</div>
         </div>
       </div>
     </>

@@ -230,6 +230,71 @@ class Persistence(unittest.TestCase):
         self.assertEqual(errors, [])
         page.close()
 
+    def go_new_vendor(self, page):
+        page.get_by_role('button', name='Vendors & Purchases').first.click()
+        page.wait_for_timeout(250)
+        page.locator('.tile', has_text='Vendors').first.click()
+        page.wait_for_timeout(250)
+        page.get_by_role('button', name='New', exact=True).first.click()
+        page.wait_for_timeout(250)
+
+    def test_vendor_defaults_reach_new_vendor(self):
+        page, errors, store = self.signed_in_page(seed_doc(ACCOUNTS))
+        self.open_saved(page)
+        page.get_by_role('button', name='Maintain', exact=True).click()
+        page.get_by_role('menuitem', name='Default Information').hover()
+        page.locator('li.menu-has-sub').filter(has_text='Default Information').get_by_role('menuitem', name='Vendors…', exact=True).click()
+        page.get_by_label('Net due in days').fill('45')
+        page.get_by_label('Discount in days').fill('8')
+        page.get_by_label('Discount percent').fill('1.50')
+        page.get_by_label('Credit limit').fill('7,500.00')
+        page.get_by_label('Expense account').select_option('5000')
+        page.get_by_role('tab', name='1099 Settings', exact=True).click()
+        page.get_by_label('1099 setting for 5000').select_option('MISC')
+        page.get_by_role('button', name='OK', exact=True).click()
+        page.wait_for_timeout(900)
+        self.assertEqual(store['doc']['defaults']['vendors']['netDays'], '45')
+        self.assertEqual(store['doc']['defaults']['vendors']['expenseAccount'], '5000')
+        self.assertEqual(store['doc']['defaults']['vendors']['type1099']['5000'], 'MISC')
+
+        self.go_new_vendor(page)
+        self.assertEqual(page.get_by_label('expenseAcct').input_value(), '5000 · Synthetic Purchases')
+        self.assertEqual(page.get_by_label('type1099').input_value(), 'MISC')
+        page.get_by_role('tab', name='Purchase Info', exact=True).click()
+        text = page.locator('.workarea').inner_text()
+        for expected in ('Net due in 45 days', 'Discount in 8 days', 'Discount Percent: 1.50 %', 'Credit Limit: $7,500.00'):
+            self.assertIn(expected, text)
+
+        # The saved defaults come back with the company, not just this session.
+        self.close_and_reopen(page)
+        self.go_new_vendor(page)
+        self.assertEqual(page.get_by_label('expenseAcct').input_value(), '5000 · Synthetic Purchases')
+        self.assertEqual(page.get_by_label('type1099').input_value(), 'MISC')
+        page.get_by_role('tab', name='Purchase Info', exact=True).click()
+        self.assertIn('Net due in 45 days', page.locator('.workarea').inner_text())
+        self.assertEqual(errors, [])
+        page.close()
+
+    def test_missing_default_account_is_reported_not_silent(self):
+        page, errors, store = self.signed_in_page(seed_doc(ACCOUNTS))
+        self.open_saved(page)
+        page.get_by_role('button', name='Maintain', exact=True).click()
+        page.get_by_role('menuitem', name='Default Information').hover()
+        page.locator('li.menu-has-sub').filter(has_text='Default Information').get_by_role('menuitem', name='Vendors…', exact=True).click()
+        page.get_by_label('Expense account').select_option('5000')
+        page.get_by_role('button', name='OK', exact=True).click()
+        page.wait_for_timeout(900)
+        # Delete the account from the saved chart, then open the company fresh.
+        store['doc']['defaults']['vendors']['expenseAccount'] = '9999'
+        page.reload()
+        page.get_by_role('button', name='Open an existing company').wait_for()
+        self.open_saved(page)
+        self.go_new_vendor(page)
+        self.assertEqual(page.get_by_label('expenseAcct').input_value(), '')
+        self.assertIn('Default account 9999 is not in this chart; left blank', page.locator('.workarea').inner_text())
+        self.assertEqual(errors, [])
+        page.close()
+
     def test_credit_memo_applied_amount_survives_reopen(self):
         page, errors, store = self.signed_in_page(seed_doc(ACCOUNTS))
         self.open_saved(page)
