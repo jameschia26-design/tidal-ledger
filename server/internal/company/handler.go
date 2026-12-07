@@ -1,0 +1,160 @@
+package company
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"sage/server/internal/auth"
+)
+
+type Store interface {
+	List(ctx context.Context, owner string) ([]Summary, error)
+	Create(ctx context.Context, owner string, doc Doc) (Summary, error)
+	Get(ctx context.Context, owner, id string) (Doc, error)
+	Merge(ctx context.Context, owner, id string, doc Doc) (Doc, MergeStats, error)
+}
+
+type Authenticator interface {
+	Authenticate(*http.Request) (auth.Principal, error)
+	Guard(*http.Request) error
+}
+
+type SessionBinder interface {
+	SessionBinding(auth.Principal) string
+}
+
+type Handler struct {
+	store Store
+	auth  Authenticator
+}
+
+func NewHandler(store Store, a Authenticator) http.Handler {
+	h := &Handler{store: store, auth: a}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/companies", h.list)
+	mux.HandleFunc("POST /api/v1/companies", h.create)
+	mux.HandleFunc("GET /api/v1/companies/{id}", h.get)
+	mux.HandleFunc("POST /api/v1/companies/{id}/import", h.merge)
+	return mux
+}
+
+func write(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func fail(w http.ResponseWriter, status int, code string) {
+	write(w, status, map[string]string{"error": code})
+}
+
+func decode(w http.ResponseWriter, r *http.Request) (Doc, bool) {
+	var doc Doc
+	r.Body = http.MaxBytesReader(w, r.Body, MaxDocument)
+	if err := json.NewDecoder(r.Body).Decode(&doc); err != nil {
+		fail(w, http.StatusBadRequest, "bad_request")
+		return Doc{}, false
+	}
+	return doc, true
+}
+
+func (h *Handler) principal(w http.ResponseWriter, r *http.Request) (auth.Principal, bool) {
+	p, err := h.auth.Authenticate(r)
+	if err != nil {
+		fail(w, http.StatusUnauthorized, "unauthenticated")
+		return auth.Principal{}, false
+	}
+	if b, ok := h.auth.(SessionBinder); ok && r.Header.Get("X-Session-Binding") != b.SessionBinding(p) {
+		fail(w, http.StatusUnauthorized, "unauthenticated")
+		return auth.Principal{}, false
+	}
+	return p, true
+}
+
+func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	rows, err := h.store.List(r.Context(), p.User.ID)
+	if err != nil {
+		fail(w, http.StatusServiceUnavailable, "unavailable")
+		return
+	}
+	write(w, http.StatusOK, map[string]any{"companies": rows})
+}
+
+func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
+	if err := h.auth.Guard(r); err != nil {
+		fail(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	doc, ok := decode(w, r)
+	if !ok {
+		return
+	}
+	summary, err := h.store.Create(r.Context(), p.User.ID, doc)
+	if err != nil {
+		fail(w, http.StatusBadRequest, "bad_request")
+		return
+	}
+	write(w, http.StatusCreated, summary)
+}
+
+func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	if len(id) < 16 || len(id) > 64 {
+		fail(w, http.StatusNotFound, "not_found")
+		return
+	}
+	doc, err := h.store.Get(r.Context(), p.User.ID, id)
+	if errors.Is(err, auth.ErrNotFound) {
+		fail(w, http.StatusNotFound, "not_found")
+		return
+	}
+	if err != nil {
+		fail(w, http.StatusServiceUnavailable, "unavailable")
+		return
+	}
+	write(w, http.StatusOK, doc)
+}
+
+func (h *Handler) merge(w http.ResponseWriter, r *http.Request) {
+	if err := h.auth.Guard(r); err != nil {
+		fail(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	if len(id) < 16 || len(id) > 64 {
+		fail(w, http.StatusNotFound, "not_found")
+		return
+	}
+	doc, ok := decode(w, r)
+	if !ok {
+		return
+	}
+	merged, stats, err := h.store.Merge(r.Context(), p.User.ID, id, doc)
+	if errors.Is(err, auth.ErrNotFound) {
+		fail(w, http.StatusNotFound, "not_found")
+		return
+	}
+	if err != nil {
+		fail(w, http.StatusBadRequest, "bad_request")
+		return
+	}
+	write(w, http.StatusOK, map[string]any{"company": merged, "stats": stats})
+}

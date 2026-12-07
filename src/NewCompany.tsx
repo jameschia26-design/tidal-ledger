@@ -2,7 +2,8 @@ import { useState } from 'react';
 import type { DemoCompany } from './demo';
 
 // New Company, first page: the minimum Peachtree asks before creating files.
-// Fig Tree creates the company in this browser session only and says so.
+// Signed-in operators get the company saved to their PostgreSQL account; the
+// demo workspace keeps it in this session only and says so.
 export function NewCompanyDialog({ onClose, onCreate }: {
   onClose: () => void;
   onCreate: (company: DemoCompany) => void;
@@ -26,7 +27,7 @@ export function NewCompanyDialog({ onClose, onCreate }: {
     <div className="overlay" onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
       <form className="dialog" role="dialog" aria-modal="true" aria-labelledby="new-co-title" onSubmit={submit}>
         <div className="dialog-title" id="new-co-title"><span aria-hidden="true">▦</span>New Company<button type="button" className="x" onClick={onClose} aria-label="Close New Company">✕</button></div>
-        <p><strong>Enter the company details.</strong> Fig Tree creates this company in the browser session only; no file is written to disk.</p>
+        <p><strong>Enter the company details.</strong> Signed-in companies are saved to your Fig Tree account. The sample workspace keeps this company open only until you leave it.</p>
         <label className="fld"><span>Company name</span><input value={name} onChange={e => setName(e.target.value)} maxLength={80} autoFocus required /></label>
         <label className="fld"><span>Address</span><input value={address} onChange={e => setAddress(e.target.value)} maxLength={120} /></label>
         <label className="fld"><span>Phone</span><input value={phone} onChange={e => setPhone(e.target.value)} maxLength={40} /></label>

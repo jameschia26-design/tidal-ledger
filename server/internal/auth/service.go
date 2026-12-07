@@ -300,6 +300,9 @@ func (s *Service) csrfToken(binding string) string {
 	return base64.RawURLEncoding.EncodeToString(m.Sum(nil))
 }
 
+// Guard enforces exact Origin and a valid CSRF token on an unsafe request.
+func (s *Service) Guard(r *http.Request) error { return s.guard(r) }
+
 // guard enforces exact Origin and a valid CSRF token on an unsafe request.
 func (s *Service) guard(r *http.Request) error {
 	// Exactly one Origin header, byte-equal to the configured origin (no default-port or case folding).
@@ -370,6 +373,8 @@ type Principal struct {
 }
 
 // Authenticate validates the session cookie server-side on every call.
+func (s *Service) SessionBinding(p Principal) string { return s.sessionBinding(p.TokenHash) }
+
 func (s *Service) Authenticate(r *http.Request) (Principal, error) {
 	c, err := r.Cookie(cookieSession)
 	if err != nil || c.Value == "" {

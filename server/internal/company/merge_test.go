@@ -1,0 +1,52 @@
+package company
+
+import "testing"
+
+func line(account string, debit, credit float64) Line {
+	return Line{Account: account, Debit: debit, Credit: credit}
+}
+
+func TestMergeSkipsExistingRecordsAndEntries(t *testing.T) {
+	existing := Doc{
+		Company:   "One",
+		Accounts:  []Account{{ID: "1000"}, {ID: "3000"}},
+		Customers: []Party{{ID: "C1", Name: "Acme"}},
+		Entries: []Entry{
+			{Key: "guid-1", Date: "2026-01-01", Ref: "JE-1", Lines: []Line{line("1000", 10, 0), line("3000", 0, 10)}},
+			{Date: "2026-01-02", Ref: "JE-2", Memo: "no key", Lines: []Line{line("1000", 5, 0), line("3000", 0, 5)}},
+		},
+	}
+	incoming := Doc{
+		Company:   "Second",
+		Accounts:  []Account{{ID: "1000"}, {ID: "4000"}},
+		Customers: []Party{{ID: "C1", Name: "Acme"}, {ID: "C2", Name: "Beta"}},
+		Entries: []Entry{
+			{Key: "guid-1", Date: "2026-01-01", Ref: "JE-1", Lines: []Line{line("1000", 10, 0), line("3000", 0, 10)}},
+			{Date: "2026-01-02", Ref: "JE-2", Memo: "no key", Lines: []Line{line("3000", 0, 5), line("1000", 5, 0)}},
+			{Key: "guid-3", Date: "2026-01-03", Ref: "JE-3", Lines: []Line{line("1000", 7, 0), line("4000", 0, 7)}},
+		},
+	}
+	stats := merge(&existing, incoming)
+	if stats.AddedAccounts != 1 || stats.AddedCustomers != 1 || stats.AddedEntries != 1 || stats.SkippedEntries != 2 {
+		t.Fatalf("stats = %+v", stats)
+	}
+	if len(existing.Accounts) != 3 || len(existing.Customers) != 2 || len(existing.Entries) != 3 {
+		t.Fatalf("merged lengths: %d/%d/%d", len(existing.Accounts), len(existing.Customers), len(existing.Entries))
+	}
+	if existing.Company != "One" {
+		t.Fatalf("merge changed company name: %q", existing.Company)
+	}
+}
+
+func TestMergeIsIdempotent(t *testing.T) {
+	incoming := Doc{Company: "One", Accounts: []Account{{ID: "1000"}}, Entries: []Entry{{Key: "g", Date: "2026-01-01", Lines: []Line{line("1000", 1, 0)}}}}
+	var existing Doc
+	first := merge(&existing, incoming)
+	second := merge(&existing, incoming)
+	if first.AddedEntries != 1 || second.AddedEntries != 0 || second.SkippedEntries != 1 {
+		t.Fatalf("first=%+v second=%+v", first, second)
+	}
+	if len(existing.Entries) != 1 {
+		t.Fatalf("entries = %d", len(existing.Entries))
+	}
+}

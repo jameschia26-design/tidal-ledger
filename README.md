@@ -1,6 +1,6 @@
 # Fig Tree
 
-Early workflow preview with synthetic data. No backend accounting data, company storage, `.ptb` import or proven Peachtree parity. Server sign-in checks identity but does **not** protect preview screens or the local backup inspector. Invitation acceptance is not connected in the frontend.
+Workflow preview with synthetic data by default. Signed-in operators can import a `.ptb` backup into a PostgreSQL-backed company, create a blank company, and reopen saved companies; imports are per account and never upload during the demo. The local backup inspector remains separate. Workflow parity is recorded in [docs/WORKFLOW_PARITY.md](docs/WORKFLOW_PARITY.md); this is not a claim of calculation or outcome parity.
 
 ## Frontend and authentication server
 

@@ -45,6 +45,15 @@ async function post(path: string, body?: object, headers: Record<string, string>
   return request(path, { method: 'POST', headers: { 'X-CSRF-Token': csrf.csrf, ...headers, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
 }
 
+// Low-level helpers for other authenticated APIs. Session binding is sent as a
+// header so a stale cookie from another tab cannot act on a different session.
+export function apiGet<T>(path: string, binding: string): Promise<T> {
+  return request(path, { headers: { 'X-Session-Binding': binding } }) as Promise<T>;
+}
+export function apiPost<T>(path: string, body: object, binding: string): Promise<T> {
+  return post(path, body, { 'X-Session-Binding': binding }) as Promise<T>;
+}
+
 export async function session(): Promise<{ email: string; sessionBinding: string } | null> {
   try {
     const result = await request('me');

@@ -579,7 +579,7 @@ const padLines = (ls: DraftLine[]) => [...ls, ...Array.from({ length: Math.max(0
 
 function JournalEntryForm({ entries, onSave, draft, onBack }: {
   entries: JEntry[];
-  onSave: (e: { id?: number; date: string; ref: string; memo: string; posted: boolean; lines: JLine[] }) => void;
+  onSave: (e: { id?: number; key?: string; date: string; ref: string; memo: string; posted: boolean; lines: JLine[] }) => void;
   draft: JEntry | null;
   onBack: () => void;
 }) {
@@ -630,7 +630,7 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
     if (td === 0) errs.push('Total must be more than zero.');
     setErrors(errs);
     if (errs.length) return;
-    onSave({ id: draft?.id, date, ref: ref || `JE-${entries.length + 1}`, memo: parsed[0].desc, posted: draft?.posted ?? true, lines: parsed });
+    onSave({ id: draft?.id, key: draft?.key, date, ref: ref || `JE-${entries.length + 1}`, memo: parsed[0].desc, posted: draft?.posted ?? true, lines: parsed });
     blank();
   }
 
@@ -733,7 +733,7 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
 
 export function JournalScreen({ entries, onSave, onTogglePost, onClose }: {
   entries: JEntry[];
-  onSave: (e: { id?: number; date: string; ref: string; memo: string; posted: boolean; lines: JLine[] }) => void;
+  onSave: (e: { id?: number; key?: string; date: string; ref: string; memo: string; posted: boolean; lines: JLine[] }) => void;
   onTogglePost: (id: number) => void;
   onClose?: () => void;
 }) {

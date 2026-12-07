@@ -6,7 +6,7 @@
 
 import { decodeAccounts, decodeHeaders, decodeRows } from './btrieve';
 
-export type PtbEntry = { date: string; ref?: string; memo?: string; lines: { account: string; desc: string; debit: number; credit: number }[] };
+export type PtbEntry = { key?: string; date: string; ref?: string; memo?: string; lines: { account: string; desc: string; debit: number; credit: number }[] };
 export type PtbCompany = {
   accounts: { id: string; desc: string; type?: string; typeCode?: string }[];
   customers: { name: string }[];
@@ -188,6 +188,7 @@ export async function readPtb(file: File): Promise<PtbCompany> {
     journal = [...byTxn].filter(([, g]) => totals(g).debit > 0n).sort((a, b) => a[0] - b[0]).map(([txn, group]) => {
       const head = headers.get(txn);
       return {
+        key: head?.guid || group[0].guid,
         date: head?.date || group[0].date,
         ref: head?.ref || String(txn),
         memo: head?.source || '',

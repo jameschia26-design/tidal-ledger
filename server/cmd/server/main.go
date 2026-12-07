@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"sage/server/internal/auth"
+	"sage/server/internal/company"
 	"sage/server/internal/pgstore"
 )
 
@@ -102,8 +103,17 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 		log.Warn("SAGE_PASSWORD_LOGIN is true but no mail transport is configured: password sign-in stays disabled")
 	}
 
+	api := svc.Handler()
+	if cmd == "serve" {
+		ch := company.NewHandler(company.New(store.Pool()), svc)
+		outer := http.NewServeMux()
+		outer.Handle("/api/v1/companies", ch)
+		outer.Handle("/api/v1/companies/", ch)
+		outer.Handle("/", api)
+		api = outer
+	}
 	srv := &http.Server{
-		Handler:           newMux(svc.Handler(), set.StaticDir),
+		Handler:           newMux(api, set.StaticDir),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,

@@ -21,6 +21,9 @@ var _ auth.Store = (*Store)(nil)
 // New wraps an open pool. Call Migrate first.
 func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
 
+// Pool exposes the connection pool for packages that own their own tables.
+func (s *Store) Pool() *pgxpool.Pool { return s.pool }
+
 func isUnique(err error) bool {
 	var pe *pgconn.PgError
 	return errors.As(err, &pe) && pe.Code == "23505"

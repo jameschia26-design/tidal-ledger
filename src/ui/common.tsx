@@ -1,4 +1,6 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import { listCompanies } from '../company';
+import type { SavedCompany } from '../company';
 import {
   ACCOUNTS, ASSEMBLY_COMPONENTS, BANK_TXNS, COMPANY_INFO, COST_CODES, CUSTOMER_DETAILS, CUSTOMERS, DEMO_USERS, EMPLOYEES,
   GOODS_RECEIPTS, INVOICES, ITEM_CLASSES, ITEMS, JOB_PHASES, JOBS, PAYROLL_TAX_ROWS, PAY_CHECKS, PERIODS, PURCHASE_ORDERS, QUOTES,
@@ -65,21 +67,50 @@ export function StartupScreen({ onOpen, onSample, onCreate }: { onOpen: () => vo
 
 export const SAMPLE = 'Synthetic Demo Co. — Dec 2026 (synthetic data only)';
 
-export function OpenDialog({ onClose, onPick }: { onClose: () => void; onPick: (name: string) => void }) {
+export function OpenDialog({ onClose, onPick, onPickSaved, binding }: {
+  onClose: () => void;
+  onPick: (name: string) => void;
+  onPickSaved?: (id: string) => void;
+  binding?: string;
+}) {
   const [sel, setSel] = useState(SAMPLE);
+  const [saved, setSaved] = useState<SavedCompany[]>([]);
+  const [loading, setLoading] = useState(Boolean(binding));
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!binding) return;
+    let live = true;
+    listCompanies(binding)
+      .then(rows => { if (live) setSaved(rows); })
+      .catch(err => { if (live) setError(err instanceof Error ? err.message : 'Saved companies could not be loaded.'); })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [binding]);
+  const open = () => {
+    if (sel.startsWith('saved:')) {
+      const id = sel.slice(6);
+      if (!id || !onPickSaved) { setError('That company cannot be opened.'); return; }
+      setBusy(true); onPickSaved(id);
+    } else onPick(SAMPLE);
+  };
   return (
     <div className="overlay" onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
       <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="open-title">
         <div className="dialog-title" id="open-title"><span aria-hidden="true">▦</span>Open an Existing Company<button className="x" onClick={onClose} aria-label="Close">✕</button></div>
         <p><strong>Select a recently opened company from the list or browse to open another existing company.</strong></p>
         <label className="fld"><span>Company</span>
-          <select value={sel} onChange={e => setSel(e.target.value)}>
-            <option>{SAMPLE}</option>
+          <select value={sel} onChange={e => setSel(e.target.value)} disabled={busy}>
+            <option value={SAMPLE}>{SAMPLE}</option>
+            {saved.map(c => <option key={c.id} value={`saved:${c.id}`}>{c.name} — {c.entries} journal {c.entries === 1 ? 'entry' : 'entries'}</option>)}
           </select>
         </label>
-        <p className="muted">There are no other recently opened companies. Browsing the file system is not in scope in this preview.</p>
+        {loading && <p className="muted">Loading saved companies…</p>}
+        {error && <p role="alert">{error}</p>}
+        {binding && !loading && !error && saved.length === 0 && <p className="muted">No companies have been saved to this account yet. Import a backup or create a new company.</p>}
+        {!binding && <p className="muted">Sign in to see companies saved to your account.</p>}
         <div className="row-end">
-          <button className="btn primary" onClick={() => onPick(sel)} autoFocus>OK</button>
+          <button className="btn primary" onClick={open} autoFocus disabled={busy || loading}>OK</button>
           <button className="btn" onClick={onClose}>Close</button>
           <button className="btn" disabled title="Not in scope in this preview">Browse…</button>
         </div>

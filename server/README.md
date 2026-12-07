@@ -1,7 +1,7 @@
-# Sage server — auth slice
+# Fig Tree server — auth and saved companies
 
 Go 1.26. `go vet ./... && go test -race ./...` (offline; no network, no listening sockets).
-Built to `docs/AUTH_DESIGN.md`. Postgres store (`internal/pgstore`, pgx/v5, embedded SQL migrations), `cmd/server`, SMTP/Brevo mail.
+Built to `docs/AUTH_DESIGN.md`. Postgres store (`internal/pgstore`, pgx/v5, embedded SQL migrations), `cmd/server`, SMTP/Brevo mail. Signed-in companies live in `internal/company`: one JSONB document per company, owned by one user, with create/list/get and an idempotent import merge. Migration `0005_companies.sql` adds the table; merges run under `SELECT … FOR UPDATE`, match backup GUIDs or a content fingerprint, skip existing records, and return added/skipped counts.
 Config via env (`internal/auth.LoadConfig`): `SAGE_ORIGIN`, `SAGE_CSRF_KEY` (base64, 32+ bytes),
 `SAGE_GOOGLE_CLIENT_ID`/`SECRET`, `SAGE_TRUSTED_PROXIES`, `SAGE_PASSWORD_LOGIN`, `SAGE_MAX_HASHING`.
 

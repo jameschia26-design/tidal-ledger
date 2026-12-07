@@ -1,0 +1,57 @@
+import { apiGet, apiPost } from './auth';
+
+export type CompanyLine = { account: string; desc: string; debit: number; credit: number };
+export type CompanyEntry = { key?: string; date: string; ref: string; memo: string; posted: boolean; lines: CompanyLine[] };
+export type CompanyAccount = { id: string; desc: string; type?: string; typeCode?: string; balance?: number };
+export type CompanyParty = { id: string; name: string; phone?: string; balance: number };
+export type CompanyEmployee = { id: string; name: string; payMethod?: string; frequency?: string; rate?: number; phone?: string };
+export type CompanyItem = { id: string; desc: string; cls?: string; price?: number; cost?: number; onHand?: number; reorder?: number; inactive?: boolean };
+export type CompanyDoc = {
+  company: string;
+  accounts: CompanyAccount[];
+  customers: CompanyParty[];
+  vendors: CompanyParty[];
+  employees: CompanyEmployee[];
+  items: CompanyItem[];
+  entries: CompanyEntry[];
+  balances?: string;
+};
+export type SavedCompany = { id: string; name: string; updatedAt: string; accounts: number; entries: number };
+export type MergeStats = {
+  addedAccounts: number; addedCustomers: number; addedVendors: number; addedEmployees: number;
+  addedItems: number; addedEntries: number; skippedEntries: number;
+};
+
+export async function listCompanies(binding: string): Promise<SavedCompany[]> {
+  const result = await apiGet<{ companies?: unknown }>('/companies', binding);
+  if (!Array.isArray(result.companies)) throw new Error('Saved companies could not be read.');
+  return result.companies.map((row) => {
+    const c = row as Partial<SavedCompany>;
+    if (typeof c?.id !== 'string' || !c.id || typeof c.name !== 'string' || !c.name) throw new Error('Saved companies could not be read.');
+    return {
+      id: c.id, name: c.name,
+      updatedAt: typeof c.updatedAt === 'string' ? c.updatedAt : '',
+      accounts: Number(c.accounts) || 0, entries: Number(c.entries) || 0,
+    };
+  });
+}
+
+export async function getCompany(binding: string, id: string): Promise<CompanyDoc> {
+  const doc = await apiGet<CompanyDoc>(`/companies/${encodeURIComponent(id)}`, binding);
+  if (!doc || typeof doc.company !== 'string' || !Array.isArray(doc.accounts) || !Array.isArray(doc.entries)) {
+    throw new Error('That company record is incomplete and was not opened.');
+  }
+  return doc;
+}
+
+export async function createCompany(binding: string, doc: CompanyDoc): Promise<SavedCompany> {
+  const saved = await apiPost<SavedCompany>('/companies', doc, binding);
+  if (typeof saved?.id !== 'string' || !saved.id) throw new Error('The company could not be saved.');
+  return saved;
+}
+
+export async function mergeCompany(binding: string, id: string, doc: CompanyDoc): Promise<{ company: CompanyDoc; stats: MergeStats }> {
+  const result = await apiPost<{ company?: CompanyDoc; stats?: MergeStats }>(`/companies/${encodeURIComponent(id)}/import`, doc, binding);
+  if (!result?.company || !result.stats) throw new Error('The import could not be merged.');
+  return { company: result.company, stats: result.stats };
+}

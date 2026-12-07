@@ -15,7 +15,7 @@ const ACCOUNT_TYPE: Record<number, string> = {
   23: 'Cost of Sales', 24: 'Expense',
 };
 export type DecodedRow = { txn: number; account: number; date: string; amount: number; units: bigint; desc: string; guid: string };
-export type DecodedHeader = { txn: number; date: string; ref: string; source: string };
+export type DecodedHeader = { txn: number; date: string; ref: string; source: string; guid: string };
 
 const DEFAULT_PAGE = 4096;
 
@@ -137,7 +137,9 @@ export function decodeHeaders(data: Uint8Array): DecodedHeader[] {
     const date = ymd(b[15], b[16], u16(b, 17));
     if (!txn || !date || seen.has(txn)) continue;
     seen.add(txn);
-    out.push({ txn, date, ref: zstr(b, 82, 64), source: zstr(b, 39, 40) });
+    let guid = '';
+    for (let i = 19; i < 35; i++) guid += b[i].toString(16).padStart(2, '0');
+    out.push({ txn, date, ref: zstr(b, 82, 64), source: zstr(b, 39, 40), guid });
   }
   return out;
 }

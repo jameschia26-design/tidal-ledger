@@ -42,7 +42,7 @@ let ACCOUNT_DATA: Account[] = [
 
 export type JLine = { account: string; desc: string; debit: number; credit: number };
 export type JEntry = {
-  id: number; date: string; ref: string; memo: string; posted: boolean; lines: JLine[];
+  id: number; key?: string; date: string; ref: string; memo: string; posted: boolean; lines: JLine[];
 };
 
 // Mirrors tests/test_synthetic_fixture.py: one balanced funding entry, Dec 5 2026.
@@ -206,7 +206,7 @@ export type LocalSeed = {
   vendors: { name: string; id?: string; balance?: number }[];
   employees?: { id?: string; name: string; payMethod?: string }[];
   items?: { id?: string; desc: string; cls?: string; price?: number; cost?: number }[];
-  entries?: { date: string; ref?: string; memo?: string; lines: JLine[] }[];
+  entries?: { key?: string; date: string; ref?: string; memo?: string; lines: JLine[] }[];
   balances?: string;
 };
 
