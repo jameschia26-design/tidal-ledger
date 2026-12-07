@@ -1,13 +1,22 @@
 import { useState } from 'react';
 import {
-  CUSTOMERS, INVOICES, ITEMS, MEMORIZED, SALES_TAXES, VENDOR_BILLS, VENDORS,
-  docTotal, documentEntry, fmtDate, taxAmount,
+  ACCOUNTS, CUSTOMERS, EMPLOYEES, INVOICES, ITEMS, MEMORIZED, SALES_TAXES, VENDOR_BILLS, VENDORS,
+  docTotal, documentEntry, fmtDate, isActiveSalesRep, taxAmount,
 } from '../demo';
 import type { DocLine, Invoice, JLine, Memorized, PostResult, VendorBill } from '../demo';
 import type { MemorizedKind } from '../company';
-import { useSessionState } from '../session';
+import { isPersisting, useSessionState } from '../session';
 
-const TODAY = '2026-12-05';
+/* Header fields a template keeps on an invoice; the same extras sales.tsx carries on InvoiceX. */
+type InvoiceDoc = Invoice & { terms?: string; shipTo?: string; rep?: string; po?: string };
+
+/** Today's date for the Due count only. The sample company is a fixed demo date;
+    a saved company uses the machine's local date. Never triggers a run. */
+export function today(): string {
+  if (!isPersisting()) return '2026-12-05';
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 const FREQS: Memorized['frequency'][] = ['weekly', 'monthly', 'quarterly', 'yearly'];
 const KIND_LABEL: Record<MemorizedKind, string> = { invoice: 'Sales invoice', bill: 'Vendor bill', journal: 'General journal' };
 
@@ -30,9 +39,9 @@ export function advanceDate(date: string, frequency: Memorized['frequency']): st
 }
 
 /** How many scheduled dates have already passed; the user still runs them one at a time. */
-export function dueCount(nextDate: string, frequency: Memorized['frequency'], today = TODAY): number {
+export function dueCount(nextDate: string, frequency: Memorized['frequency'], on = today()): number {
   let date = nextDate, n = 0;
-  while (date < today && n < 99) { date = advanceDate(date, frequency); n++; }
+  while (date < on && n < 99) { date = advanceDate(date, frequency); n++; }
   return n;
 }
 
@@ -73,8 +82,13 @@ export function MemorizedList({ onPost, onJournal, onClose }: {
       if (!Array.isArray(b.lines) || b.lines.length === 0) { setMsg(`${m.name}: the template has no lines.`); setBad(true); return; }
       if (b.lines.some(l => !ITEMS.some(i => i.id === l.item))) { setMsg(`${m.name}: an item on the template no longer exists.`); setBad(true); return; }
       const taxRec = SALES_TAXES.find(t => t.id === b.taxCode && !t.inactive);
+      // A template that had tax must keep it; silently posting at zero tax would
+      // understate the sale, so refuse when the code was deleted or inactivated.
+      if (b.taxCode && !taxRec) { setMsg(`${m.name}: sales tax ${b.taxCode} is no longer in this company, so nothing was posted.`); setBad(true); return; }
+      if (b.rep && !EMPLOYEES.some(e => e.id === b.rep && isActiveSalesRep(e))) { setMsg(`${m.name}: sales rep ${b.rep} is no longer active, so nothing was posted.`); setBad(true); return; }
       const net = docTotal(b.lines);
-      const doc: Invoice = { id: nextNo('INV', invoices), customer: b.customer, date, quote: '', tax: taxRec ? taxAmount(net, taxRec.rate) : 0, taxCode: taxRec?.id, lines: b.lines };
+      const doc: InvoiceDoc = { id: nextNo('INV', invoices), customer: b.customer, date, quote: '', tax: taxRec ? taxAmount(net, taxRec.rate) : 0, taxCode: taxRec?.id, lines: b.lines,
+        terms: b.terms, shipTo: b.shipTo, rep: b.rep, po: b.po };
       const out = onPost?.('invoice', doc);
       if (!out?.ok) { setMsg(`${m.name}: could not run. ${out?.reason ?? 'No posting path is open.'}`); setBad(true); return; }
       setInvoices(ls => [...ls, doc]);
@@ -94,6 +108,8 @@ export function MemorizedList({ onPost, onJournal, onClose }: {
     } else {
       const b = m.body as { ref?: string; memo?: string; lines?: JLine[] };
       const lines = b.lines ?? [];
+      const gone = lines.find(l => !ACCOUNTS.some(a => a.id === l.account));
+      if (gone) { setMsg(`${m.name}: account ${gone.account} is no longer in this company, so nothing was posted.`); setBad(true); return; }
       const debit = lines.reduce((n, l) => n + (Number(l.debit) || 0), 0);
       const credit = lines.reduce((n, l) => n + (Number(l.credit) || 0), 0);
       if (lines.length < 2 || Math.abs(debit - credit) > 0.004 || debit <= 0) { setMsg(`${m.name}: the journal template is not balanced.`); setBad(true); return; }
@@ -133,7 +149,7 @@ export function MemorizedList({ onPost, onJournal, onClose }: {
       </div>
       <div className="row-end"><button className="btn" onClick={() => { setEditing(null); setDraft(null); }}>Cancel</button><button className="btn primary" onClick={saveEdit}>Save template</button></div>
     </div>}
-    <p className="muted">Running a template posts exactly one document. If the next date is past, the Due column counts occurrences; run them one at a time rather than back-posting silently. A missing customer, vendor, item, account or an unbalanced journal refuses the run.</p>
+    <p className="muted">Running a template posts exactly one document. If the next date is past, the Due column counts occurrences; run them one at a time rather than back-posting silently. A missing customer, vendor, item or account, a removed sales tax or rep, or an unbalanced journal refuses the run.</p>
   </div>;
 }
 
