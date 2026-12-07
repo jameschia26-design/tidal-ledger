@@ -25,16 +25,17 @@ export function sessionSnapshot(): Record<string, unknown> {
   return out;
 }
 
-export function useSessionState<T>(key: string, initial: T) {
+/** notify=false keeps unsaved drafts and session-only lists from triggering a company autosave. */
+export function useSessionState<T>(key: string, initial: T, notify = true) {
   const [value, setValue] = useState<T>(() => (store.has(key) ? store.get(key) as T : initial));
   const set = useCallback((next: T | ((prev: T) => T)) => {
     setValue(prev => {
       const resolved = typeof next === 'function' ? (next as (p: T) => T)(prev) : next;
       store.set(key, resolved);
-      queueMicrotask(notifyRecordsChanged);
+      if (notify) queueMicrotask(notifyRecordsChanged);
       return resolved;
     });
-  }, [key]);
+  }, [key, notify]);
   return [value, set] as const;
 }
 

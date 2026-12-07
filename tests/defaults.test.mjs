@@ -55,3 +55,35 @@ test('a blank vendor shows the saved default terms and credit numbers', async ()
   assert.deepEqual(d.vendorTermsFor(v, 'Net 15'), { netDays: '15', discDays: '0', discPct: '0.00', creditLimit: '7,500.00' });
   assert.equal(d.vendorTermsFor(vendor({ netDays: '' }), 'Use default terms').netDays, '0', 'a blank company invents nothing');
 });
+
+test('every new vendor reads one shared defaults helper: saved expense account, 1099 and terms', async () => {
+  const d = await load('src/defaults.ts');
+  const v = vendor({ expenseAccount: '5000', type1099: { '5000': 'NEC Box 1' }, terms: 'Net 45' });
+  assert.deepEqual(d.newVendorFields(v, chart), {
+    terms: 'Net 45', expenseAcct: '5000 · Purchases', type1099: 'NEC',
+    customLabels: [], customOn: [],
+  });
+});
+
+test('a blank new vendor never shows an inactive or missing expense account as if it were valid', async () => {
+  const d = await load('src/defaults.ts');
+  const inactive = d.newVendorFields(vendor({ expenseAccount: '5100', type1099: { '5100': 'MISC' } }), chart);
+  assert.equal(inactive.expenseAcct, '', 'inactive account is left blank');
+  assert.equal(inactive.type1099, 'MISC', 'pre-existing fallback: with no usable account, the first saved 1099 mapping is used');
+  assert.match(d.missingAccountNote('5100', chart), /Default account 5100 is inactive; left blank/);
+  assert.match(d.missingAccountNote('9999', chart), /Default account 9999 is not in this chart; left blank/);
+});
+
+test('a company with no saved vendor defaults creates a vendor with nothing invented', async () => {
+  const d = await load('src/defaults.ts');
+  const blank = d.newVendorFields(vendor({ terms: '', expenseAccount: '', type1099: {}, custom: { labels: ['', '', '', '', ''], enabled: [false, false, false, false, false] } }), chart);
+  assert.deepEqual(blank, { terms: 'Use default terms', expenseAcct: '', type1099: 'None', customLabels: ['', '', '', '', ''], customOn: [false, false, false, false, false] });
+});
+
+test('the 1099 default follows this chart, not the module-load chart', async () => {
+  const d = await load('src/defaults.ts');
+  // Account 5000 exists in the per-company chart but not in the sample: 1099 must still resolve from the company's own mapping.
+  const companyChart = [{ id: '5000', desc: 'Company purchases', type: 'Cost of Sales' }];
+  assert.equal(d.vendorDefault1099(vendor({ expenseAccount: '5000', type1099: { '5000': 'MISC Box 7' } }), companyChart), 'MISC');
+  assert.equal(d.vendorDefault1099(vendor({ expenseAccount: '5000', type1099: { '5000': 'MISC Box 7' } }), []), 'MISC', 'a chart without the account falls back to the saved mapping');
+});

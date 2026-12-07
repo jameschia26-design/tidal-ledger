@@ -23,7 +23,9 @@ export function accountOptions(blankLabel = '', chart: Account[] = ACCOUNTS): { 
     ...chart.filter(a => !a.inactive).map(a => ({ value: a.id, label: accountValue(a.id, chart) }))];
 }
 export function missingAccountNote(id: string, chart: Account[] = ACCOUNTS): string {
-  return id && !usableAccount(id, chart) ? `Default account ${id} is not in this chart; left blank` : '';
+  if (!id || usableAccount(id, chart)) return '';
+  if (chart.some(a => a.id === id && a.inactive)) return `Default account ${id} is inactive; left blank`;
+  return `Default account ${id} is not in this chart; left blank`;
 }
 
 /* The vendor record's 1099 Type only knows None/MISC/NEC. Older defaults stored
@@ -36,9 +38,20 @@ export function normalize1099(value: string | undefined): string {
   if (/\bMISC\b/i.test(v)) return 'MISC';
   return 'None';
 }
-export function vendorDefault1099(v: VendorDefaults): string {
-  const forAccount = v.type1099[usableAccount(v.expenseAccount)];
+export function vendorDefault1099(v: VendorDefaults, chart: Account[] = ACCOUNTS): string {
+  const forAccount = v.type1099[usableAccount(v.expenseAccount, chart)];
   return normalize1099(forAccount ?? Object.values(v.type1099).find(Boolean));
+}
+/** The one place a blank vendor form reads Default Information. Every vendor-create path uses it. */
+export function newVendorFields(v: VendorDefaults, chart: Account[] = ACCOUNTS) {
+  const expenseId = usableAccount(v.expenseAccount, chart);
+  return {
+    terms: v.terms || 'Use default terms',
+    expenseAcct: expenseId ? accountValue(expenseId, chart) : '',
+    type1099: vendorDefault1099(v, chart),
+    customLabels: [...v.custom.labels],
+    customOn: [...v.custom.enabled],
+  };
 }
 /** Net/discount/credit numbers a blank vendor shows for its chosen terms. */
 export function vendorTermsFor(v: VendorDefaults, terms: string): { netDays: string; discDays: string; discPct: string; creditLimit: string } {

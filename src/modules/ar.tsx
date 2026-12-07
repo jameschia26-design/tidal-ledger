@@ -1,11 +1,12 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import {
   ACCOUNTS, CUSTOMER_DETAILS, CUSTOMERS, SEEDED, VENDOR_DETAILS, VENDORS,
   customerLedgerCsv, customerLedgerRows, download, fmtDate, vendorLedgerCsv, vendorLedgerRows,
 } from '../demo';
 import type { DemoCompany, DemoUser, Party, Period, SalesPurchDocs } from '../demo';
 import { FindBox } from '../ui/common';
-import { TYPES_1099, accountOptions, accountValue, missingAccountNote, usableAccount, useCompanyDefaults, vendorDefault1099, vendorTermsFor } from '../defaults';
+import { TYPES_1099, accountOptions, missingAccountNote, newVendorFields, useCompanyDefaults, vendorTermsFor } from '../defaults';
+import { useSessionState } from '../session';
 
 /* Look, feel, placement and navigation only. Balances, posting and reports are
    synthetic preview values; nothing here is established accounting parity.
@@ -193,39 +194,43 @@ function ListWindow({ kind, rows, sel, onOpen, onNew, onClose }: {
   );
 }
 
-export function PartyList({ kind, rows }: { kind: 'Customer' | 'Vendor'; rows: Party[] }) {
-  const [list, setList] = useState(rows);
-  const [sel, setSel] = useState<string | null>(null);
-  return (
-    <ListWindow kind={kind} rows={list} sel={sel} onOpen={id => setSel(id)}
-      onNew={() => { const p: Party = { id: nextId(kind, list), name: '', phone: '', balance: 0 }; setList(ls => [...ls, p]); setSel(p.id); }} />
-  );
-}
-
 /* ---------- maintain window shell (p-03 / p-10) ---------- */
 
 const CUSTOMER_TABS = ['General', 'Contacts', 'Addresses', 'History', 'Sales Info', 'Payment & Credit'];
 const VENDOR_TABS = ['General', 'Addresses', 'History', 'Purchase Info'];
 
+/* Unsaved edits per record, kept in the session store (not autosaved) so leaving the module and coming back keeps them. */
+type PartyDraft = { base: Party; v: Record<string, string>; b: Record<string, boolean> };
+
 function PartyWorkspace({ kind }: { kind: 'Customer' | 'Vendor' }) {
   const seed = kind === 'Customer' ? CUSTOMERS : VENDORS;
-  const [rows, setRows] = useState(seed);
-  const [sel, setSel] = useState<string | null>(seed[0]?.id ?? null);
+  const [drafts, setDrafts] = useSessionState<Record<string, PartyDraft>>(`party.drafts.${kind}`, {}, false);
+  // A brand-new unsaved record is kept in the list while its draft exists.
+  const [rows, setRows] = useState<Party[]>(() => [...seed, ...Object.values(drafts).map(d => d.base).filter(p => !seed.some(s => s.id === p.id))]);
+  // Selection is kept with the drafts so returning to the module reopens the same record.
+  const [sel, setSel] = useSessionState<string | null>(`party.sel.${kind}`, seed[0]?.id ?? null, false);
   const row = rows.find(p => p.id === sel) ?? rows[0];
+  // The only place a vendor or customer record is created: every New button and Save & New lands here.
+  const addNew = () => { const p: Party = { id: nextId(kind, rows), name: '', phone: '', balance: 0 }; setRows(ls => [...ls, p]); setSel(p.id); };
+  const setDraft = (id: string, d: PartyDraft | null) => setDrafts(ds => {
+    if (!d && !(id in ds)) return ds;
+    const next = { ...ds };
+    if (d) next[id] = d; else delete next[id];
+    return next;
+  });
+  const save = (p: Party) => { setRows(ls => ls.map(x => (x.id === p.id ? p : x))); setDraft(p.id, null); };
   if (!row) return (
     <div>
-      <ListWindow kind={kind} rows={rows} sel={null} onOpen={setSel}
-        onNew={() => { const p: Party = { id: nextId(kind, rows), name: '', phone: '', balance: 0 }; setRows(ls => [...ls, p]); setSel(p.id); }} />
+      <ListWindow kind={kind} rows={rows} sel={null} onOpen={setSel} onNew={addNew} />
       <p className="muted">No {kind.toLowerCase()} records in this company yet. Use New to add the first one.</p>
     </div>
   );
   const det = DETAILS[kind].find(d => d.id === row.id);
   return (
     <div>
-      <ListWindow kind={kind} rows={rows} sel={row.id} onOpen={setSel}
-        onNew={() => { const p: Party = { id: nextId(kind, rows), name: '', phone: '', balance: 0 }; setRows(ls => [...ls, p]); setSel(p.id); }} />
+      <ListWindow kind={kind} rows={rows} sel={row.id} onOpen={setSel} onNew={addNew} />
       <MaintainTabs kind={kind.toLowerCase() as 'customer' | 'vendor'} key={row.id} base={row} detail={det}
-        onSave={p => setRows(ls => ls.map(x => (x.id === p.id ? p : x)))} />
+        onSave={save} onNew={addNew} draft={drafts[row.id]} onDraft={d => setDraft(row.id, d)} />
     </div>
   );
 }
@@ -270,18 +275,18 @@ const VENDOR_TYPES = ['', 'Supplier', 'Subcontractor', 'Service'];
 const PERIOD_LABELS = ['Dec 31, 2026', 'Nov 30, 2026', 'Oct 31, 2026', 'Sep 30, 2026', 'Aug 31, 2026', 'Jul 31, 2026',
   'Jun 30, 2026', 'May 31, 2026', 'Apr 30, 2026', 'Mar 31, 2026', 'Feb 28, 2026', 'Jan 31, 2026'];
 
-export function MaintainTabs({ kind, base, detail, onSave }: {
+export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft }: {
   kind: 'customer' | 'vendor'; base: Party; detail: PartyDetail | undefined;
-  onSave: (p: Party) => void;
+  onSave: (p: Party) => void; onNew: () => void; draft?: PartyDraft; onDraft: (d: PartyDraft | null) => void;
 }) {
   const tabs = kind === 'customer' ? CUSTOMER_TABS : VENDOR_TABS;
   const [companyDefaults] = useCompanyDefaults();
   const blankParty = !base.name;
   const vendorDefaults = companyDefaults.vendors;
   const accountChoices = accountOptions();
-  const defaultExpenseAccount = usableAccount(vendorDefaults.expenseAccount);
-  const expenseNote = blankParty ? missingAccountNote(vendorDefaults.expenseAccount) : '';
-  const vendor1099 = blankParty ? vendorDefault1099(vendorDefaults) : 'None';
+  // Saved Default Information applies to a new vendor only; customers do not read vendor defaults.
+  const fresh = blankParty && kind === 'vendor' ? newVendorFields(vendorDefaults) : undefined;
+  const expenseNote = blankParty && kind === 'vendor' ? missingAccountNote(vendorDefaults.expenseAccount) : '';
   const [tab, setTab] = useState('General');
   const seedV = (): Record<string, string> => ({
     name: base.name, phone1: base.phone, phone2: '', fax: '', email: '', web: '',
@@ -289,9 +294,9 @@ export function MaintainTabs({ kind, base, detail, onSave }: {
     country: 'USA', salesTax: 'Tax code 1', custType: '', custom1: '', custom2: '', custom3: '', custom4: '', custom5: '',
     salRep: '', glSales: '', openPO: '', shipVia: 'Airborne', resale: '', priceLevel: 'Price Level 1',
     cardName: '', cardAddr: '', cardCity: '', cardSt: '', cardZip: '', cardCountry: 'USA', cardNo: '', expMonth: '', expYear: '',
-    payMethod: 'Check', cashAccount: '', vendorType: '', type1099: vendor1099, expenseAcct: blankParty && defaultExpenseAccount ? accountValue(defaultExpenseAccount) : '', purchaseRep: '', taxId: '',
+    payMethod: 'Check', cashAccount: '', vendorType: '', type1099: fresh?.type1099 ?? 'None', expenseAcct: fresh?.expenseAcct ?? '', purchaseRep: '', taxId: '',
     since: 'Dec 5, 2026', lastInvDate: '', lastInvAmt: '0.00', lastPayDate: '', lastPayAmt: '0.00', avgDays: '', lastStmt: '',
-    nameTitle: 'Title', gender: '', jobTitle: '', terms: blankParty && vendorDefaults.terms ? vendorDefaults.terms : 'Use default terms', useCompany: 'Company Name', addrKind: 'Bill To',
+    nameTitle: 'Title', gender: '', jobTitle: '', terms: fresh?.terms ?? 'Use default terms', useCompany: 'Company Name', addrKind: 'Bill To',
     copyTo: kind === 'customer' ? 'Ship to Address 1' : 'Remit to Address 1',
     defPay: 'Mailing Address', defPO: 'Mailing Address', defShip: 'Mailing Address',
   });
@@ -299,8 +304,14 @@ export function MaintainTabs({ kind, base, detail, onSave }: {
     prospect: false, inactive: false, defaultShipContact: false, emailRep: false, replaceItem: false,
     useLastReceipt: true, useDefaultTerms: true,
   });
-  const [v, setV] = useState<Record<string, string>>(seedV);
-  const [b, setB] = useState<Record<string, boolean>>(seedB);
+  const [v, setV] = useState<Record<string, string>>(() => draft?.v ?? seedV());
+  const [b, setB] = useState<Record<string, boolean>>(() => draft?.b ?? seedB());
+  // Keep edits that differ from a fresh record; a clean record leaves no draft behind.
+  useEffect(() => {
+    const clean = JSON.stringify(v) === JSON.stringify(seedV()) && JSON.stringify(b) === JSON.stringify(seedB());
+    onDraft(clean ? null : { base, v, b });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [v, b]);
   const [batch, setBatch] = useState<'Paper form' | 'E-mail'>('Paper form');
   const [replaceWith, setReplaceWith] = useState<'UPC/SKU' | 'Part number'>('UPC/SKU');
   const [saved, setSaved] = useState('');
@@ -312,7 +323,7 @@ export function MaintainTabs({ kind, base, detail, onSave }: {
     if (!v.name.trim()) { setSaved('Enter a name before saving. Nothing was changed.'); return; }
     onSave({ ...base, name: v.name.trim(), phone: v.phone1 });
     setSaved(`Saved ${base.id} for this preview screen only — lost on leaving the screen or reload.`);
-    if (andNew) { setV({ ...seedV(), name: '', billContact: '', addr1: '', phone1: '' }); setB(seedB()); setSaved('Blank record ready for a new entry; save it to add it to this session.'); }
+    if (andNew) onNew();
   }
   function reset() { setV(seedV()); setB(seedB()); setSaved(''); }
 
@@ -430,11 +441,11 @@ export function MaintainTabs({ kind, base, detail, onSave }: {
           <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="web" v={v} set={set} width={140} /></div>
         </div>
       </div>
-      {customFields(blankParty && kind === 'vendor' ? companyDefaults.vendors.custom.labels : ['Office Manager', 'Account Rep', 'Special Note', '', ''])}
+      {fresh ? customFields(fresh.customLabels, fresh.customOn) : customFields(['Office Manager', 'Account Rep', 'Special Note', '', ''])}
     </>
   );
 
-  function customFields(labels: string[]) {
+  function customFields(labels: string[], on?: boolean[]) {
     const keys = ['custom1', 'custom2', 'custom3', 'custom4', 'custom5'];
     return (
       <div style={S.group}>
@@ -443,7 +454,7 @@ export function MaintainTabs({ kind, base, detail, onSave }: {
           {labels.map((label, i) => (
             <div key={i}>
               <div style={{ fontSize: 12 }}>{i + 1}. {label}</div>
-              <Text k={keys[i]} v={v} set={set} width={187} readOnly={!label} />
+              <Text k={keys[i]} v={v} set={set} width={187} readOnly={!label || on?.[i] === false} />
             </div>
           ))}
         </div>
@@ -742,7 +753,7 @@ export function MaintainTabs({ kind, base, detail, onSave }: {
       caption={kind === 'customer' ? 'Maintain Customers/Prospects' : 'Maintain Vendors'}
       bar={<>
         <TBtn icon="✕" label="Close" onClick={reset} />
-        <TBtn icon="✚" label="New" onClick={() => { setV({ ...seedV(), name: '', billContact: '', addr1: '', phone1: '' }); setB(seedB()); setSaved('Blank record ready; save it to add it to this session.'); }} />
+        <TBtn icon="✚" label="New" onClick={onNew} />
         <TBtn icon="▤" label="List" onClick={() => setTab('General')} title="The list window sits above this record in this preview" />
         <TBtn icon="💾" label="Save" onClick={() => save()} />
         <TBtn icon="💾" label="Save & New" onClick={() => save(true)} />
@@ -793,7 +804,6 @@ export function MaintainTabs({ kind, base, detail, onSave }: {
 const CD_TABS = ['Terms and Credit', 'Account Aging', 'Custom Fields', 'Finance Charges', 'Pay Methods'];
 const CD_TERMS = ['C.O.D.', 'Prepaid', 'Due in number of days', 'Due on day of next month', 'Due by end of month'];
 const CD_CREDIT = ['No Credit Limit', 'Notify Over Limit', 'Always Notify', 'Hold Over Limit', 'Always Hold'];
-const CD_ACCOUNTS = ['<Undefined Account>', ...ACCOUNTS.map(a => `${a.id} · ${a.desc}`)];
 const CD_MUTED: React.CSSProperties = { color: '#7a7666', fontSize: 11, lineHeight: '15px' };
 const CD_NOTE = 'The contents of this tab were not captured. Fields follow the Fig Tree help topic wording for this tab; their placement and values here are synthetic preview placeholders.';
 
@@ -813,6 +823,7 @@ function cdSeed(): Record<string, string> {
 }
 
 export function CustomerDefaultsDialog() {
+  const CD_ACCOUNTS = ['<Undefined Account>', ...ACCOUNTS.map(a => `${a.id} · ${a.desc}`)];
   const [open, setOpen] = useState(true);
   const [tab, setTab] = useState(CD_TABS[0]);
   const [draft, setDraft] = useState<Record<string, string>>(cdSeed);
