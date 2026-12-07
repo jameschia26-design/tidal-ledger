@@ -7,7 +7,7 @@ import {
   costCodeCsv, customerLedgerCsv, customerLedgerRows, depositSlipCsv, docSource, docTotal, download, employeeCsv, fmtCell, fmtDate,
   companyInfoCsv, goodsReceiptListCsv, inventoryValuationCsv, invoiceBalance, invoiceRegisterCsv, invoiceTotal, itemCsv, itemValue, jobCostCsv,
   jobCostRows, jobCsv, journalCsv, maxDate, parseDemoBackup, partyCsv, payCheckCsv, paymentListCsv, payrollEarningsCsv, payrollTaxCsv,
-  periodCsv, phaseCsv, poListCsv, purchaseJournalCsv, quoteRegisterCsv, receiptListCsv, salesJournalCsv, salesOrderListCsv,
+  periodCsv, phaseCsv, poListCsv, purchaseJournalCsv, quoteRegisterCsv, receiptListCsv, reportEntries, salesJournalCsv, salesOrderListCsv,
   serialCsv, stockStatus, stockStatusCsv, timeTicketCsv, trialCsv, userCsv, vendorLedgerCsv, vendorLedgerRows,
 } from '../demo';
 import type { Account, AssemblyBuild, BankTxn, CostCode, DemoBackup, DemoCompany, DemoRole, DemoUser, DepositSlip, DocLine, Employee, FixedAsset, GoodsReceipt, Invoice, Item, JEntry, JLine, Job, JobPhase, LedgerRow, Party, PayCheck, PayrollTaxRow, Period, PurchaseOrder, Quote, Receipt, ReportDef, ReportPreset, SalesOrder, SalesPurchDocs, SerialEntry, StockAdjustment, TimeTicket, TrialRow, VendorBill, VendorPayment } from '../demo';
@@ -1052,7 +1052,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
 
   const accDesc = useMemo(() => new Map(ACCOUNTS.map(a => [a.id, a.desc])), []);
 
-  const filtered = useMemo(() => entries.filter(e =>
+  const filtered = useMemo(() => reportEntries(entries).filter(e =>
     e.date >= from && e.date <= to &&
     (!ref || (e.ref + e.memo).toLowerCase().includes(ref.toLowerCase())) &&
     (posted === 'all' || (posted === 'posted') === e.posted) &&
@@ -1108,7 +1108,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
     const td = lines.reduce((a, l) => a + l.debit, 0), tc = lines.reduce((a, l) => a + l.credit, 0);
     totalRow = summary ? ['TOTAL', '', td.toFixed(2), tc.toFixed(2)] : ['TOTAL', '', '', '', td.toFixed(2), tc.toFixed(2), ''];
     csv = journalCsv(filtered);
-    criteria = `Date range ${fmtDate(from)}–${fmtDate(to)}. Reference contains “${ref || '—'}”. ${posted === 'all' ? 'Posted and unposted.' : posted + '.'} ${account === 'ALL' ? 'All accounts.' : 'Account ' + account + '.'} Sort by ${sort}. ${summary ? 'Summary.' : 'Detail.'}`;
+    criteria = `Date range ${fmtDate(from)}–${fmtDate(to)}. Reference contains “${ref || '—'}”. ${posted === 'all' ? 'Posted and unposted.' : posted + '.'} ${account === 'ALL' ? 'All accounts.' : 'Account ' + account + '.'} Sort by ${sort}. ${summary ? 'Summary.' : 'Detail.'} Void rows excluded.`;
   } else if (kind === 'ledger') {
     headers = ['Date', 'Reference', 'Description', 'Debit', 'Credit'];
     const ids = (account === 'ALL' ? ACCOUNTS.map(a => a.id) : [account])
@@ -1126,9 +1126,10 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
       for (const l of ls) { sd += l.debit; sc += l.credit; out.push({ cells: [fmtDate(l.d), l.ref, l.desc, fmtCell(l.debit), fmtCell(l.credit)], numIdx: [3, 4], refText: l.ref, accountText: id }); n++; }
       out.push({ cells: [`Subtotal ${id}`, '', '', sd.toFixed(2), sc.toFixed(2)], numIdx: [3, 4] }); n++;
     }
+    rows = out;
     groupHeads = at;
     csv = journalCsv(filtered);
-    criteria = `Date range ${fmtDate(from)}–${fmtDate(to)}. ${account === 'ALL' ? 'All accounts.' : 'Account ' + account + '.'} ${posted === 'all' ? 'Posted and unposted.' : posted + '.'}`;
+    criteria = `Date range ${fmtDate(from)}–${fmtDate(to)}. ${account === 'ALL' ? 'All accounts.' : 'Account ' + account + '.'} ${posted === 'all' ? 'Posted and unposted.' : posted + '.'} Void rows excluded.`;
   } else if (kind === 'trial') {
     const b = bal(asOf);
     let list: TrialRow[] = ACCOUNTS.filter(a => zero || (b.get(a.id) ?? 0) !== 0)
@@ -1167,6 +1168,9 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
   } else if (kind === 'payroll-checks' || kind === 'payroll-earnings' || kind === 'payroll-tax') {
     const rq = ref.toLowerCase();
     const inRange = (d: string) => d >= from && d <= to;
+    // The register and these reports read one list, so a recorded check appears and a
+    // void applied on any screen shows here.
+    const checkSource = sessionValue<PayCheck[]>('payChecks', PAY_CHECKS);
     if (kind === 'payroll-tax') {
       let list = PAYROLL_TAX_ROWS.filter(t => inRange('2026-12-05') && (!rq || `${t.id} ${t.name} ${t.quarter}`.toLowerCase().includes(rq)));
       list = [...list].sort((a, b) => sort === 'ref' ? a.quarter.localeCompare(b.quarter) || a.id.localeCompare(b.id) : a.id.localeCompare(b.id) || a.quarter.localeCompare(b.quarter));
@@ -1177,16 +1181,16 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
       csv = payrollTaxCsv(list);
       criteria = `Synthetic stub liability. Flat demo amounts; no tax tables. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
     } else if (kind === 'payroll-earnings') {
-      let list = PAY_CHECKS.filter(c => !c.void && inRange(c.date) && (!rq || `${c.id} ${c.name} ${c.checkNo ?? ''}`.toLowerCase().includes(rq)));
+      let list = checkSource.filter(c => !c.void && inRange(c.date) && (!rq || `${c.id} ${c.name} ${c.checkNo ?? ''}`.toLowerCase().includes(rq)));
       list = [...list].sort((a, b) => sort === 'ref' ? (a.checkNo ?? '').localeCompare(b.checkNo ?? '') : a.date.localeCompare(b.date) || (a.checkNo ?? '').localeCompare(b.checkNo ?? ''));
       headers = ['Check Date', 'Pay Period End', 'Employee ID', 'Employee Name', 'Gross', 'Deductions', 'Net'];
       rows = list.map(c => ({ cells: [fmtDate(c.date), fmtDate(c.payEnd ?? c.date), c.id, c.name, c.gross.toFixed(2), (c.deductions ?? c.gross - c.net).toFixed(2), c.net.toFixed(2)], numIdx: [4, 5, 6] }));
       const tg = list.reduce((a, c) => a + c.gross, 0), td = list.reduce((a, c) => a + (c.deductions ?? c.gross - c.net), 0), tn = list.reduce((a, c) => a + c.net, 0);
       totalRow = ['TOTAL', '', '', '', tg.toFixed(2), td.toFixed(2), tn.toFixed(2)];
       csv = payrollEarningsCsv(list);
-      criteria = `Synthetic earnings stubs. Voids excluded; session paychecks are not reflected here. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
+      criteria = `Paychecks recorded this session, voids excluded. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
     } else {
-      let list = PAY_CHECKS.filter(c => inRange(c.date) && (!rq || `${c.id} ${c.name} ${c.checkNo ?? ''}`.toLowerCase().includes(rq)));
+      let list = checkSource.filter(c => inRange(c.date) && (!rq || `${c.id} ${c.name} ${c.checkNo ?? ''}`.toLowerCase().includes(rq)));
       list = [...list].sort((a, b) => sort === 'ref' ? (a.checkNo ?? '').localeCompare(b.checkNo ?? '') : a.date.localeCompare(b.date) || (a.checkNo ?? '').localeCompare(b.checkNo ?? ''));
       headers = ['Check Date', 'Check No', 'Employee ID', 'Employee Name', 'Gross', 'Deductions', 'Net', 'Status'];
       rows = list.map(c => ({ cells: [fmtDate(c.date), c.checkNo ?? '—', c.id, c.name, c.gross.toFixed(2), (c.deductions ?? c.gross - c.net).toFixed(2), c.net.toFixed(2), c.void ? 'Void' : 'Outstanding'], numIdx: [4, 5, 6] }));
@@ -1194,7 +1198,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
       const tg = live.reduce((a, c) => a + c.gross, 0), tn = live.reduce((a, c) => a + c.net, 0);
       totalRow = ['TOTAL (voids excluded)', '', '', '', tg.toFixed(2), '', tn.toFixed(2), ''];
       csv = payCheckCsv(list);
-      criteria = `Synthetic payroll stubs. Session void flags are reflected; session paychecks are not reflected here. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
+      criteria = `Paychecks recorded this session, including voids. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
     }
   } else if (kind === 'sales-tax') {
     const collected = new Map<string, number>();

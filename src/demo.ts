@@ -1373,6 +1373,10 @@ export function documentEntryFor(entries: JEntry[], ref: string): JEntry | undef
 /* Check numbers compare without leading zeros: 0505 and 505 are one check. */
 export const normCheckNo = (no?: string) => (no ?? '').trim().replace(/^0+(?=\d)/, '');
 
+/** Journal rows a report may list or total. The journal screen keeps a void row for
+    audit and marks it (void); a report must not count it, because balances do not. */
+export const reportEntries = (entries: JEntry[]): JEntry[] => entries.filter(e => !e.void);
+
 /* Voiding a recorded check takes effect on its void date. The check's own journal
    row (key pay-<no>) is never edited, and neither is the check's stored lines. The
    void is a separate reversal row (key void-<no>) dated on the void date, so every

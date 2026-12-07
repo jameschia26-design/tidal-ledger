@@ -266,3 +266,46 @@ func TestMergeKeepsVoidReversalOnce(t *testing.T) {
 		t.Fatalf("entries = %+v", existing.Entries)
 	}
 }
+
+// Card 246 audit: a saved company carries the void state only in its document, so a
+// document round trip must keep both the check's flag and the reversal row's own void
+// flag. A restored document that lost either one would resurrect a voided check or
+// void one twice.
+func TestSavedDocRoundTripKeepsVoidFlags(t *testing.T) {
+	check := PayCheck{CheckNo: "505", Date: "2026-12-05", ID: "E001", Name: "A", Gross: 900, Net: 719.5, Cash: "1000", Void: true}
+	pay := Entry{Key: "pay-505", Date: "2026-12-05", Ref: "PAY-505", Posted: true, Lines: []Line{line("7000", 900, 0), line("1000", 0, 719.5)}}
+	rev := Entry{Key: "void-505", Date: "2026-12-10", Ref: "VOID-505", Posted: true, Lines: []Line{line("7000", 0, 900), line("1000", 719.5, 0)}}
+
+	for _, state := range []struct {
+		name      string
+		checkVoid bool
+		revVoid   bool
+	}{
+		{"voided", true, false},
+		{"unvoided", false, true},
+	} {
+		var doc Doc
+		check.Void, rev.Void = state.checkVoid, state.revVoid
+		applyRecords(&doc, RecordsDoc{Entries: &[]Entry{pay, rev}, PayChecks: &[]PayCheck{check}})
+		raw, err := json.Marshal(doc)
+		if err != nil {
+			t.Fatalf("%s: marshal: %v", state.name, err)
+		}
+		var back Doc
+		if err := json.Unmarshal(raw, &back); err != nil {
+			t.Fatalf("%s: unmarshal: %v", state.name, err)
+		}
+		if len(back.Entries) != 2 || len(back.PayChecks) != 1 {
+			t.Fatalf("%s: rows lost: %+v", state.name, back)
+		}
+		if back.Entries[0].Key != "pay-505" || back.Entries[1].Key != "void-505" || back.Entries[1].Date != "2026-12-10" {
+			t.Fatalf("%s: reversal not restored: %+v", state.name, back.Entries)
+		}
+		if back.Entries[0].Void || back.Entries[1].Void != state.revVoid {
+			t.Fatalf("%s: void flags changed: %+v", state.name, back.Entries)
+		}
+		if back.PayChecks[0].CheckNo != "505" || back.PayChecks[0].Void != state.checkVoid {
+			t.Fatalf("%s: check not restored: %+v", state.name, back.PayChecks)
+		}
+	}
+}
