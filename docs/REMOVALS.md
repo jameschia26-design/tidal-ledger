@@ -36,7 +36,7 @@ Captured reference screens and the shipped state are recorded separately in
 | 262 | Attachments/Attach, Events/Event, activity-log Log, Letters, Note, Layout, Recur buttons; Tasks ▸ Write Letters submenu; Budgets File ▸ Add Attachments; inert e-mail/web glyphs beside record address fields | All module toolbars and menus | e916e9f, c0dc0a1, d8dccc2, 9991bfb |
 | 254 | Proposals menu entries (Lists and Tasks), Proposal form type, Proposal inventory/PO-filter labels; parent/submenu and report group renamed to Quotes & Sales Orders / Sales Orders and Quotes | Tasks and Lists menus, Forms tab | eb1b171 |
 | 256 | Collection Manager, Payment Manager, Financial Manager and Business Analytics hidden until after parity; Cash Flow Manager stays available | Analysis menu | eb1b171 |
-| 257 | Internal Accounting Review, Daily Register and Report Styles hidden until built; Report Groups remains | Reports & Forms menu | eb1b171 |
+| 257 | Internal Accounting Review, Daily Register and Report Styles hidden until built; Report Groups remains. Company home rows (disabled View, misleading Print) and the Account List / General Journal List placement shortcuts removed too | Reports & Forms menu, Company home, Account List, General Journal List | eb1b171, 2ec6161 |
 
 Verified: full check chain green (`python3 -m unittest discover -s tests`,
 `node --test tests/auth-client.mjs tests/auth-preview.mjs

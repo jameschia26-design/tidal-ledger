@@ -238,7 +238,7 @@ function MaintainChart({ accounts, entries, initial, canDelete, onSave, onDelete
 }
 
 const ACCOUNT_SEARCH_FIELDS = ['Account ID', 'Description', 'Type'];
-const ACCOUNT_TASKS = ['View all general journal entries', 'Open General Journal', 'Reconcile account', 'Open Account Register', 'Open Internal Accounting Review'];
+const ACCOUNT_TASKS = ['View all general journal entries', 'Open General Journal', 'Reconcile account', 'Open Account Register'];
 const ACCOUNT_REPORTS = ['Account Reconciliation', 'Account Register', 'Account Variance', 'Chart of Accounts', 'General Journal', 'General Ledger'];
 
 export function ChartList({ entries, onClose }: { entries: JEntry[]; onClose?: () => void }) {
@@ -422,7 +422,7 @@ function periodOf(iso: string) {
 const entryAmount = (e: JEntry) => e.lines.reduce((a, l) => a + l.debit, 0);
 const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-const JOURNAL_TASKS = ['View all accounts', 'Open Account Register', 'Open Internal Accounting Review'];
+const JOURNAL_TASKS = ['View all accounts', 'Open Account Register'];
 const JOURNAL_REPORTS = ['<Standard> Balance Sheet', 'Chart of Accounts', 'General Journal', 'General Ledger', 'General Ledger Trial Balance', '<Standard> Income Statement'];
 
 function JournalList({ entries, onNew, onOpen, onClose, initialRef }: {
