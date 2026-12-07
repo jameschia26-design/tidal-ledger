@@ -236,10 +236,11 @@ export function useCompanySession(entries: JEntry[]): CompanySession & { updateC
   };
 }
 
-export function CompanyWorkspace({ session, entries, onRestore, onOpenReport, initialTab, savedId, binding, onInfoSaved }: {
+export function CompanyWorkspace({ session, entries, onRestore, onOpenReport, initialTab, savedId, binding, onInfoSaved, memberships }: {
   onOpenReport?: (name: string) => void; initialTab?: string; entries?: JEntry[]; onRestore?: (b: DemoBackup) => void;
   // The saved company the workspace is editing, when this company came from the server.
   savedId?: string | null; binding?: string; onInfoSaved?: (info: CompanyInfo) => void;
+  memberships?: { tenant: string; role: string }[];
   session?: CompanySession & { updateCompany: (c: DemoCompany) => void; periodsApi: { list: Period[]; setCurrent: (n: number) => void; setStatus: (n: number, s: string) => void; toggle: (n: number) => void }; usersApi: { list: DemoUser[]; setRole: (id: string, r: DemoRole) => void } };
 }) {
   // Menu entries can open a specific Company view (Maintain ▸ Company Information, Tasks ▸ System).
@@ -286,7 +287,7 @@ export function CompanyWorkspace({ session, entries, onRestore, onOpenReport, in
           {tab === 'Company Information' && <CompanyGeneral company={s.company} onSave={s.updateCompany} onClose={() => setTab(null)}
             savedId={savedId} binding={binding} onInfoSaved={onInfoSaved} />}
           {tab === 'Accounting Periods' && <CompanyPeriods api={s.periodsApi} />}
-          {tab === 'Users & Roles' && <CompanyUsers api={s.usersApi} />}
+          {tab === 'Users & Roles' && <CompanyUsers api={s.usersApi} memberships={memberships} />}
           {tab === 'Back Up / Restore' && <BackupPane company={s.company} periods={s.periods} users={s.users} entries={es} onRestore={restore} />}
           {tab === 'Year-End Wizard' && <YearEndStub />}
           {tab === 'Purge Wizard' && <PurgeStub />}
@@ -345,6 +346,7 @@ function CField({ label, nowrap, children }: { label: string; nowrap?: boolean; 
 export function CompanyGeneral({ company, onSave, onClose, savedId, binding, onInfoSaved }: {
   company: DemoCompany; onSave: (c: DemoCompany) => void; onClose?: () => void;
   savedId?: string | null; binding?: string; onInfoSaved?: (info: CompanyInfo) => void;
+  memberships?: { tenant: string; role: string }[];
 }) {
   const start = companyForm(company);
   const [form, setForm] = useState<CompanyInfoForm>(start);
@@ -527,12 +529,25 @@ const ROLE_RIGHTS: Record<DemoRole, string> = {
   Viewer: 'View Only — reports and lists, no entries',
 };
 
-export function CompanyUsers({ api }: { api: { list: DemoUser[]; setRole: (id: string, r: DemoRole) => void } }) {
+export function CompanyUsers({ api, memberships }: { api: { list: DemoUser[]; setRole: (id: string, r: DemoRole) => void }; memberships?: { tenant: string; role: string }[] }) {
   const [find, setFind] = useState('');
+  if (memberships !== undefined) return (
+    <div className="entry-card">
+      <p><strong>Workspace roles.</strong> The server stores exactly two roles: <strong>admin</strong> and <strong>member</strong>. Admin can invite and revoke; member can work in the workspace but cannot change access.</p>
+      <table className="grid">
+        <thead><tr><th scope="col">Workspace</th><th scope="col">Your role</th></tr></thead>
+        <tbody>
+          {memberships.map(m => <tr key={m.tenant}><td>{m.tenant}</td><td>{m.role}</td></tr>)}
+          {memberships.length === 0 && <tr><td colSpan={2}>No workspace membership yet. Accept an invitation in Settings.</td></tr>}
+        </tbody>
+      </table>
+      <p className="muted">The server does not expose a company-wide member list yet, so this shows your own memberships rather than inventing other users. Invitations are created and accepted in Settings; a person gets no access until they accept.</p>
+    </div>
+  );
   const shown = api.list.filter(u => !find || `${u.id} ${u.name} ${u.role}`.toLowerCase().includes(find.toLowerCase()));
   return (
     <div className="entry-card">
-      <p><strong>Set Up Security.</strong> One user must always be an administrator with full rights. Fig Tree gives a user several reusable roles, each with rights and an access level. This preview keeps one role per user, no passwords, no audit trail and no real access control.</p>
+      <p><strong>Sample company users.</strong> This sample workspace has no signed-in account, so it keeps three illustrative users. Its Admin/Accountant/Viewer names are sample-only; a saved company uses the server's real admin/member roles.</p>
       <div className="rtoolbar">
         <FindBox find={find} onFind={setFind} />
         <span className="spacer" />
@@ -556,7 +571,7 @@ export function CompanyUsers({ api }: { api: { list: DemoUser[]; setRole: (id: s
           {shown.length === 0 && <tr><td colSpan={4}>{api.list.length === 0 ? 'No users in this session.' : 'No users match. Clear the Find box.'}</td></tr>}
         </tbody>
       </table>
-      <h2 className="h2">User Roles</h2>
+      <h2 className="h2">Sample roles</h2>
       <table className="grid">
         <thead><tr><th scope="col">Role</th><th scope="col">Access level</th><th scope="col">Notes</th></tr></thead>
         <tbody>
@@ -565,7 +580,7 @@ export function CompanyUsers({ api }: { api: { list: DemoUser[]; setRole: (id: s
           ))}
         </tbody>
       </table>
-      <p className="muted">Role changes stay on this screen only. Fig Tree access levels are No Access, View Only, Add, Edit and Full Access, combined per role; this three-role mapping is illustrative.</p>
+      <p className="muted">These sample role changes stay on this screen only. The real server has admin and member only.</p>
     </div>
   );
 }

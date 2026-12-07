@@ -1,8 +1,9 @@
 import { useState } from 'react';
+import type { SessionUser } from './auth';
 import * as auth from './auth';
 import { BrandMark, Wordmark } from './ui/common';
 
-export default function SignIn({ onEnter, onDemo, onRecheck, onOperation, message: externalMessage }: { onEnter: (user: { email: string; sessionBinding: string }) => void; onDemo: () => void; onRecheck: () => void; onOperation: (active: boolean) => void; message: string }) {
+export default function SignIn({ onEnter, onDemo, onRecheck, onOperation, message: externalMessage }: { onEnter: (user: SessionUser) => void; onDemo: () => void; onRecheck: () => void; onOperation: (active: boolean) => void; message: string }) {
   const [step, setStep] = useState<'password' | 'code'>('password');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);

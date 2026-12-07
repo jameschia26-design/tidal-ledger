@@ -57,11 +57,19 @@ export function apiPut<T>(path: string, body: object, binding: string): Promise<
   return post(path, body, { 'X-Session-Binding': binding }, 'PUT') as Promise<T>;
 }
 
-export async function session(): Promise<{ email: string; sessionBinding: string } | null> {
+export type Membership = { tenant: string; role: string };
+export type SessionUser = { email: string; sessionBinding: string; memberships: Membership[] };
+
+export async function session(): Promise<SessionUser | null> {
   try {
     const result = await request('me');
     if (typeof result.email !== 'string' || !result.email || typeof result.session_binding !== 'string' || !result.session_binding) throw new AuthError('Unexpected authentication response. Please try again.');
-    return { email: result.email, sessionBinding: result.session_binding };
+    const memberships: Membership[] = [];
+    if (Array.isArray(result.memberships)) for (const row of result.memberships) {
+      const m = row as { tenant?: unknown; role?: unknown };
+      if (typeof m?.tenant === 'string' && m.tenant && typeof m.role === 'string' && m.role) memberships.push({ tenant: m.tenant, role: m.role });
+    }
+    return { email: result.email, sessionBinding: result.session_binding, memberships };
   } catch (err) {
     if (err instanceof AuthError && err.status === 401) return null;
     throw err;
@@ -111,6 +119,18 @@ export async function pendingInvitations(): Promise<PendingInvitation[]> {
     if (typeof item?.id !== 'string' || !item.id) throw new AuthError('Unexpected authentication response. Please try again.');
     return { id: item.id, role: typeof item.role === 'string' ? item.role : '' };
   });
+}
+
+export async function inviteMember(tenant: string, email: string, role: 'admin' | 'member', sessionBinding: string) {
+  if (!sessionBinding) throw new AuthError('Session could not be confirmed. Please recheck it.');
+  const result = await serialized(() => post(`/tenants/${encodeURIComponent(tenant)}/invitations`, { email, role }, { 'X-Session-Binding': sessionBinding }));
+  if (typeof result.id !== 'string' || !result.id) throw new AuthError('Unexpected authentication response. Please try again.');
+  return result.id as string;
+}
+
+export async function revokeInvitation(tenant: string, id: string, sessionBinding: string) {
+  if (!sessionBinding) throw new AuthError('Session could not be confirmed. Please recheck it.');
+  await serialized(() => post(`/tenants/${encodeURIComponent(tenant)}/invitations/${encodeURIComponent(id)}/revoke`, undefined, { 'X-Session-Binding': sessionBinding }));
 }
 
 export async function acceptInvitation(id: string, sessionBinding: string) {
