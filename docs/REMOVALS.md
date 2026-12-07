@@ -37,7 +37,7 @@ Captured reference screens and the shipped state are recorded separately in
 | 254 | Proposals menu entries (Lists and Tasks), Proposal form type, Proposal inventory/PO-filter labels; parent/submenu and report group renamed to Quotes & Sales Orders / Sales Orders and Quotes | Tasks and Lists menus, Forms tab | eb1b171 |
 | 256 | Collection Manager, Payment Manager, Financial Manager and Business Analytics hidden until after parity; Cash Flow Manager stays available | Analysis menu, Company home | eb1b171, cd5df54 |
 | 249 | Options ▸ Default Information duplicate submenu; Default Information now has one home under Maintain, where every child opens a saved window | Options and Maintain menus | 9a7581d |
-| 253 | Maintain ▸ Users ▸ Change My Password and its stale emailed-code hint; Settings is now the one security home | Maintain menu, Settings | pending |
+| 253 | Maintain ▸ Users ▸ Change My Password and its stale emailed-code hint; Settings is now the one security home | Maintain menu, Settings | c2da9ca |
 | 257 | Internal Accounting Review, Daily Register and Report Styles hidden until built; Report Groups remains. Company home rows (disabled View, misleading Print) and the Account List / General Journal List placement shortcuts removed too | Reports & Forms menu, Company home, Account List, General Journal List | eb1b171, 04c1b24 |
 
 Verified: full check chain green (`python3 -m unittest discover -s tests`,
