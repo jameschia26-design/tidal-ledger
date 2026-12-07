@@ -692,8 +692,12 @@ func merge(existing *Doc, incoming Doc) MergeStats {
 	// Pay checks are identified by their number; a blank number falls back to
 	// the date, employee and amounts so a re-import cannot duplicate a check.
 	checkKey := func(c PayCheck) string {
-		if key := strings.ToUpper(strings.TrimSpace(c.CheckNo)); key != "" {
+		// 0505 and 505 are one number: leading zeros do not make a second check.
+		if key := strings.TrimLeft(strings.ToUpper(strings.TrimSpace(c.CheckNo)), "0"); key != "" {
 			return key
+		}
+		if strings.TrimSpace(c.CheckNo) != "" {
+			return "0"
 		}
 		return c.Date + "|" + c.ID + "|" + strconv.FormatFloat(c.Gross, 'f', -1, 64) + "|" + strconv.FormatFloat(c.Net, 'f', -1, 64)
 	}

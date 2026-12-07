@@ -5,8 +5,8 @@ import Inspector from './Inspector';
 import SignIn from './SignIn';
 import * as auth from './auth';
 import { sessionChecks } from './session-check';
-import { ACCOUNTS, EMPLOYEES, PERIODS, REPORT_GROUPS, SALES_TAXES, SEEDED, TAX_AGENCIES, applySeed, balances, createBlankCompany, documentEntry, restoreSyntheticCompany, seedEntries, setCompanyInfo } from './demo';
-import type { JEntry, JLine, LocalSeed, PostResult, ReportDef, ReportPreset } from './demo';
+import { ACCOUNTS, EMPLOYEES, PERIODS, REPORT_GROUPS, SALES_TAXES, SEEDED, TAX_AGENCIES, applyPayVoid, applySeed, balances, createBlankCompany, documentEntry, migrateLegacyPayVoids, restoreSyntheticCompany, seedEntries, setCompanyInfo } from './demo';
+import type { JEntry, JLine, LocalSeed, PayCheck, PostResult, ReportDef, ReportPreset } from './demo';
 import {
   AboutPanel, ChartList, CompanyWorkspace, CustomerDefaultsDialog, CustomerWorkspace, EmployeeWorkspace,
   ItemWorkspace, JobWorkspace, JournalScreen, ModuleHome, OpenDialog, PurchaseWorkspace,
@@ -263,10 +263,11 @@ function App() {
     }
     // applySeed resets the live company record; restore what this document carries.
     setCompanyInfo({ name: doc.company, address: doc.companyInfo?.address ?? '', phone: doc.companyInfo?.phone ?? '', details: doc.companyInfo });
-    setEntries(doc.entries.map((e, i) => ({
+    const loaded = doc.entries.map((e, i) => ({
       id: i + 1, key: e.key, date: e.date, ref: e.ref ?? '', memo: e.memo ?? '', posted: e.posted !== false, void: e.void,
       lines: e.lines.map(l => ({ account: l.account, desc: l.desc, debit: l.debit ?? 0, credit: l.credit ?? 0 })),
-    })));
+    }));
+    setEntries(migrateLegacyPayVoids(loaded, doc.payChecks ?? []));
     const imported = doc.accounts.length + doc.customers.length + doc.vendors.length + doc.entries.length > 0;
     setSeed(imported ? { company: doc.company, balances: doc.balances ?? 'none',
       employees: doc.employees.length > 0, items: doc.items.length > 0, entries: doc.entries.length } : null);
@@ -619,13 +620,13 @@ function App() {
 
   function addEntry(d: { id?: number; key?: string; date: string; ref: string; memo: string; posted: boolean; lines: JLine[] }) {
     setEntries(es => {
+      // A pay-check row and its void reversal are written by Payroll only. Editing
+      // them here would change a check's posting after the fact, so the edit is refused.
+      if (d.id && es.some(e => e.id === d.id && (e.key?.startsWith('pay-') || e.key?.startsWith('void-')))) return es;
       if (d.id) return es.map(e => (e.id === d.id ? { ...e, ...d, id: e.id } : e));
-      // A payroll check posts once. Re-recording the same check replaces its row
-      // instead of adding a second PAY- entry for the same number.
-      if (d.key?.startsWith('pay-')) {
-        const hit = es.find(e => e.key === d.key);
-        if (hit) return es.map(e => (e.id === hit.id ? { ...d, id: hit.id } : e));
-      }
+      // A payroll check posts once. A second entry for the same check number is refused
+      // here, not overwritten: the first row keeps its lines and date.
+      if (d.key?.startsWith('pay-') && es.some(e => e.key === d.key)) return es;
       return [...es, { ...d, id: es.reduce((n, e) => Math.max(n, e.id), 0) + 1 }];
     });
   }
@@ -642,10 +643,14 @@ function App() {
     // balance the void removed.
     setEntries(es => es.map(e => (e.id === id && !e.void ? { ...e, posted: !e.posted } : e)));
   }
-  // Voiding a pay check also flags its journal row: no reversing copy is added,
-  // and balances leave the row out while the journal still shows it as void.
-  function setPayVoid(checkNo: string, voided: boolean) {
-    setEntries(es => es.map(e => (e.key === `pay-${checkNo}` ? { ...e, void: voided, posted: !voided } : e)));
+  // A void (or unvoid) of a recorded check takes effect on the date the user enters.
+  // The check's own journal row is left as posted; the void is a reversal dated then.
+  // Returns the updated check, or the reason nothing changed, so the screen can say so.
+  function voidPayCheck(check: PayCheck, voided: boolean, date: string): { check: PayCheck } | { reason: string } {
+    const out = applyPayVoid(entriesRef.current, check, voided, date, PERIODS, ACCOUNTS);
+    if ('reason' in out) return out;
+    setEntries(out.entries);
+    return { check: out.check };
   }
 
   function openSelector(group: string, report: string): View {
@@ -750,7 +755,7 @@ function App() {
     }
     if (view.name === 'items') return <ItemWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
     if (view.name === 'jobs') return <JobWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
-    if (view.name === 'payroll') return <EmployeeWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onReports={r => go(openSelector('Payroll', r ?? ''))} onJournal={addEntry} onVoidCheck={setPayVoid} />;
+    if (view.name === 'payroll') return <EmployeeWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onReports={r => go(openSelector('Payroll', r ?? ''))} onJournal={addEntry} onVoidCheck={voidPayCheck} />;
     if (view.name === 'banking') return <ReconcileWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onReceiveMoney={() => go({ name: 'sales', tab: 'Receive Money' })} />;
     if (view.name === 'company') return <CompanyWorkspace key={`${view.tab ?? 'default'}-${seedVersion}`} initialTab={view.tab} savedId={companyId} binding={binding} onInfoSaved={applyCompanyInfo} memberships={typeof identity === 'object' ? identity.memberships : undefined} />;
     if (view.name === 'customer-defaults') return <CustomerDefaultsDialog />;
@@ -768,7 +773,7 @@ function App() {
     if (view.name === 'budgets') return <BudgetsWindow onClose={() => go({ name: 'business' })} onReports={() => go(openSelector('General Ledger', 'Budget'))} />;
     if (view.name === 'sales-taxes') return <SalesTaxWizard initialAction={view.action} onClose={() => go({ name: 'business' })} />;
     if (view.name === 'finance-charge') return <FinanceChargeDialog onClose={() => go({ name: 'customers' })} />;
-    if (view.name === 'void-checks') return <VoidExistingChecks onClose={() => go({ name: 'banking', tab: 'Account Register' })} onVoidCheck={setPayVoid} />;
+    if (view.name === 'void-checks') return <VoidExistingChecks onClose={() => go({ name: 'banking', tab: 'Account Register' })} onVoidCheck={voidPayCheck} />;
     if (view.name === 'timesheet') return <WeeklyTimesheetWindow onClose={() => go({ name: 'business' })} />;
     if (view.name === 'po-filter') return <SelectForPurchaseOrders onClose={() => go({ name: 'purchases', tab: 'Receive Inventory' })} />;
     if (view.name === 'cash-flow') return <CashFlowManager onClose={() => go({ name: 'business' })} onReports={() => go(openSelector('Financial Statements', '<Standard> Cash Flow'))} />;

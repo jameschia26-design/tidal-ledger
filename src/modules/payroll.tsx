@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ACCOUNTS, EMPLOYEES, PAY_CHECKS, PAYROLL_TAXES, SEEDED, documentEntry, download, employeeCsv, fmtDate, isSalesRep, payCheckCsv, repUsage, setEmployeeRecords } from '../demo';
+import { ACCOUNTS, EMPLOYEES, PAY_CHECKS, PAYROLL_TAXES, SEEDED, documentEntry, download, employeeCsv, fmtDate, isSalesRep, normCheckNo, payCheckCsv, repUsage, setEmployeeRecords } from '../demo';
 import type { Employee, JEntry, PayCheck, PayrollTax } from '../demo';
 import { useSessionState } from '../session';
 import { calculateCPF, calculateSDL, calculateSHG } from '../payroll-sg';
@@ -18,7 +18,7 @@ type TaxLine = { id: string; name: string; employee: number; employer: number; l
 
 type PayPane = 'home' | 'Employees' | 'Sales Reps' | 'Pay Employees' | 'Check Register' | 'Payroll Setup';
 
-export function EmployeeWorkspace({ initialTab, onReports, onJournal, onVoidCheck }: { initialTab?: string; onReports?: (report?: string) => void; onJournal?: (entry: Omit<JEntry, 'id'>) => void; onVoidCheck?: (checkNo: string, voided: boolean) => void } = {}) {
+export function EmployeeWorkspace({ initialTab, onReports, onJournal, onVoidCheck }: { initialTab?: string; onReports?: (report?: string) => void; onJournal?: (entry: Omit<JEntry, 'id'>) => void; onVoidCheck?: (check: PayCheck, voided: boolean, date: string) => { check: PayCheck } | { reason: string } } = {}) {
   const [pane, setPane] = useState<PayPane>((initialTab as PayPane) ?? 'home');
   const [employees, setEmployees] = useState<Employee[]>(EMPLOYEES);
   const [sel, setSel] = useState((initialTab === 'Sales Reps' ? EMPLOYEES.filter(isSalesRep)[0] : EMPLOYEES[0])?.id ?? '');
@@ -31,13 +31,15 @@ export function EmployeeWorkspace({ initialTab, onReports, onJournal, onVoidChec
     setSel(p.id);
   }
   function addCheck(c: PayCheck) { setChecks(cs => [...cs, c]); }
-  function toggleVoid(i: number) {
+  // The void date is the day the void takes effect. The check and its original journal
+  // row stay as they were; the void is a reversal dated on that day.
+  function toggleVoid(i: number, date: string): string {
     const c = checks[i];
-    if (!c) return;
-    const voided = !c.void;
-    setChecks(cs => cs.map((x, j) => (j === i ? { ...x, void: voided } : x)));
-    // Flag the journal row too, so the ledger stops counting a voided check.
-    if (c.checkNo) onVoidCheck?.(c.checkNo, voided);
+    if (!c) return 'That check is no longer in the register.';
+    const out = onVoidCheck ? onVoidCheck(c, !c.void, date) : { check: { ...c, void: !c.void } };
+    if ('reason' in out) return out.reason;
+    setChecks(cs => cs.map((x, j) => (j === i ? out.check : x)));
+    return '';
   }
   // Task map mirrors the reference module home (p-02-employees-payroll-home.png).
   // A tile with no `go` is a real control the preview cannot honour: disabled, with the reason in its title.
@@ -567,9 +569,16 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
   );
 }
 
-export function CheckRegister({ checks, onToggleVoid }: { checks: PayCheck[]; onToggleVoid: (i: number) => void }) {
+export function CheckRegister({ checks, onToggleVoid }: { checks: PayCheck[]; onToggleVoid: (i: number, date: string) => string }) {
   const [find, setFind] = useState('');
   const [pending, setPending] = useState<number | null>(null);
+  const [voidDate, setVoidDate] = useState('2026-12-05');
+  const [voidMsg, setVoidMsg] = useState('');
+  const doVoid = (i: number) => {
+    const msg = onToggleVoid(i, voidDate);
+    setVoidMsg(msg);
+    setPending(null);
+  };
   const shown = checks.map((c, i) => ({ c, i })).filter(({ c }) => !find || `${c.checkNo ?? ''} ${c.id} ${c.name}`.toLowerCase().includes(find.toLowerCase()));
   const live = checks.filter(c => !c.void);
   const tg = live.reduce((a, c) => a + c.gross, 0), tn = live.reduce((a, c) => a + c.net, 0);
@@ -590,8 +599,8 @@ export function CheckRegister({ checks, onToggleVoid }: { checks: PayCheck[]; on
               <td className="num">{c.gross.toFixed(2)}</td><td className="num">{(c.deductions ?? c.gross - c.net).toFixed(2)}</td><td className="num">{c.net.toFixed(2)}</td>
               <td>{c.void ? 'Void' : 'Outstanding'}</td>
               <td>{pending === i
-                ? <><span className="muted">Void {c.checkNo ?? 'check'}? </span><button className="btn sm" autoFocus onClick={() => setPending(null)}>Keep</button> <button className="btn sm" onClick={() => { onToggleVoid(i); setPending(null); }}>Void</button></>
-                : <button className="btn sm" onClick={() => (c.void ? onToggleVoid(i) : setPending(i))} aria-label={`${c.void ? 'Unvoid' : 'Void'} check ${c.checkNo ?? i}`}>{c.void ? 'Unvoid' : 'Void'}</button>}</td>
+                ? <><span className="muted">Void {c.checkNo ?? 'check'} as of {fmtDate(voidDate)}? </span><button className="btn sm" autoFocus onClick={() => setPending(null)}>Keep</button> <button className="btn sm" onClick={() => doVoid(i)}>Void</button></>
+                : <button className="btn sm" onClick={() => (c.void ? doVoid(i) : setPending(i))} aria-label={`${c.void ? 'Unvoid' : 'Void'} check ${c.checkNo ?? i}`}>{c.void ? 'Unvoid' : 'Void'}</button>}</td>
             </tr>
           ))}
           {shown.length === 0 && <tr><td colSpan={8}>{checks.length === 0 ? 'No checks recorded yet this session. Record one on Pay Employees.' : 'No checks match. Clear the Find box.'}</td></tr>}
@@ -600,7 +609,11 @@ export function CheckRegister({ checks, onToggleVoid }: { checks: PayCheck[]; on
           <tr className="total-row"><td colSpan={3}>Totals — voids excluded ({live.length} live, {checks.length - live.length} void)</td><td className="num">{tg.toFixed(2)}</td><td className="num">{td.toFixed(2)}</td><td className="num">{tn.toFixed(2)}</td><td colSpan={2} /></tr>
         </tfoot>
       </table>
-      <p className="muted" aria-live="polite">Void keeps the check listed and out of the totals, as the reference does; voiding posts no reversing entry and no negative copy is created. This session only.</p>
+      <div className="rtoolbar">
+        <label className="fld"><span>Void date</span><input type="date" value={voidDate} min="2026-01-01" max="2026-12-31" onChange={e => setVoidDate(e.target.value)} aria-label="Void date" /></label>
+      </div>
+      {voidMsg && <div className="alert" role="alert">{voidMsg}</div>}
+      <p className="muted" aria-live="polite">Void keeps the check listed and out of the totals. It posts a reversal dated on the void date, so balances before that date are unchanged. The check itself is not edited. This session only.</p>
     </div>
   );
 }
@@ -657,7 +670,7 @@ export function PayEntry({ checks, onAdd, onPost }: { checks: PayCheck[]; onAdd:
       if (!(Number(r.amount) >= 0)) er.push(`Deduction row ${i + 1}: amount must be zero or more.`);
     });
     if (manualNo !== '' && !/^\d{1,10}$/.test(manualNo)) er.push('Manual check number must be digits only.');
-    else if (manualNo !== '' && checks.some(c => c.checkNo === manualNo)) er.push(`Check ${manualNo} is already in the register. The reference marks a reused number Duplicate; this preview refuses it.`);
+    else if (manualNo !== '' && checks.some(c => normCheckNo(c.checkNo) === normCheckNo(manualNo))) er.push(`Check ${manualNo} is already in the register. The reference marks a reused number Duplicate; this preview refuses it.`);
     if (gross <= 0) er.push('Gross pay must be more than zero.');
     if (net < 0) er.push('Net pay cannot be negative.');
     setErrs(er);
@@ -668,6 +681,13 @@ export function PayEntry({ checks, onAdd, onPost }: { checks: PayCheck[]; onAdd:
   }
   function record() {
     if (!preview) return;
+    // Re-check at record time: the preview may have been taken before another check
+    // with the same number was recorded.
+    if (checks.some(c => normCheckNo(c.checkNo) === normCheckNo(preview.checkNo))) {
+      setErrs([`Check ${preview.checkNo} is already in the register, so nothing was recorded. Edit the check number and preview again.`]);
+      setPreview(null);
+      return;
+    }
     if (onPost) {
       const out = documentEntry('payroll', preview, preview.cash);
       if ('reason' in out) { setErrs([out.reason]); return; }

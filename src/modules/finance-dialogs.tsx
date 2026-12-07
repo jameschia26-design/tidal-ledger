@@ -116,10 +116,11 @@ export function FinanceChargeDialog({ onClose }: { onClose?: () => void } = {}) 
   );
 }
 
-export function VoidExistingChecks({ onClose, onVoidCheck }: { onClose?: () => void; onVoidCheck?: (checkNo: string, voided: boolean) => void } = {}) {
+export function VoidExistingChecks({ onClose, onVoidCheck }: { onClose?: () => void; onVoidCheck?: (check: PayCheck, voided: boolean, date: string) => { check: PayCheck } | { reason: string } } = {}) {
   const [closed, setClosed] = useState(false);
   const [account, setAccount] = useState('');
   const [date, setDate] = useState('2026-12-05');
+  const [error, setError] = useState('');
   // The same recorded checks the Payroll register keeps, so a check recorded
   // there can be voided here and stays void on both screens.
   const [checks, setChecks] = useSessionState<PayCheck[]>('payChecks', PAY_CHECKS);
@@ -127,8 +128,10 @@ export function VoidExistingChecks({ onClose, onVoidCheck }: { onClose?: () => v
   const pick = selected !== null ? checks[selected] : undefined;
   const voidCheck = () => {
     if (selected === null || !pick || pick.void) return;
-    setChecks(cs => cs.map((c, i) => (i === selected ? { ...c, void: true } : c)));
-    if (pick.checkNo) onVoidCheck?.(pick.checkNo, true);
+    const out = onVoidCheck ? onVoidCheck(pick, true, date) : { check: { ...pick, void: true } };
+    if ('reason' in out) { setError(out.reason); return; }
+    setError('');
+    setChecks(cs => cs.map((c, i) => (i === selected ? out.check : c)));
     setSelected(null);
   };
 
@@ -180,9 +183,10 @@ export function VoidExistingChecks({ onClose, onVoidCheck }: { onClose?: () => v
             </tbody>
           </table>
         </div>
+        {error && <p style={S.msg} role="alert">{error}</p>}
         <div style={S.foot}>
           <button type="button" style={pick && !pick.void ? S.btn : S.btnOff} disabled={!pick || !!pick.void} onClick={voidCheck}
-            title={pick && !pick.void ? `Void check ${pick.checkNo ?? pick.id}: marks it void in the register; no reversing entry is posted` : 'Void: select a recorded check above first'}>Void</button>
+            title={pick && !pick.void ? `Void check ${pick.checkNo ?? pick.id} as of the Void Date; a reversal is posted on that date` : 'Void: select a recorded check above first'}>Void</button>
           <button type="button" style={S.btn} onClick={close} title="Close this window; the register keeps the checks as they are">Close</button>
           <button type="button" style={S.btnOff} disabled title="Help: captured help topics are not wired into this preview">Help</button>
         </div>
