@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useRef, useState } from 'react';
 import {
   ACCOUNTS, ASSEMBLY_COMPONENTS, BANK_TXNS, COMPANY_INFO, COST_CODES, CREDIT_MEMOS, CUSTOMER_DETAILS, CUSTOMERS, DEMO_USERS, EMPLOYEES,
-  GOODS_RECEIPTS, INVOICES, ITEM_CLASSES, ITEMS, JOB_PHASES, JOBS, PAYROLL_TAX_ROWS, PAY_CHECKS, PERIODS, PURCHASE_ORDERS, QUOTES,
+  FIXED_ASSETS, GOODS_RECEIPTS, INVOICES, ITEM_CLASSES, ITEMS, JOB_PHASES, JOBS, PAYROLL_TAX_ROWS, PAY_CHECKS, PERIODS, PURCHASE_ORDERS, QUOTES,
   OPENING_BALANCES, RECEIPTS, REPORT_GROUPS, SALES_ORDERS, SEEDED, TAX_AGENCIES, TIME_TICKETS, USER_ROLES, VENDOR_BILLS, VENDOR_CREDIT_MEMOS, VENDOR_DETAILS, VENDOR_PAYMENTS, VENDORS,
   addDays, auditTrailCsv, auditTrailRows, agedPayables, agedReceivables, agingCsv, adjustmentCsv, balances, bankTxnCsv, billBalance, billListCsv, buildCsv, buildDemoBackup, cashDisbursementsCsv, cashReceiptsCsv, chartCsv,
   costCodeCsv, customerLedgerCsv, customerLedgerRows, depositSlipCsv, docSource, docTotal, download, employeeCsv, fmtCell, fmtDate,
@@ -10,10 +10,12 @@ import {
   periodCsv, phaseCsv, poListCsv, purchaseJournalCsv, quoteRegisterCsv, receiptListCsv, salesJournalCsv, salesOrderListCsv,
   serialCsv, stockStatus, stockStatusCsv, timeTicketCsv, trialCsv, userCsv, vendorLedgerCsv, vendorLedgerRows,
 } from '../demo';
-import type { Account, AssemblyBuild, BankTxn, CostCode, DemoBackup, DemoCompany, DemoRole, DemoUser, DepositSlip, DocLine, Employee, GoodsReceipt, Invoice, Item, JEntry, JLine, Job, JobPhase, LedgerRow, Party, PayCheck, PayrollTaxRow, Period, PurchaseOrder, Quote, Receipt, ReportDef, ReportPreset, SalesOrder, SalesPurchDocs, SerialEntry, StockAdjustment, TimeTicket, TrialRow, VendorBill, VendorPayment } from '../demo';
+import type { Account, AssemblyBuild, BankTxn, CostCode, DemoBackup, DemoCompany, DemoRole, DemoUser, DepositSlip, DocLine, Employee, FixedAsset, GoodsReceipt, Invoice, Item, JEntry, JLine, Job, JobPhase, LedgerRow, Party, PayCheck, PayrollTaxRow, Period, PurchaseOrder, Quote, Receipt, ReportDef, ReportPreset, SalesOrder, SalesPurchDocs, SerialEntry, StockAdjustment, TimeTicket, TrialRow, VendorBill, VendorPayment } from '../demo';
 
 
 import { FindBox, type PostFilter } from '../ui/common';
+import { advanceDate, useMemorized } from './memorized';
+import { sessionValue } from '../session';
 
 const ACCOUNT_TYPE_LABEL: Record<string, string> = {
   '16': 'Equity-does not close',
@@ -594,6 +596,8 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
   const [ref, setRef] = useState(draft?.ref ?? '');
   const [lines, setLines] = useState<DraftLine[]>(() => padLines(draftLines(draft)));
   const [errors, setErrors] = useState<string[]>([]);
+  const [memoMsg, setMemoMsg] = useState('');
+  const [, setMemorized] = useMemorized();
   const [rowMenu, setRowMenu] = useState(false);
   const dateRef = useRef<HTMLInputElement>(null);
 
@@ -616,7 +620,7 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
     setRef(''); setLines(padLines([])); setErrors([]);
   }
 
-  function save() {
+  function collect() {
     const errs: string[] = [];
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) errs.push('Date must be a complete date.');
     const parsed: JLine[] = [];
@@ -635,10 +639,23 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
     const td = parsed.reduce((a, l) => a + l.debit, 0), tc = parsed.reduce((a, l) => a + l.credit, 0);
     if (parsed.length >= 2 && Math.abs(td - tc) > 0.004) errs.push(`Out of balance by ${(td - tc).toFixed(2)}. Save needs out-of-balance of zero.`);
     if (td === 0) errs.push('Total must be more than zero.');
+    return { errs, parsed };
+  }
+  function save() {
+    const { errs, parsed } = collect();
     setErrors(errs);
     if (errs.length) return;
     onSave({ id: draft?.id, key: draft?.key, date, ref: ref || `JE-${entries.length + 1}`, memo: parsed[0].desc, posted: draft?.posted ?? true, lines: parsed });
-    blank();
+    blank(); setMemoMsg('');
+  }
+  function memorize() {
+    const { errs, parsed } = collect();
+    if (errs.length) { setErrors(errs); return; }
+    const name = window.prompt('Name this memorized journal', 'Monthly journal');
+    if (!name?.trim()) return;
+    setMemorized(ls => [...ls, { id: `MEM${String(ls.length + 1).padStart(3, '0')}`, name: name.trim(), kind: 'journal', frequency: 'monthly',
+      nextDate: advanceDate(date, 'monthly'), body: { ref: ref.trim(), memo: parsed[0].desc, lines: parsed } }]);
+    setErrors([]); setMemoMsg(`Memorized “${name.trim()}” for ${advanceDate(date, 'monthly')}. Template only; nothing posted.`);
   }
 
   return (
@@ -655,6 +672,7 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
         <TBtn icon="✚" label="New" onClick={blank} title="Start a blank entry" />
         <TBtn icon="▤" label="List" onClick={onBack} title="Return to the General Journal List" />
         <TBtn icon="💾" label="Save" onClick={save} title="Check the entry and append it to this session's list" />
+        <TBtn icon="▤" label="Memorize" onClick={memorize} title="Save this balanced entry as a template; nothing is posted" />
         <TBtn icon="✖" label="Delete" disabled title="Preview: entries are session stubs; nothing is stored to delete" />
         <div className="menu-wrap">
           <TBtn icon="⊞" label="Row" caret onClick={() => setRowMenu(v => !v)} title="Insert or remove a journal row" />
@@ -675,6 +693,7 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
           <button style={S.tbBtn} disabled aria-label="Next record" title="Preview: open another entry from the General Journal List">▶</button>
         </div>
         {errors.length > 0 && <div className="alert" role="alert"><ul>{errors.map(e => <li key={e}>{e}</li>)}</ul></div>}
+        {memoMsg && <p className="ok" role="status">{memoMsg}</p>}
         <div style={{ marginBottom: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
             <span>Date:</span>
@@ -1120,6 +1139,14 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
     totalRow = ['TOTAL', '', td.toFixed(2), tc.toFixed(2)];
     csv = trialCsv(list, td, tc);
     criteria = `As of ${fmtDate(asOf)}. Report order is by ${sort === 'desc' ? 'Description' : 'ID'}. ${zero ? 'Zero balances included.' : 'Zero balances excluded.'} ${posted === 'all' ? 'Posted and unposted.' : posted + '.'}`;
+  } else if (kind === 'fixed-assets') {
+    const list = sessionValue<FixedAsset[]>('fixedAssets', FIXED_ASSETS).filter(a => !a.inactive && !a.disposed);
+    headers = ['Asset ID', 'Description', 'Class', 'Date Acquired', 'Cost', 'Accumulated', 'Net Book Value'];
+    rows = list.map(a => ({ cells: [a.id, a.description, a.cls || '—', fmtDate(a.dateAcquired), fmtCell(a.cost), fmtCell(a.accumulated), fmtCell(a.cost - a.accumulated)], numIdx: [4, 5, 6] }));
+    const tc = list.reduce((n, a) => n + a.cost, 0), ta = list.reduce((n, a) => n + a.accumulated, 0);
+    totalRow = ['TOTAL', '', '', '', tc.toFixed(2), ta.toFixed(2), (tc - ta).toFixed(2)];
+    csv = 'Asset ID,Description,Class,Date Acquired,Cost,Accumulated,Net Book Value\n' + list.map(a => [a.id, a.description, a.cls, a.dateAcquired, a.cost.toFixed(2), a.accumulated.toFixed(2), (a.cost - a.accumulated).toFixed(2)].join(',')).join('\n') + '\n';
+    criteria = `Active fixed assets. Cost, accumulated depreciation and net book value as recorded on Maintain Fixed Assets. ${posted === 'all' ? 'Posted and unposted.' : posted + '.'}`;
   } else if (kind === 'items') {
     const rq = ref.toLowerCase();
     let ilist = ITEMS.filter(i => !rq || `${i.id} ${i.desc} ${i.cls}`.toLowerCase().includes(rq));

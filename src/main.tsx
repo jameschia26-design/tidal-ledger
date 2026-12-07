@@ -21,12 +21,14 @@ import { FinanceChargeDialog, VoidExistingChecks } from './modules/finance-dialo
 import { WeeklyTimesheetWindow } from './modules/timesheet';
 import { SelectForPurchaseOrders } from './modules/po-filter';
 import { CashFlowManager } from './modules/cash-flow';
+import { MemorizedList } from './modules/memorized';
+import { FixedAssets } from './modules/fixed-assets';
 import { VendorDefaultsDialog, EmployeeDefaultsDialog, InventoryDefaultsDialog, JobDefaultsDialog, StatementDefaultsDialog, GLDefaultsDialog } from './modules/defaults';
 import { DEFAULTS_KEY, demoDefaults, emptyDefaults } from './defaults';
 import { NewCompanyDialog } from './NewCompany';
 import { ImportCompanyDialog } from './ImportCompany';
 import { createCompany as saveCompany, getCompany, saveRecords } from './company';
-import type { CompanyDefaults, CompanyDoc, CompanyInfo } from './company';
+import type { CompanyDefaults, CompanyDoc, CompanyFixedAsset, CompanyInfo, CompanyMemorized, CompanyPayrollTax } from './company';
 import { PERSISTED_KEYS, clearSessionState, notifyRecordsChanged, onRecordsChanged, sessionSnapshot, sessionValue, setBeforeClear, setPersisting, setSessionValue } from './session';
 import { readPtb } from './ptb';
 
@@ -41,6 +43,7 @@ type View =
   | { name: 'chart' } | { name: 'journal'; ref?: string }
   | { name: 'customer-defaults' } | { name: 'vendor-defaults' } | { name: 'employee-defaults' } | { name: 'item-defaults' }
   | { name: 'job-defaults' } | { name: 'statement-defaults' } | { name: 'gl-defaults' }
+  | { name: 'memorized' } | { name: 'fixed-assets' }
   | { name: 'action-items' } | { name: 'payroll-setup' } | { name: 'change-period' }
   | { name: 'budgets' } | { name: 'sales-taxes'; action?: 'view' | 'edit' | 'delete' }
   | { name: 'finance-charge' } | { name: 'void-checks' } | { name: 'timesheet' } | { name: 'po-filter' } | { name: 'cash-flow' }
@@ -198,15 +201,18 @@ function App() {
     if (!target) return;
     const snap = sessionSnapshot();
     const records: Record<string, unknown[]> = {};
-    for (const [k, v] of Object.entries(snap)) if (k !== 'sales.credits' && k !== 'purchase.vendorCredits') records[k] = v as unknown[];
+    for (const [k, v] of Object.entries(snap)) if (k !== 'sales.credits' && k !== 'purchase.vendorCredits' && k !== 'memorized' && k !== 'fixedAssets' && k !== 'payrollTaxes') records[k] = v as unknown[];
     saveRecords(target.binding, target.id, {
-      employees: EMPLOYEES.map(e => ({ id: e.id, name: e.name, payMethod: e.payMethod, frequency: e.frequency, rate: e.rate, phone: e.phone, kind: e.kind, commission: e.commission, inactive: e.inactive, address: e.address, taxStatus: e.taxStatus, allowances: e.allowances })),
+      employees: EMPLOYEES.map(e => ({ id: e.id, name: e.name, payMethod: e.payMethod, frequency: e.frequency, rate: e.rate, phone: e.phone, kind: e.kind, commission: e.commission, inactive: e.inactive, address: e.address, taxStatus: e.taxStatus, allowances: e.allowances, dob: e.dob, citizenship: e.citizenship, race: e.race, religion: e.religion, prFullCpf: e.prFullCpf, shgOverride: e.shgOverride })),
       salesTaxes: SALES_TAXES.map(t => ({ ...t, agencies: [...t.agencies] })),
       taxAgencies: TAX_AGENCIES.map(a => ({ ...a })),
       creditMemos: (snap['sales.credits'] ?? []) as never,
       vendorCreditMemos: (snap['purchase.vendorCredits'] ?? []) as never,
       entries: entriesRef.current.map(e => ({ key: e.key, date: e.date, ref: e.ref, memo: e.memo, posted: e.posted, lines: e.lines })),
       records, defaults: sessionValue<CompanyDefaults | undefined>(DEFAULTS_KEY, undefined),
+      memorized: (snap['memorized'] ?? []) as CompanyMemorized[],
+      fixedAssets: (snap['fixedAssets'] ?? []) as CompanyFixedAsset[],
+      payrollTaxes: (snap['payrollTaxes'] ?? []) as CompanyPayrollTax[],
     }).then(() => { if (saveTarget.current === target) { setImportErr(false); setImportMsg(m => (m.startsWith('Changes could not be saved') ? '' : m)); } })
       .catch(err => { setImportErr(true); setImportMsg(`Changes could not be saved: ${err instanceof Error ? err.message : 'unknown error'}. They are still on screen; the next edit tries again.`); });
   };
@@ -245,10 +251,13 @@ function App() {
     setSessionValue('sales.credits', doc.creditMemos ?? []);
     setSessionValue('purchase.vendorCredits', doc.vendorCreditMemos ?? []);
     setSessionValue(DEFAULTS_KEY, doc.defaults ?? emptyDefaults());
+    setSessionValue('memorized', doc.memorized ?? []);
+    setSessionValue('fixedAssets', doc.fixedAssets ?? []);
+    setSessionValue('payrollTaxes', doc.payrollTaxes ?? []);
     // Documents, with the credits applied to each invoice and bill, come back as saved.
     for (const key of PERSISTED_KEYS) {
       const list = doc.records?.[key];
-      if (key !== 'sales.credits' && key !== 'purchase.vendorCredits' && Array.isArray(list)) setSessionValue(key, list);
+      if (key !== 'sales.credits' && key !== 'purchase.vendorCredits' && key !== 'memorized' && key !== 'fixedAssets' && key !== 'payrollTaxes' && Array.isArray(list)) setSessionValue(key, list);
     }
     // applySeed resets the live company record; restore what this document carries.
     setCompanyInfo({ name: doc.company, address: doc.companyInfo?.address ?? '', phone: doc.companyInfo?.phone ?? '', details: doc.companyInfo });
@@ -437,7 +446,7 @@ function App() {
         ] },
         { label: 'Payroll', sub: [
           { label: 'Payroll Setup…', go: () => go({ name: 'payroll-setup' }) },
-          { label: 'Payroll Tax Tables…', hint: 'Tax tables are not modelled' },
+          { label: 'Payroll Tax Tables…', go: () => go({ name: 'payroll', tab: 'Payroll Setup' }) },
         ] },
         { label: 'Chart of Accounts…', go: () => go({ name: 'chart' }) },
         { label: 'Budgets…', go: () => go({ name: 'budgets' }) },
@@ -448,9 +457,15 @@ function App() {
           { label: 'Phases…', go: () => go({ name: 'jobs', tab: 'Phases' }) },
           { label: 'Cost Codes…', go: () => go({ name: 'jobs', tab: 'Cost' }) },
         ] },
-        { label: 'Fixed Assets', hint: 'Fixed assets are not modelled' },
+        { label: 'Fixed Assets', go: () => go({ name: 'fixed-assets' }) },
         { label: 'Company Information…', go: () => go({ name: 'company', tab: 'Company Information' }) },
-        { label: 'Memorized Transactions', hint: 'Memorized transactions are not modelled' },
+        { label: 'Memorized Transactions', sub: [
+          { label: 'Quotes…', hint: 'Memorized quotes are not modelled; use Sales Invoices, General Journal or a bill template instead.' },
+          { label: 'Sales Invoices…', go: () => go({ name: 'memorized' }) },
+          { label: 'Purchase Orders…', hint: 'Memorized purchase orders are not modelled; use a vendor bill template instead.' },
+          { label: 'Payments…', hint: 'Memorized payments are not modelled; memorized documents post through their invoice, bill or journal template.' },
+          { label: 'General Journal Entries…', go: () => go({ name: 'memorized' }) },
+        ] },
         { label: 'Default Information', sub: [
           { label: 'Customers…', go: () => go({ name: 'customer-defaults' }) },
           { label: 'Vendors…', go: () => go({ name: 'vendor-defaults' }) },
@@ -607,7 +622,7 @@ function App() {
   }
   // Business documents become posted journal entries; the screen reports the outcome
   // rather than claiming a post that the chart could not carry.
-  function postDocument(kind: 'invoice' | 'receipt' | 'bill' | 'payment' | 'creditMemo' | 'vendorCredit', doc: unknown, cashId?: string): PostResult {
+  function postDocument(kind: 'invoice' | 'receipt' | 'bill' | 'payment' | 'creditMemo' | 'vendorCredit' | 'payroll', doc: unknown, cashId?: string): PostResult {
     const out = documentEntry(kind, doc as never, cashId);
     if ('reason' in out) return { ok: false, reason: out.reason };
     addEntry(out.entry);
@@ -719,7 +734,7 @@ function App() {
     }
     if (view.name === 'items') return <ItemWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
     if (view.name === 'jobs') return <JobWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
-    if (view.name === 'payroll') return <EmployeeWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onReports={r => go(openSelector('Payroll', r ?? ''))} />;
+    if (view.name === 'payroll') return <EmployeeWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onReports={r => go(openSelector('Payroll', r ?? ''))} onJournal={addEntry} />;
     if (view.name === 'banking') return <ReconcileWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onReceiveMoney={() => go({ name: 'sales', tab: 'Receive Money' })} />;
     if (view.name === 'company') return <CompanyWorkspace key={`${view.tab ?? 'default'}-${seedVersion}`} initialTab={view.tab} savedId={companyId} binding={binding} onInfoSaved={applyCompanyInfo} memberships={typeof identity === 'object' ? identity.memberships : undefined} />;
     if (view.name === 'customer-defaults') return <CustomerDefaultsDialog />;
@@ -729,6 +744,8 @@ function App() {
     if (view.name === 'job-defaults') return <JobDefaultsDialog />;
     if (view.name === 'statement-defaults') return <StatementDefaultsDialog />;
     if (view.name === 'gl-defaults') return <GLDefaultsDialog />;
+    if (view.name === 'fixed-assets') return <FixedAssets entries={entries} onJournal={addEntry} onClose={() => go({ name: 'business' })} />;
+    if (view.name === 'memorized') return <MemorizedList onPost={(kind, doc) => postDocument(kind, doc)} onJournal={addEntry} onClose={() => go({ name: 'business' })} />;
     if (view.name === 'action-items') return <ActionItems />;
     if (view.name === 'payroll-setup') return <PayrollSetupWizard onClose={() => go({ name: 'payroll' })} />;
     if (view.name === 'change-period') return <ChangeAccountingPeriod onClose={() => go({ name: 'company' })} onApply={() => setPeriodVersion(v => v + 1)} />;

@@ -142,3 +142,29 @@ func TestValidateRejectsNonObjectDefaults(t *testing.T) {
 		t.Fatal("expected non-object defaults to be rejected")
 	}
 }
+
+// Card 248: memorized templates are records, merged by id and never duplicated.
+func TestMergeAddsMemorizedByID(t *testing.T) {
+	existing := Doc{Company: "One", Memorized: []Memorized{{ID: "MEM1", Name: "Monthly", Kind: "invoice", Body: json.RawMessage(`{"customer":"C1"}`)}}}
+	incoming := Doc{Company: "Two", Memorized: []Memorized{
+		{ID: "mem1", Name: "Duplicate", Body: json.RawMessage(`{}`)},
+		{ID: "MEM2", Name: "Weekly", Kind: "journal", Frequency: "weekly", NextDate: "2027-01-01", Body: json.RawMessage(`{"lines":[]}`)},
+	}}
+	merge(&existing, incoming)
+	if len(existing.Memorized) != 2 || existing.Memorized[1].ID != "MEM2" || existing.Memorized[1].Frequency != "weekly" {
+		t.Fatalf("memorized = %+v", existing.Memorized)
+	}
+}
+
+// Card 246: payroll tax rows are company setup, merged by id like other records.
+func TestMergeAddsPayrollTaxByID(t *testing.T) {
+	existing := Doc{Company: "One", PayrollTaxes: []PayrollTax{{ID: "CPF", Name: "CPF", Kind: "cpf", PaidBy: "Both", LiabilityAccount: "2250"}}}
+	incoming := Doc{Company: "Two", PayrollTaxes: []PayrollTax{
+		{ID: "cpf", Name: "Duplicate", Kind: "cpf", LiabilityAccount: "9999"},
+		{ID: "CUSTOM1", Name: "Union dues", Kind: "percent", Rate: 1, PaidBy: "Employee", LiabilityAccount: "2280"},
+	}}
+	merge(&existing, incoming)
+	if len(existing.PayrollTaxes) != 2 || existing.PayrollTaxes[1].ID != "CUSTOM1" || existing.PayrollTaxes[1].Rate != 1 {
+		t.Fatalf("payroll taxes = %+v", existing.PayrollTaxes)
+	}
+}

@@ -11,6 +11,7 @@ import type { CreditMemo, DocLine, Invoice, JEntry, PostResult, Quote, Receipt, 
 import { CustomerLedgerView } from './ar';
 import { FindBox } from '../ui/common';
 import { useSessionState } from '../session';
+import { advanceDate, useMemorized } from './memorized';
 
 const TODAY = '2026-12-05';
 
@@ -327,6 +328,8 @@ function InvoiceList({ invoices, receipts, entries, onOpenEntry, onAdd }: {
   const [taxCode, setTaxCode] = useState('');
   const [lines, setLines] = useState<LineDraft[]>([blankDocLine()]);
   const [errs, setErrs] = useState<string[]>([]);
+  const [memoMsg, setMemoMsg] = useState('');
+  const [memorized, setMemorized] = useMemorized();
   const shown = invoices.filter(i => !find || `${i.id} ${i.customer} ${custName(i.customer)} ${i.quote} ${i.po ?? ''}`.toLowerCase().includes(find.toLowerCase()));
   const taxRec = SALES_TAXES.find(t => t.id === taxCode && !t.inactive);
   const net = lines.reduce((a, l) => a + (Number(l.qty) || 0) * (Number(l.price) || 0), 0);
@@ -341,7 +344,17 @@ function InvoiceList({ invoices, receipts, entries, onOpenEntry, onAdd }: {
     setErrs(e);
     if (e.length) return;
     onAdd({ id: nextNo('INV', invoices), customer: h.customer, date: h.date, quote: '', tax, taxCode: taxRec?.id, lines: parsed.lines, terms: h.terms, shipTo: h.shipTo, rep: h.rep, po: h.po });
-    setLines([blankDocLine()]); setTaxCode(''); setErrs([]);
+    setLines([blankDocLine()]); setTaxCode(''); setErrs([]); setMemoMsg('');
+  }
+  function memorize() {
+    const parsed = docLinesOf(lines);
+    if (parsed.errs.length) { setErrs(parsed.errs); return; }
+    const name = window.prompt('Name this memorized invoice', 'Monthly invoice');
+    if (!name?.trim()) return;
+    setMemorized(ls => [...ls, { id: `MEM${String(ls.length + 1).padStart(3, '0')}`, name: name.trim(), kind: 'invoice',
+      frequency: 'monthly', nextDate: advanceDate(h.date, 'monthly'),
+      body: { customer: h.customer, terms: h.terms, shipTo: h.shipTo, rep: h.rep, po: h.po, taxCode: taxRec?.id, lines: parsed.lines } }]);
+    setErrs([]); setMemoMsg(`Memorized “${name.trim()}” for ${advanceDate(h.date, 'monthly')}. Template only; nothing posted.`);
   }
   return (
     <div>
@@ -364,7 +377,8 @@ function InvoiceList({ invoices, receipts, entries, onOpenEntry, onAdd }: {
           <label className="fld"><span>Tax amount</span><input className="num" readOnly value={tax.toFixed(2)} aria-label="Tax amount" /></label>
         </div>
         <LineEditor lines={lines} onChange={setLines} taxable={custDetail(h.customer)?.taxable ?? true} />
-        <div className="row-end"><button className="btn" disabled={!posted} onClick={() => newest && onOpenEntry?.(newest.id)} title={posted ? `Journal: show the posted entry for invoice ${newest?.id}` : 'This document has no journal entry'}>Journal</button><button className="btn primary" onClick={save}>Save invoice</button></div>
+        {memoMsg && <p className="ok" role="status">{memoMsg}</p>}
+        <div className="row-end"><button className="btn" disabled={!posted} onClick={() => newest && onOpenEntry?.(newest.id)} title={posted ? `Journal: show the posted entry for invoice ${newest?.id}` : 'This document has no journal entry'}>Journal</button><button className="btn" onClick={memorize} title="Save this form as a template; no document is created or posted">Memorize</button><button className="btn primary" onClick={save}>Save invoice</button></div>
         <p className="muted">Tax is {taxRec ? `${taxRec.rate}% of ${net.toFixed(2)}` : 'not charged'} on this invoice; it posts to each agency's payable account when the chart carries them. Legacy invoices keep their stored tax amount.</p>
       </div>
       <table className="grid">

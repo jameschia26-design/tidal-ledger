@@ -1,23 +1,24 @@
-import { useState } from 'react';
-import { ACCOUNTS, EMPLOYEES, PAY_CHECKS, SEEDED, download, employeeCsv, fmtDate, isSalesRep, payCheckCsv, repUsage, setEmployeeRecords } from '../demo';
-import type { Employee, PayCheck } from '../demo';
+import { useMemo, useState } from 'react';
+import { ACCOUNTS, EMPLOYEES, PAY_CHECKS, PAYROLL_TAXES, SEEDED, documentEntry, download, employeeCsv, fmtDate, isSalesRep, payCheckCsv, repUsage, setEmployeeRecords } from '../demo';
+import type { Employee, JEntry, PayCheck, PayrollTax } from '../demo';
+import { useSessionState } from '../session';
+import { calculateCPF, calculateSDL, calculateSHG } from '../payroll-sg';
 import { FindBox } from '../ui/common';
 import { useCompanyDefaults } from '../defaults';
 
 /* Fig Tree default hourly pay levels are Regular and Overtime; additional named
-   types are synthetic here. Withholding is entered by hand: no tax tables. */
+   types are synthetic here. Payroll taxes come from the editable company table. */
 const PAY_LEVELS = ['Regular', 'Overtime', 'Double Time', 'Sick', 'Vacation', 'Bonus'];
-const TAX_ROWS = ['Federal withholding', 'Social Security', 'Medicare', 'State withholding'];
 
 const PREVIEW_NOTE = 'Preview only. Synthetic staff and hours; every edit, check and void lives in this browser session and is lost on reload. Nothing posts to the ledger and nothing is filed.';
 
 type EarnRow = { level: string; hours: string; rate: string };
 type DedRow = { desc: string; amount: string };
-type TaxRow = { tax: string; amount: string; employer: string };
+type TaxLine = { id: string; name: string; employee: number; employer: number; liability: string; expense?: string };
 
-type PayPane = 'home' | 'Employees' | 'Sales Reps' | 'Pay Employees' | 'Check Register';
+type PayPane = 'home' | 'Employees' | 'Sales Reps' | 'Pay Employees' | 'Check Register' | 'Payroll Setup';
 
-export function EmployeeWorkspace({ initialTab, onReports }: { initialTab?: string; onReports?: (report?: string) => void } = {}) {
+export function EmployeeWorkspace({ initialTab, onReports, onJournal }: { initialTab?: string; onReports?: (report?: string) => void; onJournal?: (entry: Omit<JEntry, 'id'>) => void } = {}) {
   const [pane, setPane] = useState<PayPane>((initialTab as PayPane) ?? 'home');
   const [employees, setEmployees] = useState<Employee[]>(EMPLOYEES);
   const [sel, setSel] = useState((initialTab === 'Sales Reps' ? EMPLOYEES.filter(isSalesRep)[0] : EMPLOYEES[0])?.id ?? '');
@@ -40,7 +41,7 @@ export function EmployeeWorkspace({ initialTab, onReports }: { initialTab?: stri
     { label: 'Employees', row: 0, go: 'Employees' },
     { label: 'Users', row: 0, off: 'Company users are not modelled in this preview; payroll keeps no user list. Shown for placement only.' },
     { label: '1099s', row: 0, off: '1099 vendor maintenance is not modelled in this preview; no 1099 records are kept.' },
-    { label: 'Payroll Setup', row: 0, off: 'Payroll setup (tax tables, pay levels, defaults) is not modelled in this preview.' },
+    { label: 'Payroll Setup', row: 0, go: 'Payroll Setup' },
     { label: 'Time and Expense Tickets', row: 1, off: 'Time and expense tickets are not modelled in this preview.' },
     { label: 'Pay Employees', row: 2, go: 'Pay Employees' },
     { label: 'Direct Deposit', row: 2, off: 'Direct deposit is not modelled: no prenotes, bank files or transmission in this preview.' },
@@ -107,10 +108,11 @@ export function EmployeeWorkspace({ initialTab, onReports }: { initialTab?: stri
       )}
       {pane === 'home' && <p className="muted">{SEEDED
         ? 'Imported employee names, ids and pay methods only; rates, taxes, direct deposit and payroll forms are not imported, so pay entry cannot run for this company yet.'
-        : 'Preview: synthetic staff, session-only. Payroll setup, 1099s, direct deposit and payroll forms are not modelled.'}</p>}
+        : 'Preview: synthetic staff, session-only. Payroll setup covers the tax table; 1099s, direct deposit and payroll forms are not modelled.'}</p>}
       {pane === 'Employees' && <EmployeeList employees={employees} sel={sel} onSelect={setSel} onSave={saveEmp} onReport={openReport} />}
       {pane === 'Sales Reps' && <EmployeeList filter="Sales Reps" employees={employees} sel={sel} onSelect={setSel} onSave={saveEmp} onReport={openReport} />}
-      {pane === 'Pay Employees' && <PayEntry checks={checks} onAdd={addCheck} />}
+      {pane === 'Pay Employees' && <PayEntry checks={checks} onAdd={addCheck} onPost={onJournal} />}
+      {pane === 'Payroll Setup' && <PayrollTaxTables />}
       {pane === 'Check Register' && <CheckRegister checks={checks} onToggleVoid={toggleVoid} />}
       {pane !== 'home' && <p className="muted">{PREVIEW_NOTE}</p>}
     </div>
@@ -271,6 +273,12 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
   const [allow, setAllow] = useState(String(emp.allowances ?? 0));
   const [bank, setBank] = useState(emp.ddBank ?? '');
   const [ddAcct, setDdAcct] = useState(emp.ddAccount ?? '');
+  const [dob, setDob] = useState(emp.dob ?? '');
+  const [citizenship, setCitizenship] = useState(emp.citizenship ?? 'Citizen');
+  const [race, setRace] = useState(emp.race ?? '');
+  const [religion, setReligion] = useState(emp.religion ?? '');
+  const [prFullCpf, setPrFullCpf] = useState(emp.prFullCpf ?? false);
+  const [shgOverride, setShgOverride] = useState(emp.shgOverride ?? 'Auto');
   const [errs, setErrs] = useState<string[]>([]);
   const [saved, setSaved] = useState('');
 
@@ -302,7 +310,7 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
     if (used > 0 && kind === 'Employee') e.push(`${emp.id} is the sales rep on ${used} quote, order or invoice document${used === 1 ? '' : 's'}, so it must stay a sales rep.`);
     setErrs(e);
     if (e.length) return;
-    onSave({ id: nid, name, payMethod: method, frequency: freq, rate: r, phone: workPhone, address: fullAddress(), taxStatus, allowances: a, ddBank: bank, ddAccount: ddAcct, kind, commission: kind !== 'Employee' && Number.isFinite(c) && c >= 0 ? c : 0, inactive }, isNew);
+    onSave({ id: nid, name, payMethod: method, frequency: freq, rate: r, phone: workPhone, address: fullAddress(), taxStatus, allowances: a, ddBank: bank, ddAccount: ddAcct, kind, commission: kind !== 'Employee' && Number.isFinite(c) && c >= 0 ? c : 0, inactive, dob, citizenship, race, religion, prFullCpf, shgOverride }, isNew);
     setSaved(`Saved ${nid} for this preview screen only — lost on leaving the screen or reload. Nothing posts.`);
     if (thenNew) onNew?.();
   }
@@ -315,6 +323,7 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
     setAddress(emp.address ?? ''); setCity(''); setSt(''); setZip(''); setCountry(''); setEmail(''); setEmail2('');
     setTaxStatus(emp.taxStatus ?? 'Single'); setAllow(String(emp.allowances ?? 0));
     setBank(emp.ddBank ?? ''); setDdAcct(emp.ddAccount ?? '');
+    setDob(emp.dob ?? ''); setCitizenship(emp.citizenship ?? 'Citizen'); setRace(emp.race ?? ''); setReligion(emp.religion ?? ''); setPrFullCpf(emp.prFullCpf ?? false); setShgOverride(emp.shgOverride ?? 'Auto');
     setKind(emp.kind ?? 'Employee'); setInactive(emp.inactive ?? false); setCommission(String(emp.commission ?? 0)); setCustom(['', '', '', '', '']);
     setErrs([]); setSaved('Edits discarded; the last saved values are back on this screen.');
   }
@@ -406,12 +415,21 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
 
   const additional = (
     <div>
-      <p style={{ ...ES.hint, marginTop: 0 }}>The Additional Info tab was not captured. The direct-deposit stub from the earlier preview is kept here, unchanged.</p>
+      <p style={{ ...ES.hint, marginTop: 0 }}>The Additional Info tab was not captured. Singapore statutory fields are added below the direct-deposit stub; they drive CPF, SDL and SHG on Pay Employees.</p>
       <div className="form">
         <label className="fld"><span>Bank (stub)</span><input value={bank} onChange={e => setBank(e.target.value)} placeholder="Synthetic Bank" /></label>
         <label className="fld"><span>Account (stub, masked)</span><input value={ddAcct} onChange={e => setDdAcct(e.target.value)} placeholder="****0001" /></label>
         <p className="muted">Stub only: no prenotes, no bank file, nothing transmitted or deposited.</p>
       </div>
+      <div className="form">
+        <label className="fld"><span>Date of birth</span><input type="date" value={dob} onChange={e => setDob(e.target.value)} /></label>
+        <label className="fld"><span>Citizenship / pass</span><select value={citizenship} onChange={e => setCitizenship(e.target.value)}><option>Citizen</option><option>PR_Yr1</option><option>PR_Yr2</option><option>PR_Yr3Plus</option><option>EP</option><option>SPass</option><option>WP</option></select></label>
+        <label className="fld"><span>Race</span><select value={race} onChange={e => setRace(e.target.value)}><option value=""> </option><option>Chinese</option><option>Malay</option><option>Indian</option><option>Eurasian</option><option>Other</option></select></label>
+        <label className="fld"><span>Religion</span><input value={religion} onChange={e => setReligion(e.target.value)} placeholder="Optional" /></label>
+        <label className="fld"><span>SHG override</span><select value={shgOverride} onChange={e => setShgOverride(e.target.value)}><option>Auto</option><option>None</option><option>CDAC</option><option>SINDA</option><option>ECF</option><option>MBMF</option></select></label>
+        <label className="fld"><span>PR full CPF</span><label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={prFullCpf} onChange={e => setPrFullCpf(e.target.checked)} /> Opt in to full rates</label></label>
+      </div>
+      <p className="muted">CPF uses the 2024–2026 effective-dated table for monthly ordinary wages only. Additional wages and annual ceilings are not modelled.</p>
     </div>
   );
 
@@ -421,7 +439,7 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
         <label className="fld"><span>Filing status (stub)</span><select value={taxStatus} onChange={e => setTaxStatus(e.target.value)}><option>Single</option><option>Married</option></select></label>
         <label className="fld"><span>Allowances (stub)</span><input className="num" type="number" min="0" step="1" value={allow} onChange={e => setAllow(e.target.value)} /></label>
       </div>
-      <p style={ES.hint}>Stub only: no tax tables or formulas, and no Fig Tree withholding table is invented. Withholding is entered per check on Pay Employees.</p>
+      <p style={ES.hint}>Fig Tree withholding tables are not invented. Pay Employees applies the editable payroll tax table; this tab keeps the reference placement.</p>
     </div>
   );
 
@@ -468,7 +486,7 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
         </div>
         <TBtn icon="?" label="Help" disabled title="Help: captured help topics are not wired into this window" />
       </>}
-      foot={saved || 'Edits stay on this screen only; leaving the screen or reloading loses them. Withholding tables and filings are not in scope.'}
+      foot={saved || 'Edits stay on this screen only; leaving the screen or reloading loses them. Statutory rates are used as published; filings are not in scope.'}
     >
       <div style={ES.head}>
         <L>*Employee ID:</L>
@@ -580,7 +598,7 @@ export function CheckRegister({ checks, onToggleVoid }: { checks: PayCheck[]; on
   );
 }
 
-export function PayEntry({ checks, onAdd }: { checks: PayCheck[]; onAdd: (c: PayCheck) => void }) {
+export function PayEntry({ checks, onAdd, onPost }: { checks: PayCheck[]; onAdd: (c: PayCheck) => void; onPost?: (entry: Omit<JEntry, 'id'>) => void }) {
   const [emp, setEmp] = useState(EMPLOYEES[0]?.id ?? '');
   const [checkDate, setCheckDate] = useState('2026-12-05');
   const [cash, setCash] = useState('1000');
@@ -588,16 +606,36 @@ export function PayEntry({ checks, onAdd }: { checks: PayCheck[]; onAdd: (c: Pay
   const [manualNo, setManualNo] = useState('');
   const [earns, setEarns] = useState<EarnRow[]>([{ level: 'Regular', hours: '40', rate: String(EMPLOYEES[0]?.rate ?? 0) }]);
   const [deds, setDeds] = useState<DedRow[]>([{ desc: 'Synthetic withholding', amount: '0' }]);
-  const [taxes, setTaxes] = useState<TaxRow[]>(TAX_ROWS.map(t => ({ tax: t, amount: '0', employer: '0' })));
+  const [taxTable] = useSessionState<PayrollTax[]>('payrollTaxes', PAYROLL_TAXES);
   const [preview, setPreview] = useState<PayCheck | null>(null);
   const [errs, setErrs] = useState<string[]>([]);
   function pick(id: string) { setEmp(id); const f = EMPLOYEES.find(x => x.id === id)!; setEarns([{ level: 'Regular', hours: '40', rate: String(f.rate) }]); }
   const gross = earns.reduce((a, r) => a + (Number(r.hours) || 0) * (Number(r.rate) || 0), 0);
   const dedTotal = deds.reduce((a, r) => a + (Number(r.amount) || 0), 0);
-  const taxTotal = taxes.reduce((a, r) => a + (Number(r.amount) || 0), 0);
-  const erTotal = taxes.reduce((a, r) => a + (Number(r.employer) || 0), 0);
-  const net = gross - dedTotal - taxTotal;
+  const person = EMPLOYEES.find(x => x.id === emp) ?? EMPLOYEES[0];
+  // Rates are effective-dated and copied from the statutory engine; only the
+  // accounts, SDL rate and custom percent rows are edited in Payroll Setup.
+  const taxLines: TaxLine[] = taxTable.filter(t => !t.inactive).map(t => {
+    if (t.kind === 'cpf') {
+      const c = calculateCPF(gross, person?.dob ?? '', person?.citizenship ?? '', checkDate, person?.prFullCpf);
+      return { id: t.id, name: t.name, employee: c.employee, employer: c.employer, liability: t.liabilityAccount, expense: t.expenseAccount };
+    }
+    if (t.kind === 'shg') {
+      const shg = calculateSHG(gross, person?.race ?? '', person?.religion ?? '', person?.citizenship ?? '', person?.shgOverride ?? '');
+      return { id: t.id, name: `${t.name}${shg.type === 'None' ? '' : ` (${shg.type})`}`, employee: shg.deduction, employer: 0, liability: t.liabilityAccount, expense: t.expenseAccount };
+    }
+    if (t.kind === 'sdl') {
+      return { id: t.id, name: t.name, employee: 0, employer: calculateSDL(gross, t.rate, t.wageLimit, t.minAmount, t.maxAmount), liability: t.liabilityAccount, expense: t.expenseAccount };
+    }
+    const base = t.wageLimit > 0 ? Math.min(gross, t.wageLimit) : gross;
+    const amount = Math.round(base * (t.rate / 100) * 100) / 100;
+    return { id: t.id, name: t.name, employee: t.paidBy === 'Employer' ? 0 : amount, employer: t.paidBy === 'Employee' ? 0 : amount, liability: t.liabilityAccount, expense: t.expenseAccount };
+  });
+  const taxTotal = taxLines.reduce((a, r) => a + r.employee, 0);
+  const erTotal = taxLines.reduce((a, r) => a + r.employer, 0);
+  const net = Math.round((gross - dedTotal - taxTotal) * 100) / 100;
   const nextNo = String(Math.max(500, ...checks.map(c => Number(c.checkNo) || 0)) + 1);
+
   function save() {
     const er: string[] = [];
     if (!/^\d{4}-\d{2}-\d{2}$/.test(checkDate)) er.push('Check date must be YYYY-MM-DD.');
@@ -611,9 +649,6 @@ export function PayEntry({ checks, onAdd }: { checks: PayCheck[]; onAdd: (c: Pay
       if (r.desc === '' && r.amount === '') return;
       if (!(Number(r.amount) >= 0)) er.push(`Deduction row ${i + 1}: amount must be zero or more.`);
     });
-    taxes.forEach((r, i) => {
-      if (!(Number(r.amount) >= 0) || !(Number(r.employer) >= 0)) er.push(`Tax row ${i + 1}: employee and employer amounts must be zero or more.`);
-    });
     if (manualNo !== '' && !/^\d{1,10}$/.test(manualNo)) er.push('Manual check number must be digits only.');
     else if (manualNo !== '' && checks.some(c => c.checkNo === manualNo)) er.push(`Check ${manualNo} is already in the register. The reference marks a reused number Duplicate; this preview refuses it.`);
     if (gross <= 0) er.push('Gross pay must be more than zero.');
@@ -621,14 +656,20 @@ export function PayEntry({ checks, onAdd }: { checks: PayCheck[]; onAdd: (c: Pay
     setErrs(er);
     if (er.length) { setPreview(null); return; }
     const e2 = EMPLOYEES.find(x => x.id === emp)!;
-    setPreview({ date: checkDate, id: e2.id, name: e2.name, gross, net, cash, payEnd, deductions: dedTotal + taxTotal, checkNo: manualNo || nextNo });
+    setPreview({ date: checkDate, id: e2.id, name: e2.name, gross, net, cash, payEnd, deductions: Math.round((dedTotal + taxTotal) * 100) / 100, checkNo: manualNo || nextNo, taxes: taxLines, employerTaxes: erTotal });
     setErrs([]);
   }
   function record() {
     if (!preview) return;
+    if (onPost) {
+      const out = documentEntry('payroll', preview, preview.cash);
+      if ('reason' in out) { setErrs([out.reason]); return; }
+      onPost(out.entry);
+    }
     onAdd(preview);
     setPreview(null);
     setManualNo('');
+    setErrs([]);
   }
   return (
     <div className="entry-card">
@@ -675,19 +716,16 @@ export function PayEntry({ checks, onAdd }: { checks: PayCheck[]; onAdd: (c: Pay
       <div className="row-end"><button className="btn sm" onClick={() => setDeds(ls => [...ls, { desc: '', amount: '' }])}>Add deduction</button></div>
       <h3 className="h2">Taxes</h3>
       <table className="grid">
-        <thead><tr><th scope="col">Tax</th><th scope="col" className="num">Employee</th><th scope="col" className="num">Employer</th></tr></thead>
+        <thead><tr><th scope="col">Tax</th><th scope="col" className="num">Employee</th><th scope="col" className="num">Employer</th><th scope="col">Liability</th></tr></thead>
         <tbody>
-          {taxes.map((r, i) => (
-            <tr key={r.tax}>
-              <td>{r.tax}</td>
-              <td><input className="num" type="number" min="0" step="0.01" value={r.amount} onChange={e => setTaxes(ls => ls.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} aria-label={`${r.tax} employee amount`} /></td>
-              <td><input className="num" type="number" min="0" step="0.01" value={r.employer} onChange={e => setTaxes(ls => ls.map((x, j) => (j === i ? { ...x, employer: e.target.value } : x)))} aria-label={`${r.tax} employer amount`} /></td>
-            </tr>
+          {taxLines.map(r => (
+            <tr key={r.id}><td>{r.name}</td><td className="num">{r.employee.toFixed(2)}</td><td className="num">{r.employer.toFixed(2)}</td><td>{r.liability}</td></tr>
           ))}
+          {taxLines.length === 0 && <tr><td colSpan={4} className="muted">No active payroll taxes. Set them up in Payroll Setup.</td></tr>}
         </tbody>
-        <tfoot><tr className="total-row"><td>Taxes</td><td className="num">{taxTotal.toFixed(2)}</td><td className="num">{erTotal.toFixed(2)}</td></tr></tfoot>
+        <tfoot><tr className="total-row"><td>Taxes</td><td className="num">{taxTotal.toFixed(2)}</td><td className="num">{erTotal.toFixed(2)}</td><td /></tr></tfoot>
       </table>
-      <p className="muted">Tax amounts are typed, not calculated: no tax tables, formulas or employer filing in this preview.</p>
+      <p className="muted">Calculated from the company tax table. CPF and SHG use the effective-dated statutory bands; SDL and custom rows use the rate and limits in Payroll Setup. Employer amounts are expensed, not deducted from net.</p>
       <div className="row-end wrap">
         <span aria-live="polite"><strong>Gross {gross.toFixed(2)}</strong> · Deductions {dedTotal.toFixed(2)} · Taxes {taxTotal.toFixed(2)} · <strong>Net {net.toFixed(2)}</strong> · Employer taxes {erTotal.toFixed(2)}</span>
         <span className="spacer" />
@@ -699,23 +737,62 @@ export function PayEntry({ checks, onAdd }: { checks: PayCheck[]; onAdd: (c: Pay
           <p><strong>Pay to:</strong> {preview.name} ({preview.id}) · <strong>Check {preview.checkNo}</strong> · {fmtDate(preview.date)}</p>
           <p>Pay period end {fmtDate(preview.payEnd ?? preview.date)} · Cash {preview.cash}</p>
           <table className="grid">
-            <thead><tr><th scope="col">Gross</th><th scope="col">Deductions</th><th scope="col">Taxes</th><th scope="col">Net</th></tr></thead>
-            <tbody><tr><td className="num">{preview.gross.toFixed(2)}</td><td className="num">{dedTotal.toFixed(2)}</td><td className="num">{taxTotal.toFixed(2)}</td><td className="num">{preview.net.toFixed(2)}</td></tr></tbody>
+            <thead><tr><th scope="col">Gross</th><th scope="col">Deductions</th><th scope="col">Employee taxes</th><th scope="col">Employer taxes</th><th scope="col">Net</th></tr></thead>
+            <tbody><tr><td className="num">{preview.gross.toFixed(2)}</td><td className="num">{dedTotal.toFixed(2)}</td><td className="num">{taxTotal.toFixed(2)}</td><td className="num">{erTotal.toFixed(2)}</td><td className="num">{preview.net.toFixed(2)}</td></tr></tbody>
           </table>
           <div className="row-end wrap">
-            <span className="muted">Preview only. Recording does not post, print, or direct-deposit.</span>
+            <span className="muted">Recording posts to the general journal. It does not print or direct-deposit.</span>
             <span className="spacer" />
             <button className="btn" onClick={() => setPreview(null)}>Edit</button>
             <button className="btn primary" onClick={record}>Record check</button>
           </div>
         </div>
       )}
-      <p className="muted">Preview only. Recording a check lands in the Check Register tab this session; nothing posts to the ledger.</p>
       <div className="rtoolbar">
         <span className="muted">{checks.filter(c => !c.void).length} live check{checks.filter(c => !c.void).length === 1 ? '' : 's'} this session (voids excluded).</span>
         <span className="spacer" />
         {checks.length > 0 && <button className="btn" onClick={() => download('pay-checks.csv', payCheckCsv(checks))}>Export CSV</button>}
       </div>
+    </div>
+  );
+}
+
+export function PayrollTaxTables() {
+  const [rows, setRows] = useSessionState<PayrollTax[]>('payrollTaxes', PAYROLL_TAXES);
+  const update = (id: string, patch: Partial<PayrollTax>) => setRows(rs => rs.map(r => (r.id === id ? { ...r, ...patch } : r)));
+  function add() {
+    const n = rows.reduce((m, r) => Math.max(m, Number(/^CUSTOM(\d+)$/.exec(r.id)?.[1]) || 0), 0) + 1;
+    const id = `CUSTOM${n}`;
+    setRows(rs => [...rs, { id, name: `Custom deduction ${n}`, kind: 'percent', rate: 0, wageLimit: 0, minAmount: 0, maxAmount: 0, paidBy: 'Employee', liabilityAccount: '', expenseAccount: '' }]);
+  }
+  return (
+    <div className="entry-card">
+      <h3 className="h2">Payroll tax table</h3>
+      <p className="muted">Company-wide setup, saved with the company. Rates are yours to enter; check your tax authority. CPF uses the 2024–2026 published statutory bands and SHG uses the published self-help group bands, so their rate boxes are not used. SDL uses rate, wage limit, minimum and maximum. A percentage row uses its rate and optional wage limit.</p>
+      <table className="grid">
+        <thead><tr><th scope="col">ID</th><th scope="col">Name</th><th scope="col">Kind</th><th scope="col" className="num">Rate %</th><th scope="col" className="num">Wage limit</th><th scope="col" className="num">Min</th><th scope="col" className="num">Max</th><th scope="col">Paid by</th><th scope="col">Liability</th><th scope="col">Expense</th><th scope="col">Active</th><th scope="col"><span className="vh">Remove</span></th></tr></thead>
+        <tbody>
+          {rows.map(r => (
+            <tr key={r.id}>
+              <td>{r.id}</td>
+              <td><input value={r.name} onChange={e => update(r.id, { name: e.target.value })} aria-label={`${r.id} name`} /></td>
+              <td><select value={r.kind} onChange={e => update(r.id, { kind: e.target.value as PayrollTax['kind'] })} aria-label={`${r.id} kind`}><option value="cpf">CPF</option><option value="sdl">SDL</option><option value="shg">SHG</option><option value="percent">Percent</option></select></td>
+              <td><input className="num" type="number" min="0" step="0.01" disabled={r.kind === 'cpf' || r.kind === 'shg'} value={r.rate} onChange={e => update(r.id, { rate: Number(e.target.value) })} aria-label={`${r.id} rate`} /></td>
+              <td><input className="num" type="number" min="0" step="0.01" disabled={r.kind === 'cpf' || r.kind === 'shg'} value={r.wageLimit} onChange={e => update(r.id, { wageLimit: Number(e.target.value) })} aria-label={`${r.id} wage limit`} /></td>
+              <td><input className="num" type="number" min="0" step="0.01" disabled={r.kind !== 'sdl'} value={r.minAmount} onChange={e => update(r.id, { minAmount: Number(e.target.value) })} aria-label={`${r.id} minimum`} /></td>
+              <td><input className="num" type="number" min="0" step="0.01" disabled={r.kind !== 'sdl'} value={r.maxAmount} onChange={e => update(r.id, { maxAmount: Number(e.target.value) })} aria-label={`${r.id} maximum`} /></td>
+              <td><select value={r.paidBy} disabled={r.kind === 'cpf' || r.kind === 'shg'} onChange={e => update(r.id, { paidBy: e.target.value as PayrollTax['paidBy'] })} aria-label={`${r.id} paid by`}><option>Employee</option><option>Employer</option><option>Both</option></select></td>
+              <td><select value={r.liabilityAccount} onChange={e => update(r.id, { liabilityAccount: e.target.value })} aria-label={`${r.id} liability account`}><option value=""> </option>{ACCOUNTS.map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}</select></td>
+              <td><select value={r.expenseAccount ?? ''} onChange={e => update(r.id, { expenseAccount: e.target.value })} aria-label={`${r.id} expense account`}><option value=""> </option>{ACCOUNTS.filter(a => /expense/i.test(a.type)).map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}</select></td>
+              <td><input type="checkbox" checked={!r.inactive} onChange={e => update(r.id, { inactive: !e.target.checked })} aria-label={`${r.id} active`} /></td>
+              <td><button className="btn sm" onClick={() => setRows(rs => rs.filter(x => x.id !== r.id))} aria-label={`Remove ${r.id}`}>✕</button></td>
+            </tr>
+          ))}
+          {rows.length === 0 && <tr><td colSpan={12} className="muted">No payroll taxes. Pay Employees will deduct nothing.</td></tr>}
+        </tbody>
+      </table>
+      <div className="row-end"><button className="btn sm" onClick={add}>Add tax</button></div>
+      <p className="muted">No filing, CPF submission, IR8A or bank file is produced. Additional wages, annual ceilings and leave accrual are outside this preview.</p>
     </div>
   );
 }

@@ -4,7 +4,7 @@ export type CompanyLine = { account: string; desc: string; debit: number; credit
 export type CompanyEntry = { key?: string; date: string; ref: string; memo: string; posted: boolean; lines: CompanyLine[] };
 export type CompanyAccount = { id: string; desc: string; type?: string; typeCode?: string; balance?: number };
 export type CompanyParty = { id: string; name: string; phone?: string; balance: number };
-export type CompanyEmployee = { id: string; name: string; payMethod?: string; frequency?: string; rate?: number; phone?: string; kind?: 'Employee' | 'Sales Rep' | 'Both'; commission?: number; inactive?: boolean; address?: string; taxStatus?: string; allowances?: number };
+export type CompanyEmployee = { id: string; name: string; payMethod?: string; frequency?: string; rate?: number; phone?: string; kind?: 'Employee' | 'Sales Rep' | 'Both'; commission?: number; inactive?: boolean; address?: string; taxStatus?: string; allowances?: number; dob?: string; citizenship?: string; race?: string; religion?: string; prFullCpf?: boolean; shgOverride?: string };
 export type CompanyItem = { id: string; desc: string; cls?: string; price?: number; cost?: number; onHand?: number; reorder?: number; inactive?: boolean };
 export type CompanyTaxAgency = { id: string; name: string; rate: number; vendor?: string; account: string; inactive?: boolean };
 export type CompanySalesTax = { id: string; name: string; rate: number; freight: boolean; agencies: string[]; inactive?: boolean };
@@ -54,6 +54,31 @@ export type CompanyDefaults = {
   jobs: JobDefaults; statements: StatementDefaults; gl: GLDefaults;
 };
 
+export type MemorizedKind = 'invoice' | 'bill' | 'journal';
+export type CompanyMemorized = {
+  id: string; name: string; kind: MemorizedKind;
+  frequency: 'weekly' | 'monthly' | 'quarterly' | 'yearly';
+  nextDate: string; lastRun?: string;
+  // The saved form values, without an id or date. Narrowed by kind in the UI.
+  body: unknown;
+};
+
+export type CompanyFixedAsset = {
+  id: string; description: string; cls: string; dateAcquired: string;
+  cost: number; salvage: number; lifeMonths: number; method: 'Straight-line';
+  assetAccount: string; accumDepAccount: string; expenseAccount: string;
+  accumulated: number; inactive?: boolean;
+  disposed?: { date: string; proceeds: number };
+};
+
+export type PayrollTaxKind = 'cpf' | 'sdl' | 'shg' | 'percent';
+export type CompanyPayrollTax = {
+  id: string; name: string; kind: PayrollTaxKind;
+  rate: number; wageLimit: number; minAmount: number; maxAmount: number;
+  paidBy: 'Employee' | 'Employer' | 'Both';
+  liabilityAccount: string; expenseAccount?: string; inactive?: boolean;
+};
+
 export type CompanyDoc = {
   company: string;
   companyInfo?: CompanyInfo;
@@ -69,6 +94,9 @@ export type CompanyDoc = {
   entries: CompanyEntry[];
   balances?: string;
   defaults?: CompanyDefaults;
+  memorized?: CompanyMemorized[];
+  fixedAssets?: CompanyFixedAsset[];
+  payrollTaxes?: CompanyPayrollTax[];
   // Sales and purchase documents, one JSON list per screen key. Applied credits
   // live on the invoice or bill, so they only restore from here.
   records?: Record<string, unknown[]>;
@@ -119,7 +147,7 @@ export async function mergeCompany(binding: string, id: string, doc: CompanyDoc)
 export type RecordsEdit = {
   employees?: CompanyEmployee[]; salesTaxes?: CompanySalesTax[]; taxAgencies?: CompanyTaxAgency[];
   creditMemos?: CompanyCreditMemo[]; vendorCreditMemos?: CompanyVendorCreditMemo[];
-  entries?: CompanyEntry[]; records?: Record<string, unknown[]>; defaults?: CompanyDefaults;
+  entries?: CompanyEntry[]; records?: Record<string, unknown[]>; defaults?: CompanyDefaults; memorized?: CompanyMemorized[]; fixedAssets?: CompanyFixedAsset[]; payrollTaxes?: CompanyPayrollTax[];
 };
 export async function saveRecords(binding: string, id: string, edit: RecordsEdit): Promise<void> {
   const saved = await apiPut<SavedCompany>(`/companies/${encodeURIComponent(id)}/records`, edit, binding);

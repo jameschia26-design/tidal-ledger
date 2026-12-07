@@ -6,6 +6,7 @@ import { VendorLedgerView } from './ar';
 import { LineDraft, LineEditor, blankDocLine, docLinesOf, postText } from './sales';
 import { FindBox } from '../ui/common';
 import { useSessionState } from '../session';
+import { advanceDate, useMemorized } from './memorized';
 
 type PostFn = (kind: 'bill' | 'payment' | 'vendorCredit', doc: VendorBill | VendorPayment | VendorCreditMemo) => PostResult;
 
@@ -545,6 +546,7 @@ function VendorBillList({ bills, payments, onAdd }: { bills: VendorBill[]; payme
   const [find, setFind] = useState(''); const [vendor, setVendor] = useState(VENDORS[0]?.id ?? ''); const [invoiceNo, setInvoiceNo] = useState('');
   const [date, setDate] = useState('2026-12-05'); const [terms, setTerms] = useState('Net 30'); const [shipVia, setShipVia] = useState(''); const [discount, setDiscount] = useState('0');
   const [lines, setLines] = useState<LineDraft[]>([blankDocLine()]); const [errs, setErrs] = useState<string[]>([]);
+  const [memoMsg, setMemoMsg] = useState(''); const [, setMemorized] = useMemorized();
   const shown = bills.filter(b => !find || `${b.id} ${b.vendor} ${b.invoiceNo}`.toLowerCase().includes(find.toLowerCase()));
   function save() {
     const parsed = docLinesOf(lines); const e = [...parsed.errs]; if (!invoiceNo.trim()) e.push('Vendor invoice number is required.');
@@ -554,7 +556,14 @@ function VendorBillList({ bills, payments, onAdd }: { bills: VendorBill[]; payme
     if (!Number.isFinite(disc) || disc < 0) e.push('Discount must be zero or more.'); else if (disc - total > .004) e.push('Discount must not exceed the line total.');
     setErrs(e); if (e.length) return;
     onAdd({ id, vendor, invoiceNo: invoiceNo.trim(), date, amount: Math.max(0, total - disc), lines: parsed.lines });
-    setInvoiceNo(''); setLines([blankDocLine()]); setDiscount('0'); setErrs([]);
+    setInvoiceNo(''); setLines([blankDocLine()]); setDiscount('0'); setErrs([]); setMemoMsg('');
+  }
+  function memorize() {
+    const parsed = docLinesOf(lines); const e = [...parsed.errs]; if (e.length) { setErrs(e); return; }
+    const name = window.prompt('Name this memorized bill', 'Monthly bill');
+    if (!name?.trim()) return;
+    setMemorized(ls => [...ls, { id: `MEM${String(ls.length + 1).padStart(3, '0')}`, name: name.trim(), kind: 'bill', frequency: 'monthly', nextDate: advanceDate(date, 'monthly'), body: { vendor, invoiceNo: invoiceNo.trim(), discount: Number(discount) || 0, lines: parsed.lines } }]);
+    setErrs([]); setMemoMsg(`Memorized “${name.trim()}” for ${advanceDate(date, 'monthly')}. Template only; nothing posted.`);
   }
   return <div>
     <div className="rtoolbar"><FindBox find={find} onFind={setFind} /><span className="spacer" /><button className="btn" onClick={() => download('vendor-bills.csv', billListCsv(shown, payments))}>Export CSV</button></div>
@@ -566,7 +575,7 @@ function VendorBillList({ bills, payments, onAdd }: { bills: VendorBill[]; payme
       <label className="fld"><span>Terms</span><input value={terms} onChange={e => setTerms(e.target.value)} /></label><label className="fld"><span>Ship via</span><input value={shipVia} onChange={e => setShipVia(e.target.value)} /></label>
       <label className="fld"><span>Discount</span><input className="num" type="number" min="0" step="0.01" value={discount} onChange={e => setDiscount(e.target.value)} /></label>
     </div><LineEditor lines={lines} onChange={setLines} />
-    <p className="muted">Line tax is not calculated. Shipping and discount are preview fields; the discount reduces the saved bill amount.</p><div className="row-end"><button className="btn primary" onClick={save}>Save bill</button></div>
+    <p className="muted">Line tax is not calculated. Shipping and discount are preview fields; the discount reduces the saved bill amount.</p>{memoMsg && <p className="ok" role="status">{memoMsg}</p>}<div className="row-end"><button className="btn" onClick={memorize} title="Save this form as a template; no document is created or posted">Memorize</button><button className="btn primary" onClick={save}>Save bill</button></div>
     </div>
     <table className="grid"><thead><tr><th>Bill</th><th>Vendor ID</th><th>Vendor invoice</th><th>Date</th><th>Due date</th><th>From PO</th><th className="num">Amount</th><th className="num">Balance</th></tr></thead><tbody>
       {shown.map(b => <tr key={b.id}><td>{b.id}</td><td>{b.vendor}</td><td>{b.invoiceNo}</td><td>{fmtDate(b.date)}</td><td>{fmtDate(addDays(b.date, 30))}</td><td>{b.po || '—'}</td><td className="num">{b.amount.toFixed(2)}</td><td className="num">{billBalance(b, payments).toFixed(2)}</td></tr>)}{!shown.length && <tr><td colSpan={8}>No bills match. Convert a PO or add one above.</td></tr>}

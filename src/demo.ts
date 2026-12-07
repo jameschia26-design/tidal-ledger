@@ -1,6 +1,6 @@
 // Synthetic demo fixtures, report catalog, and CSV builders for the Fig Tree preview.
 // Everything here is invented demo data. No real company values.
-import type { CompanyInfo } from './company';
+import type { CompanyFixedAsset, CompanyInfo, CompanyMemorized, CompanyPayrollTax } from './company';
 import { notifyRecordsChanged, sessionValue } from './session';
 export type Account = { id: string; desc: string; type: string; typeCode: string; inactive?: boolean };
 
@@ -44,6 +44,14 @@ let ACCOUNT_DATA: Account[] = [
   { id: '3100', desc: 'Synthetic Retained Earnings', type: 'Equity', typeCode: '18' },
   { id: '4000', desc: 'Synthetic Sales Income', type: 'Income', typeCode: '' },
   { id: '5000', desc: 'Synthetic Purchases', type: 'Cost of Sales', typeCode: '' },
+  { id: '1500', desc: 'Synthetic Equipment', type: 'Fixed Assets', typeCode: '' },
+  { id: '1550', desc: 'Synthetic Accumulated Depreciation', type: 'Accumulated Depreciation', typeCode: '' },
+  { id: '6500', desc: 'Synthetic Depreciation Expense', type: 'Expense', typeCode: '' },
+  { id: '7000', desc: 'Synthetic Salaries Expense', type: 'Expense', typeCode: '' },
+  { id: '7010', desc: 'Synthetic Employer CPF Expense', type: 'Expense', typeCode: '' },
+  { id: '2250', desc: 'Synthetic CPF Payable', type: 'Other Current Liabilities', typeCode: '' },
+  { id: '2260', desc: 'Synthetic SDL Payable', type: 'Other Current Liabilities', typeCode: '' },
+  { id: '2270', desc: 'Synthetic SHG Payable', type: 'Other Current Liabilities', typeCode: '' },
 ];
 
 export type JLine = { account: string; desc: string; debit: number; credit: number };
@@ -96,7 +104,7 @@ export let ITEMS: Item[] = [
 ];
 
 export type EmployeeKind = 'Employee' | 'Sales Rep' | 'Both';
-export type Employee = { id: string; name: string; payMethod: string; frequency: string; rate: number; phone: string; address?: string; taxStatus?: string; allowances?: number; ddBank?: string; ddAccount?: string; kind?: EmployeeKind; commission?: number; inactive?: boolean };
+export type Employee = { id: string; name: string; payMethod: string; frequency: string; rate: number; phone: string; address?: string; taxStatus?: string; allowances?: number; ddBank?: string; ddAccount?: string; kind?: EmployeeKind; commission?: number; inactive?: boolean; dob?: string; citizenship?: string; race?: string; religion?: string; prFullCpf?: boolean; shgOverride?: string };
 // A sales rep is an employee flavour, not a separate record: the reference opens
 // one Maintain Employees & Sales Reps window with the Employee/Sales Rep/Both radios.
 export const isSalesRep = (e: Employee) => e.kind === 'Sales Rep' || e.kind === 'Both';
@@ -141,8 +149,8 @@ export function setEmployeeRecords(next: Employee[]): void {
 }
 
 export let EMPLOYEES: Employee[] = [
-  { id: 'E001', name: 'Synthetic Employee A', payMethod: 'Hourly', frequency: 'Weekly', rate: 22.5, phone: '(555) 030-0001', address: '1 Synthetic Way', taxStatus: 'Single', allowances: 1, ddBank: 'Synthetic Bank', ddAccount: '****0001', kind: 'Both', commission: 2.5 },
-  { id: 'E002', name: 'Synthetic Employee B', payMethod: 'Salary', frequency: 'Biweekly', rate: 1200, phone: '(555) 030-0002', address: '2 Synthetic Way', taxStatus: 'Married', allowances: 2, ddBank: 'Synthetic Bank', ddAccount: '****0002' },
+  { id: 'E001', name: 'Synthetic Employee A', payMethod: 'Hourly', frequency: 'Weekly', rate: 22.5, phone: '(555) 030-0001', address: '1 Synthetic Way', taxStatus: 'Single', allowances: 1, ddBank: 'Synthetic Bank', ddAccount: '****0001', kind: 'Both', commission: 2.5, dob: '1985-03-12', citizenship: 'Citizen', race: 'Chinese', religion: '', prFullCpf: false, shgOverride: 'Auto' },
+  { id: 'E002', name: 'Synthetic Employee B', payMethod: 'Salary', frequency: 'Biweekly', rate: 1200, phone: '(555) 030-0002', address: '2 Synthetic Way', taxStatus: 'Married', allowances: 2, ddBank: 'Synthetic Bank', ddAccount: '****0002', dob: '1972-08-20', citizenship: 'PR_Yr2', race: 'Indian', religion: 'Hindu', prFullCpf: false, shgOverride: 'Auto' },
   { id: 'E003', name: 'Synthetic Employee C', payMethod: 'Hourly - Time Ticket', frequency: 'Weekly', rate: 19.75, phone: '(555) 030-0003', address: '3 Synthetic Way', taxStatus: 'Single', allowances: 0, ddBank: '', ddAccount: '' },
   { id: 'E004', name: 'Synthetic Sales Rep D', payMethod: 'Hourly', frequency: 'Weekly', rate: 0, phone: '(555) 030-0004', address: '4 Synthetic Way', kind: 'Sales Rep', commission: 5 },
 ];
@@ -359,7 +367,7 @@ function clearCompanyRecords(): void {
   JOBS = []; ASSEMBLY_COMPONENTS = {}; COST_CODES = []; JOB_PHASES = []; TIME_TICKETS = [];
   BANK_TXNS = []; CUSTOMER_DETAILS = []; VENDOR_DETAILS = [];
   QUOTES = []; SALES_ORDERS = []; INVOICES = []; RECEIPTS = [];
-  CREDIT_MEMOS = []; VENDOR_CREDIT_MEMOS = [];
+  CREDIT_MEMOS = []; VENDOR_CREDIT_MEMOS = []; MEMORIZED = []; FIXED_ASSETS = []; PAYROLL_TAXES = [];
   PURCHASE_ORDERS = []; GOODS_RECEIPTS = []; VENDOR_BILLS = []; VENDOR_PAYMENTS = [];
   PAY_CHECKS = []; PAYROLL_TAX_ROWS = [];
 }
@@ -428,7 +436,7 @@ export function parseDemoBackup(raw: unknown): { ok: true; data: DemoBackup } | 
   return { ok: true, data: b as DemoBackup };
 }
 
-export type RunKind = 'chart' | 'journal' | 'ledger' | 'trial' | 'customers' | 'vendors' | 'items' | 'employees' | 'jobs' | 'periods' | 'company-info' | 'users'
+export type RunKind = 'chart' | 'journal' | 'ledger' | 'trial' | 'fixed-assets' | 'customers' | 'vendors' | 'items' | 'employees' | 'jobs' | 'periods' | 'company-info' | 'users'
   | 'sales-journal' | 'cash-receipts' | 'purchase-journal' | 'cash-disbursements' | 'sales-tax'
   | 'customer-ledger' | 'vendor-ledger' | 'invoice-register' | 'quote-register'
   | 'aged-receivables' | 'aged-payables'
@@ -500,6 +508,7 @@ export const REPORT_GROUPS: ReportGroup[] = [
       { name: 'General Journal', desc: 'Posted general ledger transactions displayed in journal format (showing debits and credits).', run: 'journal' },
       { name: 'General Ledger', desc: 'Transactions in each account for the date or period range you select.', run: 'ledger' },
       { name: 'General Ledger Trial Balance', desc: 'Account balances as of the date or period you select.', run: 'trial' },
+      { name: 'Fixed Asset Register', desc: 'Fixed assets with cost, accumulated depreciation and net book value.', run: 'fixed-assets' },
       { name: 'Transaction Detail Report', desc: 'All transactions matching your search criteria.', run: 'journal' },
       { name: 'Working Trial Balance', desc: 'Worksheet to make adjustments to account balances.' },
     ],
@@ -1040,6 +1049,24 @@ export let VENDOR_PAYMENTS: VendorPayment[] = [
 ];
 
 // Credit memos start empty: the sample company has no returns to invent.
+export type Memorized = CompanyMemorized;
+export type FixedAsset = CompanyFixedAsset;
+export type PayrollTax = CompanyPayrollTax;
+// Singapore statutory rows used by the sample company. CPF and SHG rates come
+// from the effective-dated tables in payroll-sg.ts; SDL uses the editable row.
+export let PAYROLL_TAXES: PayrollTax[] = [
+  { id: 'CPF', name: 'CPF', kind: 'cpf', rate: 0, wageLimit: 8000, minAmount: 0, maxAmount: 0, paidBy: 'Both', liabilityAccount: '2250', expenseAccount: '7010' },
+  { id: 'SDL', name: 'Skills Development Levy', kind: 'sdl', rate: 0.25, wageLimit: 4500, minAmount: 2, maxAmount: 11.25, paidBy: 'Employer', liabilityAccount: '2260', expenseAccount: '7010' },
+  { id: 'SHG', name: 'Self-Help Group', kind: 'shg', rate: 0, wageLimit: 0, minAmount: 0, maxAmount: 0, paidBy: 'Employee', liabilityAccount: '2270' },
+];
+// One synthetic asset so the register and depreciation run have a working example.
+export let FIXED_ASSETS: FixedAsset[] = [
+  { id: 'FA001', description: 'Synthetic Delivery Van', cls: 'Vehicle', dateAcquired: '2026-01-01', cost: 24000, salvage: 2400, lifeMonths: 60, method: 'Straight-line', assetAccount: '1500', accumDepAccount: '1550', expenseAccount: '6500', accumulated: 0 },
+];
+// A sample monthly invoice template. Synthetic values only.
+export let MEMORIZED: Memorized[] = [
+  { id: 'MEM001', name: 'Monthly stock invoice', kind: 'invoice', frequency: 'monthly', nextDate: '2027-01-05', body: { customer: 'C001', taxCode: 'TAX001', terms: 'Net 30', shipTo: '', rep: '', po: '', lines: [{ item: 'I001', qty: 4, price: 25 }] } },
+];
 export let CREDIT_MEMOS: CreditMemo[] = [];
 export let VENDOR_CREDIT_MEMOS: VendorCreditMemo[] = [];
 
@@ -1051,7 +1078,8 @@ export const vendorCreditMemoTotal = (m: VendorCreditMemo): number => docTotal(m
 export const creditMemoApplied = (m: { id: string }, target?: { credits?: AppliedCredit[] }): number =>
   (target?.credits ?? []).find(c => c.id === m.id)?.amount ?? 0;
 
-export type PayCheck = { date: string; id: string; name: string; gross: number; net: number; cash: string; void?: boolean; payEnd?: string; deductions?: number; checkNo?: string };
+export type PayCheckTax = { id: string; name: string; employee: number; employer: number; liability: string; expense?: string };
+export type PayCheck = { date: string; id: string; name: string; gross: number; net: number; cash: string; void?: boolean; payEnd?: string; deductions?: number; checkNo?: string; taxes?: PayCheckTax[]; employerTaxes?: number };
 
 // Synthetic payroll stubs. Never real company values.
 export let PAY_CHECKS: PayCheck[] = [
@@ -1103,7 +1131,7 @@ export function download(name: string, text: string): void {
    id; when a needed account is missing the document is saved but nothing posts, and
    the caller tells the user why. Balances and reports read those entries. */
 
-export type PostKind = 'invoice' | 'receipt' | 'bill' | 'payment' | 'creditMemo' | 'vendorCredit';
+export type PostKind = 'invoice' | 'receipt' | 'bill' | 'payment' | 'creditMemo' | 'vendorCredit' | 'payroll';
 
 export type PostOutcome = { entry: Omit<JEntry, 'id'> } | { reason: string };
 
@@ -1172,7 +1200,7 @@ function taxShares(tax: number, taxCode: string | undefined, label: string): Tax
 
 /** Entry for a business document, or the reason the chart cannot carry it. An entry
     that would not balance to the cent is refused rather than posted. */
-export function documentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBill | VendorPayment | CreditMemo | VendorCreditMemo, cashId?: string): PostOutcome {
+export function documentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBill | VendorPayment | CreditMemo | VendorCreditMemo | PayCheck, cashId?: string): PostOutcome {
   const out = buildDocumentEntry(kind, doc, cashId);
   if ('entry' in out) {
     const debit = money(out.entry.lines.reduce((n, l) => n + l.debit, 0));
@@ -1182,7 +1210,7 @@ export function documentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBil
   return out;
 }
 
-function buildDocumentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBill | VendorPayment | CreditMemo | VendorCreditMemo, cashId?: string): PostOutcome {
+function buildDocumentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBill | VendorPayment | CreditMemo | VendorCreditMemo | PayCheck, cashId?: string): PostOutcome {
   const a = postingAccounts();
   const need = (acct: Account | undefined, what: string) => acct ?? (() => { throw new Error(`No ${what} account in this company's chart, so nothing posted.`); })();
   try {
@@ -1260,6 +1288,32 @@ function buildDocumentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBill 
       }
       return { entry: { date: cm.date, ref: cm.id, memo: `Credit memo ${cm.id}, customer ${cm.customer}`, posted: true, lines } };
     }
+    if (kind === 'payroll') {
+      const p = doc as PayCheck;
+      const gross = money(p.gross);
+      const net = money(p.net);
+      if (gross <= 0) return { reason: 'Gross pay is zero, so nothing posted.' };
+      const wages = ACCOUNTS.find(x => x.id === '7000');
+      if (!wages) return { reason: 'No salaries expense account (7000) in this chart, so nothing posted.' };
+      const cash = need(cashId ? ACCOUNTS.find(x => x.id === cashId) : a.cash, 'cash');
+      const lines: JLine[] = [{ account: wages.id, desc: `Pay ${p.name}`, debit: gross, credit: 0 }];
+      for (const t of p.taxes ?? []) {
+        if (!ACCOUNTS.some(x => x.id === t.liability)) return { reason: `The ${t.name} liability account is missing from the chart, so nothing posted.` };
+        if (t.employer > 0) {
+          const expense = ACCOUNTS.find(x => x.id === t.expense);
+          if (!expense) return { reason: `The ${t.name} employer expense account is missing from the chart, so nothing posted.` };
+          lines.push({ account: expense.id, desc: `Employer ${t.name}`, debit: money(t.employer), credit: 0 });
+        }
+        const total = money(t.employee + t.employer);
+        if (total > 0) lines.push({ account: t.liability, desc: t.name, debit: 0, credit: total });
+      }
+      const deductions = money(p.deductions ?? (gross - net));
+      const employeeTaxes = money((p.taxes ?? []).reduce((n, t) => n + t.employee, 0));
+      const other = money(Math.max(0, deductions - employeeTaxes));
+      if (other > 0) lines.push({ account: wages.id, desc: 'Other deductions', debit: 0, credit: other });
+      lines.push({ account: cash.id, desc: `Check ${p.checkNo ?? p.id}`, debit: 0, credit: net });
+      return { entry: { date: p.date, ref: `PAY-${p.checkNo ?? p.id}`, memo: `Payroll check ${p.checkNo ?? p.id}, ${p.name}`, posted: true, lines } };
+    }
     if (kind === 'vendorCredit') {
       const v = doc as VendorCreditMemo;
       const amount = money(docTotal(v.lines));
@@ -1300,7 +1354,7 @@ const SYNTHETIC = JSON.parse(JSON.stringify({
   QUOTES, SALES_ORDERS, INVOICES, RECEIPTS, PURCHASE_ORDERS, GOODS_RECEIPTS,
   SALES_TAXES, TAX_AGENCIES,
   VENDOR_BILLS, VENDOR_PAYMENTS, PAY_CHECKS, PAYROLL_TAX_ROWS, COMPANY_INFO,
-  CREDIT_MEMOS, VENDOR_CREDIT_MEMOS,
+  CREDIT_MEMOS, VENDOR_CREDIT_MEMOS, MEMORIZED, FIXED_ASSETS, PAYROLL_TAXES,
 })) as Record<string, any>;
 
 export function restoreSyntheticCompany(): void {
@@ -1328,6 +1382,9 @@ export function restoreSyntheticCompany(): void {
   VENDOR_PAYMENTS = structuredClone(SYNTHETIC.VENDOR_PAYMENTS);
   CREDIT_MEMOS = structuredClone(SYNTHETIC.CREDIT_MEMOS);
   VENDOR_CREDIT_MEMOS = structuredClone(SYNTHETIC.VENDOR_CREDIT_MEMOS);
+  MEMORIZED = structuredClone(SYNTHETIC.MEMORIZED);
+  FIXED_ASSETS = structuredClone(SYNTHETIC.FIXED_ASSETS);
+  PAYROLL_TAXES = structuredClone(SYNTHETIC.PAYROLL_TAXES);
   PAY_CHECKS = structuredClone(SYNTHETIC.PAY_CHECKS);
   PAYROLL_TAX_ROWS = structuredClone(SYNTHETIC.PAYROLL_TAX_ROWS);
   SALES_TAXES = structuredClone(SYNTHETIC.SALES_TAXES);

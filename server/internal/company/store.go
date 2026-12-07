@@ -53,18 +53,24 @@ type Party struct {
 }
 
 type Employee struct {
-	ID         string  `json:"id"`
-	Name       string  `json:"name"`
-	PayMethod  string  `json:"payMethod,omitempty"`
-	Frequency  string  `json:"frequency,omitempty"`
-	Rate       float64 `json:"rate,omitempty"`
-	Phone      string  `json:"phone,omitempty"`
-	Kind       string  `json:"kind,omitempty"`
-	Commission float64 `json:"commission,omitempty"`
-	Inactive   bool    `json:"inactive,omitempty"`
-	Address    string  `json:"address,omitempty"`
-	TaxStatus  string  `json:"taxStatus,omitempty"`
-	Allowances float64 `json:"allowances,omitempty"`
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	PayMethod   string  `json:"payMethod,omitempty"`
+	Frequency   string  `json:"frequency,omitempty"`
+	Rate        float64 `json:"rate,omitempty"`
+	Phone       string  `json:"phone,omitempty"`
+	Kind        string  `json:"kind,omitempty"`
+	Commission  float64 `json:"commission,omitempty"`
+	Inactive    bool    `json:"inactive,omitempty"`
+	Address     string  `json:"address,omitempty"`
+	TaxStatus   string  `json:"taxStatus,omitempty"`
+	Allowances  float64 `json:"allowances,omitempty"`
+	DOB         string  `json:"dob,omitempty"`
+	Citizenship string  `json:"citizenship,omitempty"`
+	Race        string  `json:"race,omitempty"`
+	Religion    string  `json:"religion,omitempty"`
+	PRFullCPF   bool    `json:"prFullCpf,omitempty"`
+	SHGOverride string  `json:"shgOverride,omitempty"`
 }
 
 type Item struct {
@@ -149,6 +155,52 @@ type VendorCreditMemo struct {
 	AppliedTo string    `json:"appliedTo,omitempty"`
 }
 
+// Memorized is a saved form template. Body is the browser's form JSON, kept
+// opaque so the server never holds a second copy of the document shape.
+type Memorized struct {
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	Kind      string          `json:"kind"`
+	Frequency string          `json:"frequency"`
+	NextDate  string          `json:"nextDate"`
+	LastRun   string          `json:"lastRun,omitempty"`
+	Body      json.RawMessage `json:"body"`
+}
+
+// FixedAsset is a company asset with its own accumulated depreciation, so the
+// register can be rebuilt without re-deriving it from journal descriptions.
+type FixedAsset struct {
+	ID              string  `json:"id"`
+	Description     string  `json:"description"`
+	Cls             string  `json:"cls,omitempty"`
+	DateAcquired    string  `json:"dateAcquired"`
+	Cost            float64 `json:"cost"`
+	Salvage         float64 `json:"salvage"`
+	LifeMonths      float64 `json:"lifeMonths"`
+	Method          string  `json:"method"`
+	AssetAccount    string  `json:"assetAccount"`
+	AccumDepAccount string  `json:"accumDepAccount"`
+	ExpenseAccount  string  `json:"expenseAccount"`
+	Accumulated     float64 `json:"accumulated"`
+	Inactive        bool    `json:"inactive,omitempty"`
+}
+
+// PayrollTax is one editable payroll deduction or levy row. CPF and SHG use the
+// effective-dated statutory tables; percent and SDL rows use Rate/WageLimit.
+type PayrollTax struct {
+	ID               string  `json:"id"`
+	Name             string  `json:"name"`
+	Kind             string  `json:"kind"`
+	Rate             float64 `json:"rate"`
+	WageLimit        float64 `json:"wageLimit"`
+	MinAmount        float64 `json:"minAmount"`
+	MaxAmount        float64 `json:"maxAmount"`
+	PaidBy           string  `json:"paidBy"`
+	LiabilityAccount string  `json:"liabilityAccount"`
+	ExpenseAccount   string  `json:"expenseAccount,omitempty"`
+	Inactive         bool    `json:"inactive,omitempty"`
+}
+
 type Doc struct {
 	Company           string             `json:"company"`
 	CompanyInfo       *CompanyInfo       `json:"companyInfo,omitempty"`
@@ -164,6 +216,9 @@ type Doc struct {
 	Entries           []Entry            `json:"entries"`
 	Balances          string             `json:"balances,omitempty"`
 	Defaults          json.RawMessage    `json:"defaults,omitempty"`
+	Memorized         []Memorized        `json:"memorized,omitempty"`
+	FixedAssets       []FixedAsset       `json:"fixedAssets,omitempty"`
+	PayrollTaxes      []PayrollTax       `json:"payrollTaxes,omitempty"`
 	// Records holds the sales and purchase documents (quotes, orders, invoices,
 	// receipts, bills, payments), each a JSON array the browser owns. Applied
 	// credits live on the invoice or bill, so they only restore from here.
@@ -210,6 +265,9 @@ type RecordsDoc struct {
 	Entries           *[]Entry                   `json:"entries"`
 	Records           map[string]json.RawMessage `json:"records"`
 	Defaults          *json.RawMessage           `json:"defaults"`
+	Memorized         *[]Memorized               `json:"memorized"`
+	FixedAssets       *[]FixedAsset              `json:"fixedAssets"`
+	PayrollTaxes      *[]PayrollTax              `json:"payrollTaxes"`
 }
 
 func applyRecords(doc *Doc, in RecordsDoc) {
@@ -233,6 +291,15 @@ func applyRecords(doc *Doc, in RecordsDoc) {
 	}
 	if in.Defaults != nil {
 		doc.Defaults = append(json.RawMessage(nil), (*in.Defaults)...)
+	}
+	if in.Memorized != nil {
+		doc.Memorized = *in.Memorized
+	}
+	if in.FixedAssets != nil {
+		doc.FixedAssets = *in.FixedAssets
+	}
+	if in.PayrollTaxes != nil {
+		doc.PayrollTaxes = *in.PayrollTaxes
 	}
 	if len(in.Records) > 0 && doc.Records == nil {
 		doc.Records = map[string]json.RawMessage{}
@@ -325,6 +392,45 @@ func validate(doc Doc) error {
 	}
 	if err := validateRecords(doc.Records); err != nil {
 		return err
+	}
+	if len(doc.FixedAssets) > 100000 {
+		return errors.New("company has too many fixed assets")
+	}
+	for _, a := range doc.FixedAssets {
+		if strings.TrimSpace(a.ID) == "" || strings.TrimSpace(a.Description) == "" || len(a.ID) > 64 || len(a.Description) > 200 || a.Cost < 0 || a.Salvage < 0 || a.LifeMonths < 0 || a.Accumulated < 0 {
+			return errors.New("fixed asset needs an id, description and non-negative values")
+		}
+	}
+	if len(doc.PayrollTaxes) > 1000 {
+		return errors.New("company has too many payroll taxes")
+	}
+	for _, t := range doc.PayrollTaxes {
+		if strings.TrimSpace(t.ID) == "" || strings.TrimSpace(t.Name) == "" || len(t.ID) > 64 || len(t.Name) > 200 {
+			return errors.New("payroll tax needs an id and name")
+		}
+		switch t.Kind {
+		case "cpf", "sdl", "shg", "percent":
+		default:
+			return errors.New("payroll tax kind must be cpf, sdl, shg or percent")
+		}
+		if t.Kind != "cpf" && t.Kind != "shg" && t.PaidBy != "Employee" && t.PaidBy != "Employer" && t.PaidBy != "Both" {
+			return errors.New("payroll tax paidBy must be Employee, Employer or Both")
+		}
+		if strings.TrimSpace(t.LiabilityAccount) == "" || t.Rate < 0 || t.WageLimit < 0 || t.MinAmount < 0 || t.MaxAmount < 0 {
+			return errors.New("payroll tax needs a liability account and non-negative values")
+		}
+	}
+	if len(doc.Memorized) > 100000 {
+		return errors.New("company has too many memorized transactions")
+	}
+	for _, m := range doc.Memorized {
+		if strings.TrimSpace(m.ID) == "" || strings.TrimSpace(m.Name) == "" || len(m.ID) > 64 || len(m.Name) > 200 {
+			return errors.New("memorized transaction needs an id and name")
+		}
+		text := strings.TrimSpace(string(m.Body))
+		if len(text) == 0 || text[0] != '{' || !json.Valid(m.Body) {
+			return errors.New("memorized transaction body must be a JSON object")
+		}
 	}
 	if len(doc.Defaults) > 0 {
 		text := strings.TrimSpace(string(doc.Defaults))
@@ -510,6 +616,42 @@ func merge(existing *Doc, incoming Doc) MergeStats {
 	// the company has never saved any, so a re-import cannot overwrite local edits.
 	if len(existing.Defaults) == 0 && len(incoming.Defaults) > 0 {
 		existing.Defaults = append(json.RawMessage(nil), incoming.Defaults...)
+	}
+	assetIDs := map[string]bool{}
+	for _, a := range existing.FixedAssets {
+		assetIDs[strings.ToUpper(strings.TrimSpace(a.ID))] = true
+	}
+	for _, a := range incoming.FixedAssets {
+		key := strings.ToUpper(strings.TrimSpace(a.ID))
+		if key == "" || assetIDs[key] {
+			continue
+		}
+		assetIDs[key] = true
+		existing.FixedAssets = append(existing.FixedAssets, a)
+	}
+	taxIDs := map[string]bool{}
+	for _, t := range existing.PayrollTaxes {
+		taxIDs[strings.ToUpper(strings.TrimSpace(t.ID))] = true
+	}
+	for _, t := range incoming.PayrollTaxes {
+		key := strings.ToUpper(strings.TrimSpace(t.ID))
+		if key == "" || taxIDs[key] {
+			continue
+		}
+		taxIDs[key] = true
+		existing.PayrollTaxes = append(existing.PayrollTaxes, t)
+	}
+	memIDs := map[string]bool{}
+	for _, m := range existing.Memorized {
+		memIDs[strings.ToUpper(strings.TrimSpace(m.ID))] = true
+	}
+	for _, m := range incoming.Memorized {
+		key := strings.ToUpper(strings.TrimSpace(m.ID))
+		if key == "" || memIDs[key] {
+			continue
+		}
+		memIDs[key] = true
+		existing.Memorized = append(existing.Memorized, m)
 	}
 	accountIDs := map[string]bool{}
 	for _, a := range existing.Accounts {
