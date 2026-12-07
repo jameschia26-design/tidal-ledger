@@ -265,7 +265,6 @@ function App() {
       label: 'File', items: [
         { label: 'Open Previous Company', hint: 'Use Open an Existing Company to see saved companies' },
         { label: 'Open an Existing Company…', go: () => setOpenDlg(true) },
-        { label: 'Open a Company as of Date…', hint: 'Not in scope in this preview' },
         { label: 'New Company…', go: () => setNewCompany(true) },
         { label: 'Import Backup (.ptb)…', go: () => backupInput.current?.click() },
         { label: 'Restore…', hint: 'Backup restore wizard not in scope; use Company > Backup' },
@@ -371,12 +370,6 @@ function App() {
           { label: 'Proposals…', hint: 'Proposals are not modelled' },
         ] },
         { label: 'Sales/Invoicing…', go: () => go({ name: 'sales', tab: 'Sales Invoices' }) },
-        { label: 'Shipments', sub: [
-          { label: 'Shipments…', hint: 'Shipments are not modelled' },
-          { label: 'Track A Package…', hint: 'Carrier tracking is not modelled' },
-          { label: 'UPS.com…', hint: 'No network access in this preview' },
-          { label: 'Shipping Registration Wizard…', hint: 'Carrier registration is not modelled' },
-        ] },
         { label: 'Receipts…', go: () => go({ name: 'sales', tab: 'Receive Money' }) },
         { label: 'Finance Charge…', go: () => go({ name: 'finance-charge' }) },
         { label: 'Select for Deposit…', go: () => go({ name: 'banking', tab: 'Select for Deposit' }) },
@@ -388,13 +381,9 @@ function App() {
           { label: 'Enter Bills…', go: () => go({ name: 'purchases', tab: 'Vendor Bills' }) },
           { label: 'Pay Bills…', go: () => go({ name: 'purchases', tab: 'Pay Bills' }) },
         ] },
-        { label: 'Select for Payment…', sub: [
-          { label: 'Paper Checks…', go: () => go({ name: 'purchases', tab: 'Pay Bills' }) },
-          { label: 'Electronic Payments…', hint: 'Electronic payments are not modelled: no bank files, prenotes or transmission in this preview' },
-        ] },
+        { label: 'Select for Payment…', go: () => go({ name: 'purchases', tab: 'Pay Bills' }) },
         { label: 'Payments…', go: () => go({ name: 'purchases', tab: 'Pay Bills' }) },
         { label: 'Write Checks…', go: () => go({ name: 'banking', tab: 'Write Checks' }) },
-        { label: 'Transmit Electronic Payments…', hint: 'Electronic payments are not modelled' },
         { label: 'Vendor Credit Memos…', hint: 'Vendor credit memos are not modelled' },
         { sep: true, label: 'Account Register…', go: () => go({ name: 'banking', tab: 'Account Register' }) },
         { label: 'Time/Expense', sub: [
@@ -432,8 +421,6 @@ function App() {
     {
       label: 'Options', items: [
         { label: 'Global…', hint: 'Global options are not modelled in this preview' },
-        { label: 'Change System Date…', hint: 'The preview uses a fixed demo date' },
-        { label: 'Define Internet Connection…', hint: 'No network access in this preview' },
         { label: 'Start with Last Opened Company', hint: 'Only one synthetic company exists here' },
         { label: 'Default Information', sub: [
           { label: 'Customers…', go: () => go({ name: 'customer-defaults' }) },
@@ -474,32 +461,11 @@ function App() {
         { label: 'Daily Register…', hint: 'Daily register is not modelled' },
         { label: 'Report Groups…', go: () => go({ name: 'selector', group: 'Report Groups', report: '' }) },
         { label: 'Report Styles…', hint: 'Report styles are not modelled' },
-        { label: 'Crystal Report Designer…', hint: 'Not in scope in this preview' },
       ],
     },
     {
       label: 'Services', items: [
-        { label: 'Check for Updates…', hint: 'No update checking in this preview' },
-        { label: 'My Fig Tree Account…', hint: 'No vendor account is linked to this preview' },
-        { label: 'Credit Card Processing…', hint: 'Card processing is not modelled' },
-        { label: 'Bill Pay…', hint: 'Bill pay is not modelled' },
-        { label: 'Remote Access…', hint: 'Remote access is not modelled' },
-        { label: 'Web Site Creation & Storefront…', hint: 'No web storefront is modelled' },
-        { label: 'Obsolescence Information…', hint: 'The reference served this notice itself; captured as evidence' },
-        { label: 'Fig Tree Web Transaction Center…', hint: 'No vendor web services are linked to this preview' },
-        { label: 'PeachSync Wizard…', hint: 'PeachSync is not modelled' },
-        { label: 'Fig Tree Resource Center…', hint: 'The reference opens its resource centre; not modelled here' },
         { label: 'Local backup inspector…', go: () => go({ name: 'inspector' }) },
-      ],
-    },
-    {
-      // Peachtree's Window menu carries tiling commands and the open-window list; tabs
-      // replace tiling here, and the shortcut list lives in the left pane.
-      label: 'Window', items: [
-        { label: 'Cascade', hint: 'Windows are workspace tabs in this preview, so there is nothing to cascade' },
-        { label: 'Tile Horizontally', hint: 'Windows are workspace tabs in this preview, so there is nothing to tile' },
-        { label: 'Tile Vertically', hint: 'Windows are workspace tabs in this preview, so there is nothing to tile' },
-        { sep: true, label: '1  ' + (NAV.find(n => n.views.includes(view.name))?.label ?? 'Business Status'), hint: 'This is the open window; other windows open as tabs beside it' },
       ],
     },
     {
@@ -805,7 +771,6 @@ function App() {
               {SHORTCUTS.map(s => <li key={s.label}><button className="link" onClick={() => go(s.view)}>{s.label}</button></li>)}
             </ul>
           </div>
-          <button className="resource-center" onClick={() => go({ name: 'about' })}>Fig Tree Resource Center ▸</button>
         </aside>
         <main className="workarea"><div className="content">
           {importMsg && <div className="alert" role="status" style={{ marginBottom: 10 }}>{importMsg}</div>}
@@ -852,7 +817,7 @@ function App() {
       {pendingImport && <ImportCompanyDialog doc={pendingImport.doc} suggestedName={pendingImport.suggestedName} binding={binding} onClose={() => setPendingImport(null)} onDone={(doc, message) => { setPendingImport(null); applyCompanyDoc(doc, message); }} />}
       <input ref={backupInput} type="file" accept=".ptb" hidden aria-label="Choose a .ptb backup" onChange={e => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (f) void importBackup(f); }} />
       <div className="statusbar" role="contentinfo">
-        <span>{seed ? seed.company : company}</span><span className="spacer" /><span>{sessionLabel}</span><button className="link" onClick={() => go({ name: 'settings' })}>Settings</button><button className="link" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}<span>Demo date (fixed): 12/05/26</span><span>Demo period {PERIODS.find(p => p.status === 'Current')?.n ?? 12} — {PERIODS.find(p => p.status === 'Current') ? `${PERIODS.find(p => p.status === 'Current')!.start} to ${PERIODS.find(p => p.status === 'Current')!.end}` : '12/01/26–12/31/26'}</span>
+        <span>{seed ? seed.company : company}</span><span className="spacer" /><span>{sessionLabel}</span><button className="link" onClick={() => go({ name: 'settings' })}>Settings</button><button className="link" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}<span>Demo period {PERIODS.find(p => p.status === 'Current')?.n ?? 12} — {PERIODS.find(p => p.status === 'Current') ? `${PERIODS.find(p => p.status === 'Current')!.start} to ${PERIODS.find(p => p.status === 'Current')!.end}` : '12/01/26–12/31/26'}</span>
       </div>
     </div>
   );

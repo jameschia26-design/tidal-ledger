@@ -22,6 +22,34 @@ states are reproduced. **Partial** = the layout exists but captured controls are
 disabled, missing or inert, and the gap is named. **Not implemented** = the
 behaviour the capture shows does not exist.
 
+## Deliberate removals
+
+The rows below record what the reference shows. The current build deliberately
+diverges where a captured item was an online service or an inert stub, by owner
+decision on the kanban board (cards 218-241, 260, 262). Removed items are named
+here so the evidence above stays honest; absence is asserted in
+`tests/test_workflow_parity.py`.
+
+- Services menu: Check for Updates, My Fig Tree Account, Credit Card Processing,
+  Bill Pay, Remote Access, Web Site Creation & Storefront, Obsolescence
+  Information, Fig Tree Web Transaction Center, PeachSync Wizard and Fig Tree
+  Resource Center are gone, along with the sidebar Resource Center button
+  (cards 218, 220-228).
+- Options menu: Change System Date and Define Internet Connection are gone
+  (cards 219, 234).
+- File menu: Open a Company as of Date is gone (card 233).
+- Tasks menu: the Shipments submenu (Shipments, Track A Package, UPS.com,
+  Shipping Registration Wizard) and both electronic-payment entries are gone;
+  Select for Payment is now a direct entry (cards 229, 230).
+- Reports & Forms: Crystal Report Designer is gone (card 231).
+- Window menu: Cascade, Tile Horizontally, Tile Vertically and the open-window
+  entry are gone, so the menu itself is gone (card 232).
+- Stubs removed from shared windows: Browse…, Company Information launchers and
+  Directory field, Payroll Register Now, Budgets Calc, calendar and lookup
+  placement buttons, Outlook/e-mail/Send To targets, disabled E-mail buttons,
+  and the Attachments, Events, Activity log, Letters, Note, Layout and Recur
+  buttons (cards 235-241, 260, 262).
+
 ## Captured reference screens
 
 | Capture | Screen | Implementation | Status |

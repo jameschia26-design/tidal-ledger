@@ -87,11 +87,8 @@ class WorkflowParity(unittest.TestCase):
         page.get_by_role('button', name='Tasks', exact=True).click()
         self.assertEqual(page.locator('.menu[role="menu"] > li[role="separator"]').count(), 5,
                          'Tasks menu must keep the five captured group separators')
-        page.get_by_role('menuitem', name='Shipments').hover()
-        page.wait_for_timeout(150)
-        shipments = page.locator('li.menu-has-sub').filter(has_text='Shipments').locator('.submenu').inner_text()
-        for entry in ('Track A Package', 'UPS.com', 'Shipping Registration Wizard'):
-            self.assertIn(entry, norm(shipments))
+        # Deliberate removal (board card 230): Shipments is gone from this build.
+        self.assertNotIn('Shipments', norm(tasks))
         page.keyboard.press('Escape')
         page.get_by_role('button', name='Maintain', exact=True).click()
         maintain = page.locator('.menu').first.inner_text()
@@ -103,13 +100,16 @@ class WorkflowParity(unittest.TestCase):
         page.keyboard.press('Escape')
         page.get_by_role('button', name='Reports & Forms', exact=True).click()
         rf = page.locator('.menu').first.inner_text()
-        for entry in ('Forms', 'Report Groups', 'Report Styles', 'Crystal Report Designer'):
+        for entry in ('Forms', 'Report Groups', 'Report Styles'):  # card 231 removed Crystal Report Designer
             self.assertIn(entry, norm(rf))
         page.keyboard.press('Escape')
         page.get_by_role('button', name='Options', exact=True).click()
         options = page.locator('.menu').first.inner_text()
-        for entry in ('Global', 'Change System Date', 'Define Internet Connection', 'Start with Last Opened Company', 'Default Information'):
+        for entry in ('Global', 'Start with Last Opened Company', 'Default Information'):
             self.assertIn(entry, norm(options))
+        # Deliberate removals (board cards 219, 234): no system date or internet setup.
+        self.assertNotIn('Change System Date', norm(options))
+        self.assertNotIn('Define Internet Connection', norm(options))
         page.close()
 
     def test_menu_entries_land_on_the_captured_window(self):
@@ -387,11 +387,16 @@ class WorkflowParity(unittest.TestCase):
         page = self.demo()
         page.get_by_role('button', name='Services', exact=True).click()
         menu = norm(page.locator('.menu').first.inner_text())
-        expected = ['Check for Updates', 'My Peachtree Account', 'Credit Card Processing', 'Bill Pay',
-                    'Remote Access', 'Web Site Creation & Storefront', 'Obsolescence Information',
-                    'Peachtree Web Transaction Center', 'PeachSync Wizard', 'Peachtree Resource Center']
+        # Deliberate removals (board cards 218, 220-228): every online-service entry is
+        # gone; only the local backup inspector the reference does not have remains.
+        expected = ['Local backup inspector']
         positions = [menu.index(label) for label in expected]
         self.assertEqual(positions, sorted(positions), f'services menu order drifted: {menu!r}')
+        for removed in ('Check for Updates', 'My Peachtree Account', 'Credit Card Processing',
+                        'Bill Pay', 'Remote Access', 'Web Site Creation & Storefront',
+                        'Obsolescence Information', 'Web Transaction Center',
+                        'PeachSync Wizard', 'Resource Center'):
+            self.assertNotIn(removed, menu)
         page.close()
 
     def test_change_period_matches_p58(self):
@@ -528,7 +533,9 @@ class WorkflowParity(unittest.TestCase):
         expected = ['Forms', 'Accounts Receivable', 'Accounts Payable', 'Payroll', 'General Ledger',
                     'Financial Statements', 'Inventory', 'Jobs', 'Account Reconciliation',
                     'Time/Expense', 'Company', 'Crystal Reports', 'Internal Accounting Review',
-                    'Daily Register', 'Report Groups', 'Report Styles', 'Crystal Report Designer']
+                    'Daily Register', 'Report Groups', 'Report Styles']
+        # Deliberate removal (board card 231): no Crystal Report Designer entry.
+        self.assertNotIn('Crystal Report Designer', menu)
         positions = [menu.index(label) for label in expected]
         self.assertEqual(positions, sorted(positions), f'menu order drifted: {menu!r}')
         page.get_by_role('menuitem', name='Report Groups…', exact=True).click()
