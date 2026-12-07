@@ -168,3 +168,30 @@ func TestMergeAddsPayrollTaxByID(t *testing.T) {
 		t.Fatalf("payroll taxes = %+v", existing.PayrollTaxes)
 	}
 }
+
+// Card 247: fixed assets are records, merged by id (case-insensitive) so a
+// re-import neither duplicates nor drops an asset and its accumulated figure.
+func TestMergeAddsFixedAssetsByID(t *testing.T) {
+	existing := Doc{Company: "One", FixedAssets: []FixedAsset{
+		{ID: "FA001", Description: "Synthetic van", DateAcquired: "2026-01-01", Cost: 24000, Salvage: 2400, LifeMonths: 60, Method: "Straight-line", Accumulated: 100},
+	}}
+	incoming := Doc{Company: "Two", FixedAssets: []FixedAsset{
+		{ID: "fa001", Description: "Duplicate", Cost: 999},
+		{ID: " FA002 ", Description: "Synthetic press", DateAcquired: "2026-02-01", Cost: 1200, Salvage: 0, LifeMonths: 24, Method: "Straight-line", Accumulated: 50},
+	}}
+	merge(&existing, incoming)
+	if len(existing.FixedAssets) != 2 {
+		t.Fatalf("fixed assets = %+v", existing.FixedAssets)
+	}
+	if existing.FixedAssets[0].Description != "Synthetic van" || existing.FixedAssets[0].Accumulated != 100 {
+		t.Fatalf("existing asset changed: %+v", existing.FixedAssets[0])
+	}
+	if existing.FixedAssets[1].ID != " FA002 " || existing.FixedAssets[1].Cost != 1200 {
+		t.Fatalf("added asset = %+v", existing.FixedAssets[1])
+	}
+	// A repeated import must not add anything again.
+	merge(&existing, incoming)
+	if len(existing.FixedAssets) != 2 {
+		t.Fatalf("repeat import duplicated assets: %d", len(existing.FixedAssets))
+	}
+}
