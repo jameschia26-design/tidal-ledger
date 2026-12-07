@@ -68,7 +68,6 @@ const HOME_TASKS: HomeGroup[] = [
       { title: 'General Journal Entry', sub: 'Create journal entries for things like beginning balances, depreciation, and balance transfers', icon: '📝', report: 'General Journal Entry' },
       { title: 'Synchronize Fig Tree Data on the Web', sub: 'Synchronize web resources with your Fig Tree desktop application', icon: '☁', report: 'Synchronize Fig Tree Data on the Web' },
       { title: 'Reports', sub: 'View company reports', icon: '📄', report: 'Reports' },
-      { title: 'Business Analytics', sub: 'View financial analysis', icon: '📊', report: 'Business Analytics' },
     ],
   },
 ];
