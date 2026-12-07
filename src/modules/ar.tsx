@@ -989,7 +989,7 @@ function LedgerView({ kind, docs }: { kind: 'Customer' | 'Vendor'; docs: SalesPu
   const lower = kind.toLowerCase();
   return (
     <div>
-      <div className="page-heading"><div className="eyebrow">REPORTS</div><h1>{kind} Ledgers</h1><p>Synthetic {lower} transactions with running balance. Fixed demo date 12/05/26. Date-range and zero-balance options are not in scope.</p></div>
+      <div className="page-heading"><div className="eyebrow">REPORTS</div><h1>{kind} Ledgers</h1><p>Synthetic {lower} transactions with running balance for the December 2026 demo period. Date-range and zero-balance options are not in scope.</p></div>
       <div className="rtoolbar">
         <FindBox find={find} onFind={setFind} />
         <span className="spacer" />

@@ -562,7 +562,7 @@ function App() {
               </div>
             </div>
           </section>
-          <div className="page-heading compact"><div className="eyebrow">BUSINESS STATUS</div><h2>Business Status</h2><p>Fixed demo date Dec 5, 2026; demo period December 2026 (not system date). {SEEDED ? 'Figures come from the imported company only.' : 'Figures are synthetic.'}</p></div>
+          <div className="page-heading compact"><div className="eyebrow">BUSINESS STATUS</div><h2>Business Status</h2><p>Demo period December 2026. {SEEDED ? 'Figures come from the imported company only.' : 'Figures are synthetic.'}</p></div>
           <div className="status-cards">
             <div className="status-card"><span>{cashLabel}</span><strong>{cashAmount}</strong></div>
             <div className="status-card"><span>Journal entries</span><strong>{entries.length}</strong></div>
