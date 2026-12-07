@@ -319,6 +319,70 @@ class WorkflowParity(unittest.TestCase):
             self.assertIn(label, norm(text))
         page.close()
 
+    def _open_sales_reps(self, page):
+        page.get_by_role('button', name='Maintain', exact=True).click()
+        page.get_by_role('menuitem', name='Employees/Sales Reps').hover()
+        page.locator('li.menu-has-sub').filter(has_text='Employees/Sales Reps').get_by_role(
+            'menuitem', name='Sales Reps…', exact=True).click()
+        page.wait_for_timeout(200)
+
+    def test_sales_reps_opens_the_combined_employee_window(self):
+        """Card 245: Sales Reps… opens the one combined window, filtered to reps."""
+        page = self.demo()
+        errors = []
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        self._open_sales_reps(page)
+        work = page.locator('.workarea').inner_text()
+        self.assertIn('Sales Reps (', work)
+        self.assertIn('Maintain Employees & Sales Reps', work)
+        self.assertIn('Commission %:', work)
+        radios = page.locator('input[name="employee-kind"]')
+        self.assertEqual([radios.nth(i).locator('..').inner_text() for i in range(radios.count())],
+                         ['Employee', 'Sales Rep', 'Both'])
+        self.assertFalse(radios.nth(0).is_checked())
+        rows = page.locator('#employee-list tbody tr')
+        ids = [rows.nth(i).locator('td').first.inner_text() for i in range(rows.count())]
+        self.assertEqual(sorted(ids), ['E001', 'E004'], 'Sales Reps filter must hide plain employees')
+        # Invoice/quote/order rep dropdowns list only reps.
+        page.get_by_role('button', name='Lists', exact=True).click()
+        page.get_by_role('menuitem', name='Customers & Sales').hover()
+        page.get_by_role('menuitem', name='Sales Invoices', exact=True).click()
+        page.wait_for_timeout(200)
+        options = page.get_by_label('Sales rep').locator('option').all_inner_texts()
+        self.assertEqual([o.split(' — ')[0] for o in options], ['E001', 'E004'])
+        self.assertEqual(errors, [])
+        page.close()
+
+    def test_sales_reps_blank_company(self):
+        """Card 245: a new company has no reps; nothing crashes and the dropdown says so."""
+        page = self.browser.new_page(viewport={'width': 1024, 'height': 768})
+        errors = []
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        page.goto(self.url)
+        page.get_by_role('button', name='Enter demo only').click()
+        page.get_by_role('button', name='Open an existing company').wait_for()
+        page.get_by_role('button', name='Create a new company').click()
+        page.get_by_label('Company name').fill('Synthetic Blank Co.')
+        page.get_by_role('button', name='Create Company', exact=True).click()
+        page.wait_for_timeout(250)
+        self._open_sales_reps(page)
+        work = page.locator('.workarea').inner_text()
+        self.assertIn('Sales Reps (0)', work)
+        page.get_by_role('button', name='New Sales Rep', exact=True).click()
+        page.wait_for_timeout(150)
+        self.assertIn('Maintain Employees & Sales Reps', page.locator('.workarea').inner_text())
+        radios = page.locator('input[name="employee-kind"]')
+        self.assertTrue(radios.nth(1).is_checked(), 'a new record in the rep view starts as a Sales Rep')
+        self.assertIn('Commission %:', page.locator('.workarea').inner_text())
+        page.get_by_role('button', name='Lists', exact=True).click()
+        page.get_by_role('menuitem', name='Customers & Sales').hover()
+        page.get_by_role('menuitem', name='Sales Invoices', exact=True).click()
+        page.wait_for_timeout(200)
+        options = page.get_by_label('Sales rep').locator('option').all_inner_texts()
+        self.assertEqual(options, ['— none —'])
+        self.assertEqual(errors, [])
+        page.close()
+
     def test_customer_defaults_matches_p36(self):
         page = self.demo()
         page.get_by_role('button', name='Maintain', exact=True).click()

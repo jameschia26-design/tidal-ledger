@@ -53,12 +53,15 @@ type Party struct {
 }
 
 type Employee struct {
-	ID        string  `json:"id"`
-	Name      string  `json:"name"`
-	PayMethod string  `json:"payMethod,omitempty"`
-	Frequency string  `json:"frequency,omitempty"`
-	Rate      float64 `json:"rate,omitempty"`
-	Phone     string  `json:"phone,omitempty"`
+	ID         string  `json:"id"`
+	Name       string  `json:"name"`
+	PayMethod  string  `json:"payMethod,omitempty"`
+	Frequency  string  `json:"frequency,omitempty"`
+	Rate       float64 `json:"rate,omitempty"`
+	Phone      string  `json:"phone,omitempty"`
+	Kind       string  `json:"kind,omitempty"`
+	Commission float64 `json:"commission,omitempty"`
+	Inactive   bool    `json:"inactive,omitempty"`
 }
 
 type Item struct {

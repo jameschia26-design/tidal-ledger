@@ -50,3 +50,21 @@ func TestMergeIsIdempotent(t *testing.T) {
 		t.Fatalf("entries = %d", len(existing.Entries))
 	}
 }
+
+// Card 245: the sales-rep fields ride on the employee record, so an import must
+// keep them and a repeated import must not duplicate the record.
+func TestMergeKeepsEmployeeSalesRepFields(t *testing.T) {
+	incoming := Doc{Company: "One", Employees: []Employee{
+		{ID: "E004", Name: "Synthetic Sales Rep D", Kind: "Sales Rep", Commission: 5},
+	}}
+	var existing Doc
+	if stats := merge(&existing, incoming); stats.AddedEmployees != 1 {
+		t.Fatalf("stats = %+v", stats)
+	}
+	if got := existing.Employees[0]; got.Kind != "Sales Rep" || got.Commission != 5 {
+		t.Fatalf("employee fields lost: %+v", got)
+	}
+	if stats := merge(&existing, incoming); stats.AddedEmployees != 0 || len(existing.Employees) != 1 {
+		t.Fatalf("repeat import duplicated the rep: stats=%+v len=%d", stats, len(existing.Employees))
+	}
+}

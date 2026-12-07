@@ -349,7 +349,7 @@ function App() {
         { label: 'Vendors…', go: () => go({ name: 'vendors' }) },
         { label: 'Employees/Sales Reps', sub: [
           { label: 'Employees…', go: () => go({ name: 'payroll', tab: 'Employees' }) },
-          { label: 'Sales Reps…', hint: 'Sales rep setup is not modelled' },
+          { label: 'Sales Reps…', go: () => go({ name: 'payroll', tab: 'Sales Reps' }) },
         ] },
         { label: 'Payroll', sub: [
           { label: 'Payroll Setup…', go: () => go({ name: 'payroll-setup' }) },
