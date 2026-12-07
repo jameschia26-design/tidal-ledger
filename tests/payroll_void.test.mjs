@@ -103,3 +103,25 @@ test('a saved company that flagged the check row void is migrated so the check s
   const live = [postedRow(demo)];
   assert.deepEqual(demo.migrateLegacyPayVoids(live, [{ ...CHECK }]), live);
 });
+
+test('a void and an unvoid both survive a saved-company round trip', async () => {
+  const demo = await load('src/demo.ts');
+  const orig = postedRow(demo);
+  const save = (entries, checks) => JSON.parse(JSON.stringify({
+    entries: entries.map(e => ({ key: e.key, date: e.date, ref: e.ref, memo: e.memo, posted: e.posted, void: e.void, lines: e.lines })),
+    payChecks: checks,
+  }));
+  const reload = doc => demo.migrateLegacyPayVoids(doc.entries.map((e, i) => ({ id: i + 1, ...e })), doc.payChecks);
+
+  const voided = demo.applyPayVoid([orig], CHECK, true, '2026-12-10', demo.PERIODS, demo.ACCOUNTS);
+  const loadedVoid = reload(save(voided.entries, [voided.check]));
+  assert.ok(!loadedVoid.find(e => e.key === 'pay-505').void, 'the check row stays posted');
+  assert.equal(loadedVoid.find(e => e.key === 'void-505').date, '2026-12-10', 'the reversal keeps its date');
+  assertSameBalances(demo.balances(loadedVoid, '2026-12-09', true), demo.balances([orig], '2026-12-09', true), 'before the void date');
+  assertSameBalances(demo.balances(loadedVoid, '2026-12-31', true), demo.balances([], '2026-12-31', true), 'after it');
+
+  const back = demo.applyPayVoid(loadedVoid, { ...voided.check, void: true }, false, '', demo.PERIODS, demo.ACCOUNTS);
+  const loadedBack = reload(save(back.entries, [back.check]));
+  assert.equal(loadedBack.find(e => e.key === 'void-505').void, true, 'the voided reversal stays voided');
+  assertSameBalances(demo.balances(loadedBack, '2026-12-31', true), demo.balances([orig], '2026-12-31', true), 'after the unvoid');
+});
