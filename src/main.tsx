@@ -71,28 +71,53 @@ const SHORTCUTS: { label: string; view: View }[] = [
 
 // Pending invitations for the live session. Acceptance rotates the session, so the
 // card re-reads it and hands the new binding back instead of trusting the old one.
-function InvitationsCard({ binding, onRotated }: { binding: string; onRotated: (next: { email: string; sessionBinding: string }) => void }) {
+// The server exposes only admin/member roles; no richer role list is invented here.
+function InvitationsCard({ user, onRotated }: { user: auth.SessionUser; onRotated: (next: auth.SessionUser) => void }) {
   const [items, setItems] = useState<auth.PendingInvitation[] | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const admins = user.memberships.filter(m => m.role === 'admin');
+  const [tenant, setTenant] = useState(admins[0]?.tenant ?? '');
+  const [email, setEmail] = useState('');
+  const [role, setRole] = useState<'member' | 'admin'>('member');
   useEffect(() => {
     let live = true;
     auth.pendingInvitations().then(list => { if (live) setItems(list); }).catch(() => { if (live) { setItems([]); setMessage('Invitations could not be loaded. Check the session and try again.'); } });
     return () => { live = false; };
-  }, [binding]);
+  }, [user.sessionBinding]);
   async function accept(id: string) {
     setBusy(true); setMessage('');
     try {
-      const user = await auth.acceptInvitation(id, binding);
-      onRotated(user);
+      const next = await auth.acceptInvitation(id, user.sessionBinding);
+      onRotated(next);
       setItems(await auth.pendingInvitations());
       setMessage('Invitation accepted. The session was renewed for the new workspace.');
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Invitation could not be accepted. Please try again.');
     } finally { setBusy(false); }
   }
+  async function invite() {
+    setBusy(true); setMessage('');
+    try {
+      await auth.inviteMember(tenant, email.trim(), role, user.sessionBinding);
+      setEmail('');
+      setMessage(`Invitation sent to ${email.trim()} for workspace ${tenant.slice(0, 8)}. It grants nothing until accepted.`);
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'Invitation could not be sent. Please try again.');
+    } finally { setBusy(false); }
+  }
   return <div className="entry-card">
-    <h2 className="h2">Invitations</h2>
+    <h2 className="h2">Workspace access</h2>
+    <p>Roles are <strong>admin</strong> and <strong>member</strong>. Admin can invite; member cannot.</p>
+    {user.memberships.length === 0 ? <p>No workspace membership yet. Accept an invitation below.</p> :
+      <ul>{user.memberships.map(m => <li key={m.tenant}>Workspace {m.tenant.slice(0, 8)} — {m.role}</li>)}</ul>}
+    {admins.length > 0 && <form onSubmit={e => { e.preventDefault(); void invite(); }} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'end', margin: '12px 0' }}>
+      <label className="fld"><span>Workspace</span><select value={tenant} onChange={e => setTenant(e.target.value)}>{admins.map(m => <option key={m.tenant} value={m.tenant}>{m.tenant.slice(0, 8)}</option>)}</select></label>
+      <label className="fld"><span>Email</span><input type="email" required value={email} onChange={e => setEmail(e.target.value)} maxLength={254} /></label>
+      <label className="fld"><span>Role</span><select value={role} onChange={e => setRole(e.target.value as 'member' | 'admin')}><option value="member">member</option><option value="admin">admin</option></select></label>
+      <button className="btn primary" type="submit" disabled={busy || !email.trim()}>Invite</button>
+    </form>}
+    <h2 className="h2">Invitations for you</h2>
     {items === null ? <p>Checking for invitations…</p>
       : items.length === 0 ? <p>No pending invitations for this account.</p>
       : <ul>{items.map(item => <li key={item.id}>{item.role || 'Workspace'} invitation <button className="btn sm" disabled={busy} onClick={() => void accept(item.id)}>Accept</button></li>)}</ul>}
@@ -101,7 +126,7 @@ function InvitationsCard({ binding, onRotated }: { binding: string; onRotated: (
 }
 
 function App() {
-  const [identity, setIdentity] = useState<'checking' | 'signed-out' | 'demo' | { email: string; sessionBinding: string }>('checking');
+  const [identity, setIdentity] = useState<'checking' | 'signed-out' | 'demo' | auth.SessionUser>('checking');
   const [authMessage, setAuthMessage] = useState('');
   const [signingOut, setSigningOut] = useState(false);
   const [company, setCompany] = useState<string | null>(null);
@@ -439,8 +464,7 @@ function App() {
         { label: 'Sales Taxes…', go: () => go({ name: 'sales-taxes' }) },
         { label: 'Users', sub: [
           { label: 'Set Up Users and Roles…', go: () => go({ name: 'company' }) },
-          { label: 'Change My Password…', hint: 'This preview signs in with an emailed code, so there is no password to change' },
-          { label: 'Set Up Security…', hint: 'Company security setup is not modelled in this preview' },
+          { label: 'Set Up Security…', go: () => go({ name: 'settings' }) },
         ] },
       ],
     },
@@ -697,7 +721,7 @@ function App() {
     if (view.name === 'jobs') return <JobWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
     if (view.name === 'payroll') return <EmployeeWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onReports={r => go(openSelector('Payroll', r ?? ''))} />;
     if (view.name === 'banking') return <ReconcileWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onReceiveMoney={() => go({ name: 'sales', tab: 'Receive Money' })} />;
-    if (view.name === 'company') return <CompanyWorkspace key={`${view.tab ?? 'default'}-${seedVersion}`} initialTab={view.tab} savedId={companyId} binding={binding} onInfoSaved={applyCompanyInfo} />;
+    if (view.name === 'company') return <CompanyWorkspace key={`${view.tab ?? 'default'}-${seedVersion}`} initialTab={view.tab} savedId={companyId} binding={binding} onInfoSaved={applyCompanyInfo} memberships={typeof identity === 'object' ? identity.memberships : undefined} />;
     if (view.name === 'customer-defaults') return <CustomerDefaultsDialog />;
     if (view.name === 'vendor-defaults') return <VendorDefaultsDialog />;
     if (view.name === 'employee-defaults') return <EmployeeDefaultsDialog />;
@@ -752,7 +776,7 @@ function App() {
     <div className="topmenu"><button type="button" className="topmenu-app" onClick={() => go({ name: 'business' })} title="Go to the main page"><BrandMark size={20} />Fig Tree</button><span className="spacer" /><span className="user-chip">{sessionLabel}</span><button className="menu-btn" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}</div>
     <main className="content settings-page"><div className="page-heading"><div className="eyebrow">SETTINGS</div><h1>Authentication</h1></div>
       <div className="entry-card"><p><strong>{identity === 'demo' ? 'Demo only — identity not checked for this preview' : authMessage ? 'Session status uncertain' : 'Server session confirmed'}</strong>.</p><p>Sign-in protects saved companies and invitations. Company data is stored per signed-in account; the sample workspace is not saved.</p><button className="btn" onClick={() => go({ name: 'business' })}>Back to workspace</button></div>
-      {typeof identity === 'object' && <InvitationsCard binding={identity.sessionBinding} onRotated={changeIdentity} />}
+      {typeof identity === 'object' && <InvitationsCard user={identity} onRotated={changeIdentity} />}
     </main></div>;
 
   if (!company) {

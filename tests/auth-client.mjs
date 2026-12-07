@@ -24,7 +24,7 @@ test('login and verify use fresh CSRF and confirm session', async () => {
     { body: { csrf: 'pre2' } }, { body: { status: 'signed_in' } }, { body: { email: 'a@example.test', session_binding: 'binding-a' } },
     { body: { csrf: 'session' } }, { body: { status: 'signed_out' } }]);
   await auth.login('a@example.test', 'password');
-  assert.deepEqual(await auth.verify('123456'), { email: 'a@example.test', sessionBinding: 'binding-a' });
+  assert.deepEqual(await auth.verify('123456'), { email: 'a@example.test', sessionBinding: 'binding-a', memberships: [] });
   await auth.logout('binding-a');
   assert.deepEqual(calls.map(c => c.url), ['/api/v1/auth/csrf', '/api/v1/auth/login', '/api/v1/auth/csrf', '/api/v1/auth/login/verify', '/api/v1/auth/me', '/api/v1/auth/csrf', '/api/v1/auth/logout']);
   assert.equal(calls[1].options.headers['X-CSRF-Token'], 'pre');
@@ -100,7 +100,7 @@ test('pending invitations use the absolute API path and accept sends the session
     { body: { invitations: [] } },
   ]);
   assert.deepEqual(await auth.pendingInvitations(), [{ id: 'inv-1', role: 'admin' }]);
-  assert.deepEqual(await auth.acceptInvitation('inv-1', 'binding-a'), { email: 'a@example.test', sessionBinding: 'binding-b' });
+  assert.deepEqual(await auth.acceptInvitation('inv-1', 'binding-a'), { email: 'a@example.test', sessionBinding: 'binding-b', memberships: [] });
   assert.deepEqual(await auth.pendingInvitations(), []);
   assert.deepEqual(calls.map(c => c.url), [
     '/api/v1/invitations', '/api/v1/auth/csrf', '/api/v1/invitations/inv-1/accept', '/api/v1/auth/me', '/api/v1/invitations',
@@ -113,4 +113,23 @@ test('accept refuses without a confirmed session binding', async () => {
   const calls = mock([]);
   await assert.rejects(auth.acceptInvitation('inv-1', ''), /could not be confirmed/);
   assert.equal(calls.length, 0);
+});
+
+test('invite and revoke send the session binding and require a real id', async () => {
+  const calls = mock([
+    { body: { csrf: 'i' } }, { body: { id: 'inv-2' } },
+    { body: { csrf: 'r' } }, { body: { status: 'revoked' } },
+    { body: { csrf: 'i2' } }, { body: {} },
+  ]);
+  assert.equal(await auth.inviteMember('t1', 'new@example.test', 'member', 'binding-a'), 'inv-2');
+  await auth.revokeInvitation('t1', 'inv-2', 'binding-a');
+  await assert.rejects(auth.inviteMember('t1', 'new@example.test', 'member', 'binding-a'), /Unexpected/);
+  assert.deepEqual(calls.map(c => c.url), [
+    '/api/v1/auth/csrf', '/api/v1/tenants/t1/invitations',
+    '/api/v1/auth/csrf', '/api/v1/tenants/t1/invitations/inv-2/revoke',
+    '/api/v1/auth/csrf', '/api/v1/tenants/t1/invitations',
+  ]);
+  assert.equal(calls[1].options.headers['X-Session-Binding'], 'binding-a');
+  assert.deepEqual(JSON.parse(calls[1].options.body), { email: 'new@example.test', role: 'member' });
+  await assert.rejects(auth.inviteMember('t1', 'x@example.test', 'member', ''), /could not be confirmed/);
 });
