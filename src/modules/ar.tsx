@@ -93,8 +93,8 @@ function nextId(kind: 'Customer' | 'Vendor', rows: Party[]) {
 
 const TASKS: Record<'Customer' | 'Vendor', string[]> = {
   Customer: ['View sales invoices', 'View sales orders', 'View quotes', 'View payments received', 'View all jobs',
-    'View item sales by customer', 'Create sales invoice', 'Create sales order', 'Create quote', 'Create receipt', 'E-mail customer'],
-  Vendor: ['View purchases', 'View purchase orders', 'View payments', 'View vendor credit memos', 'E-mail vendor',
+    'View item sales by customer', 'Create sales invoice', 'Create sales order', 'Create quote', 'Create receipt'],
+  Vendor: ['View purchases', 'View purchase orders', 'View payments', 'View vendor credit memos',
     'Create payment', 'Create purchase', 'Create purchase order', 'Create vendor credit memo'],
 };
 
