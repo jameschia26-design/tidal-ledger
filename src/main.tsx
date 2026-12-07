@@ -24,7 +24,7 @@ import { CashFlowManager } from './modules/cash-flow';
 import { MemorizedList } from './modules/memorized';
 import { FixedAssets, withAssetKeys, reattributeDepKeys } from './modules/fixed-assets';
 import { VendorDefaultsDialog, EmployeeDefaultsDialog, InventoryDefaultsDialog, JobDefaultsDialog, StatementDefaultsDialog, GLDefaultsDialog } from './modules/defaults';
-import { DEFAULTS_KEY, demoDefaults, emptyDefaults } from './defaults';
+import { DEFAULTS_KEY, demoDefaults, emptyDefaults, mergeDefaults } from './defaults';
 import { NewCompanyDialog } from './NewCompany';
 import { ImportCompanyDialog } from './ImportCompany';
 import { createCompany as saveCompany, getCompany, saveRecords } from './company';
@@ -251,7 +251,7 @@ function App() {
     // place a saved company can carry them, so seed the session store here.
     setSessionValue('sales.credits', doc.creditMemos ?? []);
     setSessionValue('purchase.vendorCredits', doc.vendorCreditMemos ?? []);
-    setSessionValue(DEFAULTS_KEY, doc.defaults ?? emptyDefaults());
+    setSessionValue(DEFAULTS_KEY, mergeDefaults(doc.defaults));
     setSessionValue('memorized', doc.memorized ?? []);
     // One stable key per asset row; an older company gets the ID it was posted under.
     const assets = withAssetKeys(doc.fixedAssets ?? []);

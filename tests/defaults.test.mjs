@@ -50,10 +50,10 @@ test('legacy 1099 labels map onto the shared None/MISC/NEC list', async () => {
 test('a blank vendor shows the saved default terms and credit numbers', async () => {
   const d = await load('src/defaults.ts');
   const v = vendor();
-  assert.deepEqual(d.vendorTermsFor(v, v.terms), { netDays: '45', discDays: '8', discPct: '1.50', creditLimit: '7,500.00' });
-  assert.deepEqual(d.vendorTermsFor(v, 'Use default terms'), { netDays: '45', discDays: '8', discPct: '1.50', creditLimit: '7,500.00' });
-  assert.deepEqual(d.vendorTermsFor(v, 'Net 15'), { netDays: '15', discDays: '0', discPct: '0.00', creditLimit: '7,500.00' });
-  assert.equal(d.vendorTermsFor(vendor({ netDays: '' }), 'Use default terms').netDays, '0', 'a blank company invents nothing');
+  assert.deepEqual(d.termsFor(v, v.terms), { netDays: '45', discDays: '8', discPct: '1.50', creditLimit: '7,500.00' });
+  assert.deepEqual(d.termsFor(v, 'Use default terms'), { netDays: '45', discDays: '8', discPct: '1.50', creditLimit: '7,500.00' });
+  assert.deepEqual(d.termsFor(v, 'Net 15'), { netDays: '15', discDays: '0', discPct: '0.00', creditLimit: '7,500.00' });
+  assert.equal(d.termsFor(vendor({ netDays: '' }), 'Use default terms').netDays, '0', 'a blank company invents nothing');
 });
 
 test('every new vendor reads one shared defaults helper: saved expense account, 1099 and terms', async () => {
@@ -86,4 +86,52 @@ test('the 1099 default follows this chart, not the module-load chart', async () 
   const companyChart = [{ id: '5000', desc: 'Company purchases', type: 'Cost of Sales' }];
   assert.equal(d.vendorDefault1099(vendor({ expenseAccount: '5000', type1099: { '5000': 'MISC Box 7' } }), companyChart), 'MISC');
   assert.equal(d.vendorDefault1099(vendor({ expenseAccount: '5000', type1099: { '5000': 'MISC Box 7' } }), []), 'MISC', 'a chart without the account falls back to the saved mapping');
+});
+
+test('a customer reads its own saved defaults, not the vendor defaults', async () => {
+  const d = await load('src/defaults.ts');
+  const customerDefaults = {
+    ...d.emptyCustomerDefaults(), terms: 'Net 45', netDays: '45', discDays: '5', discPct: '2.00',
+    creditLimit: '9,000.00', creditStatus: 'Always Hold', glSales: '5000 · Purchases',
+    cf1: 'Project', cf2: '', cf3: '', cf4: '', cf5: '',
+  };
+  assert.deepEqual(d.newCustomerFields(customerDefaults, chart), {
+    terms: 'Net 45', glSales: '5000 · Purchases', glSalesNote: '', customLabels: ['Project', '', '', '', ''],
+  });
+  const vendorFields = d.newVendorFields(vendor());
+  assert.equal('type1099' in customerDefaults, false);
+  assert.equal('expenseAcct' in d.newCustomerFields(customerDefaults, chart), false, 'a customer form has no vendor expense field');
+  assert.equal('glSales' in vendorFields, false, 'a vendor form has no customer GL sales field');
+});
+
+test('a blank company invents no customer defaults', async () => {
+  const d = await load('src/defaults.ts');
+  const c = d.emptyCustomerDefaults();
+  assert.equal(c.terms, '');
+  assert.equal(c.netDays, '');
+  assert.equal(c.creditLimit, '');
+  assert.equal(d.newCustomerFields(c, chart).terms, 'Use default terms');
+  assert.equal(d.newCustomerFields(c, chart).glSales, '');
+});
+
+test('an inactive or missing customer GL default is reported, not a silent blank', async () => {
+  const d = await load('src/defaults.ts');
+  const c = { ...d.emptyCustomerDefaults(), glSales: '5100 · Retired expense' };
+  const fields = d.newCustomerFields(c, chart);
+  assert.equal(fields.glSales, '');
+  assert.match(fields.glSalesNote, /Default account 5100 is inactive; left blank/);
+  const gone = d.newCustomerFields({ ...d.emptyCustomerDefaults(), glSales: '9999 · Gone' }, chart);
+  assert.match(gone.glSalesNote, /Default account 9999 is not in this chart; left blank/);
+});
+
+test('a company saved before Customer Defaults existed keeps its values and gains an empty section', async () => {
+  const d = await load('src/defaults.ts');
+  const saved = d.emptyDefaults();
+  saved.vendors.netDays = '45';
+  delete saved.customers;
+  const merged = d.mergeDefaults(saved);
+  assert.equal(merged.vendors.netDays, '45');
+  assert.deepEqual(merged.customers, d.emptyCustomerDefaults());
+  assert.equal(merged.items.taxTypes.length, 10);
+  assert.deepEqual(d.mergeDefaults(undefined), d.emptyDefaults());
 });

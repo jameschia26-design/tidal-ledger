@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ACCOUNTS, ITEM_CLASSES } from '../demo';
+import { ITEM_CLASSES, liveChart } from '../demo';
 import type { CompanyDefaults } from '../company';
 import { TYPES_1099, accountOptions, cloneDefaults, normalize1099, useCompanyDefaults } from '../defaults';
 import { isPersisting } from '../session';
@@ -115,6 +115,7 @@ export function VendorDefaultsDialog() {
   const { draft, edit, ok, cancel, msg } = useDraft();
   const v = draft.vendors;
   const accounts = accountOptions('<Undefined Account>');
+  const chart = liveChart();
   const body = tab === 'Payment Terms' ? <>
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
       <div style={S.group}><span style={S.legend}>Standard Terms</span>
@@ -156,13 +157,13 @@ export function VendorDefaultsDialog() {
   : <>
     <div style={S.hint}>G/L accounts and the 1099 box used for new vendors. Every account currently in the chart is listed.</div>
     <table style={S.table}><thead><tr><th style={S.th}>G/L Account ID</th><th style={S.th}>G/L Account Description</th><th style={S.th}>1099 Settings</th></tr></thead>
-      <tbody>{ACCOUNTS.map(a => <tr key={a.id}><td style={S.td}>{a.id}</td><td style={S.td}>{a.desc}</td><td style={S.td}>
+      <tbody>{chart.map(a => <tr key={a.id}><td style={S.td}>{a.id}{a.inactive ? ' (inactive)' : ''}</td><td style={S.td}>{a.desc}</td><td style={S.td}>
         <select style={{ ...S.inp, width: '100%' }} aria-label={`1099 setting for ${a.id}`} value={normalize1099(v.type1099[a.id])} onChange={e => edit(d => { d.vendors.type1099[a.id] = e.target.value; })}>
           {TYPES_1099.map(o => <option key={o} value={o}>{o}</option>)}
         </select></td></tr>)}
-        {ACCOUNTS.length === 0 && <tr><td style={S.td} colSpan={3}>This company has no chart accounts yet.</td></tr>}
+        {chart.length === 0 && <tr><td style={S.td} colSpan={3}>This company has no chart accounts yet.</td></tr>}
       </tbody></table>
-    <div style={{ marginTop: 8 }}><button className="btn sm" onClick={() => edit(d => { d.vendors.type1099 = Object.fromEntries(ACCOUNTS.map(a => [a.id, 'MISC'])); })}>Reset Default</button></div>
+    <div style={{ marginTop: 8 }}><button className="btn sm" onClick={() => edit(d => { d.vendors.type1099 = Object.fromEntries(chart.map(a => [a.id, 'MISC'])); })}>Reset Default</button></div>
   </>;
   return <Frame title="Vendor Defaults" tabs={['Payment Terms', 'Account Aging', 'Custom Fields', '1099 Settings']} tab={tab} setTab={setTab}
     onOk={ok} onCancel={cancel} message={msg} open={open} onOpen={() => setOpen(true)} onClose={() => { cancel(); setOpen(false); }}>{body}</Frame>;
@@ -295,7 +296,7 @@ export function GLDefaultsDialog() {
   const body = tab === 'Rounding Account' ? <>
     <div style={{ ...S.hint, marginBottom: 8 }}>Rounding Account</div>
     <div style={{ ...S.grid, gridTemplateColumns: '80px 260px 1fr' }}>
-      <L>Number</L><Sel label="Rounding account" value={v.roundingAccount} onChange={x => edit(d => { d.gl.roundingAccount = x; })} options={accounts} /><span>{ACCOUNTS.find(a => a.id === v.roundingAccount)?.desc ?? ''}</span>
+      <L>Number</L><Sel label="Rounding account" value={v.roundingAccount} onChange={x => edit(d => { d.gl.roundingAccount = x; })} options={accounts} /><span>{liveChart().find(a => a.id === v.roundingAccount)?.desc ?? ''}</span>
     </div>
   </> : <>
     <div style={S.hint}>Account Structure: total includes the sum of the lengths plus the segment separators. Maximum account length is 15.</div>

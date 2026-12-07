@@ -9,6 +9,7 @@ import {
   jobCostRows, jobCsv, journalCsv, maxDate, parseDemoBackup, partyCsv, payCheckCsv, paymentListCsv, payrollEarningsCsv, payrollTaxCsv,
   periodCsv, phaseCsv, poListCsv, purchaseJournalCsv, quoteRegisterCsv, receiptListCsv, reportEntries, salesJournalCsv, salesOrderListCsv,
   serialCsv, stockStatus, stockStatusCsv, timeTicketCsv, trialCsv, userCsv, vendorLedgerCsv, vendorLedgerRows,
+  deleteChartAccount, liveChart, resetChartEdits, saveChartAccount,
 } from '../demo';
 import type { Account, AssemblyBuild, BankTxn, CostCode, DemoBackup, DemoCompany, DemoRole, DemoUser, DepositSlip, DocLine, Employee, FixedAsset, GoodsReceipt, Invoice, Item, JEntry, JLine, Job, JobPhase, LedgerRow, Party, PayCheck, PayrollTaxRow, Period, PurchaseOrder, Quote, Receipt, ReportDef, ReportPreset, SalesOrder, SalesPurchDocs, SerialEntry, StockAdjustment, TimeTicket, TrialRow, VendorBill, VendorPayment } from '../demo';
 
@@ -249,12 +250,12 @@ export function ChartList({ entries, onClose }: { entries: JEntry[]; onClose?: (
   const [field, setField] = useState(ACCOUNT_SEARCH_FIELDS[0]);
   const [sel, setSel] = useState<string | null>(null);
   const [asc, setAsc] = useState(true);
-  const [custom, setCustom] = useState<Account[]>([]);
+  const [rev, setRev] = useState(0);
   const [dlg, setDlg] = useState<{ a: Account | null } | null>(null);
   const bals = useMemo(() => balances(entries, maxDate(entries), false), [entries]);
-  const chart = useMemo(() => ACCOUNTS
-    .map(a => custom.find(c => c.id === a.id) ?? a)
-    .concat(custom.filter(c => !ACCOUNTS.some(a => a.id === c.id))), [custom]);
+  // This session's chart edits are shared with Default Information, so an account
+  // added or deactivated here is offered or dropped there without a reload.
+  const chart = useMemo(() => liveChart(), [rev]);
   const shown = useMemo(() => {
     const f = applied.toLowerCase();
     return chart
@@ -262,11 +263,11 @@ export function ChartList({ entries, onClose }: { entries: JEntry[]; onClose?: (
       .sort((x, y) => (asc ? x.id.localeCompare(y.id) : y.id.localeCompare(x.id)));
   }, [chart, applied, field, asc]);
 
-  const canDelete = (id: string) => !ACCOUNTS.some(a => a.id === id) && custom.some(c => c.id === id);
-  const saveAccount = (a: Account) => setCustom(cs => (cs.some(c => c.id === a.id) ? cs.map(c => (c.id === a.id ? a : c)) : [...cs, a]));
-  const deleteAccount = (id: string) => setCustom(cs => cs.filter(c => c.id !== id));
+  const canDelete = (id: string) => !ACCOUNTS.some(a => a.id === id) && liveChart().some(a => a.id === id);
+  const saveAccount = (a: Account) => { saveChartAccount(a); setRev(r => r + 1); };
+  const deleteAccount = (id: string) => { deleteChartAccount(id); setRev(r => r + 1); };
 
-  function refresh() { setQ(''); setApplied(''); setField(ACCOUNT_SEARCH_FIELDS[0]); setSel(null); setAsc(true); setCustom([]); setDlg(null); }
+  function refresh() { setQ(''); setApplied(''); setField(ACCOUNT_SEARCH_FIELDS[0]); setSel(null); setAsc(true); resetChartEdits(); setRev(r => r + 1); setDlg(null); }
 
   return (
     <>

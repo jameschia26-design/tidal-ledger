@@ -4,7 +4,7 @@
 
 import { useMemo, useState } from 'react';
 import {
-  ACCOUNTS, ASSEMBLY_COMPONENTS, EMPLOYEES, ITEM_CLASSES, ITEMS, VENDORS,
+  ASSEMBLY_COMPONENTS, EMPLOYEES, ITEM_CLASSES, ITEMS, VENDORS, liveChart,
   adjustmentCsv, buildCsv, download, fmtDate, itemCsv, serialCsv,
 } from '../demo';
 import type { AssemblyBuild, Item, SerialEntry, StockAdjustment } from '../demo';
@@ -514,7 +514,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
       <div style={{ display: 'flex', gap: 2, alignItems: 'center' }}>
         <select style={{ ...S.inp, width: 112 }} value={value} onChange={e => set(e.target.value)} aria-label={label}>
           <option value=""> </option>
-          {ACCOUNTS.filter(a => !a.inactive).map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
+          {liveChart().filter(a => !a.inactive).map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
         </select>
       </div>
       <span style={S.hint}>{value ? '' : GL_HINT}</span>

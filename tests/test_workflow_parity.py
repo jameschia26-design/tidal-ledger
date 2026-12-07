@@ -452,6 +452,58 @@ class WorkflowParity(unittest.TestCase):
         self.assertEqual(page.get_by_label('Net due in days').input_value(), '45')
         page.close()
 
+    def test_default_information_accounts_follow_the_session_chart(self):
+        page = self.browser.new_page(viewport={'width': 1280, 'height': 900})
+        errors = []
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        page.goto(self.url)
+        page.get_by_role('button', name='Enter demo only').click()
+        page.get_by_role('button', name='Open an existing company').wait_for()
+        page.get_by_text('Explore a sample company').click()
+        page.locator('aside[aria-label="Modules"]').wait_for()
+
+        # Adding an account on the Account List must be offered by Default Information at once.
+        page.get_by_role('button', name='Lists', exact=True).click()
+        page.get_by_role('menuitem', name='Chart of Accounts', exact=True).click()
+        page.wait_for_timeout(200)
+        page.locator('section[aria-label="Account List"]').get_by_role('button', name='New', exact=True).click()
+        page.wait_for_timeout(200)
+        dlg = page.locator('section[aria-label="Maintain Chart of Accounts"]')
+        dlg.get_by_label('Account ID').fill('9500')
+        dlg.get_by_label('Description').fill('Synthetic Session Account')
+        dlg.get_by_label('Account type').select_option('Expense')
+        dlg.get_by_role('button', name='Save', exact=True).click()
+        page.wait_for_timeout(200)
+        page.get_by_role('button', name='Maintain', exact=True).click()
+        page.get_by_role('menuitem', name='Default Information').hover()
+        page.locator('li.menu-has-sub').filter(has_text='Default Information').get_by_role('menuitem', name='Vendors…', exact=True).click()
+        page.wait_for_timeout(150)
+        options = page.get_by_label('Expense account').locator('option').all_inner_texts()
+        self.assertIn('9500 · Synthetic Session Account', options)
+        page.get_by_role('button', name='Cancel', exact=True).click()
+
+        # Deactivating an account the defaults point at is reported, never a silent blank.
+        page.get_by_role('button', name='Lists', exact=True).click()
+        page.get_by_role('menuitem', name='Chart of Accounts', exact=True).click()
+        page.wait_for_timeout(200)
+        page.locator('table[aria-label="Chart of accounts"] tr', has_text='5000').first.dblclick()
+        page.wait_for_timeout(150)
+        dlg = page.locator('section[aria-label="Maintain Chart of Accounts"]')
+        dlg.get_by_label('Inactive').check()
+        dlg.get_by_role('button', name='Save', exact=True).click()
+        page.wait_for_timeout(150)
+        page.get_by_role('button', name='Vendors & Purchases').first.click()
+        page.wait_for_timeout(250)
+        page.locator('.tile', has_text='Vendors').first.click()
+        page.wait_for_timeout(250)
+        page.get_by_role('button', name='New', exact=True).first.click()
+        page.wait_for_timeout(250)
+        win = page.locator('section[aria-label="Maintain Vendors"]')
+        self.assertEqual(win.get_by_label('expenseAcct', exact=True).input_value(), '')
+        self.assertIn('inactive; left blank', win.inner_text())
+        self.assertEqual(errors, [])
+        page.close()
+
     def test_blank_company_vendor_defaults_stay_empty(self):
         page = self.browser.new_page(viewport={'width': 1024, 'height': 768})
         errors = []
@@ -483,6 +535,14 @@ class WorkflowParity(unittest.TestCase):
         text = page.locator('.workarea').inner_text()
         for expected in ('Net due in 0 days', 'Discount in 0 days', 'Discount Percent: 0.00 %', 'Credit Limit: $0.00'):
             self.assertIn(expected, text)
+
+        # Customer defaults start empty too; nothing is borrowed from the sample company.
+        page.get_by_role('button', name='Maintain', exact=True).click()
+        page.get_by_role('menuitem', name='Default Information').hover()
+        page.locator('li.menu-has-sub').filter(has_text='Default Information').get_by_role('menuitem', name='Customers…', exact=True).click()
+        self.assertEqual(page.get_by_label('netDays').input_value(), '')
+        self.assertEqual(page.get_by_label('creditLimit').input_value(), '')
+        self.assertEqual(page.get_by_label('glSales').locator('option').all_inner_texts(), ['<Undefined Account>'])
         self.assertEqual(errors, [])
         page.close()
 
