@@ -220,8 +220,9 @@ class WorkflowParity(unittest.TestCase):
         for column in ('Edit', 'Date', 'Type', 'Reference', 'Payee/Paid By', 'GL Account', 'Memo',
                        'Payment', 'Receipt', 'Sales Tax', 'Balance'):
             self.assertIn(column, norm(text))
-        for action in ('Select', 'Memorize', 'Refresh', 'Delete', 'Reconcile', 'Event'):
+        for action in ('Select', 'Memorize', 'Refresh', 'Delete', 'Reconcile'):
             self.assertIn(action, norm(text))
+        self.assertNotIn('Event', norm(text), 'card 262 removed the Event stub')
         self.assertNotIn('Recur', norm(text), 'card 262 removed the Recur stub')
         page.close()
 

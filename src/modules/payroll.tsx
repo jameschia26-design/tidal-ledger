@@ -435,7 +435,6 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
         <TBtn icon="▣" label="Save & New" onClick={() => save(true)} disabled={!onNew} title={onNew ? 'Save this record, then open a blank one' : 'Save & New needs the employee list above to add the next record'} />
         <TBtn icon="✗" label="Delete" disabled title="Preview: the synthetic employee list is fixed; deleting a record is not wired" />
         <TBtn icon="⇄" label="Change ID" disabled title="Change ID is disabled in this capture; employee IDs stay fixed once saved" />
-        <TBtn icon="⚑" label="Event" disabled title="Preview: employee events are not supported" />
         <div className="menu-wrap" style={{ marginLeft: 4 }}>
           <TBtn icon="▤" label="Reports" caret onClick={() => setReportsOpen(o => !o)} />
           {reportsOpen && (

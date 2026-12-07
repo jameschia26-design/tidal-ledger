@@ -127,7 +127,6 @@ function PurchaseOrderList({ pos, grs, billed, onAdd, onToBill }: { pos: Purchas
         <TBtn icon="✓" label="Row" onClick={() => setLines(ls => [...ls, blankRcv()])} title="Add a line to the order grid" />
         <TBtn icon="⇄" label="AutoFill" disabled title="AutoFill: filling the grid from another order is not in scope in this preview" />
         <TBtn icon="⚖" label="Journal" disabled title="Journal: nothing posts, so there is no journal entry to inspect" />
-        <TBtn icon="⚑" label="Event" disabled title="Event: events are not recorded in this preview" />
         <TBtn icon="🖨" label="Reports" disabled caret title="Reports: orders are not printable in this preview; use Reports & Forms" />
         <TBtn icon="?" label="Help" disabled title="Help: captured help topics are not wired into this window" />
       </div>
@@ -388,9 +387,7 @@ function ReceiveGoodsList({ grs, pos, onAdd, onToBill }: { grs: GoodsReceipt[]; 
         <TBtn icon="⊞" label="Row" onClick={() => setLines(ls => [...ls, blankRcv()])} caret title="Add a line to the purchase grid" />
         <TBtn icon="#" label="Serial No" disabled title="Serial No: serial numbers are not recorded for received lines in this preview" />
         <TBtn icon="⚖" label="Journal" disabled title="Journal: nothing posts, so there is no journal entry to inspect" />
-        <TBtn icon="⚑" label="Event" disabled title="Event: events are not recorded in this preview" />
         <TBtn icon="🖨" label="Reports" disabled title="Reports: receipts are not printable in this preview; use Reports & Forms" />
-        <TBtn icon="📎" label="Attach" disabled title="Attach: attachments are not stored in this preview" />
         <TBtn icon="?" label="Help" disabled title="Help: captured help topics are not wired into this window" />
       </div>
       <div style={{ ...S.caption, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>

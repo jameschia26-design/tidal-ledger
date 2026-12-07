@@ -167,7 +167,6 @@ export function BankRegister({ rows, onToggleClear, onToggleVoid, account = '100
           </span>
           <BankToolBtn icon="🗑" label="Delete" disabled title="Delete: deleting register rows is not wired in this preview; rows come from the session fixtures." />
           <BankToolBtn icon="⇄" label="Reconcile" disabled title="Reconcile: open the Account Reconciliation tab to clear this account's items." />
-          <BankToolBtn icon="🗓" label="Event" disabled title="Event: scheduled events are not in this preview." />
           <BankToolBtn icon="?" label="Help" disabled title="Help: no help file ships with this preview." />
         </div>
         {closed ? (

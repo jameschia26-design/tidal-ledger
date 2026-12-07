@@ -354,14 +354,14 @@ export function MaintainTabs({ kind, base, detail, onSave }: {
         <div><Text k="country" v={v} set={set} width={148} /></div>
         <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
           <L>E-mail:</L>
-          <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="email" v={v} set={set} width={199} /><span aria-hidden="true" title="E-mail lookup">✉</span></div>
+          <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="email" v={v} set={set} width={199} /></div>
         </div>
 
         <L>Sales tax:</L>
         <div><Pick k="salesTax" v={v} set={set} options={['Tax code 1', 'Tax code 2', 'Non-taxable']} width={148} /></div>
         <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
           <L>Web site:</L>
-          <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="web" v={v} set={set} width={199} /><span aria-hidden="true" title="Web lookup">🌐</span></div>
+          <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="web" v={v} set={set} width={199} /></div>
         </div>
 
         <span /><div><button className="btn sm" disabled title="Preview: this address is already used as the ship-to address in this demo">Copy to Ship Address 1</button></div><span />
@@ -411,13 +411,13 @@ export function MaintainTabs({ kind, base, detail, onSave }: {
         <span /><span />
         <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
           <L>E-mail:</L>
-          <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="email" v={v} set={set} width={140} /><span aria-hidden="true" title="E-mail lookup">✉</span></div>
+          <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="email" v={v} set={set} width={140} /></div>
         </div>
 
         <span /><span />
         <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
           <L>Web Site:</L>
-          <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="web" v={v} set={set} width={140} /><span aria-hidden="true" title="Web lookup">🌐</span></div>
+          <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="web" v={v} set={set} width={140} /></div>
         </div>
       </div>
       {customFields(['Office Manager', 'Account Rep', 'Special Note', '', ''])}
@@ -473,7 +473,7 @@ export function MaintainTabs({ kind, base, detail, onSave }: {
             <L>Telephone 1:</L><Text k="phone1" v={v} set={set} width={145} />
             <L>Telephone 2:</L><Text k="phone2" v={v} set={set} width={145} />
             <L>Fax:</L><Text k="fax" v={v} set={set} width={145} />
-            <L>E-mail:</L><div style={{ display: 'flex', alignItems: 'center', gap: 3 }}><Text k="email" v={v} set={set} width={145} /><span aria-hidden="true">✉</span></div>
+            <L>E-mail:</L><div style={{ display: 'flex', alignItems: 'center', gap: 3 }}><Text k="email" v={v} set={set} width={145} /></div>
             <L>Gender:</L><Pick k="gender" v={v} set={set} options={['', 'Unknown', 'Female', 'Male']} width={110} />
           </div>
           <p style={{ fontWeight: 700, fontSize: 11, margin: '8px 0 0' }}>This is the bill to contact for this customer.</p>
@@ -735,7 +735,6 @@ export function MaintainTabs({ kind, base, detail, onSave }: {
         <TBtn icon="💾" label="Save & New" onClick={() => save(true)} />
         <TBtn icon="✕" label="Delete" disabled title="Preview: the synthetic party list is fixed; deleting a record is not wired" />
         <TBtn icon="⇄" label="Change ID" disabled title="Change ID is disabled until the record is saved to a database, as captured" />
-        <TBtn icon="⚑" label="Event" disabled title="Preview: events are not supported" />
         <TBtn icon="▤" label="Reports" caret disabled title="Preview: open Reports &amp; Forms from the menu for party reports" />
       </>}
       foot={saved || 'Edits stay in this session only. Balances, terms, statement dates and custom-field values are synthetic; conversion, deletion and posting rules are not in scope.'}

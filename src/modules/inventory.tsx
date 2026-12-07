@@ -626,7 +626,6 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
         <TBtn icon="✚" label="New" onClick={onNew ?? (() => later('creating a new item from here'))} />
         <TBtn icon="⌕" label="Detail" onClick={() => later('the detail drill-down')} />
         <TBtn icon="▤" label="Reports" caret onClick={() => later('item reports')} />
-        <TBtn icon="⇥" label="Attach" onClick={() => later('attachments')} />
         <TBtn icon="?" label="Help" onClick={() => later('context help')} />
       </>}
       foot={msg || 'Preview only: synthetic values, session-only. Cost methods, G/L accounts, lookups and beginning balances are shown for placement and are not stored or posted.'}
