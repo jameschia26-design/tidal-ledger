@@ -91,3 +91,28 @@ func TestMergeAddsSalesTaxesAndAgenciesByID(t *testing.T) {
 		t.Fatalf("merged records: %+v %+v", existing.SalesTaxes, existing.TaxAgencies)
 	}
 }
+
+func TestMergeAddsCreditMemosByID(t *testing.T) {
+	existing := Doc{
+		Company:     "One",
+		CreditMemos: []CreditMemo{{ID: "CM1", Customer: "C1", CreditNo: "CM1", Lines: []DocLine{{Item: "I001", Qty: 1, Price: 25}}}},
+	}
+	incoming := Doc{
+		Company:           "Second",
+		CreditMemos:       []CreditMemo{{ID: "cm1", CreditNo: "duplicate"}, {ID: "CM2", Customer: "C1", Tax: 6, AppliedTo: "INV001"}},
+		VendorCreditMemos: []VendorCreditMemo{{ID: "VCM1", Vendor: "V1", AppliedTo: "BILL001"}, {ID: "vcm1", Vendor: "duplicate"}},
+	}
+	stats := merge(&existing, incoming)
+	if stats.AddedCreditMemos != 1 || stats.AddedVendorCreditMemos != 1 {
+		t.Fatalf("stats = %+v", stats)
+	}
+	if len(existing.CreditMemos) != 2 || len(existing.VendorCreditMemos) != 1 {
+		t.Fatalf("merged lengths: %d/%d", len(existing.CreditMemos), len(existing.VendorCreditMemos))
+	}
+	if existing.CreditMemos[1].ID != "CM2" || existing.CreditMemos[1].AppliedTo != "INV001" {
+		t.Fatalf("merged credit memo: %+v", existing.CreditMemos[1])
+	}
+	if existing.VendorCreditMemos[0].ID != "VCM1" || existing.VendorCreditMemos[0].AppliedTo != "BILL001" {
+		t.Fatalf("merged vendor credit memo: %+v", existing.VendorCreditMemos[0])
+	}
+}

@@ -1,11 +1,12 @@
 import { cashAccounts } from '../demo';
 import { useState } from 'react';
 import {
-  CUSTOMER_DETAILS, CUSTOMERS, EMPLOYEES, GOODS_RECEIPTS, INVOICES, ITEMS, PURCHASE_ORDERS, QUOTES, RECEIPTS, SALES_ORDERS, SALES_TAXES, VENDOR_BILLS, VENDOR_PAYMENTS, isSalesRep,
+  CUSTOMER_DETAILS, CUSTOMERS, EMPLOYEES, GOODS_RECEIPTS, INVOICES, ITEMS, JOBS, PURCHASE_ORDERS, QUOTES, RECEIPTS, SALES_ORDERS, SALES_TAXES, VENDOR_BILLS, VENDOR_CREDIT_MEMOS, VENDOR_PAYMENTS, isSalesRep,
+  CREDIT_MEMOS, creditApplyAmount, creditMemoApplied, creditMemoListCsv, creditMemoTotal,
   docSource, docTotal, documentEntryFor, download, fmtDate, invoiceBalance, invoiceRegisterCsv, invoiceTotal, taxAmount,
   quoteRegisterCsv, receiptListCsv, salesOrderListCsv,
 } from '../demo';
-import type { DocLine, Invoice, JEntry, PostResult, Quote, Receipt, SalesOrder, SalesPurchDocs } from '../demo';
+import type { CreditMemo, DocLine, Invoice, JEntry, PostResult, Quote, Receipt, SalesOrder, SalesPurchDocs } from '../demo';
 
 import { CustomerLedgerView } from './ar';
 import { FindBox } from '../ui/common';
@@ -116,7 +117,7 @@ function DocHeader({
   );
 }
 
-type PostFn = (kind: 'invoice' | 'receipt', doc: InvoiceX | Receipt, cashId?: string) => PostResult;
+type PostFn = (kind: 'invoice' | 'receipt' | 'creditMemo', doc: InvoiceX | Receipt | CreditMemo, cashId?: string) => PostResult;
 
 /** Screen text for a posting outcome: only a real post says it went to the journal. */
 export const postText = (r: PostResult | undefined, fallback = 'Nothing posted.') => r ? (r.ok ? r.message : r.reason) : fallback;
@@ -129,11 +130,13 @@ export function SalesWorkspace({ initialTab, onPost, entries, onOpenEntry }: {
   const [orders, setOrders] = useSessionState<OrderX[]>('sales.orders', SALES_ORDERS);
   const [invoices, setInvoices] = useSessionState<InvoiceX[]>('sales.invoices', INVOICES);
   const [receipts, setReceipts] = useSessionState<Receipt[]>('sales.receipts', RECEIPTS);
+  const [credits, setCredits] = useSessionState<CreditMemo[]>('sales.credits', CREDIT_MEMOS);
   const [msg, setMsg] = useState('');
   const [cash, setCash] = useState(() => cashAccounts()[0]?.id ?? '');
   const docs: SalesPurchDocs = {
     quotes, orders, invoices, receipts,
     pos: PURCHASE_ORDERS, grs: GOODS_RECEIPTS, bills: VENDOR_BILLS, payments: VENDOR_PAYMENTS,
+    credits, vendorCredits: VENDOR_CREDIT_MEMOS,
   };
   const carry = (d: Hdr): Hdr => ({ shipTo: d.shipTo, terms: d.terms, rep: d.rep, po: d.po });
 
@@ -163,7 +166,26 @@ export function SalesWorkspace({ initialTab, onPost, entries, onOpenEntry }: {
     setTab('Sales Invoices');
     setMsg(`Invoice ${id} created from sales order ${o.id}. Order marked Fulfilled. ${postText(onPost?.('invoice', doc))}`);
   }
-  const flow = ['Quotes', 'Sales Orders', 'Sales Invoices', 'Receive Money', 'Apply Receipts', 'Customer Ledgers'];
+  // Save a credit memo and, when it is applied at entry, put the credit on the invoice.
+  function addCredit(m: CreditMemo, appliedTo?: string, applied = 0) {
+    setCredits(ls => [...ls, m]);
+    if (appliedTo && applied > 0) {
+      setInvoices(ls => ls.map(i => (i.id === appliedTo ? { ...i, credits: [...(i.credits ?? []), { id: m.id, amount: applied }] } : i)));
+    }
+    setMsg(postText(onPost?.('creditMemo', m), ''));
+  }
+  function applyCredit(id: string, invoiceId: string) {
+    const memo = credits.find(x => x.id === id);
+    const inv = invoices.find(i => i.id === invoiceId);
+    if (!memo || !inv) return;
+    const applied = creditApplyAmount(creditMemoTotal(memo), invoiceBalance(inv, receipts));
+    if (applied <= 0) { setMsg(`Nothing is open on ${invoiceId}, so credit memo ${id} stays unapplied.`); return; }
+    setCredits(ls => ls.map(x => (x.id === id ? { ...x, appliedTo: invoiceId } : x)));
+    setInvoices(ls => ls.map(i => (i.id === invoiceId ? { ...i, credits: [...(i.credits ?? []), { id, amount: applied }] } : i)));
+    const left = creditMemoTotal(memo) - applied;
+    setMsg(`Applied ${applied.toFixed(2)} of credit memo ${id} to ${invoiceId}.${left > 0.004 ? ` ${left.toFixed(2)} stays unapplied.` : ''}`);
+  }
+  const flow = ['Quotes', 'Sales Orders', 'Sales Invoices', 'Receive Money', 'Apply Receipts', 'Credit Memos', 'Customer Ledgers'];
   return (
     <div>
       <div className="page-heading"><div className="eyebrow">TASKS</div><h1>Customers &amp; Sales</h1>
@@ -179,6 +201,7 @@ export function SalesWorkspace({ initialTab, onPost, entries, onOpenEntry }: {
       {tab === 'Sales Invoices' && <InvoiceList invoices={invoices} receipts={receipts} entries={entries ?? []} onOpenEntry={onOpenEntry} onAdd={i => { setInvoices(ls => [...ls, i]); setMsg(postText(onPost?.('invoice', i), '')); }} />}
       {tab === 'Receive Money' && <ReceiveMoneyPane invoices={invoices} receipts={receipts} entries={entries ?? []} onOpenEntry={onOpenEntry} cash={cash} onCash={setCash} onAdd={r => { setReceipts(ls => [...ls, r]); setMsg(postText(onPost?.('receipt', r, cash), '')); }} />}
       {tab === 'Apply Receipts' && <ApplyReceiptPane invoices={invoices} receipts={receipts} cash={cash} onAdd={r => { setReceipts(ls => [...ls, r]); return onPost?.('receipt', r, cash) ?? { ok: false, reason: 'Nothing posted.' }; }} />}
+      {tab === 'Credit Memos' && <CreditMemoPane credits={credits} invoices={invoices} receipts={receipts} entries={entries ?? []} onOpenEntry={onOpenEntry} onAdd={addCredit} onApply={applyCredit} />}
       {tab === 'Customer Ledgers' && <CustomerLedgerView docs={docs} />}
     </div>
   );
@@ -535,6 +558,219 @@ function ApplyReceiptPane({ invoices, receipts, cash, onAdd }: { invoices: Invoi
           <button className="btn primary" onClick={save} disabled={open.length === 0}>Record split receipt</button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/* Credit Memos: the captured Credit Memo form. Customer, bill-to, date and credit
+   number first, then the return lines, then the sales tax, the amount applied and
+   the net credit due. Apply to Invoice caps at the invoice's open balance; Apply to
+   Sales leaves the whole credit unapplied. */
+type CreditDraft = { item: string; qty: string; price: string; job: string };
+const blankCreditLine = (): CreditDraft => ({ item: ITEMS[0]?.id ?? '', qty: '1', price: ITEMS[0] ? String(ITEMS[0].price) : '', job: '' });
+
+function parseCreditLines(drafts: CreditDraft[]): { lines: DocLine[]; errs: string[] } {
+  const lines: DocLine[] = [];
+  const errs: string[] = [];
+  drafts.forEach((l, i) => {
+    const q = Number(l.qty), p = Number(l.price);
+    if (!(q > 0) || !(p >= 0)) errs.push(`Line ${i + 1}: quantity must exceed zero; unit price zero or more.`);
+    else lines.push({ item: l.item, qty: q, price: p });
+  });
+  if (!lines.length) errs.push('Add at least one line.');
+  return { lines, errs };
+}
+
+function CreditMemoPane({ credits, invoices, receipts, entries, onOpenEntry, onAdd, onApply }: {
+  credits: CreditMemo[]; invoices: InvoiceX[]; receipts: Receipt[]; entries: JEntry[];
+  onOpenEntry?: (ref: string) => void;
+  onAdd: (m: CreditMemo, appliedTo?: string, applied?: number) => void;
+  onApply: (memoId: string, invoiceId: string) => void;
+}) {
+  const [find, setFind] = useState('');
+  const [cust, setCust] = useState(CUSTOMERS[0]?.id ?? '');
+  const [date, setDate] = useState(TODAY);
+  const [po, setPo] = useState('');
+  const [terms, setTerms] = useState(CUSTOMER_DETAILS[0]?.terms ?? 'Net 30');
+  const [rep, setRep] = useState(EMPLOYEES.find(isSalesRep)?.id ?? '');
+  const [returnAuth, setReturnAuth] = useState('');
+  const [reason, setReason] = useState('');
+  const [taxCode, setTaxCode] = useState('');
+  const [mode, setMode] = useState<'invoice' | 'sales'>('invoice');
+  const [invoiceId, setInvoiceId] = useState('');
+  const [lines, setLines] = useState<CreditDraft[]>([blankCreditLine()]);
+  const [errs, setErrs] = useState<string[]>([]);
+  const [apply, setApply] = useState<Record<string, string>>({});
+
+  const det = CUSTOMER_DETAILS.find(d => d.id === cust);
+  const taxRec = SALES_TAXES.find(t => t.id === taxCode && !t.inactive);
+  const net = lines.reduce((a, l) => a + (Number(l.qty) || 0) * (Number(l.price) || 0), 0);
+  const tax = taxRec ? taxAmount(net, taxRec.rate) : 0;
+  const total = net + tax;
+  const openInvoices = invoices.filter(i => i.customer === cust && invoiceBalance(i, receipts) > 0.004);
+  const target = openInvoices.find(i => i.id === invoiceId);
+  const applied = mode === 'invoice' && target ? creditApplyAmount(total, invoiceBalance(target, receipts)) : 0;
+  const netDue = total - applied;
+  const newest = credits[credits.length - 1];
+  const posted = newest ? documentEntryFor(entries, newest.id) : undefined;
+  const shown = credits.filter(m => !find || `${m.id} ${m.customer} ${custName(m.customer)} ${m.reason ?? ''} ${m.appliedTo ?? ''}`.toLowerCase().includes(find.toLowerCase()));
+
+  function pickCustomer(id: string) {
+    setCust(id); setTerms(CUSTOMER_DETAILS.find(d => d.id === id)?.terms ?? 'Net 30'); setInvoiceId('');
+  }
+  function setLine(i: number, patch: Partial<CreditDraft>) {
+    setLines(ls => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  }
+  function save() {
+    const parsed = parseCreditLines(lines);
+    const e = [...parsed.errs];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.');
+    if (total - 0.004 <= 0) e.push('Credit total must be more than zero.');
+    setErrs(e);
+    if (e.length) return;
+    const id = `CM${String(credits.length + 1).padStart(3, '0')}`;
+    const memo: CreditMemo = {
+      id, customer: cust, date, creditNo: id, reason: reason.trim() || undefined,
+      lines: parsed.lines, tax, taxCode: taxRec?.id,
+      appliedTo: applied > 0 && target ? target.id : undefined,
+    };
+    onAdd(memo, memo.appliedTo, applied);
+    setLines([blankCreditLine()]); setReason(''); setReturnAuth(''); setPo(''); setErrs([]);
+  }
+  function applyNow(memo: CreditMemo) {
+    const id = apply[memo.id];
+    if (!id) { setErrs([`Choose an invoice for credit memo ${memo.id}.`]); return; }
+    onApply(memo.id, id);
+    setApply(a => ({ ...a, [memo.id]: '' })); setErrs([]);
+  }
+
+  return (
+    <div>
+      <div className="rtoolbar">
+        <FindBox find={find} onFind={setFind} />
+        <span className="spacer" />
+        <button className="btn" onClick={() => download('credit-memos.csv', creditMemoListCsv(shown, invoices))}>Export CSV</button>
+      </div>
+      {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
+      <div className="entry-card">
+        <h2 className="h2">Credit Memo</h2>
+        <div className="form">
+          <label className="fld"><span>Customer ID</span>
+            <select value={cust} onChange={e => pickCustomer(e.target.value)}>
+              {CUSTOMERS.map(c => <option key={c.id} value={c.id}>{c.id} — {c.name}</option>)}
+            </select>
+          </label>
+          <label className="fld"><span>Bill to</span><input value={det?.address ?? ''} readOnly title="Bill to comes from the customer record; read-only here" /></label>
+          <label className="fld"><span>Date</span><input type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} /></label>
+          <label className="fld"><span>Credit No.</span><input value={`CM${String(credits.length + 1).padStart(3, '0')}`} readOnly /></label>
+          <label className="fld"><span>Customer PO</span><input value={po} placeholder="Client PO (optional)" onChange={e => setPo(e.target.value)} /></label>
+          <label className="fld"><span>Terms</span>
+            <select value={terms} onChange={e => setTerms(e.target.value)}><option>Net 30</option><option>Net 15</option><option>Due on receipt</option></select>
+          </label>
+          <label className="fld"><span>Sales rep</span>
+            <select value={rep} onChange={e => setRep(e.target.value)}>
+              {EMPLOYEES.filter(isSalesRep).map(e => <option key={e.id} value={e.id}>{e.id} — {e.name}</option>)}
+              {EMPLOYEES.some(isSalesRep) === false && !rep && <option value="">— none —</option>}
+            </select>
+          </label>
+          <label className="fld"><span>Return authorization</span><input value={returnAuth} onChange={e => setReturnAuth(e.target.value)} /></label>
+          <label className="fld"><span>Reason</span><input value={reason} placeholder="Reason for the credit (optional)" onChange={e => setReason(e.target.value)} /></label>
+        </div>
+        <table className="grid">
+          <thead><tr><th scope="col" className="num">Quantity</th><th scope="col">Item</th><th scope="col">Description</th><th scope="col" className="num">Unit Price</th><th scope="col">Tax</th><th scope="col" className="num">Amount</th><th scope="col">Job</th><th scope="col"><span className="vh">Remove</span></th></tr></thead>
+          <tbody>
+            {lines.map((l, i) => (
+              <tr key={i}>
+                <td><input className="num" type="number" min="0" step="1" value={l.qty} onChange={e => setLine(i, { qty: e.target.value })} aria-label={`Credit line ${i + 1} quantity`} /></td>
+                <td><select value={l.item} onChange={e => { const it = ITEMS.find(x => x.id === e.target.value); setLine(i, { item: e.target.value, price: it ? String(it.price) : l.price }); }} aria-label={`Credit line ${i + 1} item`}>
+                  {!ITEMS.some(x => x.id === l.item) && <option value={l.item}>{l.item || '— none —'}</option>}
+                  {ITEMS.map(x => <option key={x.id} value={x.id}>{x.id}</option>)}
+                </select></td>
+                <td>{ITEMS.find(x => x.id === l.item)?.desc ?? '—'}</td>
+                <td><input className="num" type="number" min="0" step="0.01" value={l.price} onChange={e => setLine(i, { price: e.target.value })} aria-label={`Credit line ${i + 1} unit price`} /></td>
+                <td>{taxRec ? `${taxRec.rate}%` : '—'}</td>
+                <td className="num">{((Number(l.qty) || 0) * (Number(l.price) || 0)).toFixed(2)}</td>
+                <td><select value={l.job} onChange={e => setLine(i, { job: e.target.value })} aria-label={`Credit line ${i + 1} job`}><option value=""></option>{JOBS.map(j => <option key={j.id} value={j.id}>{j.id}</option>)}</select></td>
+                <td><button className="btn sm" onClick={() => setLines(ls => (ls.length > 1 ? ls.filter((_, j) => j !== i) : [blankCreditLine()]))} aria-label={`Remove credit line ${i + 1}`}>✕</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="row-end wrap">
+          <button className="btn sm" onClick={() => setLines(ls => [...ls, blankCreditLine()])}>Add line</button>
+          <span className="spacer" />
+          <span aria-live="polite"><strong>Total {net.toFixed(2)}</strong> before sales tax</span>
+        </div>
+        <div className="form">
+          <label className="fld"><span>Sales tax</span>
+            <select value={taxCode} onChange={e => setTaxCode(e.target.value)} aria-label="Sales tax">
+              <option value="">No sales tax</option>
+              {SALES_TAXES.filter(t => !t.inactive).map(t => <option key={t.id} value={t.id}>{t.id} — {t.name} ({t.rate}%)</option>)}
+            </select>
+          </label>
+          <label className="fld"><span>Sales tax amount</span><input className="num" readOnly value={tax.toFixed(2)} aria-label="Sales tax amount" /></label>
+          <label className="fld"><span>Freight</span><input className="num" readOnly value="0.00" title="Freight is shown for layout parity; this preview does not add a freight line to the credit" /></label>
+          <label className="fld"><span>Other applied receipts</span><input className="num" readOnly value="0.00" title="Other receipts already applied are not tracked in this preview" /></label>
+        </div>
+        <div className="strip" style={{ display: 'grid', gap: 6, padding: 8 }}>
+          <div role="radiogroup" aria-label="Apply credit to" style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span>Apply to Invoice: {applied.toFixed(2)}</span>
+            <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+              <input type="radio" name="credit-apply" checked={mode === 'invoice'} onChange={() => setMode('invoice')} /> Apply to Invoice
+            </label>
+            <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+              <input type="radio" name="credit-apply" checked={mode === 'sales'} onChange={() => { setMode('sales'); setInvoiceId(''); }} /> Apply to Sales
+            </label>
+            {mode === 'invoice' && (
+              <label className="fld"><span>Invoice</span>
+                <select value={invoiceId} onChange={e => setInvoiceId(e.target.value)} aria-label="Invoice to apply the credit to">
+                  <option value="">— none —</option>
+                  {openInvoices.map(i => <option key={i.id} value={i.id}>{i.id} — open {invoiceBalance(i, receipts).toFixed(2)}</option>)}
+                </select>
+              </label>
+            )}
+          </div>
+          <div className="row-end wrap">
+            <span>Credit applied to invoice <strong>{applied.toFixed(2)}</strong></span>
+            <span className="spacer" />
+            <span>Credit total <strong>{total.toFixed(2)}</strong></span>
+            <span style={{ marginLeft: 18 }}>Net credit due <strong>{netDue.toFixed(2)}</strong></span>
+          </div>
+        </div>
+        <div className="row-end">
+          <button className="btn" disabled={!posted} onClick={() => newest && onOpenEntry?.(newest.id)} title={posted ? `Journal: show the posted entry for credit memo ${newest?.id}` : 'This document has no journal entry'}>Journal</button>
+          <button className="btn primary" onClick={save}>Save credit memo</button>
+        </div>
+        <p className="muted">Save credits A/R and debits income plus the sales tax at its agency accounts. Apply to Invoice caps the credit at the invoice's open balance; any excess stays unapplied. Freight and other applied receipts are layout-only in this preview.</p>
+      </div>
+      <table className="grid">
+        <thead><tr><th scope="col">Credit No.</th><th scope="col">Customer</th><th scope="col">Name</th><th scope="col">Date</th><th scope="col" className="num">Total</th><th scope="col" className="num">Applied</th><th scope="col" className="num">Unapplied</th><th scope="col">Applied to</th><th scope="col">Apply</th></tr></thead>
+        <tbody>
+          {shown.map(m => {
+            const to = invoices.find(i => i.id === m.appliedTo);
+            const done = creditMemoApplied(m, to);
+            return (
+              <tr key={m.id}>
+                <td>{m.id}</td><td>{m.customer}</td><td>{custName(m.customer)}</td><td>{fmtDate(m.date)}</td>
+                <td className="num">{creditMemoTotal(m).toFixed(2)}</td>
+                <td className="num">{done.toFixed(2)}</td>
+                <td className="num">{(creditMemoTotal(m) - done).toFixed(2)}</td>
+                <td>{m.appliedTo || '—'}</td>
+                <td>{m.appliedTo ? <span className="muted">Applied</span> : (
+                  <span className="row-end">
+                    <select value={apply[m.id] ?? ''} onChange={e => setApply(a => ({ ...a, [m.id]: e.target.value }))} aria-label={`Invoice for credit memo ${m.id}`}>
+                      <option value="">— invoice —</option>
+                      {invoices.filter(i => i.customer === m.customer && invoiceBalance(i, receipts) > 0.004).map(i => <option key={i.id} value={i.id}>{i.id}</option>)}
+                    </select>
+                    <button className="btn sm" onClick={() => applyNow(m)}>Apply</button>
+                  </span>
+                )}</td>
+              </tr>
+            );
+          })}
+          {shown.length === 0 && <tr><td colSpan={9}>No credit memos match. Save one above or clear the Find box.</td></tr>}
+        </tbody>
+      </table>
     </div>
   );
 }

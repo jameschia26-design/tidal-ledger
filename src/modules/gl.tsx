@@ -1,8 +1,8 @@
 import { Fragment, useMemo, useRef, useState } from 'react';
 import {
-  ACCOUNTS, ASSEMBLY_COMPONENTS, BANK_TXNS, COMPANY_INFO, COST_CODES, CUSTOMER_DETAILS, CUSTOMERS, DEMO_USERS, EMPLOYEES,
+  ACCOUNTS, ASSEMBLY_COMPONENTS, BANK_TXNS, COMPANY_INFO, COST_CODES, CREDIT_MEMOS, CUSTOMER_DETAILS, CUSTOMERS, DEMO_USERS, EMPLOYEES,
   GOODS_RECEIPTS, INVOICES, ITEM_CLASSES, ITEMS, JOB_PHASES, JOBS, PAYROLL_TAX_ROWS, PAY_CHECKS, PERIODS, PURCHASE_ORDERS, QUOTES,
-  OPENING_BALANCES, RECEIPTS, REPORT_GROUPS, SALES_ORDERS, SEEDED, TIME_TICKETS, USER_ROLES, VENDOR_BILLS, VENDOR_DETAILS, VENDOR_PAYMENTS, VENDORS,
+  OPENING_BALANCES, RECEIPTS, REPORT_GROUPS, SALES_ORDERS, SEEDED, TIME_TICKETS, USER_ROLES, VENDOR_BILLS, VENDOR_CREDIT_MEMOS, VENDOR_DETAILS, VENDOR_PAYMENTS, VENDORS,
   addDays, auditTrailCsv, auditTrailRows, agedPayables, agedReceivables, agingCsv, adjustmentCsv, balances, bankTxnCsv, billBalance, billListCsv, buildCsv, buildDemoBackup, cashDisbursementsCsv, cashReceiptsCsv, chartCsv,
   costCodeCsv, customerLedgerCsv, customerLedgerRows, depositSlipCsv, docSource, docTotal, download, employeeCsv, fmtCell, fmtDate,
   companyInfoCsv, goodsReceiptListCsv, inventoryValuationCsv, invoiceBalance, invoiceRegisterCsv, invoiceTotal, itemCsv, itemValue, jobCostCsv,
@@ -1265,6 +1265,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
     const seedDocs = {
       quotes: QUOTES, orders: SALES_ORDERS, invoices: INVOICES, receipts: RECEIPTS,
       pos: PURCHASE_ORDERS, grs: GOODS_RECEIPTS, bills: VENDOR_BILLS, payments: VENDOR_PAYMENTS,
+      credits: CREDIT_MEMOS, vendorCredits: VENDOR_CREDIT_MEMOS,
     };
     let lrows: LedgerRow[] = kind === 'customer-ledger' ? customerLedgerRows(seedDocs) : vendorLedgerRows(seedDocs);
     lrows = lrows.filter(r => r.date >= from && r.date <= to && (!rq || `${r.party} ${r.ref} ${r.applied}`.toLowerCase().includes(rq)));
@@ -1290,6 +1291,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
     const aseed: SalesPurchDocs = {
       quotes: QUOTES, orders: SALES_ORDERS, invoices: INVOICES, receipts: RECEIPTS,
       pos: PURCHASE_ORDERS, grs: GOODS_RECEIPTS, bills: VENDOR_BILLS, payments: VENDOR_PAYMENTS,
+      credits: CREDIT_MEMOS, vendorCredits: VENDOR_CREDIT_MEMOS,
     };
     const aged = kind === 'aged-receivables' ? agedReceivables(aseed, asOf) : agedPayables(aseed, asOf);
     const arq = ref.toLowerCase();

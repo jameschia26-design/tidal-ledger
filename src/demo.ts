@@ -339,6 +339,7 @@ function clearCompanyRecords(): void {
   JOBS = []; ASSEMBLY_COMPONENTS = {}; COST_CODES = []; JOB_PHASES = []; TIME_TICKETS = [];
   BANK_TXNS = []; CUSTOMER_DETAILS = []; VENDOR_DETAILS = [];
   QUOTES = []; SALES_ORDERS = []; INVOICES = []; RECEIPTS = [];
+  CREDIT_MEMOS = []; VENDOR_CREDIT_MEMOS = [];
   PURCHASE_ORDERS = []; GOODS_RECEIPTS = []; VENDOR_BILLS = []; VENDOR_PAYMENTS = [];
   PAY_CHECKS = []; PAYROLL_TAX_ROWS = [];
 }
@@ -782,13 +783,18 @@ export type SalesPurchDocs = {
   quotes: Quote[]; orders: SalesOrder[]; invoices: Invoice[];
   receipts: Receipt[]; pos: PurchaseOrder[]; grs: GoodsReceipt[];
   bills: VendorBill[]; payments: VendorPayment[];
+  credits: CreditMemo[]; vendorCredits: VendorCreditMemo[];
 };
 
+const creditSum = (credits?: AppliedCredit[]): number => (credits ?? []).reduce((a, c) => a + c.amount, 0);
+
+// Applied credits lower the open balance like a receipt or payment would, but they
+// live on the invoice/bill itself so every existing call site keeps its signature.
 export const invoiceBalance = (inv: Invoice, receipts: Receipt[]): number =>
-  invoiceTotal(inv) - receipts.filter(r => r.invoice === inv.id).reduce((a, r) => a + r.amount, 0);
+  Math.max(0, invoiceTotal(inv) - receipts.filter(r => r.invoice === inv.id).reduce((a, r) => a + r.amount, 0) - creditSum(inv.credits));
 
 export const billBalance = (bill: VendorBill, payments: VendorPayment[]): number =>
-  bill.amount - payments.filter(p => p.bill === bill.id).reduce((a, p) => a + p.amount, 0);
+  Math.max(0, bill.amount - payments.filter(p => p.bill === bill.id).reduce((a, p) => a + p.amount, 0) - creditSum(bill.credits));
 
 export type LedgerRow = { party: string; date: string; type: string; ref: string; charge: number; payment: number; balance: number; applied: string };
 
@@ -810,11 +816,17 @@ function ledgerRows(charges: { party: string; date: string; type: string; ref: s
 
 export const customerLedgerRows = (docs: SalesPurchDocs): LedgerRow[] => ledgerRows(
   docs.invoices.map(i => ({ party: i.customer, date: i.date, type: 'Invoice', ref: i.id, amount: invoiceTotal(i), applied: [i.quote, i.order].filter(Boolean).join(', ') || '-' })),
-  docs.receipts.map(r => ({ party: r.customer, date: r.date, type: 'Receipt', ref: r.id, amount: r.amount, applied: r.applyId ? `into ${r.invoice} ${r.applyId}` : (r.invoice ? `into ${r.invoice}` : '-') })));
+  [
+    ...docs.receipts.map(r => ({ party: r.customer, date: r.date, type: 'Receipt', ref: r.id, amount: r.amount, applied: r.applyId ? `into ${r.invoice} ${r.applyId}` : (r.invoice ? `into ${r.invoice}` : '-') })),
+    ...docs.credits.map(m => ({ party: m.customer, date: m.date, type: 'Credit memo', ref: m.id, amount: creditMemoTotal(m), applied: m.appliedTo ? `into ${m.appliedTo}` : 'unapplied' })),
+  ]);
 
 export const vendorLedgerRows = (docs: SalesPurchDocs): LedgerRow[] => ledgerRows(
   docs.bills.map(b => ({ party: b.vendor, date: b.date, type: 'Bill', ref: b.id, amount: b.amount, applied: b.po ? `from ${b.po}` : '-' })),
-  docs.payments.map(p => ({ party: p.vendor, date: p.date, type: 'Payment', ref: p.id, amount: p.amount, applied: p.applyId ? `into ${p.bill} ${p.applyId}` : (p.bill ? `into ${p.bill}` : '-') })));
+  [
+    ...docs.payments.map(p => ({ party: p.vendor, date: p.date, type: 'Payment', ref: p.id, amount: p.amount, applied: p.applyId ? `into ${p.bill} ${p.applyId}` : (p.bill ? `into ${p.bill}` : '-') })),
+    ...docs.vendorCredits.map(m => ({ party: m.vendor, date: m.date, type: 'Credit memo', ref: m.id, amount: vendorCreditMemoTotal(m), applied: m.appliedTo ? `into ${m.appliedTo}` : 'unapplied' })),
+  ]);
 
 export const quoteRegisterCsv = (list: Quote[]): string =>
   'Quote ID,Customer,Date,Good Thru,Status,Amount\n' +
@@ -930,6 +942,24 @@ export const paymentListCsv = (list: VendorPayment[]): string =>
   'Payment ID,Vendor,Bill,Date,Amount,Apply\n' +
   list.map(p => [p.id, p.vendor, p.bill, p.date, p.amount.toFixed(2), p.applyId || '-'].join(',')).join('\n') + '\n';
 
+export const creditMemoListCsv = (list: CreditMemo[], invoices: Invoice[]): string =>
+  'Credit No.,Customer,Date,Reason,Total,Applied,Unapplied,Applied To\n' +
+  list.map(m => {
+    const applied = creditMemoApplied(m, invoices.find(i => i.id === m.appliedTo));
+    const total = creditMemoTotal(m);
+    return [m.id, m.customer, m.date, m.reason ?? '', total.toFixed(2), applied.toFixed(2),
+      (total - applied).toFixed(2), m.appliedTo || '-'].join(',');
+  }).join('\n') + '\n';
+
+export const vendorCreditMemoListCsv = (list: VendorCreditMemo[], bills: VendorBill[]): string =>
+  'Credit No.,Vendor,Date,Reason,Total,Applied,Unapplied,Applied To\n' +
+  list.map(m => {
+    const applied = creditMemoApplied(m, bills.find(b => b.id === m.appliedTo));
+    const total = vendorCreditMemoTotal(m);
+    return [m.id, m.vendor, m.date, m.reason ?? '', total.toFixed(2), applied.toFixed(2),
+      (total - applied).toFixed(2), m.appliedTo || '-'].join(',');
+  }).join('\n') + '\n';
+
 /* ---------- sales + purchase fixtures (all synthetic, never real company values) ---------- */
 
 export type DocLine = { item: string; qty: number; price: number };
@@ -938,11 +968,14 @@ export const docTotal = (lines: DocLine[]): number =>
 
 export type Quote = { id: string; customer: string; date: string; goodThru: string; lines: DocLine[]; status: string };
 export type SalesOrder = { id: string; customer: string; date: string; lines: DocLine[]; status: string; quote?: string };
-export type Invoice = { id: string; customer: string; date: string; quote: string; order?: string; lines: DocLine[]; tax: number; taxCode?: string };
+export type AppliedCredit = { id: string; amount: number };
+export type Invoice = { id: string; customer: string; date: string; quote: string; order?: string; lines: DocLine[]; tax: number; taxCode?: string; credits?: AppliedCredit[] };
+export type CreditMemo = { id: string; customer: string; date: string; creditNo: string; reason?: string; lines: DocLine[]; tax: number; taxCode?: string; appliedTo?: string };
+export type VendorCreditMemo = { id: string; vendor: string; date: string; creditNo: string; reason?: string; lines: DocLine[]; appliedTo?: string };
 export type Receipt = { id: string; customer: string; invoice: string; date: string; amount: number; applyId?: string };
 export type PurchaseOrder = { id: string; vendor: string; date: string; lines: DocLine[]; status: string };
 export type GoodsReceipt = { id: string; po: string; date: string; lines: DocLine[] };
-export type VendorBill = { id: string; vendor: string; invoiceNo: string; date: string; amount: number; po?: string; lines?: DocLine[] };
+export type VendorBill = { id: string; vendor: string; invoiceNo: string; date: string; amount: number; po?: string; lines?: DocLine[]; credits?: AppliedCredit[] };
 export type VendorPayment = { id: string; vendor: string; bill: string; date: string; amount: number; applyId?: string };
 
 export let QUOTES: Quote[] = [
@@ -982,7 +1015,17 @@ export let VENDOR_PAYMENTS: VendorPayment[] = [
   { id: 'PAY001', vendor: 'V001', bill: 'BILL001', date: '2026-12-05', amount: 100 },
 ];
 
+// Credit memos start empty: the sample company has no returns to invent.
+export let CREDIT_MEMOS: CreditMemo[] = [];
+export let VENDOR_CREDIT_MEMOS: VendorCreditMemo[] = [];
+
 export const invoiceTotal = (inv: Invoice): number => docTotal(inv.lines) + inv.tax;
+export const creditMemoTotal = (m: CreditMemo): number => docTotal(m.lines) + m.tax;
+export const vendorCreditMemoTotal = (m: VendorCreditMemo): number => docTotal(m.lines);
+
+/** The amount of a credit memo actually sitting against an invoice/bill, as recorded there. */
+export const creditMemoApplied = (m: { id: string }, target?: { credits?: AppliedCredit[] }): number =>
+  (target?.credits ?? []).find(c => c.id === m.id)?.amount ?? 0;
 
 export type PayCheck = { date: string; id: string; name: string; gross: number; net: number; cash: string; void?: boolean; payEnd?: string; deductions?: number; checkNo?: string };
 
@@ -1036,7 +1079,7 @@ export function download(name: string, text: string): void {
    id; when a needed account is missing the document is saved but nothing posts, and
    the caller tells the user why. Balances and reports read those entries. */
 
-export type PostKind = 'invoice' | 'receipt' | 'bill' | 'payment';
+export type PostKind = 'invoice' | 'receipt' | 'bill' | 'payment' | 'creditMemo' | 'vendorCredit';
 
 export type PostOutcome = { entry: Omit<JEntry, 'id'> } | { reason: string };
 
@@ -1066,8 +1109,47 @@ const money = (n: number) => Math.round(n * 100) / 100;
 export const taxAmount = (net: number, rate: number): number => money(net * rate / 100);
 const itemDesc = (id: string) => ITEMS.find(i => i.id === id)?.desc ?? id;
 
+/** How much of a credit memo one invoice or bill can take: the smaller of the memo
+    and what is still open, never below zero. Excess stays unapplied. */
+export const creditApplyAmount = (memoTotal: number, open: number): number =>
+  Math.max(0, money(Math.min(money(memoTotal), money(open))));
+
+type TaxShare = { account: string; amount: number; desc: string };
+
+/** Split a collected tax across its agencies' payable accounts, in whole cents by
+    largest remainder. Throws the operator-facing reason when the setup cannot post. */
+function taxShares(tax: number, taxCode: string | undefined, label: string): TaxShare[] {
+  const taxRec = SALES_TAXES.find(t => t.id === taxCode);
+  if (!taxRec) throw new Error(`Sales tax ${taxCode} is not set up in this company, so nothing posted.`);
+  if (taxRec.rate <= 0) throw new Error(`Sales tax ${taxRec.name} has no rate, so nothing posted.`);
+  const agencies: TaxAgency[] = [];
+  for (const id of taxRec.agencies) {
+    const agency = TAX_AGENCIES.find(x => x.id === id);
+    if (!agency) throw new Error(`Sales tax ${taxRec.name} is missing one of its agencies, so nothing posted.`);
+    agencies.push(agency);
+  }
+  if (!agencies.length) throw new Error(`Sales tax ${taxRec.name} has no agencies, so nothing posted.`);
+  const missing = agencies.find(x => !ACCOUNTS.some(a => a.id === x.account));
+  if (missing) throw new Error(`Sales tax agency ${missing.name} has no payable account in this company's chart, so nothing posted.`);
+  // Allocate whole cents by largest remainder, so the agency shares always add
+  // back to the tax and no share can come out negative.
+  const cents = Math.round(tax * 100);
+  const raw = agencies.map(agency => cents * agency.rate / taxRec.rate);
+  const shares = raw.map(r => Math.floor(r));
+  const left = cents - shares.reduce((n, c) => n + c, 0);
+  raw.map((r, i) => [r - Math.floor(r), i] as const).sort((x, y) => y[0] - x[0])
+    .slice(0, left).forEach(([, i]) => { shares[i] += 1; });
+  const split = new Map<string, number>();
+  agencies.forEach((agency, i) => {
+    split.set(agency.account, money((split.get(agency.account) ?? 0) + shares[i] / 100));
+  });
+  return [...split].filter(([, amount]) => amount !== 0).map(([account, amount]) => ({
+    account, amount, desc: `${agencies.find(x => x.account === account)?.name ?? agencies[0].name}, ${label}`,
+  }));
+}
+
 /** Entry for a business document, or the reason the chart cannot carry it. */
-export function documentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBill | VendorPayment, cashId?: string): PostOutcome {
+export function documentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBill | VendorPayment | CreditMemo | VendorCreditMemo, cashId?: string): PostOutcome {
   const a = postingAccounts();
   const need = (acct: Account | undefined, what: string) => acct ?? (() => { throw new Error(`No ${what} account in this company's chart, so nothing posted.`); })();
   try {
@@ -1085,37 +1167,10 @@ export function documentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBil
         if (amount !== 0) lines.push({ account: income.id, desc: itemDesc(l.item), debit: 0, credit: amount });
       }
       if (tax !== 0 && inv.taxCode) {
-        // Split the collected tax across the agencies that make up the tax, and
-        // credit each agency's own payable account. A tax that cannot be split
+        // Credit each agency's own payable account. A tax that cannot be split
         // posts nothing rather than crediting an account the operator did not pick.
-        const taxRec = SALES_TAXES.find(t => t.id === inv.taxCode);
-        if (!taxRec) return { reason: `Sales tax ${inv.taxCode} is not set up in this company, so nothing posted.` };
-        if (taxRec.rate <= 0) return { reason: `Sales tax ${taxRec.name} has no rate, so nothing posted.` };
-        const agencies: TaxAgency[] = [];
-        for (const id of taxRec.agencies) {
-          const agency = TAX_AGENCIES.find(x => x.id === id);
-          if (!agency) return { reason: `Sales tax ${taxRec.name} is missing one of its agencies, so nothing posted.` };
-          agencies.push(agency);
-        }
-        if (!agencies.length) return { reason: `Sales tax ${taxRec.name} has no agencies, so nothing posted.` };
-        const missing = agencies.find(x => !ACCOUNTS.some(a => a.id === x.account));
-        if (missing) return { reason: `Sales tax agency ${missing.name} has no payable account in this company's chart, so nothing posted.` };
-        // Allocate whole cents by largest remainder, so the agency credits always
-        // add back to the invoice tax and no share can come out negative.
-        const cents = Math.round(tax * 100);
-        const raw = agencies.map(agency => cents * agency.rate / taxRec.rate);
-        const shares = raw.map(r => Math.floor(r));
-        const left = cents - shares.reduce((n, c) => n + c, 0);
-        raw.map((r, i) => [r - Math.floor(r), i] as const).sort((x, y) => y[0] - x[0])
-          .slice(0, left).forEach(([, i]) => { shares[i] += 1; });
-        const split = new Map<string, number>();
-        agencies.forEach((agency, i) => {
-          split.set(agency.account, money((split.get(agency.account) ?? 0) + shares[i] / 100));
-        });
-        for (const [account, amount] of split) {
-          if (amount === 0) continue;
-          const agency = agencies.find(x => x.account === account) ?? agencies[0];
-          lines.push({ account, desc: `${agency.name}, invoice ${inv.id}`, debit: 0, credit: amount });
+        for (const s of taxShares(tax, inv.taxCode, `invoice ${inv.id}`)) {
+          lines.push({ account: s.account, desc: s.desc, debit: 0, credit: s.amount });
         }
       } else if (tax !== 0) {
         lines.push({ account: (a.tax ?? income).id, desc: `Sales tax, invoice ${inv.id}`, debit: 0, credit: tax });
@@ -1142,6 +1197,45 @@ export function documentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBil
       return { entry: { date: b.date, ref: b.id, memo: `Vendor bill ${b.invoiceNo || b.id}`, posted: true, lines: [
         { account: expense.id, desc: `Bill ${b.invoiceNo || b.id}`, debit: amount, credit: 0 },
         { account: ap.id, desc: `Vendor bill ${b.id}`, debit: 0, credit: amount },
+      ] } };
+    }
+    if (kind === 'creditMemo') {
+      const cm = doc as CreditMemo;
+      const net = money(docTotal(cm.lines));
+      const tax = money(cm.tax);
+      const total = money(net + tax);
+      if (total <= 0) return { reason: 'Credit memo total is zero, so nothing posted.' };
+      const ar = need(a.ar, 'accounts receivable');
+      const income = need(a.income, 'income');
+      // Exact reverse of the invoice: credit A/R for the total, debit income per
+      // line, and debit the tax either by agency account or the chart's tax account.
+      const lines: JLine[] = [{ account: ar.id, desc: `Credit memo ${cm.id}`, debit: 0, credit: total }];
+      for (const l of cm.lines) {
+        const amount = money(l.qty * l.price);
+        if (amount !== 0) lines.push({ account: income.id, desc: itemDesc(l.item), debit: amount, credit: 0 });
+      }
+      if (tax !== 0) {
+        if (cm.taxCode) {
+          for (const s of taxShares(tax, cm.taxCode, `credit memo ${cm.id}`)) {
+            lines.push({ account: s.account, desc: s.desc, debit: s.amount, credit: 0 });
+          }
+        } else {
+          const taxAcct = a.tax;
+          if (!taxAcct) return { reason: "No sales tax account in this company's chart, so nothing posted." };
+          lines.push({ account: taxAcct.id, desc: `Sales tax, credit memo ${cm.id}`, debit: tax, credit: 0 });
+        }
+      }
+      return { entry: { date: cm.date, ref: cm.id, memo: `Credit memo ${cm.id}, customer ${cm.customer}`, posted: true, lines } };
+    }
+    if (kind === 'vendorCredit') {
+      const v = doc as VendorCreditMemo;
+      const amount = money(docTotal(v.lines));
+      if (amount <= 0) return { reason: 'Vendor credit memo total is zero, so nothing posted.' };
+      const ap = need(a.ap, 'accounts payable');
+      const expense = need(a.expense, 'expense');
+      return { entry: { date: v.date, ref: v.id, memo: `Vendor credit memo ${v.id}`, posted: true, lines: [
+        { account: ap.id, desc: `Vendor credit ${v.id}`, debit: amount, credit: 0 },
+        { account: expense.id, desc: `Credit memo ${v.id}`, debit: 0, credit: amount },
       ] } };
     }
     const p = doc as VendorPayment;
@@ -1173,6 +1267,7 @@ const SYNTHETIC = JSON.parse(JSON.stringify({
   QUOTES, SALES_ORDERS, INVOICES, RECEIPTS, PURCHASE_ORDERS, GOODS_RECEIPTS,
   SALES_TAXES, TAX_AGENCIES,
   VENDOR_BILLS, VENDOR_PAYMENTS, PAY_CHECKS, PAYROLL_TAX_ROWS, COMPANY_INFO,
+  CREDIT_MEMOS, VENDOR_CREDIT_MEMOS,
 })) as Record<string, any>;
 
 export function restoreSyntheticCompany(): void {
@@ -1198,6 +1293,8 @@ export function restoreSyntheticCompany(): void {
   GOODS_RECEIPTS = structuredClone(SYNTHETIC.GOODS_RECEIPTS);
   VENDOR_BILLS = structuredClone(SYNTHETIC.VENDOR_BILLS);
   VENDOR_PAYMENTS = structuredClone(SYNTHETIC.VENDOR_PAYMENTS);
+  CREDIT_MEMOS = structuredClone(SYNTHETIC.CREDIT_MEMOS);
+  VENDOR_CREDIT_MEMOS = structuredClone(SYNTHETIC.VENDOR_CREDIT_MEMOS);
   PAY_CHECKS = structuredClone(SYNTHETIC.PAY_CHECKS);
   PAYROLL_TAX_ROWS = structuredClone(SYNTHETIC.PAYROLL_TAX_ROWS);
   SALES_TAXES = structuredClone(SYNTHETIC.SALES_TAXES);
