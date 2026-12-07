@@ -90,12 +90,17 @@ export let ITEMS: Item[] = [
   { id: 'I006', desc: 'Synthetic Retired Part', cls: 'Stock', price: 15, cost: 7, onHand: 0, reorder: 0, inactive: true },
 ];
 
-export type Employee = { id: string; name: string; payMethod: string; frequency: string; rate: number; phone: string; address?: string; taxStatus?: string; allowances?: number; ddBank?: string; ddAccount?: string };
+export type EmployeeKind = 'Employee' | 'Sales Rep' | 'Both';
+export type Employee = { id: string; name: string; payMethod: string; frequency: string; rate: number; phone: string; address?: string; taxStatus?: string; allowances?: number; ddBank?: string; ddAccount?: string; kind?: EmployeeKind; commission?: number; inactive?: boolean };
+// A sales rep is an employee flavour, not a separate record: the reference opens
+// one Maintain Employees & Sales Reps window with the Employee/Sales Rep/Both radios.
+export const isSalesRep = (e: Employee) => e.kind === 'Sales Rep' || e.kind === 'Both';
 
 export let EMPLOYEES: Employee[] = [
-  { id: 'E001', name: 'Synthetic Employee A', payMethod: 'Hourly', frequency: 'Weekly', rate: 22.5, phone: '(555) 030-0001', address: '1 Synthetic Way', taxStatus: 'Single', allowances: 1, ddBank: 'Synthetic Bank', ddAccount: '****0001' },
+  { id: 'E001', name: 'Synthetic Employee A', payMethod: 'Hourly', frequency: 'Weekly', rate: 22.5, phone: '(555) 030-0001', address: '1 Synthetic Way', taxStatus: 'Single', allowances: 1, ddBank: 'Synthetic Bank', ddAccount: '****0001', kind: 'Both', commission: 2.5 },
   { id: 'E002', name: 'Synthetic Employee B', payMethod: 'Salary', frequency: 'Biweekly', rate: 1200, phone: '(555) 030-0002', address: '2 Synthetic Way', taxStatus: 'Married', allowances: 2, ddBank: 'Synthetic Bank', ddAccount: '****0002' },
   { id: 'E003', name: 'Synthetic Employee C', payMethod: 'Hourly - Time Ticket', frequency: 'Weekly', rate: 19.75, phone: '(555) 030-0003', address: '3 Synthetic Way', taxStatus: 'Single', allowances: 0, ddBank: '', ddAccount: '' },
+  { id: 'E004', name: 'Synthetic Sales Rep D', payMethod: 'Hourly', frequency: 'Weekly', rate: 0, phone: '(555) 030-0004', address: '4 Synthetic Way', kind: 'Sales Rep', commission: 5 },
 ];
 
 export type Job = { id: string; desc: string; customer: string; status: string; estimate: number; actual: number };
@@ -225,7 +230,7 @@ export type LocalSeed = {
   accounts: { id: string; desc: string; type?: string; typeCode?: string; balance?: number }[];
   customers: { name: string; id?: string; balance?: number }[];
   vendors: { name: string; id?: string; balance?: number }[];
-  employees?: { id?: string; name: string; payMethod?: string }[];
+  employees?: { id?: string; name: string; payMethod?: string; kind?: EmployeeKind; commission?: number; inactive?: boolean }[];
   items?: { id?: string; desc: string; cls?: string; price?: number; cost?: number }[];
   entries?: { key?: string; date: string; ref?: string; memo?: string; lines: JLine[] }[];
   balances?: string;
@@ -253,6 +258,7 @@ export function applySeed(seed: LocalSeed): void {
   EMPLOYEES = (seed.employees ?? []).map((e, i) => ({
     id: e.id || `E${String(i + 1).padStart(3, '0')}`, name: e.name,
     payMethod: e.payMethod || 'Hourly', frequency: '', rate: 0, phone: '',
+    kind: e.kind ?? 'Employee', commission: e.commission ?? 0, inactive: e.inactive ?? false,
   }));
   ITEMS = (seed.items ?? []).map(i => ({
     id: i.id || '', desc: i.desc, cls: i.cls || '', price: i.price ?? 0,

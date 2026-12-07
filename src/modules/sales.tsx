@@ -1,7 +1,7 @@
 import { cashAccounts } from '../demo';
 import { useState } from 'react';
 import {
-  CUSTOMER_DETAILS, CUSTOMERS, EMPLOYEES, GOODS_RECEIPTS, INVOICES, ITEMS, PURCHASE_ORDERS, QUOTES, RECEIPTS, SALES_ORDERS, VENDOR_BILLS, VENDOR_PAYMENTS,
+  CUSTOMER_DETAILS, CUSTOMERS, EMPLOYEES, GOODS_RECEIPTS, INVOICES, ITEMS, PURCHASE_ORDERS, QUOTES, RECEIPTS, SALES_ORDERS, VENDOR_BILLS, VENDOR_PAYMENTS, isSalesRep,
   docSource, docTotal, documentEntryFor, download, fmtDate, invoiceBalance, invoiceRegisterCsv, invoiceTotal,
   quoteRegisterCsv, receiptListCsv, salesOrderListCsv,
 } from '../demo';
@@ -104,7 +104,12 @@ function DocHeader({
         <select value={terms} onChange={e => onTerms(e.target.value)}><option>Net 30</option><option>Net 15</option><option>Due on receipt</option></select>
       </label>
       <label className="fld"><span>Sales rep</span>
-        <select value={rep} onChange={e => onRep(e.target.value)}>{EMPLOYEES.map(e => <option key={e.id} value={e.id}>{e.id} — {e.name}</option>)}</select>
+        <select value={rep} onChange={e => onRep(e.target.value)}>
+          {EMPLOYEES.filter(isSalesRep).map(e => <option key={e.id} value={e.id}>{e.id} — {e.name}</option>)}
+          {EMPLOYEES.some(isSalesRep) === false && !rep && <option value="">— none —</option>}
+          {/* A document saved with a plain employee as its rep keeps showing that id. */}
+          {rep && !EMPLOYEES.some(e => e.id === rep && isSalesRep(e)) && <option value={rep}>{rep} — saved rep</option>}
+        </select>
       </label>
       <label className="fld"><span>PO number</span><input value={po} placeholder="Client PO (optional)" onChange={e => onPo(e.target.value)} /></label>
     </div>
@@ -185,7 +190,7 @@ function useDocHeader() {
   const [date, setDate] = useState(TODAY);
   const [terms, setTerms] = useState(det?.terms ?? 'Net 30');
   const [shipTo, setShipTo] = useState(det?.address ?? '');
-  const [rep, setRep] = useState(EMPLOYEES[0]?.id ?? '');
+  const [rep, setRep] = useState(EMPLOYEES.find(isSalesRep)?.id ?? '');
   const [po, setPo] = useState('');
   function onCustomer(id: string) {
     const d = custDetail(id);

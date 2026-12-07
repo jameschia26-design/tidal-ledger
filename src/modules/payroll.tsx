@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ACCOUNTS, EMPLOYEES, PAY_CHECKS, SEEDED, download, employeeCsv, fmtDate, payCheckCsv } from '../demo';
+import { ACCOUNTS, EMPLOYEES, PAY_CHECKS, SEEDED, download, employeeCsv, fmtDate, isSalesRep, payCheckCsv } from '../demo';
 import type { Employee, PayCheck } from '../demo';
 import { FindBox } from '../ui/common';
 
@@ -14,12 +14,12 @@ type EarnRow = { level: string; hours: string; rate: string };
 type DedRow = { desc: string; amount: string };
 type TaxRow = { tax: string; amount: string; employer: string };
 
-type PayPane = 'home' | 'Employees' | 'Pay Employees' | 'Check Register';
+type PayPane = 'home' | 'Employees' | 'Sales Reps' | 'Pay Employees' | 'Check Register';
 
 export function EmployeeWorkspace({ initialTab, onReports }: { initialTab?: string; onReports?: (report?: string) => void } = {}) {
   const [pane, setPane] = useState<PayPane>((initialTab as PayPane) ?? 'home');
   const [employees, setEmployees] = useState<Employee[]>(EMPLOYEES);
-  const [sel, setSel] = useState(EMPLOYEES[0]?.id ?? '');
+  const [sel, setSel] = useState((initialTab === 'Sales Reps' ? EMPLOYEES.filter(isSalesRep)[0] : EMPLOYEES[0])?.id ?? '');
   const [checks, setChecks] = useState<PayCheck[]>(PAY_CHECKS);
   function saveEmp(p: Employee, isNew: boolean) {
     setEmployees(ls => (isNew ? [...ls, p] : ls.map(e => (e.id === p.id ? p : e))));
@@ -105,6 +105,7 @@ export function EmployeeWorkspace({ initialTab, onReports }: { initialTab?: stri
         ? 'Imported employee names, ids and pay methods only; rates, taxes, direct deposit and payroll forms are not imported, so pay entry cannot run for this company yet.'
         : 'Preview: synthetic staff, session-only. Payroll setup, 1099s, direct deposit and payroll forms are not modelled.'}</p>}
       {pane === 'Employees' && <EmployeeList employees={employees} sel={sel} onSelect={setSel} onSave={saveEmp} onReport={openReport} />}
+      {pane === 'Sales Reps' && <EmployeeList filter="Sales Reps" employees={employees} sel={sel} onSelect={setSel} onSave={saveEmp} onReport={openReport} />}
       {pane === 'Pay Employees' && <PayEntry checks={checks} onAdd={addCheck} />}
       {pane === 'Check Register' && <CheckRegister checks={checks} onToggleVoid={toggleVoid} />}
       {pane !== 'home' && <p className="muted">{PREVIEW_NOTE}</p>}
@@ -112,21 +113,24 @@ export function EmployeeWorkspace({ initialTab, onReports }: { initialTab?: stri
   );
 }
 
-export function EmployeeList({ employees, sel, onSelect, onSave, onReport }: { employees: Employee[]; sel: string; onSelect: (id: string) => void; onSave: (p: Employee, isNew: boolean) => void; onReport?: (name: string) => void }) {
+export function EmployeeList({ employees, sel, onSelect, onSave, onReport, filter = 'Employees' }: { employees: Employee[]; sel: string; onSelect: (id: string) => void; onSave: (p: Employee, isNew: boolean) => void; onReport?: (name: string) => void; filter?: 'Employees' | 'Sales Reps' }) {
   const [find, setFind] = useState('');
   const [draft, setDraft] = useState(false);
-  const shown = employees.filter(e => !find || `${e.id} ${e.name} ${e.payMethod} ${e.frequency}`.toLowerCase().includes(find.toLowerCase()));
-  const emp = employees.find(e => e.id === sel) ?? employees[0];
-  const idx = emp ? employees.findIndex(e => e.id === emp.id) : -1;
+  const reps = filter === 'Sales Reps';
+  const pool = reps ? employees.filter(isSalesRep) : employees;
+  const title = reps ? 'Sales Reps' : 'Employees';
+  const shown = pool.filter(e => !find || `${e.id} ${e.name} ${e.payMethod} ${e.frequency}`.toLowerCase().includes(find.toLowerCase()));
+  const emp = pool.find(e => e.id === sel) ?? pool[0];
+  const idx = emp ? pool.findIndex(e => e.id === emp.id) : -1;
   return (
     <div>
       <div className="rtoolbar">
         <FindBox find={find} onFind={setFind} />
         <span className="spacer" />
         <button className="btn" onClick={() => download('employee-list.csv', employeeCsv(shown))}>Export CSV</button>
-        <button className="btn" onClick={() => setDraft(true)}>New Employee</button>
+        <button className="btn" onClick={() => setDraft(true)}>{reps ? 'New Sales Rep' : 'New Employee'}</button>
       </div>
-      <h2 className="h2">Employees ({shown.length}{find ? ` of ${employees.length}` : ''})</h2>
+      <h2 className="h2">{title} ({shown.length}{find ? ` of ${pool.length}` : ''})</h2>
       <div id="employee-list">
       <table className="grid">
         <thead><tr><th scope="col">Employee ID</th><th scope="col">Name</th><th scope="col">Pay Method</th><th scope="col">Pay Frequency</th><th scope="col" className="num">Rate</th><th scope="col">Phone</th><th scope="col"><span className="vh">Open</span></th></tr></thead>
@@ -137,16 +141,16 @@ export function EmployeeList({ employees, sel, onSelect, onSave, onReport }: { e
               <td><button className="btn sm" onClick={() => { onSelect(e.id); setDraft(false); }}>Open</button></td>
             </tr>
           ))}
-          {shown.length === 0 && <tr><td colSpan={7}>No employees match. Clear the Find box or add a new employee.</td></tr>}
+          {shown.length === 0 && <tr><td colSpan={7}>No {reps ? 'sales reps' : 'employees'} match. Clear the Find box or add a new {reps ? 'sales rep' : 'employee'}.</td></tr>}
         </tbody>
       </table>
       </div>
       <p className="muted">Double-click a row to open it, as in the reference list. Records stay on this screen only.</p>
-      <h2 className="h2">{draft ? 'New Employee' : `Employee: ${emp?.id ?? '—'}`}</h2>
-      {emp || draft ? <EmployeeMaintain key={draft ? 'new' : emp.id} emp={draft ? { id: '', name: '', payMethod: 'Hourly', frequency: 'Weekly', rate: 0, phone: '' } : emp} isNew={draft} existingIds={employees.map(e => e.id)} onSave={(p, isNew) => { onSave(p, isNew); setDraft(false); }}
+      <h2 className="h2">{draft ? (reps ? 'New Sales Rep' : 'New Employee') : `${reps ? 'Sales Rep' : 'Employee'}: ${emp?.id ?? '—'}`}</h2>
+      {emp || draft ? <EmployeeMaintain key={draft ? 'new' : emp.id} emp={draft ? { id: '', name: '', payMethod: 'Hourly', frequency: 'Weekly', rate: 0, phone: '', kind: reps ? 'Sales Rep' : 'Employee' } : emp} isNew={draft} existingIds={employees.map(e => e.id)} onSave={(p, isNew) => { onSave(p, isNew); setDraft(false); }}
         onNew={() => setDraft(true)} onReport={onReport}
-        onPrev={!draft && idx > 0 ? () => onSelect(employees[idx - 1].id) : undefined}
-        onNext={!draft && idx >= 0 && idx < employees.length - 1 ? () => onSelect(employees[idx + 1].id) : undefined} /> : <p className="muted">No employee records in this demo.</p>}
+        onPrev={!draft && idx > 0 ? () => onSelect(pool[idx - 1].id) : undefined}
+        onNext={!draft && idx >= 0 && idx < pool.length - 1 ? () => onSelect(pool[idx + 1].id) : undefined} /> : <p className="muted">No employee records in this demo.</p>}
     </div>
   );
 }
@@ -239,8 +243,9 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
   const [last, setLast] = useState(seed.last);
   const [suffix, setSuffix] = useState(seed.suffix);
   const [nick, setNick] = useState(seed.nick);
-  const [kind, setKind] = useState<'Employee' | 'Sales Rep' | 'Both'>('Employee');
-  const [inactive, setInactive] = useState(false);
+  const [kind, setKind] = useState<'Employee' | 'Sales Rep' | 'Both'>(emp.kind ?? 'Employee');
+  const [inactive, setInactive] = useState(emp.inactive ?? false);
+  const [commission, setCommission] = useState(String(emp.commission ?? 0));
   const [method, setMethod] = useState(emp.payMethod);
   const [freq, setFreq] = useState(emp.frequency);
   const [rate, setRate] = useState(String(emp.rate));
@@ -281,12 +286,13 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
     else if (nid.length > 20) e.push('Employee ID is limited to 20 characters in this demo.');
     else if (isNew && existingIds.includes(nid)) e.push('That Employee ID already exists.');
     if (!name) e.push('Name is required.');
-    const r = Number(rate), a = Number(allow);
+    const r = Number(rate), a = Number(allow), c = Number(commission);
     if (!Number.isFinite(r) || r < 0) e.push('Rate must be zero or more.');
     if (!Number.isFinite(a) || a < 0) e.push('Allowances must be zero or more.');
+    if (kind !== 'Employee' && (!Number.isFinite(c) || c < 0 || c > 100)) e.push('Commission must be between 0 and 100.');
     setErrs(e);
     if (e.length) return;
-    onSave({ id: nid, name, payMethod: method, frequency: freq, rate: r, phone: workPhone, address: fullAddress(), taxStatus, allowances: a, ddBank: bank, ddAccount: ddAcct }, isNew);
+    onSave({ id: nid, name, payMethod: method, frequency: freq, rate: r, phone: workPhone, address: fullAddress(), taxStatus, allowances: a, ddBank: bank, ddAccount: ddAcct, kind, commission: Number.isFinite(c) && c >= 0 ? c : 0, inactive }, isNew);
     setSaved(`Saved ${nid} for this preview screen only — lost on leaving the screen or reload. Nothing posts.`);
     if (thenNew) onNew?.();
   }
@@ -299,7 +305,7 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
     setAddress(emp.address ?? ''); setCity(''); setSt(''); setZip(''); setCountry(''); setEmail(''); setEmail2('');
     setTaxStatus(emp.taxStatus ?? 'Single'); setAllow(String(emp.allowances ?? 0));
     setBank(emp.ddBank ?? ''); setDdAcct(emp.ddAccount ?? '');
-    setKind('Employee'); setInactive(false); setCustom(['', '', '', '', '']);
+    setKind(emp.kind ?? 'Employee'); setInactive(emp.inactive ?? false); setCommission(String(emp.commission ?? 0)); setCustom(['', '', '', '', '']);
     setErrs([]); setSaved('Edits discarded; the last saved values are back on this screen.');
   }
 
@@ -465,11 +471,17 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
         </div>
         <div style={{ display: 'flex', gap: 18, alignItems: 'center', justifyContent: 'flex-start' }}>
           {(['Employee', 'Sales Rep', 'Both'] as const).map(k => (
-            <label key={k} style={ES.chk} title="Selection stays on this form only; the synthetic employee record has one type.">
+            <label key={k} style={ES.chk} title="A sales rep is this employee record with a commission; there is no separate sales-rep list.">
               <input type="radio" name="employee-kind" checked={kind === k} onChange={() => setKind(k)} />{k}
             </label>
           ))}
-          <label style={{ ...ES.chk, marginLeft: 12 }} title="Inactive stays on this form only; the synthetic employee record has no inactive flag.">
+          {kind !== 'Employee' && (
+            <label style={{ ...ES.chk, marginLeft: 8 }} title="Commission percent applies to sales reps; a sales rep is an employee record, so it is saved with the record.">
+              Commission %:
+              <input style={{ ...ES.inp, width: 60 }} className="num" type="number" min="0" max="100" step="0.01" value={commission} onChange={e => setCommission(e.target.value)} aria-label="Commission percent" />
+            </label>
+          )}
+          <label style={{ ...ES.chk, marginLeft: 12 }} title="Inactive is saved with the record; the list keeps showing it, as the reference does.">
             <input type="checkbox" checked={inactive} onChange={e => setInactive(e.target.checked)} />Inactive
           </label>
         </div>

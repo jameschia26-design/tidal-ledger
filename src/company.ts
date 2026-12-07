@@ -4,7 +4,7 @@ export type CompanyLine = { account: string; desc: string; debit: number; credit
 export type CompanyEntry = { key?: string; date: string; ref: string; memo: string; posted: boolean; lines: CompanyLine[] };
 export type CompanyAccount = { id: string; desc: string; type?: string; typeCode?: string; balance?: number };
 export type CompanyParty = { id: string; name: string; phone?: string; balance: number };
-export type CompanyEmployee = { id: string; name: string; payMethod?: string; frequency?: string; rate?: number; phone?: string };
+export type CompanyEmployee = { id: string; name: string; payMethod?: string; frequency?: string; rate?: number; phone?: string; kind?: 'Employee' | 'Sales Rep' | 'Both'; commission?: number; inactive?: boolean };
 export type CompanyItem = { id: string; desc: string; cls?: string; price?: number; cost?: number; onHand?: number; reorder?: number; inactive?: boolean };
 // What Maintain > Company Information edits. Stored inside the company document,
 // so the name and the details are saved by the same request.
