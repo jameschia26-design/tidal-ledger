@@ -75,6 +75,27 @@ type Item struct {
 	Inactive bool    `json:"inactive,omitempty"`
 }
 
+// TaxAgency is one taxing authority inside a sales tax: its own rate and the
+// payable account the collected tax is credited to.
+type TaxAgency struct {
+	ID       string  `json:"id"`
+	Name     string  `json:"name"`
+	Rate     float64 `json:"rate"`
+	Vendor   string  `json:"vendor,omitempty"`
+	Account  string  `json:"account"`
+	Inactive bool    `json:"inactive,omitempty"`
+}
+
+// SalesTax is a rate made up of one or more agencies, referenced by id.
+type SalesTax struct {
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Rate     float64  `json:"rate"`
+	Freight  bool     `json:"freight,omitempty"`
+	Agencies []string `json:"agencies"`
+	Inactive bool     `json:"inactive,omitempty"`
+}
+
 // CompanyInfo is what Maintain > Company Information edits. It rides inside the
 // company document, so one write keeps the name and the details together.
 type CompanyInfo struct {
@@ -102,6 +123,8 @@ type Doc struct {
 	Vendors     []Party      `json:"vendors"`
 	Employees   []Employee   `json:"employees"`
 	Items       []Item       `json:"items"`
+	SalesTaxes  []SalesTax   `json:"salesTaxes,omitempty"`
+	TaxAgencies []TaxAgency  `json:"taxAgencies,omitempty"`
 	Entries     []Entry      `json:"entries"`
 	Balances    string       `json:"balances,omitempty"`
 }
@@ -115,13 +138,15 @@ type Summary struct {
 }
 
 type MergeStats struct {
-	AddedAccounts  int `json:"addedAccounts"`
-	AddedCustomers int `json:"addedCustomers"`
-	AddedVendors   int `json:"addedVendors"`
-	AddedEmployees int `json:"addedEmployees"`
-	AddedItems     int `json:"addedItems"`
-	AddedEntries   int `json:"addedEntries"`
-	SkippedEntries int `json:"skippedEntries"`
+	AddedAccounts    int `json:"addedAccounts"`
+	AddedCustomers   int `json:"addedCustomers"`
+	AddedVendors     int `json:"addedVendors"`
+	AddedEmployees   int `json:"addedEmployees"`
+	AddedItems       int `json:"addedItems"`
+	AddedSalesTaxes  int `json:"addedSalesTaxes"`
+	AddedTaxAgencies int `json:"addedTaxAgencies"`
+	AddedEntries     int `json:"addedEntries"`
+	SkippedEntries   int `json:"skippedEntries"`
 }
 
 type PG struct{ pool *pgxpool.Pool }
@@ -388,6 +413,32 @@ func merge(existing *Doc, incoming Doc) MergeStats {
 		itemIDs[id] = true
 		existing.Items = append(existing.Items, i)
 		st.AddedItems++
+	}
+	taxAgencyIDs := map[string]bool{}
+	for _, a := range existing.TaxAgencies {
+		taxAgencyIDs[strings.ToUpper(strings.TrimSpace(a.ID))] = true
+	}
+	for _, a := range incoming.TaxAgencies {
+		id := strings.ToUpper(strings.TrimSpace(a.ID))
+		if id == "" || taxAgencyIDs[id] {
+			continue
+		}
+		taxAgencyIDs[id] = true
+		existing.TaxAgencies = append(existing.TaxAgencies, a)
+		st.AddedTaxAgencies++
+	}
+	salesTaxIDs := map[string]bool{}
+	for _, t := range existing.SalesTaxes {
+		salesTaxIDs[strings.ToUpper(strings.TrimSpace(t.ID))] = true
+	}
+	for _, t := range incoming.SalesTaxes {
+		id := strings.ToUpper(strings.TrimSpace(t.ID))
+		if id == "" || salesTaxIDs[id] {
+			continue
+		}
+		salesTaxIDs[id] = true
+		existing.SalesTaxes = append(existing.SalesTaxes, t)
+		st.AddedSalesTaxes++
 	}
 	seen := map[string]bool{}
 	for _, e := range existing.Entries {

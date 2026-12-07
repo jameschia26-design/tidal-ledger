@@ -37,8 +37,11 @@ let ACCOUNT_DATA: Account[] = [
   // not verified against Fig Tree exports yet, so they stay blank rather than invented.
   { id: '1100', desc: 'Synthetic Receivables', type: 'Accounts Receivable', typeCode: '' },
   { id: '2100', desc: 'Synthetic Payables', type: 'Accounts Payable', typeCode: '' },
+  { id: '2200', desc: 'Synthetic Sales Tax Payable', type: 'Other Current Liabilities', typeCode: '' },
+  { id: '2210', desc: 'Synthetic County Tax Payable', type: 'Other Current Liabilities', typeCode: '' },
   { id: '3000', desc: 'Synthetic Capital', type: 'Equity', typeCode: '16' },
   { id: '3100', desc: 'Synthetic Retained Earnings', type: 'Equity', typeCode: '18' },
+  { id: '4000', desc: 'Synthetic Sales Income', type: 'Income', typeCode: '' },
 ];
 
 export type JLine = { account: string; desc: string; debit: number; credit: number };
@@ -95,6 +98,28 @@ export type Employee = { id: string; name: string; payMethod: string; frequency:
 // A sales rep is an employee flavour, not a separate record: the reference opens
 // one Maintain Employees & Sales Reps window with the Employee/Sales Rep/Both radios.
 export const isSalesRep = (e: Employee) => e.kind === 'Sales Rep' || e.kind === 'Both';
+
+// A sales tax is one or more agencies; each agency carries its own rate and the
+// payable account the collected tax is credited to. Synthetic values only.
+export type TaxAgency = { id: string; name: string; rate: number; vendor?: string; account: string; inactive?: boolean };
+export type SalesTax = { id: string; name: string; rate: number; freight: boolean; agencies: string[]; inactive?: boolean };
+
+export let TAX_AGENCIES: TaxAgency[] = [
+  { id: 'TA001', name: 'Synthetic City Tax', rate: 4, account: '2200' },
+  { id: 'TA002', name: 'Synthetic County Tax', rate: 2, account: '2210' },
+  { id: 'TA003', name: 'Synthetic State Tax', rate: 5, account: '2200' },
+];
+
+export let SALES_TAXES: SalesTax[] = [
+  { id: 'TAX001', name: 'Synthetic City & County Tax', rate: 6, freight: false, agencies: ['TA001', 'TA002'] },
+  { id: 'TAX002', name: 'Synthetic State Tax', rate: 5, freight: true, agencies: ['TA003'] },
+];
+
+/** Tax setup is session-only, like invoices: the wizard writes this pair so the
+ *  invoice form and posting engine read the same records it just edited. */
+export function setTaxRecords(taxes: SalesTax[], agencies: TaxAgency[]): void {
+  SALES_TAXES = taxes; TAX_AGENCIES = agencies;
+}
 
 export let EMPLOYEES: Employee[] = [
   { id: 'E001', name: 'Synthetic Employee A', payMethod: 'Hourly', frequency: 'Weekly', rate: 22.5, phone: '(555) 030-0001', address: '1 Synthetic Way', taxStatus: 'Single', allowances: 1, ddBank: 'Synthetic Bank', ddAccount: '****0001', kind: 'Both', commission: 2.5 },
@@ -232,6 +257,8 @@ export type LocalSeed = {
   vendors: { name: string; id?: string; balance?: number }[];
   employees?: { id?: string; name: string; payMethod?: string; kind?: EmployeeKind; commission?: number; inactive?: boolean }[];
   items?: { id?: string; desc: string; cls?: string; price?: number; cost?: number }[];
+  salesTaxes?: SalesTax[];
+  taxAgencies?: TaxAgency[];
   entries?: { key?: string; date: string; ref?: string; memo?: string; lines: JLine[] }[];
   balances?: string;
 };
@@ -264,6 +291,8 @@ export function applySeed(seed: LocalSeed): void {
     id: i.id || '', desc: i.desc, cls: i.cls || '', price: i.price ?? 0,
     cost: i.cost ?? 0, onHand: 0, reorder: 0, inactive: false,
   }));
+  TAX_AGENCIES = (seed.taxAgencies ?? []).map(a => ({ ...a }));
+  SALES_TAXES = (seed.salesTaxes ?? []).map(t => ({ ...t, agencies: [...t.agencies] }));
   COMPANY_INFO = { ...COMPANY_DATA, name: seed.company };
 }
 
@@ -306,6 +335,7 @@ export function createBlankCompany(info: DemoCompany): void {
  *  new or imported company from showing the previous company's data. */
 function clearCompanyRecords(): void {
   ACCOUNTS = []; CUSTOMERS = []; VENDORS = []; ITEMS = []; EMPLOYEES = [];
+  TAX_AGENCIES = []; SALES_TAXES = [];
   JOBS = []; ASSEMBLY_COMPONENTS = {}; COST_CODES = []; JOB_PHASES = []; TIME_TICKETS = [];
   BANK_TXNS = []; CUSTOMER_DETAILS = []; VENDOR_DETAILS = [];
   QUOTES = []; SALES_ORDERS = []; INVOICES = []; RECEIPTS = [];
@@ -908,7 +938,7 @@ export const docTotal = (lines: DocLine[]): number =>
 
 export type Quote = { id: string; customer: string; date: string; goodThru: string; lines: DocLine[]; status: string };
 export type SalesOrder = { id: string; customer: string; date: string; lines: DocLine[]; status: string; quote?: string };
-export type Invoice = { id: string; customer: string; date: string; quote: string; order?: string; lines: DocLine[]; tax: number };
+export type Invoice = { id: string; customer: string; date: string; quote: string; order?: string; lines: DocLine[]; tax: number; taxCode?: string };
 export type Receipt = { id: string; customer: string; invoice: string; date: string; amount: number; applyId?: string };
 export type PurchaseOrder = { id: string; vendor: string; date: string; lines: DocLine[]; status: string };
 export type GoodsReceipt = { id: string; po: string; date: string; lines: DocLine[] };
@@ -926,7 +956,7 @@ export let SALES_ORDERS: SalesOrder[] = [
 ];
 
 export let INVOICES: Invoice[] = [
-  { id: 'INV001', customer: 'C001', date: '2026-12-04', quote: 'Q001', tax: 6, lines: [{ item: 'I001', qty: 4, price: 25 }] },
+  { id: 'INV001', customer: 'C001', date: '2026-12-04', quote: 'Q001', tax: 6, taxCode: 'TAX001', lines: [{ item: 'I001', qty: 4, price: 25 }] },
   { id: 'INV002', customer: 'C002', date: '2026-12-05', quote: 'Q002', tax: 0, lines: [{ item: 'I002', qty: 2, price: 85 }] },
 ];
 
@@ -1032,6 +1062,8 @@ export function postingAccounts() {
 }
 
 const money = (n: number) => Math.round(n * 100) / 100;
+/** Sales tax for a net amount at a percentage rate, rounded to cents. */
+export const taxAmount = (net: number, rate: number): number => money(net * rate / 100);
 const itemDesc = (id: string) => ITEMS.find(i => i.id === id)?.desc ?? id;
 
 /** Entry for a business document, or the reason the chart cannot carry it. */
@@ -1052,7 +1084,42 @@ export function documentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBil
         const amount = money(l.qty * l.price);
         if (amount !== 0) lines.push({ account: income.id, desc: itemDesc(l.item), debit: 0, credit: amount });
       }
-      if (tax !== 0) lines.push({ account: (a.tax ?? income).id, desc: `Sales tax, invoice ${inv.id}`, debit: 0, credit: tax });
+      if (tax !== 0 && inv.taxCode) {
+        // Split the collected tax across the agencies that make up the tax, and
+        // credit each agency's own payable account. A tax that cannot be split
+        // posts nothing rather than crediting an account the operator did not pick.
+        const taxRec = SALES_TAXES.find(t => t.id === inv.taxCode);
+        if (!taxRec) return { reason: `Sales tax ${inv.taxCode} is not set up in this company, so nothing posted.` };
+        if (taxRec.rate <= 0) return { reason: `Sales tax ${taxRec.name} has no rate, so nothing posted.` };
+        const agencies: TaxAgency[] = [];
+        for (const id of taxRec.agencies) {
+          const agency = TAX_AGENCIES.find(x => x.id === id);
+          if (!agency) return { reason: `Sales tax ${taxRec.name} is missing one of its agencies, so nothing posted.` };
+          agencies.push(agency);
+        }
+        if (!agencies.length) return { reason: `Sales tax ${taxRec.name} has no agencies, so nothing posted.` };
+        const missing = agencies.find(x => !ACCOUNTS.some(a => a.id === x.account));
+        if (missing) return { reason: `Sales tax agency ${missing.name} has no payable account in this company's chart, so nothing posted.` };
+        // Allocate whole cents by largest remainder, so the agency credits always
+        // add back to the invoice tax and no share can come out negative.
+        const cents = Math.round(tax * 100);
+        const raw = agencies.map(agency => cents * agency.rate / taxRec.rate);
+        const shares = raw.map(r => Math.floor(r));
+        const left = cents - shares.reduce((n, c) => n + c, 0);
+        raw.map((r, i) => [r - Math.floor(r), i] as const).sort((x, y) => y[0] - x[0])
+          .slice(0, left).forEach(([, i]) => { shares[i] += 1; });
+        const split = new Map<string, number>();
+        agencies.forEach((agency, i) => {
+          split.set(agency.account, money((split.get(agency.account) ?? 0) + shares[i] / 100));
+        });
+        for (const [account, amount] of split) {
+          if (amount === 0) continue;
+          const agency = agencies.find(x => x.account === account) ?? agencies[0];
+          lines.push({ account, desc: `${agency.name}, invoice ${inv.id}`, debit: 0, credit: amount });
+        }
+      } else if (tax !== 0) {
+        lines.push({ account: (a.tax ?? income).id, desc: `Sales tax, invoice ${inv.id}`, debit: 0, credit: tax });
+      }
       return { entry: { date: inv.date, ref: inv.id, memo: `Sales invoice ${inv.id}`, posted: true, lines } };
     }
     if (kind === 'receipt') {
@@ -1104,6 +1171,7 @@ const SYNTHETIC = JSON.parse(JSON.stringify({
   ACCOUNTS, CUSTOMERS, VENDORS, ITEMS, EMPLOYEES, JOBS, ASSEMBLY_COMPONENTS, COST_CODES,
   JOB_PHASES, TIME_TICKETS, PERIODS, BANK_TXNS, CUSTOMER_DETAILS, VENDOR_DETAILS,
   QUOTES, SALES_ORDERS, INVOICES, RECEIPTS, PURCHASE_ORDERS, GOODS_RECEIPTS,
+  SALES_TAXES, TAX_AGENCIES,
   VENDOR_BILLS, VENDOR_PAYMENTS, PAY_CHECKS, PAYROLL_TAX_ROWS, COMPANY_INFO,
 })) as Record<string, any>;
 
@@ -1132,6 +1200,8 @@ export function restoreSyntheticCompany(): void {
   VENDOR_PAYMENTS = structuredClone(SYNTHETIC.VENDOR_PAYMENTS);
   PAY_CHECKS = structuredClone(SYNTHETIC.PAY_CHECKS);
   PAYROLL_TAX_ROWS = structuredClone(SYNTHETIC.PAYROLL_TAX_ROWS);
+  SALES_TAXES = structuredClone(SYNTHETIC.SALES_TAXES);
+  TAX_AGENCIES = structuredClone(SYNTHETIC.TAX_AGENCIES);
   COMPANY_INFO = structuredClone(SYNTHETIC.COMPANY_INFO);
   OPENING_BALANCES = new Map();
   SEEDED = false;

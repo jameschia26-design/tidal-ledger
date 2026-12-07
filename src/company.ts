@@ -6,6 +6,8 @@ export type CompanyAccount = { id: string; desc: string; type?: string; typeCode
 export type CompanyParty = { id: string; name: string; phone?: string; balance: number };
 export type CompanyEmployee = { id: string; name: string; payMethod?: string; frequency?: string; rate?: number; phone?: string; kind?: 'Employee' | 'Sales Rep' | 'Both'; commission?: number; inactive?: boolean };
 export type CompanyItem = { id: string; desc: string; cls?: string; price?: number; cost?: number; onHand?: number; reorder?: number; inactive?: boolean };
+export type CompanyTaxAgency = { id: string; name: string; rate: number; vendor?: string; account: string; inactive?: boolean };
+export type CompanySalesTax = { id: string; name: string; rate: number; freight: boolean; agencies: string[]; inactive?: boolean };
 // What Maintain > Company Information edits. Stored inside the company document,
 // so the name and the details are saved by the same request.
 export type CompanyInfo = {
@@ -21,6 +23,8 @@ export type CompanyDoc = {
   vendors: CompanyParty[];
   employees: CompanyEmployee[];
   items: CompanyItem[];
+  salesTaxes?: CompanySalesTax[];
+  taxAgencies?: CompanyTaxAgency[];
   entries: CompanyEntry[];
   balances?: string;
 };

@@ -68,3 +68,26 @@ func TestMergeKeepsEmployeeSalesRepFields(t *testing.T) {
 		t.Fatalf("repeat import duplicated the rep: stats=%+v len=%d", stats, len(existing.Employees))
 	}
 }
+
+func TestMergeAddsSalesTaxesAndAgenciesByID(t *testing.T) {
+	existing := Doc{
+		Company:     "One",
+		SalesTaxes:  []SalesTax{{ID: "TAX1", Name: "City", Rate: 4, Agencies: []string{"TA1"}}},
+		TaxAgencies: []TaxAgency{{ID: "TA1", Name: "City agency", Rate: 4, Account: "2200"}},
+	}
+	incoming := Doc{
+		Company:     "Second",
+		SalesTaxes:  []SalesTax{{ID: "tax1", Name: "Duplicate"}, {ID: "TAX2", Name: "State", Rate: 5, Agencies: []string{"TA1", "TA2"}}},
+		TaxAgencies: []TaxAgency{{ID: "ta1", Name: "Duplicate"}, {ID: "TA2", Name: "State agency", Rate: 5, Account: "2200"}},
+	}
+	stats := merge(&existing, incoming)
+	if stats.AddedSalesTaxes != 1 || stats.AddedTaxAgencies != 1 {
+		t.Fatalf("stats = %+v", stats)
+	}
+	if len(existing.SalesTaxes) != 2 || len(existing.TaxAgencies) != 2 {
+		t.Fatalf("merged lengths: %d/%d", len(existing.SalesTaxes), len(existing.TaxAgencies))
+	}
+	if existing.SalesTaxes[1].ID != "TAX2" || existing.TaxAgencies[1].ID != "TA2" {
+		t.Fatalf("merged records: %+v %+v", existing.SalesTaxes, existing.TaxAgencies)
+	}
+}

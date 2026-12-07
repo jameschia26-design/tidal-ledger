@@ -39,7 +39,7 @@ type View =
   | { name: 'chart' } | { name: 'journal'; ref?: string }
   | { name: 'customer-defaults' }
   | { name: 'action-items' } | { name: 'payroll-setup' } | { name: 'change-period' }
-  | { name: 'budgets' } | { name: 'sales-taxes' }
+  | { name: 'budgets' } | { name: 'sales-taxes'; action?: 'view' | 'edit' | 'delete' }
   | { name: 'finance-charge' } | { name: 'void-checks' } | { name: 'timesheet' } | { name: 'po-filter' } | { name: 'cash-flow' }
   | { name: 'selector'; group: string; report: string }
   | { name: 'report'; group: string; report: string; preset?: ReportPreset }
@@ -165,6 +165,7 @@ function App() {
     applySeed({
       company: doc.company, accounts: doc.accounts, customers: doc.customers, vendors: doc.vendors,
       employees: doc.employees, items: doc.items, entries: doc.entries, balances: doc.balances,
+      salesTaxes: doc.salesTaxes, taxAgencies: doc.taxAgencies,
     });
     // applySeed resets the live company record; restore what this document carries.
     setCompanyInfo({ name: doc.company, address: doc.companyInfo?.address ?? '', phone: doc.companyInfo?.phone ?? '', details: doc.companyInfo });
@@ -317,8 +318,8 @@ function App() {
           { label: 'Receipts', go: () => go({ name: 'sales', tab: 'Receive Money' }) },
           { label: 'Deposits', go: () => go({ name: 'banking', tab: 'Select for Deposit' }) },
           { label: 'Credit Memos', hint: 'Credit memos are not modelled' },
-          { label: 'Sales Taxes', hint: 'Sales tax setup is not modelled' },
-          { label: 'Sales Tax Agencies', hint: 'Sales tax agencies are not modelled' },
+          { label: 'Sales Taxes', go: () => go({ name: 'sales-taxes', action: 'view' }) },
+          { label: 'Sales Tax Agencies', go: () => go({ name: 'sales-taxes', action: 'view' }) },
         ] },
         { label: 'Vendors & Purchases', sub: [
           { label: 'Vendors', go: () => go({ name: 'vendors' }) },
@@ -654,7 +655,7 @@ function App() {
     if (view.name === 'payroll-setup') return <PayrollSetupWizard onClose={() => go({ name: 'payroll' })} />;
     if (view.name === 'change-period') return <ChangeAccountingPeriod onClose={() => go({ name: 'company' })} onApply={() => setPeriodVersion(v => v + 1)} />;
     if (view.name === 'budgets') return <BudgetsWindow onClose={() => go({ name: 'business' })} onReports={() => go(openSelector('General Ledger', 'Budget'))} />;
-    if (view.name === 'sales-taxes') return <SalesTaxWizard onClose={() => go({ name: 'business' })} />;
+    if (view.name === 'sales-taxes') return <SalesTaxWizard initialAction={view.action} onClose={() => go({ name: 'business' })} />;
     if (view.name === 'finance-charge') return <FinanceChargeDialog onClose={() => go({ name: 'customers' })} />;
     if (view.name === 'void-checks') return <VoidExistingChecks onClose={() => go({ name: 'banking', tab: 'Account Register' })} />;
     if (view.name === 'timesheet') return <WeeklyTimesheetWindow onClose={() => go({ name: 'business' })} />;
