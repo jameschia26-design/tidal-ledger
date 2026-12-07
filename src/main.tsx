@@ -105,6 +105,8 @@ function App() {
   const [openDlg, setOpenDlg] = useState(false);
   const [newCompany, setNewCompany] = useState(false);
   const [importMsg, setImportMsg] = useState('');
+  // Success reads as information; only failures use the error palette (card 217).
+  const [importErr, setImportErr] = useState(false);
   const [pendingImport, setPendingImport] = useState<{ doc: CompanyDoc; suggestedName: string } | null>(null);
   const backupInput = useRef<HTMLInputElement>(null);
   const [coach, setCoach] = useState(true);
@@ -161,7 +163,7 @@ function App() {
     const imported = doc.accounts.length + doc.customers.length + doc.vendors.length + doc.entries.length > 0;
     setSeed(imported ? { company: doc.company, balances: doc.balances ?? 'none',
       employees: doc.employees.length > 0, items: doc.items.length > 0, entries: doc.entries.length } : null);
-    setCompany(doc.company); setImportMsg(message); setOpenDlg(false); setSeedVersion(v => v + 1); go({ name: 'business' });
+    setCompany(doc.company); setImportErr(false); setImportMsg(message); setOpenDlg(false); setSeedVersion(v => v + 1); go({ name: 'business' });
   };
   const createCompany = (info: { name: string; address: string; phone: string; fiscalYear: string; method: string; posting: string }) => {
     createBlankCompany(info);
@@ -170,12 +172,12 @@ function App() {
     setNewCompany(false);
     if (binding) {
       saveCompany(binding, blank)
-        .then(() => setImportMsg(`Company “${info.name}” was saved to your account.`))
-        .catch(err => setImportMsg(`Company opened but could not be saved: ${err instanceof Error ? err.message : 'unknown error'}`));
+        .then(() => { setImportErr(false); setImportMsg(`Company “${info.name}” was saved to your account.`); })
+        .catch(err => { setImportErr(true); setImportMsg(`Company opened but could not be saved: ${err instanceof Error ? err.message : 'unknown error'}`); });
     }
   };
   const importBackup = async (file: File) => {
-    setImportMsg('Reading backup…');
+    setImportErr(false); setImportMsg('Reading backup…');
     try {
       const data = await readPtb(file);
       const suggestedName = file.name.replace(/\.ptb$/i, '').replace(/_/g, ' ').trim() || 'Imported company';
@@ -192,21 +194,21 @@ function App() {
         balances: 'none',
       };
       setPendingImport({ doc, suggestedName });
-      setImportMsg(data.note);
+      setImportErr(false); setImportMsg(data.note);
     } catch (err) {
-      setImportMsg(err instanceof Error ? err.message : 'That backup could not be read.');
+      setImportErr(true); setImportMsg(err instanceof Error ? err.message : 'That backup could not be read.');
     }
   };
   const openSavedCompany = async (id: string) => {
-    if (!binding) { setImportMsg('Sign in to open saved companies.'); return; }
-    setImportMsg('Opening saved company…');
+    if (!binding) { setImportErr(false); setImportMsg('Sign in to open saved companies.'); return; }
+    setImportErr(false); setImportMsg('Opening saved company…');
     try {
       const doc = await getCompany(binding, id);
       if (typeof identityRef.current !== 'object' || identityRef.current.sessionBinding !== binding) return;
       applyCompanyDoc(doc, `Opened “${doc.company}” from your saved companies.`);
     } catch (err) {
       setOpenDlg(false);
-      setImportMsg(err instanceof Error ? err.message : 'That company could not be opened.');
+      setImportErr(true); setImportMsg(err instanceof Error ? err.message : 'That company could not be opened.');
     }
   };
   const changeIdentity = (next: typeof identity) => {
@@ -710,7 +712,7 @@ function App() {
         <StartupScreen onOpen={() => setOpenDlg(true)} onCreate={() => setNewCompany(true)} onSample={() => { clearSessionState(); restoreSyntheticCompany(); setSeed(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany('Synthetic Demo Co. — Dec 2026 (synthetic data only)'); }} />
         <div className="statusbar" role="contentinfo"><span>No company open</span><span className="spacer" /><span>Synthetic data only in this preview</span></div>
         {openDlg && <OpenDialog binding={binding} onPickSaved={id => void openSavedCompany(id)} onClose={() => setOpenDlg(false)} onPick={name => { clearSessionState(); restoreSyntheticCompany(); setSeed(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
-        {importMsg && <div className="alert" role="status" style={{ margin: '10px 16px' }}>{importMsg}</div>}
+        {importMsg && <div className={importErr ? 'alert' : 'notice'} role={importErr ? 'alert' : 'status'} style={{ margin: '10px 16px' }}>{importMsg}</div>}
         {newCompany && <NewCompanyDialog onClose={() => setNewCompany(false)} onCreate={createCompany} />}
         {pendingImport && <ImportCompanyDialog doc={pendingImport.doc} suggestedName={pendingImport.suggestedName} binding={binding} onClose={() => setPendingImport(null)} onDone={(doc, message) => { setPendingImport(null); applyCompanyDoc(doc, message); }} />}
         <input ref={backupInput} type="file" accept=".ptb" hidden aria-label="Choose a .ptb backup" onChange={e => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (f) void importBackup(f); }} />
@@ -772,7 +774,7 @@ function App() {
           </div>
         </aside>
         <main className="workarea"><div className="content">
-          {importMsg && <div className="alert" role="status" style={{ marginBottom: 10 }}>{importMsg}</div>}
+          {importMsg && <div className={importErr ? 'alert' : 'notice'} role={importErr ? 'alert' : 'status'} style={{ marginBottom: 10 }}>{importMsg}</div>}
           {seed && (
             <div className="notice" role="status" style={{ marginBottom: 10 }}>
               Imported company: <strong>{seed.company}</strong> — {seed.balances === 'imported'
