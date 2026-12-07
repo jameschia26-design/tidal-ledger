@@ -38,6 +38,17 @@ export function advanceDate(date: string, frequency: Memorized['frequency']): st
   return target.toISOString().slice(0, 10);
 }
 
+/** The next free general journal reference: one past the highest JE<n> on the live journal,
+    so a gap is never reused and a template run cannot repeat a number already in the ledger. */
+export function nextJournalRef(entries: { ref: string }[]): string {
+  let top = 0;
+  for (const e of entries) {
+    const m = /^JE-(\d+)$/i.exec(e.ref ?? '');
+    if (m) top = Math.max(top, Number(m[1]));
+  }
+  return `JE-${top + 1}`;
+}
+
 /** How many scheduled dates have already passed; the user still runs them one at a time. */
 export function dueCount(nextDate: string, frequency: Memorized['frequency'], on = today()): number {
   let date = nextDate, n = 0;
@@ -45,10 +56,11 @@ export function dueCount(nextDate: string, frequency: Memorized['frequency'], on
   return n;
 }
 
-export function MemorizedList({ onPost, onJournal, onClose }: {
+export function MemorizedList({ onPost, onJournal, onClose, journalEntries = [] }: {
   onPost?: (kind: 'invoice' | 'bill', doc: Invoice | VendorBill) => PostResult;
   onJournal?: (e: { date: string; ref: string; memo: string; posted: boolean; lines: JLine[] }) => void;
   onClose?: () => void;
+  journalEntries?: { ref: string }[];
 }) {
   const [memorized, setMemorized] = useMemorized();
   const [invoices, setInvoices] = useSessionState<Invoice[]>('sales.invoices', INVOICES);
@@ -112,8 +124,11 @@ export function MemorizedList({ onPost, onJournal, onClose }: {
       const credit = lines.reduce((n, l) => n + (Number(l.credit) || 0), 0);
       if (lines.length < 2 || Math.abs(debit - credit) > 0.004 || debit <= 0) { setMsg(`${m.name}: the journal template is not balanced.`); setBad(true); return; }
       if (!onJournal) { setMsg(`${m.name}: no journal is open.`); setBad(true); return; }
-      onJournal({ date, ref: b.ref || m.id, memo: b.memo || m.name, posted: true, lines });
-      setMsg(`Posted journal ${b.ref || m.id} dated ${fmtDate(date)}.`);
+      // A template holds no document number: every run takes the next free one, so two runs
+      // never share a reference and the journal list and drill-to-reference stay unambiguous.
+      const ref = nextJournalRef(journalEntries);
+      onJournal({ date, ref, memo: b.memo || m.name, posted: true, lines });
+      setMsg(`Posted journal ${ref} dated ${fmtDate(date)}.`);
     }
     const next = advanceDate(date, m.frequency);
     setMemorized(ls => ls.map(x => (x.id === m.id ? { ...x, nextDate: next, lastRun: date } : x)));

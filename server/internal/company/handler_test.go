@@ -415,3 +415,35 @@ func TestHandlerSaveRecordsKeepsUntouchedSections(t *testing.T) {
 		t.Fatalf("guard: %d, want 403", w.Code)
 	}
 }
+
+// Card 248: a memorized template is part of the company document. What the browser
+// autosaves (a run advances nextDate and stamps lastRun) must come back on reload.
+func TestHandlerMemorizedTemplateRoundTrip(t *testing.T) {
+	store := newFakeStore()
+	store.docs[testID] = Doc{Company: "Synthetic Co"}
+	store.owners[testID] = "owner-a"
+	h := NewHandler(store, &fakeAuth{principal: owner("owner-a")})
+	path := "/api/v1/companies/" + testID + "/records"
+	body := `{"memorized":[{"id":"MEM001","name":"Monthly stock invoice","kind":"invoice","frequency":"monthly",` +
+		`"nextDate":"2027-02-28","lastRun":"2027-01-31","body":{"customer":"C001","taxCode":"TAX001","lines":[{"item":"I001","qty":4,"price":25}]}}]}`
+	if w := do(t, h, http.MethodPut, path, body, nil); w.Code != http.StatusOK {
+		t.Fatalf("save memorized: %d %s", w.Code, w.Body.String())
+	}
+	w := do(t, h, http.MethodGet, "/api/v1/companies/"+testID, "", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("load company: %d %s", w.Code, w.Body.String())
+	}
+	var got Doc
+	decodeBody(t, w, &got)
+	if len(got.Memorized) != 1 {
+		t.Fatalf("memorized templates restored: %+v", got.Memorized)
+	}
+	m := got.Memorized[0]
+	if m.ID != "MEM001" || m.NextDate != "2027-02-28" || m.LastRun != "2027-01-31" || m.Kind != "invoice" || m.Frequency != "monthly" {
+		t.Fatalf("memorized template lost fields: %+v", m)
+	}
+	var tmplBody struct{ Customer, TaxCode string }
+	if err := json.Unmarshal(m.Body, &tmplBody); err != nil || tmplBody.Customer != "C001" || tmplBody.TaxCode != "TAX001" {
+		t.Fatalf("template body lost: %s (%v)", m.Body, err)
+	}
+}

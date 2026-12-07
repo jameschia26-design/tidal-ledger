@@ -56,3 +56,15 @@ test('today is the fixed demo date for the sample company and the local date for
   }
   assert.equal(m.today(), '2026-12-05');
 });
+
+test('a journal run takes the next free JE number, never a refused or reused one', async () => {
+  const m = await load('src/modules/memorized.tsx');
+  assert.equal(m.nextJournalRef([]), 'JE-1');
+  assert.equal(m.nextJournalRef([{ ref: 'JE-1' }, { ref: 'JE-3' }]), 'JE-4');
+  // Other references and the bank's own rows carry no journal number.
+  assert.equal(m.nextJournalRef([{ ref: 'INV002' }, { ref: 'AUDITREF' }, { ref: '' }]), 'JE-1');
+  assert.equal(m.nextJournalRef([{ ref: 'JE-9' }, { ref: 'JE-10' }]), 'JE-11');
+  const live = [{ ref: 'JE-1' }, { ref: 'JE-2' }];
+  for (let run = 0; run < 2; run++) live.push({ ref: m.nextJournalRef(live) });
+  assert.deepEqual(live.map(e => e.ref), ['JE-1', 'JE-2', 'JE-3', 'JE-4']);
+});

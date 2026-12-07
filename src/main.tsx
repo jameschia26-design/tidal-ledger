@@ -766,7 +766,7 @@ function App() {
     if (view.name === 'statement-defaults') return <StatementDefaultsDialog />;
     if (view.name === 'gl-defaults') return <GLDefaultsDialog />;
     if (view.name === 'fixed-assets') return <FixedAssets entries={entries} onJournal={addEntry} onClose={() => go({ name: 'business' })} />;
-    if (view.name === 'memorized') return <MemorizedList onPost={(kind, doc) => postDocument(kind, doc)} onJournal={addEntry} onClose={() => go({ name: 'business' })} />;
+    if (view.name === 'memorized') return <MemorizedList onPost={(kind, doc) => postDocument(kind, doc)} onJournal={addEntry} journalEntries={entries} onClose={() => go({ name: 'business' })} />;
     if (view.name === 'action-items') return <ActionItems />;
     if (view.name === 'payroll-setup') return <PayrollSetupWizard onClose={() => go({ name: 'payroll' })} />;
     if (view.name === 'change-period') return <ChangeAccountingPeriod onClose={() => go({ name: 'company' })} onApply={() => setPeriodVersion(v => v + 1)} />;
