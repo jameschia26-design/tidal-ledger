@@ -2,10 +2,10 @@ import { cashAccounts } from '../demo';
 import { useState } from 'react';
 import {
   CUSTOMER_DETAILS, CUSTOMERS, EMPLOYEES, GOODS_RECEIPTS, INVOICES, ITEMS, PURCHASE_ORDERS, QUOTES, RECEIPTS, SALES_ORDERS, VENDOR_BILLS, VENDOR_PAYMENTS,
-  docSource, docTotal, download, fmtDate, invoiceBalance, invoiceRegisterCsv, invoiceTotal,
+  docSource, docTotal, documentEntryFor, download, fmtDate, invoiceBalance, invoiceRegisterCsv, invoiceTotal,
   quoteRegisterCsv, receiptListCsv, salesOrderListCsv,
 } from '../demo';
-import type { DocLine, Invoice, Quote, Receipt, SalesOrder, SalesPurchDocs } from '../demo';
+import type { DocLine, Invoice, JEntry, Quote, Receipt, SalesOrder, SalesPurchDocs } from '../demo';
 
 import { CustomerLedgerView } from './ar';
 import { FindBox } from '../ui/common';
@@ -113,7 +113,9 @@ function DocHeader({
 
 type PostFn = (kind: 'invoice' | 'receipt', doc: InvoiceX | Receipt, cashId?: string) => string;
 
-export function SalesWorkspace({ initialTab, onPost }: { initialTab?: string; onPost?: PostFn } = {}) {
+export function SalesWorkspace({ initialTab, onPost, entries, onOpenEntry }: {
+  initialTab?: string; onPost?: PostFn; entries?: JEntry[]; onOpenEntry?: (ref: string) => void;
+} = {}) {
   const [tab, setTab] = useState(initialTab ?? 'Quotes');
   const [quotes, setQuotes] = useSessionState<QuoteX[]>('sales.quotes', QUOTES);
   const [orders, setOrders] = useSessionState<OrderX[]>('sales.orders', SALES_ORDERS);
@@ -166,8 +168,8 @@ export function SalesWorkspace({ initialTab, onPost }: { initialTab?: string; on
       </div>
       {tab === 'Quotes' && <QuoteList quotes={quotes} onAdd={q => setQuotes(ls => [...ls, q])} onToOrder={convertQuote} onToInvoice={convertQuoteDirect} />}
       {tab === 'Sales Orders' && <SalesOrderList orders={orders} onAdd={o => setOrders(ls => [...ls, o])} onToInvoice={convertOrder} />}
-      {tab === 'Sales Invoices' && <InvoiceList invoices={invoices} receipts={receipts} onAdd={i => { setInvoices(ls => [...ls, i]); const m = onPost?.('invoice', i); if (m) setMsg(m); }} />}
-      {tab === 'Receive Money' && <ReceiveMoneyPane invoices={invoices} receipts={receipts} cash={cash} onCash={setCash} onAdd={r => { setReceipts(ls => [...ls, r]); const m = onPost?.('receipt', r, cash); if (m) setMsg(m); }} />}
+      {tab === 'Sales Invoices' && <InvoiceList invoices={invoices} receipts={receipts} entries={entries ?? []} onOpenEntry={onOpenEntry} onAdd={i => { setInvoices(ls => [...ls, i]); const m = onPost?.('invoice', i); if (m) setMsg(m); }} />}
+      {tab === 'Receive Money' && <ReceiveMoneyPane invoices={invoices} receipts={receipts} entries={entries ?? []} onOpenEntry={onOpenEntry} cash={cash} onCash={setCash} onAdd={r => { setReceipts(ls => [...ls, r]); const m = onPost?.('receipt', r, cash); if (m) setMsg(m); }} />}
       {tab === 'Apply Receipts' && <ApplyReceiptPane invoices={invoices} receipts={receipts} cash={cash} onAdd={r => { setReceipts(ls => [...ls, r]); return onPost?.('receipt', r, cash) ?? ''; }} />}
       {tab === 'Customer Ledgers' && <CustomerLedgerView docs={docs} />}
     </div>
@@ -281,13 +283,18 @@ function SalesOrderList({ orders, onAdd, onToInvoice }: { orders: OrderX[]; onAd
   );
 }
 
-function InvoiceList({ invoices, receipts, onAdd }: { invoices: InvoiceX[]; receipts: Receipt[]; onAdd: (i: InvoiceX) => void }) {
+function InvoiceList({ invoices, receipts, entries, onOpenEntry, onAdd }: {
+  invoices: InvoiceX[]; receipts: Receipt[]; entries: JEntry[]; onOpenEntry?: (ref: string) => void; onAdd: (i: InvoiceX) => void;
+}) {
   const [find, setFind] = useState('');
   const h = useDocHeader();
   const [tax, setTax] = useState('0');
   const [lines, setLines] = useState<LineDraft[]>([blankDocLine()]);
   const [errs, setErrs] = useState<string[]>([]);
   const shown = invoices.filter(i => !find || `${i.id} ${i.customer} ${custName(i.customer)} ${i.quote} ${i.po ?? ''}`.toLowerCase().includes(find.toLowerCase()));
+  // The form posts on save, so Journal shows the entry for the newest invoice in this list.
+  const newest = invoices[invoices.length - 1];
+  const posted = newest ? documentEntryFor(entries, newest.id) : undefined;
   function save() {
     const parsed = docLinesOf(lines);
     const t = Number(tax);
@@ -314,7 +321,7 @@ function InvoiceList({ invoices, receipts, onAdd }: { invoices: InvoiceX[]; rece
           <label className="fld"><span>Tax (flat amount)</span><input className="num" type="number" min="0" step="0.01" value={tax} onChange={e => setTax(e.target.value)} /></label>
         </div>
         <LineEditor lines={lines} onChange={setLines} taxable={custDetail(h.customer)?.taxable ?? true} />
-        <div className="row-end"><button className="btn primary" onClick={save}>Save invoice</button></div>
+        <div className="row-end"><button className="btn" disabled={!posted} onClick={() => newest && onOpenEntry?.(newest.id)} title={posted ? `Journal: show the posted entry for invoice ${newest?.id}` : 'This document has no journal entry'}>Journal</button><button className="btn primary" onClick={save}>Save invoice</button></div>
         <p className="muted">Tax is a flat amount, posted as its own line when the chart has a sales-tax account.</p>
       </div>
       <table className="grid">
@@ -333,7 +340,9 @@ function InvoiceList({ invoices, receipts, onAdd }: { invoices: InvoiceX[]; rece
 
 /* Receive Money: pick customer, then its open invoices with remaining balance.
    Fig Tree's Pay button fills the whole balance; a partial amount is allowed. */
-function ReceiveMoneyPane({ receipts, invoices, onAdd, cash, onCash }: { receipts: Receipt[]; invoices: InvoiceX[]; onAdd: (r: Receipt) => void; cash: string; onCash: (id: string) => void }) {
+function ReceiveMoneyPane({ receipts, invoices, entries, onOpenEntry, onAdd, cash, onCash }: {
+  receipts: Receipt[]; invoices: InvoiceX[]; entries: JEntry[]; onOpenEntry?: (ref: string) => void; onAdd: (r: Receipt) => void; cash: string; onCash: (id: string) => void;
+}) {
   const [find, setFind] = useState('');
   const [cust, setCust] = useState(CUSTOMERS[0]?.id ?? '');
   const [date, setDate] = useState(TODAY);
@@ -369,6 +378,9 @@ function ReceiveMoneyPane({ receipts, invoices, onAdd, cash, onCash }: { receipt
     setSaved(`Receipt recorded for ${sum.toFixed(2)} across ${open.filter(i => Number(amounts[i.id] || 0) > 0).length} invoice(s). Posted to the general journal; no bank transaction is created.`);
   }
   const shown = receipts.filter(r => !find || `${r.id} ${r.customer} ${r.invoice} ${custName(r.customer)}`.toLowerCase().includes(find.toLowerCase()));
+  // Split receipts post under '<applyId>-<invoiceId>', which is the receipt id itself.
+  const newest = receipts[receipts.length - 1];
+  const posted = newest ? documentEntryFor(entries, newest.id) : undefined;
   return (
     <div>
       <div className="rtoolbar">
@@ -414,6 +426,7 @@ function ReceiveMoneyPane({ receipts, invoices, onAdd, cash, onCash }: { receipt
         <div className="row-end wrap">
           <span aria-live="polite"><strong>Total {total.toFixed(2)}</strong> (preview: each line caps at its invoice due; check/reference numbers are not stored)</span>
           <span className="spacer" />
+          <button className="btn" disabled={!posted} onClick={() => newest && onOpenEntry?.(newest.id)} title={posted ? `Journal: show the posted entry for receipt ${newest?.id}` : 'This document has no journal entry'}>Journal</button>
           <button className="btn primary" onClick={save} disabled={open.length === 0}>Record receipt</button>
         </div>
         <p className="muted">Receipts reduce the invoice balance and post to the journal against the chosen cash account. Overpayments stay unapplied; no bank deposit is created.</p>

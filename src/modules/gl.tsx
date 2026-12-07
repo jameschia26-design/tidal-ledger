@@ -422,14 +422,20 @@ const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigi
 const JOURNAL_TASKS = ['View all accounts', 'Open Account Register', 'Open Internal Accounting Review'];
 const JOURNAL_REPORTS = ['<Standard> Balance Sheet', 'Chart of Accounts', 'General Journal', 'General Ledger', 'General Ledger Trial Balance', '<Standard> Income Statement'];
 
-function JournalList({ entries, onNew, onOpen, onClose }: {
-  entries: JEntry[]; onNew: () => void; onOpen: (e: JEntry) => void; onClose?: () => void;
+function JournalList({ entries, onNew, onOpen, onClose, initialRef }: {
+  entries: JEntry[]; onNew: () => void; onOpen: (e: JEntry) => void; onClose?: () => void; initialRef?: string;
 }) {
-  const [range, setRange] = useState<DateRange>('This Period');
+  // Documents link here with their reference; open on that entry, widening the
+  // date range when the entry falls outside the current period.
+  const [range, setRange] = useState<DateRange>(() => {
+    const e = initialRef ? entries.find(x => x.ref === initialRef) : undefined;
+    const p = rangeFor('This Period');
+    return e && (e.date < p.from || e.date > p.to) ? 'All Dates' : 'This Period';
+  });
   const [q, setQ] = useState('');
   const [applied, setApplied] = useState('');
   const [field, setField] = useState(SEARCH_FIELDS[0]);
-  const [sel, setSel] = useState<number | null>(null);
+  const [sel, setSel] = useState<number | null>(() => entries.find(x => x.ref === initialRef)?.id ?? null);
   const [asc, setAsc] = useState(true);
   const { from, to } = rangeFor(range);
   const rangeText = from ? `${longDate(from)} to ${longDate(to)}` : 'All dates';
@@ -545,6 +551,20 @@ function JournalList({ entries, onNew, onOpen, onClose }: {
           </table>
         </div>
       </div>
+      {selected && (
+        <div aria-label="Selected journal entry" style={{ borderTop: '1px solid #9aa59a', background: '#fbfaf5', padding: '6px 12px 10px' }}>
+          <p style={{ margin: '0 0 4px', fontSize: 12 }}><strong>{selected.ref || '(no reference)'}</strong> · {longDate(selected.date)} · {selected.memo}</p>
+          <table className="grid compact" aria-label="Entry lines">
+            <thead><tr><th scope="col">Account</th><th scope="col">Description</th><th scope="col" className="num">Debit</th><th scope="col" className="num">Credit</th></tr></thead>
+            <tbody>
+              {selected.lines.map((l, i) => (
+                <tr key={i}><td>{l.account}</td><td>{l.desc}</td><td className="num">{l.debit ? money(l.debit) : ''}</td><td className="num">{l.credit ? money(l.credit) : ''}</td></tr>
+              ))}
+            </tbody>
+            <tfoot><tr className="total-row"><td colSpan={2}>Totals</td><td className="num">{money(selected.lines.reduce((n, l) => n + l.debit, 0))}</td><td className="num">{money(selected.lines.reduce((n, l) => n + l.credit, 0))}</td></tr></tfoot>
+          </table>
+        </div>
+      )}
       <div style={S.foot}>Preview: entries live in this browser session; documents post here but nothing is written to a database.</div>
     </section>
   );
@@ -714,16 +734,17 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
   );
 }
 
-export function JournalScreen({ entries, onSave, onTogglePost, onClose }: {
+export function JournalScreen({ entries, onSave, onTogglePost, onClose, initialRef }: {
   entries: JEntry[];
   onSave: (e: { id?: number; key?: string; date: string; ref: string; memo: string; posted: boolean; lines: JLine[] }) => void;
   onTogglePost: (id: number) => void;
   onClose?: () => void;
+  initialRef?: string;
 }) {
   const [open, setOpen] = useState<{ draft: JEntry | null } | null>(null);
   return open
     ? <JournalEntryForm entries={entries} onSave={onSave} draft={open.draft} onBack={() => setOpen(null)} />
-    : <JournalList entries={entries} onNew={() => setOpen({ draft: null })} onOpen={e => setOpen({ draft: e })} onClose={onClose} />;
+    : <JournalList entries={entries} onNew={() => setOpen({ draft: null })} onOpen={e => setOpen({ draft: e })} onClose={onClose} initialRef={initialRef} />;
 }
 
 /* ---------- reports selector (rf2/rf3) + viewer (rf5) with options (rf4) ---------- */
@@ -1448,7 +1469,7 @@ function DrillCell({ row, kind, onDrill }: { row: FlatRow; kind: string; onDrill
 
   return (
     <div>
-      <div className="rtoolbar" style={{ display: 'block', margin: '0 0 12px', border: '1px solid #2c4632', borderRadius: 4, overflow: 'hidden', background: '#fff' }}
+      <div className="rtoolbar report-window" style={{ display: 'block', margin: '0 0 12px', border: '1px solid #2c4632', borderRadius: 4, overflow: 'hidden', background: '#fff' }}
         onKeyDown={e => { if (e.key === 'Escape') setMenu(null); }} title={report.desc}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '3px 4px 3px 8px', background: 'linear-gradient(180deg,#1f3325,#3c5c44)', color: '#fff' }}>
           <strong style={{ fontSize: 12 }}>{windowTitle}</strong>

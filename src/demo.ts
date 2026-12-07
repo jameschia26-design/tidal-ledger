@@ -682,6 +682,16 @@ export function jobCostCsv(rows: JobCostRow[]): string {
   return 'Job,Description,Estimate,Actual,Ticket Hours,Ticket Value,Total Cost,Variance\n' + body.join('\n') + '\n';
 }
 
+export function cashFlowCsv(tab: string, rows: { account: string; desc: string; amount: string }[], total: number): string {
+  const body = rows.map(r => [r.account, r.desc, r.amount].join(','));
+  return `Cash Flow Manager,${tab}\nAccount ID,Description,Starting Balance\n` + body.join('\n') + `\nTotal,${total.toFixed(2)}\n`;
+}
+
+export function budgetCsv(months: string[], rows: { id: string; name: string; total: number; cells: string[] }[]): string {
+  const body = rows.map(r => [r.id, r.name, r.total.toFixed(2), ...r.cells].join(','));
+  return ['Account ID,Account Name,Total', ...months].join(',') + '\n' + body.join('\n') + '\n';
+}
+
 export function periodCsv(list: Period[]): string {
   const body = list.map(p => [p.n, p.start, p.end, p.status].join(','));
   return 'Period,Start,End,Status\n' + body.join('\n') + '\n';
@@ -1041,6 +1051,12 @@ export function documentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBil
   } catch (err) {
     return { reason: err instanceof Error ? err.message : 'Nothing posted.' };
   }
+}
+
+/** The posted entry for a document, matched on its reference (split receipts use
+    '<applyId>-<invoiceId>'), or undefined when the document never posted. */
+export function documentEntryFor(entries: JEntry[], ref: string): JEntry | undefined {
+  return ref ? entries.find(e => e.ref === ref) : undefined;
 }
 
 

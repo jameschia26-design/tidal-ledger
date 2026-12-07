@@ -36,7 +36,7 @@ type View =
   | { name: 'customers-home' } | { name: 'customers' } | { name: 'sales'; tab?: string } | { name: 'vendors-home' } | { name: 'vendors' } | { name: 'purchases'; tab?: string }
   | { name: 'inventory' } | { name: 'items'; tab?: string } | { name: 'jobs'; tab?: string }
   | { name: 'payroll'; tab?: string } | { name: 'banking'; tab?: string } | { name: 'company'; tab?: string }
-  | { name: 'chart' } | { name: 'journal' }
+  | { name: 'chart' } | { name: 'journal'; ref?: string }
   | { name: 'customer-defaults' }
   | { name: 'action-items' } | { name: 'payroll-setup' } | { name: 'change-period' }
   | { name: 'budgets' } | { name: 'sales-taxes' }
@@ -280,13 +280,12 @@ function App() {
         { label: 'Close Company', go: () => { setCompany(null); go({ name: 'business' }); } },
         { label: 'Delete Company…', hint: 'Not in scope in this preview' },
         { label: 'Save Deposit Ticket', hint: 'Preview keeps deposits in this session only' },
-        { label: 'Print…', hint: 'Use the Print button on a displayed report', go: () => window.print() },
+        { label: 'Print…', go: () => window.print() },
         { label: 'Exit', go: () => { setCompany(null); go({ name: 'business' }); } },
       ],
     },
     {
       label: 'Edit', items: [
-        { label: 'Undo', hint: 'Not in scope in this preview' },
         { label: 'Find Transactions…', hint: 'Use Find on a list or report', go: () => go({ name: 'journal' }) },
       ],
     },
@@ -607,7 +606,7 @@ function App() {
       );
     }
     if (view.name === 'customers') return <CustomerWorkspace />;
-    if (view.name === 'sales') return <SalesWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onPost={postDocument} />;
+    if (view.name === 'sales') return <SalesWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onPost={postDocument} entries={entries} onOpenEntry={ref => go({ name: 'journal', ref })} />;
     if (view.name === 'vendors-home') {
       return (
         <ModuleHome title="Vendors & Purchases" intro="Vendors, purchase orders, receiving, bills and payments."
@@ -623,7 +622,7 @@ function App() {
       );
     }
     if (view.name === 'vendors') return <VendorWorkspace />;
-    if (view.name === 'purchases') return <PurchaseWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onPost={postDocument} />;
+    if (view.name === 'purchases') return <PurchaseWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onPost={postDocument} entries={entries} onOpenEntry={ref => go({ name: 'journal', ref })} onReports={() => go(openSelector('Accounts Payable', 'Purchase Journal'))} />;
     if (view.name === 'inventory') {
       return (
         <ModuleHome title="Inventory & Services" intro="Items, item prices, assemblies, price levels and jobs."
@@ -640,22 +639,22 @@ function App() {
     }
     if (view.name === 'items') return <ItemWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
     if (view.name === 'jobs') return <JobWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
-    if (view.name === 'payroll') return <EmployeeWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
+    if (view.name === 'payroll') return <EmployeeWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onReports={r => go(openSelector('Payroll', r ?? ''))} />;
     if (view.name === 'banking') return <ReconcileWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
     if (view.name === 'company') return <CompanyWorkspace key={`${view.tab ?? 'default'}-${seedVersion}`} initialTab={view.tab} />;
     if (view.name === 'customer-defaults') return <CustomerDefaultsDialog />;
     if (view.name === 'action-items') return <ActionItems />;
     if (view.name === 'payroll-setup') return <PayrollSetupWizard onClose={() => go({ name: 'payroll' })} />;
     if (view.name === 'change-period') return <ChangeAccountingPeriod onClose={() => go({ name: 'company' })} onApply={() => setPeriodVersion(v => v + 1)} />;
-    if (view.name === 'budgets') return <BudgetsWindow onClose={() => go({ name: 'business' })} />;
+    if (view.name === 'budgets') return <BudgetsWindow onClose={() => go({ name: 'business' })} onReports={() => go(openSelector('General Ledger', 'Budget'))} />;
     if (view.name === 'sales-taxes') return <SalesTaxWizard onClose={() => go({ name: 'business' })} />;
     if (view.name === 'finance-charge') return <FinanceChargeDialog onClose={() => go({ name: 'customers' })} />;
     if (view.name === 'void-checks') return <VoidExistingChecks onClose={() => go({ name: 'banking', tab: 'Account Register' })} />;
     if (view.name === 'timesheet') return <WeeklyTimesheetWindow onClose={() => go({ name: 'business' })} />;
     if (view.name === 'po-filter') return <SelectForPurchaseOrders onClose={() => go({ name: 'purchases', tab: 'Receive Inventory' })} />;
-    if (view.name === 'cash-flow') return <CashFlowManager onClose={() => go({ name: 'business' })} />;
+    if (view.name === 'cash-flow') return <CashFlowManager onClose={() => go({ name: 'business' })} onReports={() => go(openSelector('Financial Statements', '<Standard> Cash Flow'))} />;
     if (view.name === 'chart') return <ChartList entries={entries} />;
-    if (view.name === 'journal') return <JournalScreen entries={entries} onSave={addEntry} onTogglePost={togglePost} />;
+    if (view.name === 'journal') return <JournalScreen key={view.ref ?? 'journal'} entries={entries} onSave={addEntry} onTogglePost={togglePost} initialRef={view.ref} />;
     if (view.name === 'selector') {
       const g = REPORT_GROUPS.find(x => x.name === view.group) ?? REPORT_GROUPS[3];
       // A group can legitimately be empty (the reference has no custom report groups).

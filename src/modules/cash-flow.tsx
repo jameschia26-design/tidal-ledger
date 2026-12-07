@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
-import { ACCOUNTS, CUSTOMERS, CUSTOMER_DETAILS, VENDORS, VENDOR_DETAILS, balances, seedEntries } from '../demo';
+import { ACCOUNTS, CUSTOMERS, CUSTOMER_DETAILS, VENDORS, VENDOR_DETAILS, balances, cashFlowCsv, download, seedEntries } from '../demo';
 
 /* Captured layout from p-84-cash-flow-manager.png: window chrome, in-window
    menu row, toolbar order, time frame row, tab strip, grid columns, totals
@@ -120,7 +120,7 @@ function TBtn({ icon, label, onClick, disabled, caret, title }: { icon: string; 
   );
 }
 
-export function CashFlowManager({ onClose }: { onClose?: () => void } = {}) {
+export function CashFlowManager({ onClose, onReports }: { onClose?: () => void; onReports?: () => void } = {}) {
   const [closed, setClosed] = useState(false);
   const [tab, setTab] = useState<TabName>('Starting Cash');
   const [frame, setFrame] = useState('14');
@@ -209,11 +209,11 @@ export function CashFlowManager({ onClose }: { onClose?: () => void } = {}) {
       <div style={S.bar} role="toolbar" aria-label="Cash Flow Manager toolbar">
         <TBtn icon="✖" label="Close" onClick={close} title={`Close the Cash Flow Manager window; ${NOT_STORED}`} />
         <TBtn icon="▣" label="Save" disabled title={`Save: ${NOT_STORED}`} />
-        <TBtn icon="🖨" label="Print" caret disabled title="Print: printing is not available in this preview; use Reports & Forms" />
+        <TBtn icon="🖨" label="Print" caret onClick={() => window.print()} title="Print: opens the browser print dialog for this window" />
         <TBtn icon="↺" label="Reset" caret onClick={reset} title="Reset: clear the Include ticks and any rows you added; the derived rows come back" />
-        <TBtn icon="⇩" label="Excel" disabled title="Excel: file export is not available in this preview" />
+        <TBtn icon="⇩" label="Excel" onClick={() => download('cash-flow.csv', cashFlowCsv(tab, rowsFor(tab).filter(r => isIn(tab, r)), subtotal(tab)))} title="Excel: writes the ticked rows of this tab to a CSV file that Excel opens" />
         <TBtn icon="↻" label="Refresh" onClick={() => setTick(t => t + 1)} title="Refresh: redraw the tracked rows from this session's synthetic demo data" />
-        <TBtn icon="▦" label="Reports" caret disabled title="Reports: cash flow reports are not printable in this preview; use Reports & Forms" />
+        <TBtn icon="▦" label="Reports" caret disabled={!onReports} onClick={onReports} title={onReports ? 'Reports: open Reports & Forms at the Cash Flow report' : 'Reports: only available when this window is opened from the workspace'} />
         <TBtn icon="?" label="Help" disabled title="Help: captured help topics are not wired into this window" />
       </div>
       <div style={S.body}>
