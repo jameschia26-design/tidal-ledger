@@ -736,7 +736,6 @@ export function MaintainTabs({ kind, base, detail, onSave }: {
         <TBtn icon="✕" label="Delete" disabled title="Preview: the synthetic party list is fixed; deleting a record is not wired" />
         <TBtn icon="⇄" label="Change ID" disabled title="Change ID is disabled until the record is saved to a database, as captured" />
         <TBtn icon="⚑" label="Event" disabled title="Preview: events are not supported" />
-        <TBtn icon="☰" label="Log" disabled title="Preview: no activity log is kept" />
         <TBtn icon="▤" label="Reports" caret disabled title="Preview: open Reports &amp; Forms from the menu for party reports" />
       </>}
       foot={saved || 'Edits stay in this session only. Balances, terms, statement dates and custom-field values are synthetic; conversion, deletion and posting rules are not in scope.'}

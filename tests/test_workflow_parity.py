@@ -465,7 +465,7 @@ class WorkflowParity(unittest.TestCase):
         page.wait_for_timeout(250)
         items = page.locator('.workarea').inner_text()
         for label in ('Action Items', 'Close', 'Print', 'Delete', 'Options',
-                      'Event', 'Alert', 'Help', 'Alerts', 'To Do', 'Events',
+                      'Alert', 'Help', 'Alerts', 'To Do', 'Events',
                       'Date Entered', 'Alert For', 'Alert Condition',
                       "All To Do's and Events", 'Filtered to display event types'):
             self.assertIn(label, items)

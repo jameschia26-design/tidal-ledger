@@ -93,7 +93,6 @@ export function ActionItems() {
         <TBtn icon="🖨" label="Print" disabled title="Print: action items are not printable in this preview; no printer is connected" />
         <TBtn icon="🗑" label="Delete" disabled title="Delete: every row here is synthetic and read-only, so there is nothing to delete" />
         <TBtn icon="⚙" label="Options" disabled title="Options: action item and event log options are not modelled in this preview" />
-        <TBtn icon="⚑" label="Event" disabled title="Event: new events are not stored in this preview" />
         <TBtn icon="🔔" label="Alert" disabled title="Alert: new alerts are not stored in this preview" />
         <TBtn icon="?" label="Help" disabled title="Help: captured help topics are not wired into this window" />
       </div>
