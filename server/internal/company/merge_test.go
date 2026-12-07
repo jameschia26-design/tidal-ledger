@@ -1,6 +1,9 @@
 package company
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
 
 func line(account string, debit, credit float64) Line {
 	return Line{Account: account, Debit: debit, Credit: credit}
@@ -114,5 +117,28 @@ func TestMergeAddsCreditMemosByID(t *testing.T) {
 	}
 	if existing.VendorCreditMemos[0].ID != "VCM1" || existing.VendorCreditMemos[0].AppliedTo != "BILL001" {
 		t.Fatalf("merged vendor credit memo: %+v", existing.VendorCreditMemos[0])
+	}
+}
+
+// Card 249: defaults ride in the company document. An import fills them only
+// when the company has none, so merging a backup never overwrites local edits.
+func TestMergeKeepsCompanyDefaults(t *testing.T) {
+	incoming := Doc{Company: "One", Defaults: json.RawMessage(`{"vendors":{"terms":"Due in number of days"}}`)}
+	var existing Doc
+	merge(&existing, incoming)
+	if string(existing.Defaults) != string(incoming.Defaults) {
+		t.Fatalf("defaults not adopted: %s", existing.Defaults)
+	}
+	existing.Defaults = json.RawMessage(`{"vendors":{"terms":"C.O.D."}}`)
+	merge(&existing, incoming)
+	if string(existing.Defaults) != `{"vendors":{"terms":"C.O.D."}}` {
+		t.Fatalf("merge overwrote local defaults: %s", existing.Defaults)
+	}
+}
+
+func TestValidateRejectsNonObjectDefaults(t *testing.T) {
+	doc := Doc{Company: "One", Defaults: json.RawMessage(`[]`)}
+	if err := validate(doc); err == nil {
+		t.Fatal("expected non-object defaults to be rejected")
 	}
 }

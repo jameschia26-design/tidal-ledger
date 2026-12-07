@@ -14,6 +14,7 @@ import type { AssemblyBuild, BankTxn, CostCode, DemoBackup, DemoCompany, DemoRol
 
 
 import { FindBox } from '../ui/common';
+import { useCompanyDefaults } from '../defaults';
 
 /* Captured window chrome. Placement follows p-43 Maintain Jobs and p-42 Time Tickets;
    labels, tab order and toolbar order mirror the captures. Values and storage stay
@@ -329,6 +330,11 @@ export function JobMaintain({ job, onSave, jobIds, onPick }: {
   job: Job; onSave: (j: Job) => void; jobIds?: string[]; onPick?: (id: string) => void;
 }) {
   const ids = jobIds ?? [];
+  const [companyDefaults] = useCompanyDefaults();
+  const jobCustom = JOB_CUSTOM.map(([key, fallback], i) => ({
+    key, label: companyDefaults.jobs.custom.labels[i] || fallback.replace(/^\d+\.\s*/, ''),
+    enabled: companyDefaults.jobs.custom.enabled[i],
+  }));
   const [open, setOpen] = useState(true);
   const [draftId, setDraftId] = useState(job.id);
   const [desc, setDesc] = useState(job.desc);
@@ -451,10 +457,10 @@ export function JobMaintain({ job, onSave, jobIds, onPick }: {
         <section className="entry-card" aria-label="Customizable Fields" style={{ margin: '12px 0 0', background: '#fbf9f3' }}>
           <h3 style={{ margin: '0 0 8px', fontSize: 13 }}>Customizable Fields</h3>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 24, rowGap: 8 }}>
-            {[JOB_CUSTOM.slice(0, 3), JOB_CUSTOM.slice(3)].map((col, i) => (
+            {[jobCustom.slice(0, 3), jobCustom.slice(3)].map((col, i) => (
               <div key={i} style={{ display: 'grid', rowGap: 8, alignContent: 'start' }}>
-                {col.map(([k, label]) => (
-                  <label className="fld" key={k}><span>{label}</span><input value={f[k]} onChange={e => set(k, e.target.value)} title="Session-only: custom field values are not stored" /></label>
+                {col.map(({ key, label, enabled }) => (
+                  <label className="fld" key={key}><span>{label || '—'}</span><input value={f[key]} disabled={!enabled} onChange={e => set(key, e.target.value)} title={enabled ? 'Session-only: custom field values are not stored' : 'This custom field is disabled in Job Defaults'} /></label>
                 ))}
               </div>
             ))}

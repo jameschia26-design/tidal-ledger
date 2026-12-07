@@ -1,8 +1,8 @@
-"""Cards 242-245: edits made in a signed-in company are saved and come back on reopen.
+"""Cards 242-249: edits made in a signed-in company are saved and come back on reopen.
 
 Serves the built dist/ and drives headless Chromium against a small in-memory
 stand-in for the company API (same routes the Go server exposes). A synthetic blank
-company is created, edited on every screen the four cards touched, closed and
+company is created, edited on every screen those cards touched, closed and
 reopened from the saved list; the stand-in must hold the edits and the reopened
 app must show them. Also proves a credit memo the chart cannot post is not saved
 and never lowers a bill or invoice. Synthetic data only; skipped without dist/.
@@ -103,7 +103,7 @@ class Persistence(unittest.TestCase):
                     store['fail_next'] = False
                     return send({'error': 'unavailable'}, 503)
                 store['puts'] += 1
-                for key in ('employees', 'salesTaxes', 'taxAgencies', 'creditMemos', 'vendorCreditMemos', 'entries'):
+                for key in ('employees', 'salesTaxes', 'taxAgencies', 'creditMemos', 'vendorCreditMemos', 'entries', 'defaults'):
                     if body.get(key) is not None:
                         store['doc'][key] = body[key]
                 store['doc'].setdefault('records', {}).update(body.get('records') or {})
@@ -205,6 +205,28 @@ class Persistence(unittest.TestCase):
         text = page.locator('.workarea').inner_text()
         self.assertIn('Synthetic Persist Tax', text)
         self.assertIn('(inactive)', text)
+        self.assertEqual(errors, [])
+        page.close()
+
+    def test_default_information_survives_reopen(self):
+        page, errors, store = self.signed_in_page(seed_doc(ACCOUNTS))
+        self.open_saved(page)
+        page.get_by_role('button', name='Maintain', exact=True).click()
+        page.get_by_role('menuitem', name='Default Information').hover()
+        page.locator('li.menu-has-sub').filter(has_text='Default Information').get_by_role('menuitem', name='Vendors…', exact=True).click()
+        page.get_by_label('Net due in days').fill('45')
+        page.get_by_label('Discount percent').fill('1.50')
+        page.get_by_role('button', name='OK', exact=True).click()
+        page.wait_for_timeout(900)
+        self.assertEqual(store['doc']['defaults']['vendors']['netDays'], '45')
+        self.assertEqual(store['doc']['defaults']['vendors']['discPct'], '1.50')
+
+        self.close_and_reopen(page)
+        page.get_by_role('button', name='Maintain', exact=True).click()
+        page.get_by_role('menuitem', name='Default Information').hover()
+        page.locator('li.menu-has-sub').filter(has_text='Default Information').get_by_role('menuitem', name='Vendors…', exact=True).click()
+        self.assertEqual(page.get_by_label('Net due in days').input_value(), '45')
+        self.assertEqual(page.get_by_label('Discount percent').input_value(), '1.50')
         self.assertEqual(errors, [])
         page.close()
 

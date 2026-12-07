@@ -108,8 +108,10 @@ class WorkflowParity(unittest.TestCase):
         page.keyboard.press('Escape')
         page.get_by_role('button', name='Options', exact=True).click()
         options = page.locator('.menu').first.inner_text()
-        for entry in ('Global', 'Start with Last Opened Company', 'Default Information'):
+        for entry in ('Global', 'Start with Last Opened Company', 'Settings'):
             self.assertIn(entry, norm(options))
+        # Card 249: Default Information has one home, under Maintain.
+        self.assertNotIn('Default Information', norm(options))
         # Deliberate removals (board cards 219, 234): no system date or internet setup.
         self.assertNotIn('Change System Date', norm(options))
         self.assertNotIn('Define Internet Connection', norm(options))
@@ -397,6 +399,55 @@ class WorkflowParity(unittest.TestCase):
                       'Discount in', 'Credit Limit', 'Credit Status', 'GL Link Accounts',
                       'GL Sales Account', 'Discount GL Account'):
             self.assertIn(label, norm(text))
+        page.close()
+
+    def test_default_information_windows_match_captures(self):
+        page = self.demo()
+        errors = []
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        cases = [
+            ('Vendors…', 'Vendor Defaults', ('Payment Terms', 'Account Aging', 'Custom Fields', '1099 Settings', 'Net due in', 'Discount %', 'Credit Limit', 'Expense Account')),
+            ('Employees…', 'Employee Defaults', ('Pay method', 'Pay frequency')),
+            ('Inventory Items…', 'Inventory Item Defaults', ('General', 'Ordering', 'GL Accts/Costing', 'Taxes/Shipping', 'Custom Fields', 'Price Levels', 'Default Item Class')),
+            ('Jobs…', 'Job Defaults', ('Custom Fields',)),
+            ('Statement/Invoices…', 'Statement/Invoices Defaults', ('Statement Print Options', 'Dunning Messages', 'Balances at least', 'Negative balances', 'Balance Forward')),
+            ('General Ledger…', 'General Ledger Defaults', ('Rounding Account', 'Account Segments', 'Number')),
+        ]
+        for entry, title, labels in cases:
+            page.get_by_role('button', name='Maintain', exact=True).click()
+            page.get_by_role('menuitem', name='Default Information').hover()
+            page.locator('li.menu-has-sub').filter(has_text='Default Information').get_by_role('menuitem', name=entry, exact=True).click()
+            page.wait_for_timeout(100)
+            text = norm(page.locator('.workarea').inner_text())
+            self.assertIn(title, text)
+            for label in labels:
+                self.assertIn(label, text, f'{title}: {label}')
+            if title == 'Job Defaults':
+                self.assertEqual(page.get_by_label('Custom field 1 label').input_value(), 'Second Contact')
+                self.assertEqual(page.get_by_label('Custom field 5 label').input_value(), 'Work Phone #')
+            if title == 'General Ledger Defaults':
+                page.get_by_role('tab', name='Account Segments').click()
+                self.assertIn('Total Account Length', page.locator('.workarea').inner_text())
+        self.assertEqual(errors, [])
+        page.close()
+
+    def test_defaults_remember_ok_and_discard(self):
+        page = self.demo()
+        page.get_by_role('button', name='Maintain', exact=True).click()
+        page.get_by_role('menuitem', name='Default Information').hover()
+        page.locator('li.menu-has-sub').filter(has_text='Default Information').get_by_role('menuitem', name='Vendors…', exact=True).click()
+        page.get_by_label('Net due in days').fill('45')
+        page.get_by_role('button', name='OK', exact=True).click()
+        page.get_by_role('button', name='Maintain', exact=True).click()
+        page.get_by_role('menuitem', name='Default Information').hover()
+        page.locator('li.menu-has-sub').filter(has_text='Default Information').get_by_role('menuitem', name='General Ledger…', exact=True).click()
+        page.get_by_role('button', name='Maintain', exact=True).click()
+        page.get_by_role('menuitem', name='Default Information').hover()
+        page.locator('li.menu-has-sub').filter(has_text='Default Information').get_by_role('menuitem', name='Vendors…', exact=True).click()
+        self.assertEqual(page.get_by_label('Net due in days').input_value(), '45')
+        page.get_by_label('Net due in days').fill('99')
+        page.get_by_role('button', name='Cancel', exact=True).click()
+        self.assertEqual(page.get_by_label('Net due in days').input_value(), '45')
         page.close()
 
     def test_account_dialog_matches_p22(self):
