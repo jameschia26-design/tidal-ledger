@@ -1,12 +1,12 @@
 import { Fragment, useEffect, useState } from 'react';
 import {
   ACCOUNTS, CUSTOMER_DETAILS, CUSTOMERS, SEEDED, VENDOR_DETAILS, VENDORS,
-  customerLedgerCsv, customerLedgerRows, download, fmtDate, vendorLedgerCsv, vendorLedgerRows,
+  customerLedgerCsv, customerLedgerRows, download, fmtDate, liveChart, vendorLedgerCsv, vendorLedgerRows,
 } from '../demo';
 import type { DemoCompany, DemoUser, Party, Period, SalesPurchDocs } from '../demo';
 import { FindBox } from '../ui/common';
-import { TYPES_1099, accountOptions, missingAccountNote, newVendorFields, useCompanyDefaults, vendorTermsFor } from '../defaults';
-import { useSessionState } from '../session';
+import { TYPES_1099, accountId, accountOptions, cloneDefaults, emptyCustomerDefaults, missingAccountNote, newCustomerFields, newVendorFields, termsFor, useCompanyDefaults, usableAccount } from '../defaults';
+import { isPersisting, useSessionState } from '../session';
 
 /* Look, feel, placement and navigation only. Balances, posting and reports are
    synthetic preview values; nothing here is established accounting parity.
@@ -197,6 +197,7 @@ function ListWindow({ kind, rows, sel, onOpen, onNew, onClose }: {
 /* ---------- maintain window shell (p-03 / p-10) ---------- */
 
 const CUSTOMER_TABS = ['General', 'Contacts', 'Addresses', 'History', 'Sales Info', 'Payment & Credit'];
+const CUSTOMER_CUSTOM_LABELS = ['Second Contact', 'Reference', 'Mailing List?', 'Multiple Sites?', ''];
 const VENDOR_TABS = ['General', 'Addresses', 'History', 'Purchase Info'];
 
 /* Unsaved edits per record, kept in the session store (not autosaved) so leaving the module and coming back keeps them. */
@@ -268,7 +269,6 @@ function Chk({ k, b, set, children }: { k: string; b: Record<string, boolean>; s
 
 const CUSTOMER_TYPES = ['', 'Commercial', 'Individual', 'Retail', 'Wholesale'];
 const SALES_REPS = ['', 'Synthetic Rep A', 'Synthetic Rep B'];
-const GL_ACCOUNTS = ['', '40000 · Sales', '41000 · Service revenue'];
 const SHIP_VIA = ['Airborne', 'FedEx', 'UPS', 'US Mail', 'Customer pickup'];
 const PRICE_LEVELS = ['Price Level 1', 'Price Level 2', 'Price Level 3'];
 const VENDOR_TYPES = ['', 'Supplier', 'Subcontractor', 'Service'];
@@ -283,20 +283,23 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
   const [companyDefaults] = useCompanyDefaults();
   const blankParty = !base.name;
   const vendorDefaults = companyDefaults.vendors;
+  const customerDefaults = { ...emptyCustomerDefaults(), ...companyDefaults.customers };
   const accountChoices = accountOptions();
-  // Saved Default Information applies to a new vendor only; customers do not read vendor defaults.
-  const fresh = blankParty && kind === 'vendor' ? newVendorFields(vendorDefaults) : undefined;
+  // Saved Default Information applies to a new record of its own kind; a customer
+  // never reads vendor defaults and a vendor never reads customer defaults.
+  const freshVendor = blankParty && kind === 'vendor' ? newVendorFields(vendorDefaults) : undefined;
+  const freshCustomer = blankParty && kind === 'customer' ? newCustomerFields(customerDefaults) : undefined;
   const expenseNote = blankParty && kind === 'vendor' ? missingAccountNote(vendorDefaults.expenseAccount) : '';
   const [tab, setTab] = useState('General');
   const seedV = (): Record<string, string> => ({
     name: base.name, phone1: base.phone, phone2: '', fax: '', email: '', web: '',
     billContact: detail?.contact ?? '', accountNo: '', addr1: detail?.address ?? '', addr2: '', city: '', st: '', zip: '',
     country: 'USA', salesTax: 'Tax code 1', custType: '', custom1: '', custom2: '', custom3: '', custom4: '', custom5: '',
-    salRep: '', glSales: '', openPO: '', shipVia: 'Airborne', resale: '', priceLevel: 'Price Level 1',
+    salRep: '', glSales: freshCustomer?.glSales ?? '', openPO: '', shipVia: 'Airborne', resale: '', priceLevel: 'Price Level 1',
     cardName: '', cardAddr: '', cardCity: '', cardSt: '', cardZip: '', cardCountry: 'USA', cardNo: '', expMonth: '', expYear: '',
-    payMethod: 'Check', cashAccount: '', vendorType: '', type1099: fresh?.type1099 ?? 'None', expenseAcct: fresh?.expenseAcct ?? '', purchaseRep: '', taxId: '',
+    payMethod: 'Check', cashAccount: '', vendorType: '', type1099: freshVendor?.type1099 ?? 'None', expenseAcct: freshVendor?.expenseAcct ?? '', purchaseRep: '', taxId: '',
     since: 'Dec 5, 2026', lastInvDate: '', lastInvAmt: '0.00', lastPayDate: '', lastPayAmt: '0.00', avgDays: '', lastStmt: '',
-    nameTitle: 'Title', gender: '', jobTitle: '', terms: fresh?.terms ?? 'Use default terms', useCompany: 'Company Name', addrKind: 'Bill To',
+    nameTitle: 'Title', gender: '', jobTitle: '', terms: freshVendor?.terms ?? freshCustomer?.terms ?? 'Use default terms', useCompany: 'Company Name', addrKind: 'Bill To',
     copyTo: kind === 'customer' ? 'Ship to Address 1' : 'Remit to Address 1',
     defPay: 'Mailing Address', defPO: 'Mailing Address', defShip: 'Mailing Address',
   });
@@ -306,6 +309,9 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
   });
   const [v, setV] = useState<Record<string, string>>(() => draft?.v ?? seedV());
   const [b, setB] = useState<Record<string, boolean>>(() => draft?.b ?? seedB());
+  const termDefaults = kind === 'customer' ? customerDefaults : vendorDefaults;
+  const termsOptions = Array.from(new Set(['Use default terms', ...(termDefaults.terms ? [termDefaults.terms] : []), 'Net 30', 'Net 15', 'Due on receipt']));
+  const termsShown = termsFor(kind === 'customer' && !blankParty ? { ...termDefaults, creditLimit: (detail?.credit ?? 0).toFixed(2) } : termDefaults, v.terms);
   // Keep edits that differ from a fresh record; a clean record leaves no draft behind.
   useEffect(() => {
     const clean = JSON.stringify(v) === JSON.stringify(seedV()) && JSON.stringify(b) === JSON.stringify(seedB());
@@ -383,7 +389,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
 
         <span /><div><button className="btn sm" disabled title="Preview: this address is already used as the ship-to address in this demo">Copy to Ship Address 1</button></div><span />
       </div>
-      {customFields(['Second Contact', 'Reference', 'Mailing List?', 'Multiple Sites?', ''])}
+      {customFields(freshCustomer?.customLabels.some(Boolean) ? freshCustomer.customLabels : CUSTOMER_CUSTOM_LABELS)}
     </>
   );
 
@@ -441,7 +447,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
           <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="web" v={v} set={set} width={140} /></div>
         </div>
       </div>
-      {fresh ? customFields(fresh.customLabels, fresh.customOn) : customFields(['Office Manager', 'Account Rep', 'Special Note', '', ''])}
+      {freshVendor ? customFields(freshVendor.customLabels, freshVendor.customOn) : customFields(['Office Manager', 'Account Rep', 'Special Note', '', ''])}
     </>
   );
 
@@ -581,7 +587,8 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
         <span style={S.legend}>Sales Defaults</span>
         <div style={{ display: 'grid', gridTemplateColumns: '104px 1fr auto', columnGap: 6, rowGap: 6, alignItems: 'center' }}>
           <L>Sales rep:</L><Pick k="salRep" v={v} set={set} options={SALES_REPS} width={84} /><span />
-          <L>*GL sales account:</L><Pick k="glSales" v={v} set={set} options={GL_ACCOUNTS} width={84} /><span />
+          <L>*GL sales account:</L><Pick k="glSales" v={v} set={set} options={accountChoices.map(o => o.label)} width={84} />
+          <span>{freshCustomer?.glSalesNote ? <span role="note">Default {freshCustomer.glSalesNote.toLowerCase()}</span> : null}</span>
           <L>Open PO number:</L><Text k="openPO" v={v} set={set} width={175} /><span />
           <L>Ship via:</L><Pick k="shipVia" v={v} set={set} options={SHIP_VIA} width={84} />
           <span style={{ color: '#2c4632', textDecoration: 'underline', fontSize: 11 }} title="Ship method editing is not in scope">Customize the ship methods</span>
@@ -635,13 +642,13 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
         </div>
         <div style={S.group}>
           <span style={S.legend}>Terms and Credit</span>
-          <Pick k="terms" v={v} set={set} options={['Use default terms', ...['Net 30', 'Net 15', 'Due on receipt']]} width={160} />
+          <Pick k="terms" v={v} set={set} options={termsOptions} width={160} />
           <div style={{ marginTop: 14, fontSize: 12, lineHeight: '16px' }}>
-            <div>Net due in 30 days</div>
-            <div>Discount in 0 days</div>
-            <div>Discount Percent: 0.00 %</div>
-            <div>Credit Limit: ${(detail?.credit ?? 0).toFixed(2)}</div>
-            <div>Credit status: Notify over limit</div>
+            <div>Net due in {termsShown.netDays} days</div>
+            <div>Discount in {termsShown.discDays} days</div>
+            <div>Discount Percent: {termsShown.discPct} %</div>
+            <div>Credit Limit: ${termsShown.creditLimit}</div>
+            <div>Credit status: {blankParty ? (customerDefaults.creditStatus || '(not set)') : 'Notify over limit'}</div>
           </div>
         </div>
       </div>
@@ -689,9 +696,6 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
       </table>
     </>
   );
-
-  const termsOptions = Array.from(new Set(['Use default terms', ...(vendorDefaults.terms ? [vendorDefaults.terms] : []), 'Net 30', 'Net 15', 'Due on receipt']));
-  const termsShown = vendorTermsFor(vendorDefaults, v.terms);
 
   const purchaseInfo = (
     <>
@@ -799,7 +803,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
   );
 }
 
-/* ---------- customer defaults (p-36 capture; session only) ---------- */
+/* ---------- customer defaults (p-36 capture) ---------- */
 
 const CD_TABS = ['Terms and Credit', 'Account Aging', 'Custom Fields', 'Finance Charges', 'Pay Methods'];
 const CD_TERMS = ['C.O.D.', 'Prepaid', 'Due in number of days', 'Due on day of next month', 'Due by end of month'];
@@ -807,27 +811,14 @@ const CD_CREDIT = ['No Credit Limit', 'Notify Over Limit', 'Always Notify', 'Hol
 const CD_MUTED: React.CSSProperties = { color: '#7a7666', fontSize: 11, lineHeight: '15px' };
 const CD_NOTE = 'The contents of this tab were not captured. Fields follow the Fig Tree help topic wording for this tab; their placement and values here are synthetic preview placeholders.';
 
-function cdSeed(): Record<string, string> {
-  const ar = ACCOUNTS.find(a => a.type === 'Accounts Receivable');
-  const methods = ['Cash', 'Check', 'Credit card'];
-  return {
-    terms: 'Due in number of days', netDays: '30', discDays: '10', discPct: '0.00', creditLimit: '2,500.00',
-    creditStatus: 'Notify Over Limit',
-    glSales: ar ? `${ar.id} · ${ar.desc}` : '<Undefined Account>', glDiscount: '<Undefined Account>',
-    ageBy: 'Invoice Date', age1: '30', age2: '60', age3: '90',
-    cf1: '', cf2: '', cf3: '', cf4: '', cf5: '',
-    fcOn: 'false', fcGrace: '30', fcUpTo: '0.00', fcRate: '0.00', fcMaxRate: '0.00', fcMin: '0.50',
-    fcCompound: 'false', fcLabel: 'Finance Charge', fcAccount: '<Undefined Account>',
-    ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`pm${i + 1}`, methods[i] ?? ''])),
-  };
-}
-
 export function CustomerDefaultsDialog() {
-  const CD_ACCOUNTS = ['<Undefined Account>', ...ACCOUNTS.map(a => `${a.id} · ${a.desc}`)];
+  const [saved, setSaved] = useCompanyDefaults();
+  const accountChoices = ['<Undefined Account>', ...accountOptions('', liveChart()).slice(1).map(o => o.label)];
   const [open, setOpen] = useState(true);
   const [tab, setTab] = useState(CD_TABS[0]);
-  const [draft, setDraft] = useState<Record<string, string>>(cdSeed);
-  const [applied, setApplied] = useState<Record<string, string>>(cdSeed);
+  // Same values the company document holds, so OK saves and Cancel restores them.
+  const applied = { ...emptyCustomerDefaults(), ...saved.customers };
+  const [draft, setDraft] = useState<Record<string, string>>(applied);
   const [msg, setMsg] = useState('');
   const set = (k: string, x: string) => setDraft(s => ({ ...s, [k]: x }));
   const chk = (k: string, label: string) => (
@@ -836,11 +827,12 @@ export function CustomerDefaultsDialog() {
     </label>
   );
   const ok = () => {
-    setApplied(draft);
-    setMsg(`Applied to this browser session: ${draft.terms}, net due in ${draft.netDays} day(s), discount ${draft.discPct}% within ${draft.discDays} day(s), credit limit ${draft.creditLimit}, credit status ${draft.creditStatus}. Nothing is saved or posted; reloading this preview discards these values.`);
+    setSaved(cloneDefaults({ ...saved, customers: { ...draft } }));
+    setMsg(isPersisting() ? 'Customer defaults saved with this company. A new customer record reads them when it opens.' : 'Customer defaults applied for this browser session. Open a saved company to keep them with the company.');
   };
-  const cancel = () => { setDraft(applied); setMsg('Changes discarded. The last applied values (or the captured defaults) are back.'); };
+  const cancel = () => { setDraft(applied); setMsg('Changes discarded. The last saved customer defaults are back.'); };
   const close = () => { setDraft(applied); setMsg(''); setOpen(false); };
+  const glSalesNote = draft.glSales && !usableAccount(accountId(draft.glSales)) ? missingAccountNote(accountId(draft.glSales)) : '';
 
   if (!open) {
     return (
@@ -877,9 +869,10 @@ export function CustomerDefaultsDialog() {
         <div style={{ ...CD_MUTED, textAlign: 'center', marginBottom: 8 }}>Sets Default Accounts for new Customer Records; the Sales Account can also be changed in each Customer Record.</div>
         <div style={{ display: 'grid', gridTemplateColumns: '120px 200px', columnGap: 6, rowGap: 6, alignItems: 'center' }}>
           <L>GL Sales Account</L>
-          <Pick k="glSales" v={draft} set={set} options={CD_ACCOUNTS} />
+          <Pick k="glSales" v={draft} set={set} options={accountChoices} />
+          {glSalesNote && <span role="note" style={CD_MUTED}>{glSalesNote}</span>}
           <L>Discount GL Account</L>
-          <Pick k="glDiscount" v={draft} set={set} options={CD_ACCOUNTS} />
+          <Pick k="glDiscount" v={draft} set={set} options={accountChoices} />
         </div>
         <div style={{ ...CD_MUTED, marginTop: 6 }}>The synthetic chart has no discount account, so Discount GL Account stays &lt;Undefined Account&gt;. GL Sales defaults to the chart's receivable account when one exists.</div>
       </div>
@@ -943,7 +936,7 @@ export function CustomerDefaultsDialog() {
         </div>
         <div style={{ marginTop: 8 }}>{chk('fcCompound', 'Charge interest on finance charges')}</div>
         <div style={{ display: 'grid', gridTemplateColumns: 'auto 200px', columnGap: 6, rowGap: 6, alignItems: 'center', marginTop: 10 }}>
-          <L>Finance charge G/L account</L><Pick k="fcAccount" v={draft} set={set} options={CD_ACCOUNTS} />
+          <L>Finance charge G/L account</L><Pick k="fcAccount" v={draft} set={set} options={accountChoices} />
           <L>Appears on invoices and statements as</L><Text k="fcLabel" v={draft} set={set} />
         </div>
       </div>
@@ -996,7 +989,7 @@ export function CustomerDefaultsDialog() {
           <button className="btn sm" disabled title="Preview: no Fig Tree help file is bundled with this demo">Help</button>
         </div>
       </div>
-      <div style={S.foot}>{msg || 'Session only: OK applies these defaults to this browser session. Nothing is saved or posted.'}</div>
+      <div style={S.foot}>{msg || 'OK keeps these defaults for this company. A new Customer record reads them when it opens; saved companies keep them with the company.'}</div>
     </section>
   );
 }

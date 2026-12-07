@@ -269,6 +269,18 @@ let COMPANY_DATA = {
 // Live bindings: the local seed swap in `applySeed` replaces these arrays, and
 // every module that imports them sees the replacement.
 export let ACCOUNTS: Account[] = ACCOUNT_DATA;
+// Accounts added, changed or deactivated on the Account List for this session.
+// Kept beside the company chart so Default Information's option lists read the
+// same chart the operator just edited, without a reload.
+const chartEdits = new Map<string, Account>();
+/** This company's chart with this session's chart edits applied. */
+export function liveChart(): Account[] {
+  return ACCOUNTS.map(a => chartEdits.get(a.id) ?? a)
+    .concat([...chartEdits.values()].filter(a => !ACCOUNTS.some(b => b.id === a.id)));
+}
+export function saveChartAccount(a: Account): void { chartEdits.set(a.id, a); }
+export function deleteChartAccount(id: string): void { chartEdits.delete(id); }
+export function resetChartEdits(): void { chartEdits.clear(); }
 export let CUSTOMERS: Party[] = CUSTOMER_DATA;
 export let VENDORS: Party[] = VENDOR_DATA;
 export let COMPANY_INFO = COMPANY_DATA;
@@ -362,6 +374,7 @@ export function createBlankCompany(info: DemoCompany): void {
 /** Every record that belongs to the open company. Clearing all of them keeps a
  *  new or imported company from showing the previous company's data. */
 function clearCompanyRecords(): void {
+  chartEdits.clear();
   ACCOUNTS = []; CUSTOMERS = []; VENDORS = []; ITEMS = []; EMPLOYEES = [];
   TAX_AGENCIES = []; SALES_TAXES = [];
   JOBS = []; ASSEMBLY_COMPONENTS = {}; COST_CODES = []; JOB_PHASES = []; TIME_TICKETS = [];
@@ -1453,6 +1466,7 @@ const SYNTHETIC = JSON.parse(JSON.stringify({
 })) as Record<string, any>;
 
 export function restoreSyntheticCompany(): void {
+  chartEdits.clear();
   ACCOUNTS = structuredClone(SYNTHETIC.ACCOUNTS);
   CUSTOMERS = structuredClone(SYNTHETIC.CUSTOMERS);
   VENDORS = structuredClone(SYNTHETIC.VENDORS);

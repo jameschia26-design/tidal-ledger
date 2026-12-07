@@ -52,6 +52,9 @@ export type GLDefaults = { roundingAccount: string; segments: { desc: string; le
 export type CompanyDefaults = {
   vendors: VendorDefaults; employees: EmployeeDefaults; items: InventoryDefaults;
   jobs: JobDefaults; statements: StatementDefaults; gl: GLDefaults;
+  // The Customer Defaults dialog's own fields, stored by key so a saved value is
+  // never renamed or dropped. See emptyCustomerDefaults for the keys.
+  customers?: Record<string, string>;
 };
 
 export type MemorizedKind = 'invoice' | 'bill' | 'journal';
