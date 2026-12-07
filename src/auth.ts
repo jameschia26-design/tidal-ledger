@@ -38,11 +38,11 @@ async function serialized<T>(run: () => Promise<T>): Promise<T> {
   return locks.request(AUTH_LOCK, run);
 }
 
-async function post(path: string, body?: object, headers: Record<string, string> = {}) {
+async function post(path: string, body?: object, headers: Record<string, string> = {}, method = 'POST') {
   // Fetch each time: session cookies can change in another tab or after a redirect.
   const csrf = await request('csrf');
   if (typeof csrf.csrf !== 'string' || !csrf.csrf) throw new AuthError('Unexpected authentication response. Please try again.');
-  return request(path, { method: 'POST', headers: { 'X-CSRF-Token': csrf.csrf, ...headers, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  return request(path, { method, headers: { 'X-CSRF-Token': csrf.csrf, ...headers, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
 }
 
 // Low-level helpers for other authenticated APIs. Session binding is sent as a
@@ -52,6 +52,9 @@ export function apiGet<T>(path: string, binding: string): Promise<T> {
 }
 export function apiPost<T>(path: string, body: object, binding: string): Promise<T> {
   return post(path, body, { 'X-Session-Binding': binding }) as Promise<T>;
+}
+export function apiPut<T>(path: string, body: object, binding: string): Promise<T> {
+  return post(path, body, { 'X-Session-Binding': binding }, 'PUT') as Promise<T>;
 }
 
 export async function session(): Promise<{ email: string; sessionBinding: string } | null> {

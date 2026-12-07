@@ -50,6 +50,21 @@ func (f *fakeStore) Get(_ context.Context, owner, id string) (Doc, error) {
 	return doc, nil
 }
 
+func (f *fakeStore) Update(_ context.Context, owner, id string, doc Doc) (Summary, error) {
+	f.lastUser = owner
+	stored, ok := f.docs[id]
+	if !ok || f.owners[id] != owner {
+		return Summary{}, auth.ErrNotFound
+	}
+	name, info, err := validateInfo(doc)
+	if err != nil {
+		return Summary{}, err
+	}
+	stored.Company, stored.CompanyInfo = name, info
+	f.docs[id] = stored
+	return Summary{ID: id, Name: name, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}, nil
+}
+
 func (f *fakeStore) Merge(_ context.Context, owner, id string, incoming Doc) (Doc, MergeStats, error) {
 	f.lastUser = owner
 	doc, ok := f.docs[id]
@@ -106,6 +121,7 @@ func TestHandlerUnauthenticated(t *testing.T) {
 		{http.MethodGet, "/api/v1/companies", ""},
 		{http.MethodPost, "/api/v1/companies", `{"company":"X"}`},
 		{http.MethodGet, "/api/v1/companies/" + testID, ""},
+		{http.MethodPut, "/api/v1/companies/" + testID, `{"company":"X"}`},
 		{http.MethodPost, "/api/v1/companies/" + testID + "/import", `{"company":"X"}`},
 	} {
 		if w := do(t, h, tc.method, tc.path, tc.body, nil); w.Code != http.StatusUnauthorized {
@@ -118,6 +134,7 @@ func TestHandlerGuardRejectsUnsafeRequests(t *testing.T) {
 	h := NewHandler(newFakeStore(), &fakeAuth{principal: owner("owner-a"), guardErr: errors.New("bad origin")})
 	for _, tc := range []struct{ method, path, body string }{
 		{http.MethodPost, "/api/v1/companies", `{"company":"X"}`},
+		{http.MethodPut, "/api/v1/companies/" + testID, `{"company":"X"}`},
 		{http.MethodPost, "/api/v1/companies/" + testID + "/import", `{"company":"X"}`},
 	} {
 		if w := do(t, h, tc.method, tc.path, tc.body, nil); w.Code != http.StatusForbidden {
@@ -241,5 +258,104 @@ func TestHandlerOwnerIsolation(t *testing.T) {
 	}
 	if w := do(t, h, http.MethodGet, "/api/v1/companies", "", nil); w.Code != http.StatusOK {
 		t.Fatalf("other owner list: %d", w.Code)
+	}
+}
+
+func TestHandlerUpdatePersistsCompanyInfo(t *testing.T) {
+	store := newFakeStore()
+	store.docs[testID] = Doc{Company: "Old Name", Accounts: []Account{{ID: "1000"}}, Entries: []Entry{{Date: "2026-01-01"}}}
+	store.owners[testID] = "owner-a"
+	h := NewHandler(store, &fakeAuth{principal: owner("owner-a")})
+	path := "/api/v1/companies/" + testID
+
+	w := do(t, h, http.MethodPut, path, `{"company":" New Name ","companyInfo":{"name":"New Name","address":"1 Test Way","city":"Testville","website":"https://example.invalid"}}`, nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("update: %d body=%s", w.Code, w.Body.String())
+	}
+	var sum Summary
+	decodeBody(t, w, &sum)
+	if sum.ID != testID || sum.Name != "New Name" || sum.Accounts != 1 || sum.Entries != 1 {
+		t.Fatalf("update summary: %+v", sum)
+	}
+
+	// Rename is visible in the saved list, and the data the editor never showed survives.
+	w = do(t, h, http.MethodGet, "/api/v1/companies", "", nil)
+	var list struct {
+		Companies []Summary `json:"companies"`
+	}
+	decodeBody(t, w, &list)
+	if len(list.Companies) != 1 || list.Companies[0].Name != "New Name" {
+		t.Fatalf("list after rename: %+v", list.Companies)
+	}
+	if got := store.docs[testID]; len(got.Accounts) != 1 || len(got.Entries) != 1 || got.CompanyInfo == nil || got.CompanyInfo.City != "Testville" {
+		t.Fatalf("stored doc: %+v", got)
+	}
+
+	// Blank, whitespace-only and over-long names are rejected and leave the name alone.
+	for _, body := range []string{`{"company":""}`, `{"company":"   "}`, `{"company":"` + strings.Repeat("x", 121) + `"}`} {
+		if w := do(t, h, http.MethodPut, path, body, nil); w.Code != http.StatusBadRequest {
+			t.Errorf("update %q: %d, want 400", body, w.Code)
+		}
+	}
+	if store.docs[testID].Company != "New Name" {
+		t.Fatalf("rejected update renamed the company: %q", store.docs[testID].Company)
+	}
+
+	// 120 characters is still accepted (the limit is exactly 120).
+	if w := do(t, h, http.MethodPut, path, `{"company":"`+strings.Repeat("y", 120)+`"}`, nil); w.Code != http.StatusOK {
+		t.Fatalf("update at limit: %d body=%s", w.Code, w.Body.String())
+	}
+}
+
+func TestHandlerUpdateOwnerIsolationAndUnknownID(t *testing.T) {
+	store := newFakeStore()
+	store.docs[testID] = Doc{Company: "One"}
+	store.owners[testID] = "owner-a"
+	body := `{"company":"Renamed"}`
+
+	h := NewHandler(store, &fakeAuth{principal: owner("owner-b")})
+	if w := do(t, h, http.MethodPut, "/api/v1/companies/"+testID, body, nil); w.Code != http.StatusNotFound {
+		t.Fatalf("other owner update: %d, want 404", w.Code)
+	}
+	if w := do(t, h, http.MethodPut, "/api/v1/companies/ffffffffffffffffffffffffffffffff", body, nil); w.Code != http.StatusNotFound {
+		t.Fatalf("unknown id update: %d, want 404", w.Code)
+	}
+	if w := do(t, h, http.MethodPut, "/api/v1/companies/short", body, nil); w.Code != http.StatusNotFound {
+		t.Fatalf("short id update: %d, want 404", w.Code)
+	}
+	if store.docs[testID].Company != "One" {
+		t.Fatalf("owner-b changed owner-a's company: %q", store.docs[testID].Company)
+	}
+}
+
+func TestHandlerUpdateRequiresBoundSession(t *testing.T) {
+	store := newFakeStore()
+	store.docs[testID] = Doc{Company: "One"}
+	store.owners[testID] = "owner-a"
+	h := NewHandler(store, &boundAuth{fakeAuth{principal: owner("owner-a")}})
+	path := "/api/v1/companies/" + testID
+	body := `{"company":"Renamed"}`
+	if w := do(t, h, http.MethodPut, path, body, nil); w.Code != http.StatusUnauthorized {
+		t.Fatalf("unbound update: %d, want 401", w.Code)
+	}
+	if w := do(t, h, http.MethodPut, path, body, map[string]string{"X-Session-Binding": "bound"}); w.Code != http.StatusOK {
+		t.Fatalf("bound update: %d body=%s", w.Code, w.Body.String())
+	}
+}
+
+func TestHandlerUpdateAllowsDuplicateNames(t *testing.T) {
+	store := newFakeStore()
+	h := NewHandler(store, &fakeAuth{principal: owner("owner-a")})
+	other := "fedcba9876543210fedcba9876543210"
+	store.docs[testID] = Doc{Company: "Same"}
+	store.owners[testID] = "owner-a"
+	store.docs[other] = Doc{Company: "Same"}
+	store.owners[other] = "owner-a"
+	if w := do(t, h, http.MethodPut, "/api/v1/companies/"+testID, `{"company":"Same"}`, nil); w.Code != http.StatusOK {
+		t.Fatalf("duplicate name update: %d", w.Code)
+	}
+	list, err := store.List(context.Background(), "owner-a")
+	if err != nil || len(list) != 2 {
+		t.Fatalf("duplicate names: %d rows, err=%v", len(list), err)
 	}
 }

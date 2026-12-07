@@ -1169,7 +1169,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
       { cells: ['Posting method', COMPANY_INFO.posting], numIdx: [] },
     ];
     csv = companyInfoCsv();
-    criteria = `${COMPANY_INFO.name}. Session setup values; session edits to company setup are not reflected here.`;
+    criteria = `${COMPANY_INFO.name}. Saved company setup values, including edits made on Maintain Company Information.`;
   } else if (kind === 'users') {
     const uq = ref.toLowerCase();
     let ulist = DEMO_USERS.filter(u => !uq || `${u.id} ${u.name} ${u.role}`.toLowerCase().includes(uq));

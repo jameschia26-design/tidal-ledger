@@ -9,7 +9,7 @@ export function ImportCompanyDialog({ doc, suggestedName, binding, onClose, onDo
   suggestedName: string;
   binding?: string;
   onClose: () => void;
-  onDone: (doc: CompanyDoc, message: string) => void;
+  onDone: (doc: CompanyDoc, message: string, savedId?: string) => void;
 }) {
   const [mode, setMode] = useState<'new' | 'existing'>('new');
   const [name, setName] = useState(suggestedName);
@@ -42,8 +42,8 @@ export function ImportCompanyDialog({ doc, suggestedName, binding, onClose, onDo
     try {
       if (mode === 'new') {
         const company = name.trim();
-        await createCompany(binding, { ...doc, company });
-        onDone({ ...doc, company }, `Company “${company}” was saved with ${count(doc.entries.length, 'journal entry', 'journal entries')}.`);
+        const saved = await createCompany(binding, { ...doc, company });
+        onDone({ ...doc, company }, `Company “${company}” was saved with ${count(doc.entries.length, 'journal entry', 'journal entries')}.`, saved.id);
       } else {
         const result = await mergeCompany(binding, target, doc);
         const st = result.stats;
@@ -54,7 +54,7 @@ export function ImportCompanyDialog({ doc, suggestedName, binding, onClose, onDo
           st.addedCustomers ? `${count(st.addedCustomers, 'customer')} added` : '',
           st.addedVendors ? `${count(st.addedVendors, 'vendor')} added` : '',
         ].filter(Boolean);
-        onDone(result.company, `Import merged: ${parts.join(', ') || 'nothing new was found'}.`);
+        onDone(result.company, `Import merged: ${parts.join(', ') || 'nothing new was found'}.`, target);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The import could not be saved. No company data was changed.');
@@ -78,11 +78,15 @@ export function ImportCompanyDialog({ doc, suggestedName, binding, onClose, onDo
             <label><input type="radio" name="import-mode" checked={mode === 'existing'} onChange={() => setMode('existing')} disabled={saved.length === 0} /> Add to an existing company</label>
           </fieldset>
           {mode === 'new'
-            ? <label className="fld"><span>Company name</span><input value={name} onChange={e => setName(e.target.value)} maxLength={200} autoFocus required /></label>
+            ? <label className="fld"><span>Company name (from the backup file; edit if needed)</span><input value={name} onChange={e => setName(e.target.value)} maxLength={200} autoFocus required /></label>
             : <label className="fld"><span>Existing company</span>
                 <select value={target} onChange={e => setTarget(e.target.value)} disabled={loading}>
-                  {saved.map(c => <option key={c.id} value={c.id}>{c.name} — {count(c.entries, 'journal entry', 'journal entries')}</option>)}
+                  {saved.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
+                {(() => {
+                  const picked = saved.find(c => c.id === target);
+                  return picked ? <span className="muted">{count(picked.entries, 'journal entry', 'journal entries')} in this company</span> : null;
+                })()}
               </label>}
           {loading && <p className="muted">Loading saved companies…</p>}
           {!loading && saved.length === 0 && <p className="muted">No saved company exists yet. Create a new one from this backup.</p>}

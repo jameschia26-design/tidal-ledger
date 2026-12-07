@@ -1,4 +1,4 @@
-import { apiGet, apiPost } from './auth';
+import { apiGet, apiPost, apiPut } from './auth';
 
 export type CompanyLine = { account: string; desc: string; debit: number; credit: number };
 export type CompanyEntry = { key?: string; date: string; ref: string; memo: string; posted: boolean; lines: CompanyLine[] };
@@ -6,8 +6,16 @@ export type CompanyAccount = { id: string; desc: string; type?: string; typeCode
 export type CompanyParty = { id: string; name: string; phone?: string; balance: number };
 export type CompanyEmployee = { id: string; name: string; payMethod?: string; frequency?: string; rate?: number; phone?: string };
 export type CompanyItem = { id: string; desc: string; cls?: string; price?: number; cost?: number; onHand?: number; reorder?: number; inactive?: boolean };
+// What Maintain > Company Information edits. Stored inside the company document,
+// so the name and the details are saved by the same request.
+export type CompanyInfo = {
+  name: string; address: string; city: string; st: string; zip: string; country: string;
+  phone: string; fax: string; website: string; email: string;
+  fedId: string; stateId: string; stateUnempId: string; formOfBusiness: string;
+};
 export type CompanyDoc = {
   company: string;
+  companyInfo?: CompanyInfo;
   accounts: CompanyAccount[];
   customers: CompanyParty[];
   vendors: CompanyParty[];
@@ -54,4 +62,12 @@ export async function mergeCompany(binding: string, id: string, doc: CompanyDoc)
   const result = await apiPost<{ company?: CompanyDoc; stats?: MergeStats }>(`/companies/${encodeURIComponent(id)}/import`, doc, binding);
   if (!result?.company || !result.stats) throw new Error('The import could not be merged.');
   return { company: result.company, stats: result.stats };
+}
+
+// Saves the company name and Company Information. The server keeps every other
+// part of the company as it is: this editor never loaded them.
+export async function updateCompany(binding: string, id: string, edit: { company: string; companyInfo: CompanyInfo }): Promise<SavedCompany> {
+  const saved = await apiPut<SavedCompany>(`/companies/${encodeURIComponent(id)}`, edit, binding);
+  if (typeof saved?.id !== 'string' || !saved.id) throw new Error('The company details could not be saved.');
+  return saved;
 }
