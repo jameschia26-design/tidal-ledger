@@ -196,6 +196,24 @@ func TestMergeAddsFixedAssetsByID(t *testing.T) {
 	}
 }
 
+// A legacy duplicate in an incoming backup is kept as two rows on the first
+// import into an empty company; a repeat import adds nothing more.
+func TestMergeKeepsIncomingLegacyDuplicateFixedAssets(t *testing.T) {
+	var existing Doc
+	incoming := Doc{Company: "Two", FixedAssets: []FixedAsset{
+		{ID: "FA001", Description: "First", Cost: 100},
+		{ID: " fa001 ", Description: "Second", Cost: 200},
+	}}
+	merge(&existing, incoming)
+	if len(existing.FixedAssets) != 2 || existing.FixedAssets[0].Description != "First" || existing.FixedAssets[1].Description != "Second" {
+		t.Fatalf("duplicate pair collapsed: %+v", existing.FixedAssets)
+	}
+	merge(&existing, incoming)
+	if len(existing.FixedAssets) != 2 {
+		t.Fatalf("repeat import changed the duplicate pair: %d", len(existing.FixedAssets))
+	}
+}
+
 // Card 246: recorded pay checks merge by check number, so a re-import neither
 // duplicates a numbered check nor loses one that has no number yet.
 func TestMergeAddsPayCheckByNumber(t *testing.T) {

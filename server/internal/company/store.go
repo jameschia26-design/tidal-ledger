@@ -665,6 +665,9 @@ func merge(existing *Doc, incoming Doc) MergeStats {
 	if len(existing.Defaults) == 0 && len(incoming.Defaults) > 0 {
 		existing.Defaults = append(json.RawMessage(nil), incoming.Defaults...)
 	}
+	// Assets are matched only against what the company already holds. Two incoming
+	// rows that share an ID are both kept (a legacy duplicate is never collapsed on
+	// import), and a repeat import finds both IDs present and adds nothing.
 	assetIDs := map[string]bool{}
 	for _, a := range existing.FixedAssets {
 		assetIDs[strings.ToUpper(strings.TrimSpace(a.ID))] = true
@@ -674,7 +677,6 @@ func merge(existing *Doc, incoming Doc) MergeStats {
 		if key == "" || assetIDs[key] {
 			continue
 		}
-		assetIDs[key] = true
 		existing.FixedAssets = append(existing.FixedAssets, a)
 	}
 	taxIDs := map[string]bool{}
