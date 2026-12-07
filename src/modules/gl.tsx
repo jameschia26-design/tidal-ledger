@@ -398,6 +398,9 @@ const DATE_RANGES = ['This Period', 'This Month', 'This Year', 'All Dates'] as c
 type DateRange = (typeof DATE_RANGES)[number];
 const SEARCH_FIELDS = ['Reference No.', 'Date', 'Amount', 'Period'];
 const currentPeriod = () => PERIODS.find(p => p.status === 'Current') ?? PERIODS[PERIODS.length - 1];
+// The open fiscal year follows the current period's calendar year, not the last
+// row of the 24-month list, so a later period does not move this year's reports.
+const fiscalYearEnd = () => `${currentPeriod().start.slice(0, 4)}-12-31`;
 
 function rangeFor(r: DateRange): { from: string; to: string } {
   if (r === 'This Period') { const p = currentPeriod(); return { from: p.start, to: p.end }; }
@@ -1290,8 +1293,8 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
     criteria = `1) All Actions. Date range ${fmtDate(from)}–${fmtDate(to)}. ${ref ? `Transaction contains \u201c${ref}\u201d. ` : ''}Synthetic session journal; no maintenance-item changes are tracked in this preview.`;
   } else if (kind === 'income-statement') {
     // p-90: Current Month and Year to Date columns, amounts straight from the journal.
-    const last = PERIODS[PERIODS.length - 1];
-    const fyStart = `${last.end.slice(0, 4)}-01-01`;
+    const last = currentPeriod();
+    const fyStart = `${last.start.slice(0, 4)}-01-01`;
     // Opening balances from a supplied export count from the fiscal year start.
     const net = (id: string, start: string, end: string) => {
       let v = OPENING_BALANCES.get(id) ?? 0;
@@ -1315,7 +1318,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
       + (unclassified ? ` ${unclassified} unclassified account${unclassified === 1 ? '' : 's'} with a balance are not shown; classify them in Maintain Chart to include them.` : '');
   } else if (kind === 'balance-sheet') {
     // p-91: assets, liabilities and capital as of the fiscal year end, straight from the journal.
-    const bsEnd = PERIODS[PERIODS.length - 1].end;
+    const bsEnd = fiscalYearEnd();
     const balOf = (id: string) => {
       let v = OPENING_BALANCES.get(id) ?? 0;
       for (const e of entries) if (e.date <= bsEnd) for (const l of e.lines) if (l.account === id) v += l.debit - l.credit;
@@ -1419,7 +1422,7 @@ function DrillCell({ row, kind, onDrill }: { row: FlatRow; kind: string; onDrill
   // p-90 prints a percentage-of-revenue figure beside each amount; blank without revenue.
   const finPct = (v: number, base: number) => base === 0 ? '' : (v / base * 100).toFixed(2);
   // p-90 prints the fiscal year as "For the Twelve Months Ending December 31, 2026".
-  const fyEnd = PERIODS[PERIODS.length - 1].end;
+  const fyEnd = fiscalYearEnd();
   const monthEnd = new Date(`${fyEnd}T00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
   // Period line as the displayed report prints it (p-48): "For the Period From … to …" or "As of …".
   const asOfKinds = kind === 'chart' || kind === 'trial' || kind === 'aged-receivables' || kind === 'aged-payables';

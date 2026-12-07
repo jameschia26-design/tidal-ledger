@@ -152,7 +152,27 @@ export let PERIODS: Period[] = [
   { n: 10, start: '2026-10-01', end: '2026-10-31', status: 'Closed' },
   { n: 11, start: '2026-11-01', end: '2026-11-30', status: 'Open' },
   { n: 12, start: '2026-12-01', end: '2026-12-31', status: 'Current' },
+  { n: 13, start: '2027-01-01', end: '2027-01-31', status: 'Open' },
+  { n: 14, start: '2027-02-01', end: '2027-02-28', status: 'Open' },
+  { n: 15, start: '2027-03-01', end: '2027-03-31', status: 'Open' },
+  { n: 16, start: '2027-04-01', end: '2027-04-30', status: 'Open' },
+  { n: 17, start: '2027-05-01', end: '2027-05-31', status: 'Open' },
+  { n: 18, start: '2027-06-01', end: '2027-06-30', status: 'Open' },
+  { n: 19, start: '2027-07-01', end: '2027-07-31', status: 'Open' },
+  { n: 20, start: '2027-08-01', end: '2027-08-31', status: 'Open' },
+  { n: 21, start: '2027-09-01', end: '2027-09-30', status: 'Open' },
+  { n: 22, start: '2027-10-01', end: '2027-10-31', status: 'Open' },
+  { n: 23, start: '2027-11-01', end: '2027-11-30', status: 'Open' },
+  { n: 24, start: '2027-12-01', end: '2027-12-31', status: 'Open' },
 ];
+
+/** Move the current period on the shared list the shell, journal and reports read. */
+export function setCurrentPeriod(n: number): void {
+  for (const p of PERIODS) {
+    if (p.n === n) p.status = 'Current';
+    else if (p.status === 'Current') p.status = 'Open';
+  }
+}
 
 export type BankTxn = { date: string; ref: string; desc: string; payment: number; deposit: number; cleared: boolean; void?: boolean; account?: string };
 
@@ -973,6 +993,9 @@ export function download(name: string, text: string): void {
 export type PostKind = 'invoice' | 'receipt' | 'bill' | 'payment';
 
 export type PostOutcome = { entry: Omit<JEntry, 'id'> } | { reason: string };
+
+/** What the posting callback reports back to the screen that saved the document. */
+export type PostResult = { ok: true; message: string } | { ok: false; reason: string };
 
 const byType = (...types: string[]): Account | undefined =>
   ACCOUNTS.find(a => !a.inactive && types.some(t => a.type.toLowerCase() === t.toLowerCase()));

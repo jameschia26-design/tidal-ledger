@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import { ACCOUNTS, GOODS_RECEIPTS, JOBS, PURCHASE_ORDERS, VENDOR_BILLS, VENDOR_DETAILS, VENDOR_PAYMENTS, VENDORS, ITEMS, addDays, billBalance, billListCsv, docTotal, download, fmtDate, goodsReceiptListCsv, paymentListCsv, poListCsv } from '../demo';
-import type { DocLine, GoodsReceipt, PurchaseOrder, SalesPurchDocs, VendorBill, VendorPayment } from '../demo';
+import type { DocLine, GoodsReceipt, PostResult, PurchaseOrder, SalesPurchDocs, VendorBill, VendorPayment } from '../demo';
 import { VendorLedgerView } from './ar';
-import { LineDraft, LineEditor, blankDocLine, docLinesOf } from './sales';
+import { LineDraft, LineEditor, blankDocLine, docLinesOf, postText } from './sales';
 import { FindBox } from '../ui/common';
 import { useSessionState } from '../session';
 
-type PostFn = (kind: 'bill' | 'payment', doc: VendorBill | VendorPayment) => string;
+type PostFn = (kind: 'bill' | 'payment', doc: VendorBill | VendorPayment) => PostResult;
 
 export function PurchaseWorkspace({ initialTab, onPost }: { initialTab?: string; onPost?: PostFn } = {}) {
   const [tab, setTab] = useState(initialTab ?? 'Purchase Orders');
@@ -24,7 +24,7 @@ export function PurchaseWorkspace({ initialTab, onPost }: { initialTab?: string;
     const lines = po.lines.map(l => ({ ...l }));
     const doc = { id, vendor: po.vendor, invoiceNo: `PO-${po.id}`, date: '2026-12-05', amount: docTotal(lines), po: po.id, lines };
     setBills(ls => [...ls, doc]);
-    setPostMsg(onPost?.('bill', doc) ?? 'Nothing posted.');
+    setPostMsg(postText(onPost?.('bill', doc)));
     if (po.lines.every(l => receivedFor(po.id, l.item) >= l.qty)) setPos(ls => ls.map(x => (x.id === po.id ? { ...x, status: 'Received' } : x)));
     setTab('Vendor Bills');
   }
@@ -45,9 +45,9 @@ export function PurchaseWorkspace({ initialTab, onPost }: { initialTab?: string;
     {tab === 'Purchase Orders' && <PurchaseOrderList pos={pos} grs={grs} billed={bills.map(b => b.po ?? '')} onAdd={p => setPos(ls => [...ls, p])} onToBill={convertPo} />}
     {tab === 'Receive Inventory' && <ReceiveGoodsList grs={grs} pos={pos} onAdd={g => setGrs(ls => [...ls, g])} onToBill={convertPo} />}
     {postMsg && <p className="ok" role="status">{postMsg}</p>}
-    {tab === 'Vendor Bills' && <VendorBillList bills={bills} payments={payments} onAdd={b => { setBills(ls => [...ls, b]); setPostMsg(onPost?.('bill', b) ?? ''); }} />}
-    {tab === 'Pay Bills' && <PayBillList payments={payments} bills={bills} onAdd={p => { setPayments(ls => [...ls, p]); setPostMsg(onPost?.('payment', p) ?? ''); }} />}
-    {tab === 'Apply Payment' && <ApplyPaymentPane bills={bills} payments={payments} onAdd={p => { setPayments(ls => [...ls, p]); setPostMsg(onPost?.('payment', p) ?? ''); }} />}
+    {tab === 'Vendor Bills' && <VendorBillList bills={bills} payments={payments} onAdd={b => { setBills(ls => [...ls, b]); setPostMsg(postText(onPost?.('bill', b), '')); }} />}
+    {tab === 'Pay Bills' && <PayBillList payments={payments} bills={bills} onAdd={p => { setPayments(ls => [...ls, p]); setPostMsg(postText(onPost?.('payment', p), '')); }} />}
+    {tab === 'Apply Payment' && <ApplyPaymentPane bills={bills} payments={payments} onAdd={p => { setPayments(ls => [...ls, p]); setPostMsg(postText(onPost?.('payment', p), '')); }} />}
     {tab === 'Vendor Ledgers' && <VendorLedgerView docs={docs} />}
   </div>;
 }

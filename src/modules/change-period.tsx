@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PERIODS } from '../demo';
+import { PERIODS, setCurrentPeriod } from '../demo';
 
 /* Captured layout from p-58-change-accounting-period.png. The titlebar, button
    row, instructional paragraph and the three right-hand boxes follow the
@@ -56,10 +56,7 @@ export function ChangeAccountingPeriod({ onClose, onApply }: { onClose?: () => v
   const ok = () => {
     setApplied(pick);
     // The shell, journal and company screen all read the shared period list.
-    for (const p of PERIODS) {
-      if (p.n === pick) p.status = 'Current';
-      else if (p.status === 'Current') p.status = 'Open';
-    }
+    setCurrentPeriod(pick);
     onApply?.(pick);
     onClose?.();
   };
@@ -114,6 +111,7 @@ export function ChangeAccountingPeriod({ onClose, onApply }: { onClose?: () => v
           <div>
             <p style={S.label}>Current Accounting Period:</p>
             <input style={S.field} readOnly value={selected.label} aria-label="Current Accounting Period" />
+            {PERIODS.find(p => p.n === pick)?.status === 'Closed' && <p style={{ ...S.label, marginTop: 4, color: '#8a4b16' }} role="status">Period {pick} is Closed; OK makes it the current period for this session.</p>}
 
             <p style={{ ...S.label, marginTop: 26 }}>Open Fiscal Years:</p>
             <div style={S.box}>
