@@ -93,7 +93,6 @@ export function SelectForPurchaseOrders({ onClose }: { onClose?: () => void } = 
                 <Radio group="po-item-id" value="all" checked={itemId === 'all'} onChange={setItemId}>All</Radio>
                 <Radio group="po-item-id" value="select" checked={itemId === 'select'} onChange={setItemId}>Select:</Radio>
                 <input style={{ ...S.inp, width: 118 }} value={itemIdText} onChange={e => setItemIdText(e.target.value)} aria-label="Item ID" />
-                <button type="button" style={S.lookup} aria-label="Look up item" title="Lookup: the captured company has no item list to look up in this preview">⌕</button>
               </div>
               {/* Item Class sits beside the item rows in the capture, so it is taken out of flow to keep the two rows one line apart. */}
               <div style={{ gridColumn: 2, gridRow: 1, position: 'relative', height: 0 }}>
@@ -128,14 +127,12 @@ export function SelectForPurchaseOrders({ onClose }: { onClose?: () => void } = 
               <Radio group="po-vendor-id" value="all" checked={vendorId === 'all'} onChange={setVendorId}>All</Radio>
               <Radio group="po-vendor-id" value="select" checked={vendorId === 'select'} onChange={setVendorId}>Select:</Radio>
               <input style={{ ...S.inp, width: 118 }} value={vendorText} onChange={e => setVendorText(e.target.value)} aria-label="Vendor ID" />
-              <button type="button" style={S.lookup} aria-label="Look up vendor" title="Lookup: the captured company has no vendor list to look up in this preview">⌕</button>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <span style={{ fontSize: 11, width: 60, textAlign: 'right' }}>Buyer ID:</span>
               <Radio group="po-buyer-id" value="all" checked={buyerId === 'all'} onChange={setBuyerId}>All</Radio>
               <Radio group="po-buyer-id" value="select" checked={buyerId === 'select'} onChange={setBuyerId}>Select:</Radio>
               <input style={{ ...S.inp, width: 118 }} value={buyerText} onChange={e => setBuyerText(e.target.value)} aria-label="Buyer ID" />
-              <button type="button" style={S.lookup} aria-label="Look up buyer" title="Lookup: the captured company has no buyer list to look up in this preview">⌕</button>
             </div>
           </Group>
 

@@ -92,9 +92,7 @@ export function ActionItems() {
         <TBtn icon="✖" label="Close" onClick={() => setClosed(true)} title="Close: collapse this window on screen; nothing is stored" />
         <TBtn icon="🖨" label="Print" disabled title="Print: action items are not printable in this preview; no printer is connected" />
         <TBtn icon="🗑" label="Delete" disabled title="Delete: every row here is synthetic and read-only, so there is nothing to delete" />
-        <TBtn icon="↻" label="Recur" disabled title="Recur: recurring to do's and events are not modelled in this preview" />
         <TBtn icon="⚙" label="Options" disabled title="Options: action item and event log options are not modelled in this preview" />
-        <TBtn icon="✉" label="E-mail" disabled title="E-mail: no mail client or network access is used in this preview" />
         <TBtn icon="⚑" label="Event" disabled title="Event: new events are not stored in this preview" />
         <TBtn icon="🔔" label="Alert" disabled title="Alert: new alerts are not stored in this preview" />
         <TBtn icon="?" label="Help" disabled title="Help: captured help topics are not wired into this window" />

@@ -99,7 +99,7 @@ class SeedReconciliation(unittest.TestCase):
 
     def test_banner_states_where_balances_came_from(self):
         page = self.demo()
-        banner = page.locator('.alert').first.inner_text()
+        banner = page.locator('.notice').first.inner_text()
         self.assertIn('SYNTHETIC SEED CO.', banner)
         self.assertIn('list export', banner)
         self.assertNotIn('stay at zero', banner)

@@ -123,14 +123,11 @@ function PurchaseOrderList({ pos, grs, billed, onAdd, onToBill }: { pos: Purchas
         <TBtn icon="▦" label="List" onClick={() => setListOpen(o => !o)} caret title={listOpen ? 'Hide the saved order list below the window' : 'Show the saved order list below the window'} />
         <TBtn icon="▣" label="Save" onClick={save} title="Record this purchase order in the session" />
         <TBtn icon="🖨" label="Print" disabled title="Print: purchase order forms are printed from Reports & Forms in this preview" />
-        <TBtn icon="✉" label="E-mail" disabled title="E-mail: sending is not available in this preview" />
         <TBtn icon="🗑" label="Delete" disabled title="Delete: no saved purchase order can be selected in this preview; saved orders are read-only" />
         <TBtn icon="✓" label="Row" onClick={() => setLines(ls => [...ls, blankRcv()])} title="Add a line to the order grid" />
         <TBtn icon="⇄" label="AutoFill" disabled title="AutoFill: filling the grid from another order is not in scope in this preview" />
-        <TBtn icon="✎" label="Note" disabled title="Note: purchase order notes are not stored in this preview" />
         <TBtn icon="⚖" label="Journal" disabled title="Journal: nothing posts, so there is no journal entry to inspect" />
         <TBtn icon="⚑" label="Event" disabled title="Event: events are not recorded in this preview" />
-        <TBtn icon="▭" label="Layout" disabled caret title="Layout: layout templates are not editable in this preview" />
         <TBtn icon="🖨" label="Reports" disabled caret title="Reports: orders are not printable in this preview; use Reports & Forms" />
         <TBtn icon="?" label="Help" disabled title="Help: captured help topics are not wired into this window" />
       </div>
@@ -139,7 +136,6 @@ function PurchaseOrderList({ pos, grs, billed, onAdd, onToBill }: { pos: Purchas
           <label htmlFor="po-vendor">Vendor ID:</label>
           <div style={{ display: 'grid', gridTemplateColumns: '110px 20px', gap: 2 }}>
             <select id="po-vendor" style={S.inp} value={vendor} onChange={e => pickVendor(e.target.value)}>{VENDORS.map(v => <option key={v.id} value={v.id}>{v.id}</option>)}</select>
-            <button type="button" style={{ ...S.inp, width: 20, padding: 0 }} disabled title="Lookup: the vendor list above is the whole session list, so no separate lookup dialog is needed" aria-label="Vendor lookup">⌕</button>
           </div>
         </div>
         <span style={{ fontWeight: 700, fontSize: 13, padding: '0 10px', color: '#3b3a33' }}>Purchase Order</span>
@@ -213,7 +209,7 @@ function PurchaseOrderList({ pos, grs, billed, onAdd, onToBill }: { pos: Purchas
           <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Terms</span><select style={S.inp} value={terms} onChange={e => setTerms(e.target.value)} aria-label="Terms">{[...new Set([terms, ...TERMS])].map(t => <option key={t}>{t}</option>)}</select></label>
           <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Ship via</span><select style={S.inp} value={shipVia} onChange={e => setShipVia(e.target.value)} aria-label="Ship via">{SHIP_VIA.map(s => <option key={s}>{s}</option>)}</select></label>
           <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>A/P account</span>
-            <span style={{ display: 'grid', gridTemplateColumns: '1fr 20px', gap: 2 }}><input style={S.inp} value={ap} onChange={e => setAp(e.target.value)} placeholder="Account ID" aria-label="A/P account" /><button type="button" style={{ ...S.inp, width: 20, padding: 0 }} disabled title="A/P account lookup: type an account ID; the session chart is listed in Maintain Chart of Accounts" aria-label="A/P account lookup">⌕</button></span>
+            <span style={{ display: 'grid', gridTemplateColumns: '1fr 20px', gap: 2 }}><input style={S.inp} value={ap} onChange={e => setAp(e.target.value)} placeholder="Account ID" aria-label="A/P account" /></span>
           </label>
         </div>
 
@@ -389,13 +385,10 @@ function ReceiveGoodsList({ grs, pos, onAdd, onToBill }: { grs: GoodsReceipt[]; 
         <TBtn icon="▦" label="List" onClick={() => setListOpen(o => !o)} title={listOpen ? 'Hide the session receipt list below the window' : 'Show the session receipt list below the window'} />
         <TBtn icon="▣" label="Save" onClick={save} title="Record this receipt in the session" />
         <TBtn icon="🗑" label="Delete" disabled title="Delete: no saved purchase record can be selected in this preview; saved receipts are read-only" />
-        <TBtn icon="↻" label="Recur" disabled title="Recur: recurring purchases are not in scope in this preview" />
         <TBtn icon="⊞" label="Row" onClick={() => setLines(ls => [...ls, blankRcv()])} caret title="Add a line to the purchase grid" />
         <TBtn icon="#" label="Serial No" disabled title="Serial No: serial numbers are not recorded for received lines in this preview" />
-        <TBtn icon="✎" label="Note" disabled title="Note: purchase notes are not stored in this preview" />
         <TBtn icon="⚖" label="Journal" disabled title="Journal: nothing posts, so there is no journal entry to inspect" />
         <TBtn icon="⚑" label="Event" disabled title="Event: events are not recorded in this preview" />
-        <TBtn icon="▭" label="Layout" disabled title="Layout: layout templates are not editable in this preview" />
         <TBtn icon="🖨" label="Reports" disabled title="Reports: receipts are not printable in this preview; use Reports & Forms" />
         <TBtn icon="📎" label="Attach" disabled title="Attach: attachments are not stored in this preview" />
         <TBtn icon="?" label="Help" disabled title="Help: captured help topics are not wired into this window" />
@@ -412,7 +405,6 @@ function ReceiveGoodsList({ grs, pos, onAdd, onToBill }: { grs: GoodsReceipt[]; 
             <select id="rcv-vendor" style={S.inp} value={vendor} onChange={e => pickVendor(e.target.value)}>
               {VENDORS.map(v => <option key={v.id} value={v.id}>{v.id}</option>)}
             </select>
-            <button style={{ ...S.inp, width: 20, padding: 0 }} disabled title="Lookup: the vendor list above is the whole session list, so no separate lookup dialog is needed" aria-label="Vendor lookup">⌕</button>
             <button style={{ ...S.inp, width: 16, padding: 0 }} onClick={() => step(-1)} aria-label="Previous vendor" title="Previous vendor">‹</button>
             <button style={{ ...S.inp, width: 16, padding: 0 }} onClick={() => step(1)} aria-label="Next vendor" title="Next vendor">›</button>
           </div>
@@ -463,7 +455,7 @@ function ReceiveGoodsList({ grs, pos, onAdd, onToBill }: { grs: GoodsReceipt[]; 
           <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Terms</span><select style={S.inp} value={terms} onChange={e => setTerms(e.target.value)} aria-label="Terms">{[...new Set([terms, ...TERMS])].map(t => <option key={t}>{t}</option>)}</select></label>
           <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Ship via</span><select style={S.inp} value={shipVia} onChange={e => setShipVia(e.target.value)}>{SHIP_VIA.map(s => <option key={s}>{s}</option>)}</select></label>
           <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>A/P account</span>
-            <span style={{ display: 'grid', gridTemplateColumns: '1fr 20px', gap: 2 }}><input style={S.inp} value={ap} onChange={e => setAp(e.target.value)} placeholder="Account ID" aria-label="A/P account" /><button style={{ ...S.inp, width: 20, padding: 0 }} disabled title={ap ? `A/P account ${ap}; the chart lookup is not wired in this preview` : 'The session chart has no 2100 payables account, so A/P starts blank; type an account ID'} aria-label="A/P account lookup">⌕</button></span>
+            <span style={{ display: 'grid', gridTemplateColumns: '1fr 20px', gap: 2 }}><input style={S.inp} value={ap} onChange={e => setAp(e.target.value)} placeholder="Account ID" aria-label="A/P account" /></span>
           </label>
         </div>
 

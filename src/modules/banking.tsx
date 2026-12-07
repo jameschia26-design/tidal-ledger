@@ -167,7 +167,6 @@ export function BankRegister({ rows, onToggleClear, onToggleVoid, account = '100
           </span>
           <BankToolBtn icon="🗑" label="Delete" disabled title="Delete: deleting register rows is not wired in this preview; rows come from the session fixtures." />
           <BankToolBtn icon="⇄" label="Reconcile" disabled title="Reconcile: open the Account Reconciliation tab to clear this account's items." />
-          <BankToolBtn icon="🔁" label="Recur" disabled title="Recur: recurring transactions are not in this preview." />
           <BankToolBtn icon="🗓" label="Event" disabled title="Event: scheduled events are not in this preview." />
           <BankToolBtn icon="?" label="Help" disabled title="Help: no help file ships with this preview." />
         </div>
@@ -184,7 +183,6 @@ export function BankRegister({ rows, onToggleClear, onToggleVoid, account = '100
                 <select style={{ ...BR.inp, width: 150 }} value={acct} onChange={e => { setAcct(e.target.value); setNote(''); }} aria-label="Cash Account">
                   {ACCOUNTS.filter(a => a.type === 'Cash').map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
                 </select>
-                <button style={BR.btn20} disabled title="Account lookup: the cash account is chosen from the list in this preview." aria-label="Look up cash account">▾</button>
                 <span style={{ flex: 1 }} />
                 <span>Show transactions for:</span>
                 <select style={{ ...BR.inp, width: 116 }} value={showFor} onChange={e => { setShowFor(e.target.value); setNote(''); }} aria-label="Show transactions for">
@@ -376,7 +374,6 @@ export function DepositList({ deposits, onAdd }: { deposits: DepositSlip[]; onAd
               <div style={DP.row}>
                 <span>Account ID:</span>
                 <input style={{ ...DP.inp, width: 64 }} value={account} onChange={e => { setAccount(e.target.value); setNote(''); }} aria-label="Account ID" />
-                <button style={DP.btn20} disabled title="Account lookup: type the cash account ID; the shared chart has 1000." aria-label="Look up account">⌕</button>
               </div>
               <span style={{ flex: 1 }} />
               <div style={{ display: 'grid', gap: 3 }}>
@@ -644,7 +641,6 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
             <select style={{ ...RC.inp, width: 186 }} value={acct} onChange={e => { setAcct(e.target.value); setNote(''); }} aria-label="Account to Reconcile">
               {ACCOUNTS.filter(a => a.type === 'Cash').map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
             </select>
-            <button style={RC.btn20} disabled title="Account lookup: pick the cash account in the list in this preview." aria-label="Look up account">▾</button>
           </div>
           <span style={{ flex: 1 }} />
           <div style={RC.row}>
@@ -723,13 +719,13 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
           <div style={{ display: 'grid', gap: 4, justifyItems: 'start' }}>
             <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Interest Income:</span><input className="num" type="number" min="0" step="0.01" style={{ ...RC.inp, width: 78, textAlign: 'right' }} value={interest} onChange={e => setInterest(e.target.value)} placeholder="0.00" aria-label="Interest Income" /></div>
             <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Date:</span><input type="date" style={{ ...RC.inp, width: 108 }} value={interestDate} min="2026-12-01" max="2026-12-31" onChange={e => setInterestDate(e.target.value)} aria-label="Interest Date" /><button style={RC.btn20} disabled title="Calendar: use the date field in this preview." aria-label="Interest calendar">▦</button></div>
-            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Account:</span><select style={{ ...RC.inp, width: 120 }} value={interestAcct} onChange={e => setInterestAcct(e.target.value)} aria-label="Interest Account">{INTEREST_ACCOUNTS.map(a => <option key={a}>{a}</option>)}</select><button style={RC.btn20} disabled title="Account lookup: pick the account in the list in this preview." aria-label="Look up interest account">▾</button></div>
+            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Account:</span><select style={{ ...RC.inp, width: 120 }} value={interestAcct} onChange={e => setInterestAcct(e.target.value)} aria-label="Interest Account">{INTEREST_ACCOUNTS.map(a => <option key={a}>{a}</option>)}</select></div>
             <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Imported Interest:</span><input className="num" style={{ ...RC.inp, width: 78, textAlign: 'right', background: '#e9e4d2' }} value="0.00" readOnly aria-label="Imported Interest" /></div>
           </div>
           <div style={{ display: 'grid', gap: 4, justifyItems: 'start' }}>
             <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Service Charges:</span><input className="num" type="number" min="0" step="0.01" style={{ ...RC.inp, width: 78, textAlign: 'right' }} value={charge} onChange={e => setCharge(e.target.value)} placeholder="0.00" aria-label="Service Charges" /></div>
             <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Date:</span><input type="date" style={{ ...RC.inp, width: 108 }} value={chargeDate} min="2026-12-01" max="2026-12-31" onChange={e => setChargeDate(e.target.value)} aria-label="Service Charges Date" /><button style={RC.btn20} disabled title="Calendar: use the date field in this preview." aria-label="Service charges calendar">▦</button></div>
-            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Account:</span><select style={{ ...RC.inp, width: 120 }} value={chargeAcct} onChange={e => setChargeAcct(e.target.value)} aria-label="Service Charges Account">{CHARGE_ACCOUNTS.map(a => <option key={a}>{a}</option>)}</select><button style={RC.btn20} disabled title="Account lookup: pick the account in the list in this preview." aria-label="Look up service charge account">▾</button></div>
+            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Account:</span><select style={{ ...RC.inp, width: 120 }} value={chargeAcct} onChange={e => setChargeAcct(e.target.value)} aria-label="Service Charges Account">{CHARGE_ACCOUNTS.map(a => <option key={a}>{a}</option>)}</select></div>
             <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Imported Charges:</span><input className="num" style={{ ...RC.inp, width: 78, textAlign: 'right', background: '#e9e4d2' }} value="0.00" readOnly aria-label="Imported Charges" /></div>
           </div>
           <div style={{ display: 'grid', gap: 4 }}>

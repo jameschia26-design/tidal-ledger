@@ -130,9 +130,7 @@ function ListWindow({ kind, rows, sel, onOpen, onNew, onClose }: {
       <TBtn icon="⚙" label="Settings" disabled title="Preview: list view settings are not saved" />
       <TBtn icon="⟳" label="Refresh" onClick={() => { setFind(''); setApplied(''); setField(SEARCH_FIELDS[kind][0]); }}
         title="Clear the search and show all synthetic records in this session" />
-      <TBtn icon="✉" label="Send To" caret disabled title="Preview: no mail or export target is wired for this list" />
       <span style={{ flex: 1 }} />
-      <TBtn icon="✉" label="Outlook" disabled title="Preview: Outlook integration is not wired" />
     </>}>
       <div style={S.search}>
         <span>Search for:</span>
@@ -739,9 +737,7 @@ export function MaintainTabs({ kind, base, detail, onSave }: {
         <TBtn icon="⇄" label="Change ID" disabled title="Change ID is disabled until the record is saved to a database, as captured" />
         <TBtn icon="⚑" label="Event" disabled title="Preview: events are not supported" />
         <TBtn icon="☰" label="Log" disabled title="Preview: no activity log is kept" />
-        <TBtn icon="✉" label="Letters" disabled title="Preview: no letter forms are wired" />
         <TBtn icon="▤" label="Reports" caret disabled title="Preview: open Reports &amp; Forms from the menu for party reports" />
-        <TBtn icon="📎" label="Attachments" disabled title="Preview: attachments are not supported" />
       </>}
       foot={saved || 'Edits stay in this session only. Balances, terms, statement dates and custom-field values are synthetic; conversion, deletion and posting rules are not in scope.'}
     >
@@ -857,13 +853,11 @@ export function CustomerDefaultsDialog() {
       <div style={{ ...S.group, gridColumn: '1 / -1', marginTop: 6 }}>
         <span style={S.legend}>GL Link Accounts</span>
         <div style={{ ...CD_MUTED, textAlign: 'center', marginBottom: 8 }}>Sets Default Accounts for new Customer Records; the Sales Account can also be changed in each Customer Record.</div>
-        <div style={{ display: 'grid', gridTemplateColumns: '120px 200px auto', columnGap: 6, rowGap: 6, alignItems: 'center' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '120px 200px', columnGap: 6, rowGap: 6, alignItems: 'center' }}>
           <L>GL Sales Account</L>
           <Pick k="glSales" v={draft} set={set} options={CD_ACCOUNTS} />
-          <button className="btn sm" disabled style={{ padding: '2px 6px', width: 26 }} title="Lookup: choose from the field's own list; the synthetic chart holds five accounts">…</button>
           <L>Discount GL Account</L>
           <Pick k="glDiscount" v={draft} set={set} options={CD_ACCOUNTS} />
-          <button className="btn sm" disabled style={{ padding: '2px 6px', width: 26 }} title="Lookup: choose from the field's own list; the synthetic chart holds five accounts">…</button>
         </div>
         <div style={{ ...CD_MUTED, marginTop: 6 }}>The synthetic chart has no discount account, so Discount GL Account stays &lt;Undefined Account&gt;. GL Sales defaults to the chart's receivable account when one exists.</div>
       </div>

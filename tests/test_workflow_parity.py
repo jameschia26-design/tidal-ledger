@@ -218,8 +218,9 @@ class WorkflowParity(unittest.TestCase):
         for column in ('Edit', 'Date', 'Type', 'Reference', 'Payee/Paid By', 'GL Account', 'Memo',
                        'Payment', 'Receipt', 'Sales Tax', 'Balance'):
             self.assertIn(column, norm(text))
-        for action in ('Select', 'Memorize', 'Refresh', 'Delete', 'Reconcile', 'Recur', 'Event'):
+        for action in ('Select', 'Memorize', 'Refresh', 'Delete', 'Reconcile', 'Event'):
             self.assertIn(action, norm(text))
+        self.assertNotIn('Recur', norm(text), 'card 262 removed the Recur stub')
         page.close()
 
     def test_report_view_matches_p48(self):
@@ -231,8 +232,9 @@ class WorkflowParity(unittest.TestCase):
         page.wait_for_timeout(300)
         view = page.locator('.workarea').inner_text()
         for label in ('Close', 'Save', 'Print', 'Options', 'Columns', 'Fonts', 'Setup', 'Hide',
-                      'E-mail', 'Excel', 'PDF', 'Find', 'Help'):
+                      'Excel', 'PDF', 'Find', 'Help'):
             self.assertIn(label, norm(view))
+        self.assertNotIn('E-mail', norm(view), 'card 260 hid the E-mail stub')
         for label in ('SYNTHETIC DEMO CO.', 'Filter Criteria includes:'):
             self.assertIn(label, norm(view))
         self.assertIn('For the Period From', norm(view))
@@ -462,7 +464,7 @@ class WorkflowParity(unittest.TestCase):
         page.get_by_role('menuitem', name='Action Items…', exact=True).click()
         page.wait_for_timeout(250)
         items = page.locator('.workarea').inner_text()
-        for label in ('Action Items', 'Close', 'Print', 'Delete', 'Recur', 'Options', 'E-mail',
+        for label in ('Action Items', 'Close', 'Print', 'Delete', 'Options',
                       'Event', 'Alert', 'Help', 'Alerts', 'To Do', 'Events',
                       'Date Entered', 'Alert For', 'Alert Condition',
                       "All To Do's and Events", 'Filtered to display event types'):
@@ -498,7 +500,7 @@ class WorkflowParity(unittest.TestCase):
         page.wait_for_timeout(150)
         inhouse = page.locator('.workarea').inner_text()
         pos = 0
-        for label in ('Tax Update Service', 'Register Now', 'Do It Yourself'):
+        for label in ('Tax Update Service', 'Do It Yourself'):  # card 237 removed Register Now
             found = inhouse.find(label, pos)
             self.assertNotEqual(found, -1, f'{label} missing from the in-house options page')
             pos = found + len(label)
@@ -658,7 +660,7 @@ class WorkflowParity(unittest.TestCase):
         text = page.locator('.workarea').inner_text()
         self.assert_order(text, [
             'Income Stmt', 'File', 'Edit', 'Go To', 'Window', 'Help',
-            'Close', 'Save', 'Print', 'Options', 'Setup', 'Hide', 'E-mail', 'Excel', 'PDF',
+            'Close', 'Save', 'Print', 'Options', 'Setup', 'Hide', 'Excel', 'PDF',
             'Preview', 'Design', 'Find', 'Help',
             'Current Month', 'Year to Date',
             'Revenues', 'Total Revenues', 'Cost of Sales', 'Total Cost of Sales', 'Gross Profit',
@@ -679,7 +681,7 @@ class WorkflowParity(unittest.TestCase):
         page.wait_for_timeout(300)
         text = page.locator('.workarea').inner_text()
         self.assert_order(text, [
-            'Balance Sheet', 'Close', 'Save', 'Print', 'Options', 'Setup', 'Hide', 'E-mail', 'Excel', 'PDF',
+            'Balance Sheet', 'Close', 'Save', 'Print', 'Options', 'Setup', 'Hide', 'Excel', 'PDF',
             'Preview', 'Design', 'Find', 'Help',
             'ASSETS', 'Current Assets', 'Total Current Assets',
             'Property and Equipment', 'Total Property and Equipment',
@@ -699,7 +701,7 @@ class WorkflowParity(unittest.TestCase):
         for label in ('Maintain Company Information', 'Cancel', 'OK', 'Help', 'Company Name',
                       'Address', 'City', 'ST', 'Zip', 'Country', 'Telephone', 'Fax',
                       'State Employer ID', 'State Unemployment ID', 'Web Site', 'E-mail',
-                      'Fed Employer ID', 'Form of Business', 'Directory',
+                      'Fed Employer ID', 'Form of Business',
                       'Posting Method', 'Accounting Method', 'Direct Deposit',
                       'Peachtree Managed Payroll'):
             self.assertIn(label, norm(text))

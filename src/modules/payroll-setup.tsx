@@ -261,7 +261,6 @@ export function PayrollSetupWizard({ onClose }: { onClose?: () => void } = {}) {
                         <input type="checkbox" style={{ marginTop: 2 }} title="I have already ordered Fig Tree Select Payroll or Fig Tree Simple Payroll: nothing is ordered or stored in this preview" />
                         <span>I have already ordered Fig Tree Select Payroll or Fig Tree Simple Payroll</span>
                       </label>
-                      <TBtn label="Register Now" disabled title="Register Now: registration is handled by the external Fig Tree payroll service, so it is not available in this preview" />
                     </div>
                   </Choice>
                   <Choice name="inhouse-option" label="Do It Yourself" learn="Do It Yourself payroll"

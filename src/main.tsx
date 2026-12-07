@@ -775,7 +775,7 @@ function App() {
         <main className="workarea"><div className="content">
           {importMsg && <div className="alert" role="status" style={{ marginBottom: 10 }}>{importMsg}</div>}
           {seed && (
-            <div className="alert" role="status" style={{ marginBottom: 10 }}>
+            <div className="notice" role="status" style={{ marginBottom: 10 }}>
               Imported company: <strong>{seed.company}</strong> — {seed.balances === 'imported'
                 ? `chart headings, customers and vendors came from a local backup copy, and account balances came from a list export you supplied; ${seed.entries ? 'dated journal rows' : 'transactions'} ${seed.entries ? 'came from a journal export' : 'are not imported'}.`
                 : seed.entries

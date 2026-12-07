@@ -141,10 +141,7 @@ export function BudgetsWindow({ onClose }: { onClose?: () => void } = {}) {
         <TBtn icon="⇩" label="Import" onClick={() => unmodelled('Import')} title="Import: budgets are not loaded from a file in this preview" />
         <TBtn icon="⇄" label="AutoFill" disabled title="AutoFill: filling the grid from a prior year is not in scope in this preview" />
         <TBtn icon="▦" label="Excel" disabled title="Excel: export is not available in this preview" />
-        <TBtn icon="✎" label="Note" onClick={() => unmodelled('Note')} title="Note: budget notes are not stored in this preview" />
-        <TBtn icon="🖩" label="Calc" disabled title="Calc: the calculator is a system tool, not part of this preview" />
         <TBtn icon="🖨" label="Reports" disabled caret title="Reports: budget reports are not printable in this preview; use Reports & Forms" />
-        <TBtn icon="📎" label="Attachments" disabled caret title="Attachments: files are not attached in this preview" />
         <TBtn icon="?" label="Help" disabled title="Help: captured help topics are not wired into this window" />
       </div>
       {note && (

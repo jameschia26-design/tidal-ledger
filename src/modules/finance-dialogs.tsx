@@ -86,12 +86,10 @@ export function FinanceChargeDialog({ onClose }: { onClose?: () => void } = {}) 
             <div style={S.fieldRow}>
               <label htmlFor="fc-start" style={S.label}>Starting Customer:</label>
               <input id="fc-start" style={S.inp} value={starting} onChange={e => setStarting(e.target.value)} aria-label="Starting Customer" />
-              <button type="button" style={S.lookup} aria-label="Look up starting customer" title={LOOKUP_TITLE}>⌕</button>
             </div>
             <div style={S.fieldRow}>
               <label htmlFor="fc-end" style={S.label}>Ending Customer:</label>
               <input id="fc-end" style={S.inp} value={ending} onChange={e => setEnding(e.target.value)} aria-label="Ending Customer" />
-              <button type="button" style={S.lookup} aria-label="Look up ending customer" title={LOOKUP_TITLE}>⌕</button>
             </div>
             <div style={S.fieldRow}>
               <label htmlFor="fc-mask" style={S.label}>Type Mask</label>
@@ -139,7 +137,6 @@ export function VoidExistingChecks({ onClose }: { onClose?: () => void } = {}) {
           <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
             <label htmlFor="vc-account" style={{ fontSize: 11 }}>Account ID:</label>
             <input id="vc-account" style={{ ...S.inp, width: 150 }} value={account} onChange={e => setAccount(e.target.value)} aria-label="Account ID" />
-            <button type="button" style={S.lookup} aria-label="Look up account" title={LOOKUP_TITLE}>⌕</button>
           </div>
           <div style={{ display: 'flex', gap: 4, alignItems: 'center', marginLeft: 'auto' }}>
             <label htmlFor="vc-date" style={{ fontSize: 11 }}>Void Date:</label>

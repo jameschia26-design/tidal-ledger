@@ -188,6 +188,8 @@ h1{font-size:30px;line-height:1.15;margin:8px 0 6px;color:var(--ink)}
 .bad{color:var(--danger);font-weight:700}
 .alert{background:#fdeeeb;border:1px solid #e7b6ae;border-radius:10px;padding:11px 15px;margin:14px 0;color:#7d2a24}
 .alert ul{margin:0;padding-left:20px}
+/* Informational banners (import status, seed provenance) must not look like errors. */
+.notice{background:var(--surface-quiet);border:1px solid var(--line);border-radius:10px;padding:11px 15px;margin:14px 0;color:var(--ink-soft);font-size:12.5px;line-height:1.5}
 .placeholder{background:var(--surface);border:1px dashed var(--line-strong);border-radius:var(--radius);padding:34px;text-align:center;color:var(--muted)}
 .status-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin:16px 0}
 .status-card{background:linear-gradient(180deg,var(--surface),var(--surface-quiet));border:1px solid var(--line);border-radius:var(--radius);

@@ -214,7 +214,6 @@ export function CashFlowManager({ onClose }: { onClose?: () => void } = {}) {
         <TBtn icon="⇩" label="Excel" disabled title="Excel: file export is not available in this preview" />
         <TBtn icon="↻" label="Refresh" onClick={() => setTick(t => t + 1)} title="Refresh: redraw the tracked rows from this session's synthetic demo data" />
         <TBtn icon="▦" label="Reports" caret disabled title="Reports: cash flow reports are not printable in this preview; use Reports & Forms" />
-        <TBtn icon="📎" label="Attachments" caret disabled title="Attachments: files are not attached in this preview" />
         <TBtn icon="?" label="Help" disabled title="Help: captured help topics are not wired into this window" />
       </div>
       <div style={S.body}>

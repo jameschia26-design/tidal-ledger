@@ -320,12 +320,10 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
           <L>E-mail:</L>
           <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
             <input style={{ ...ES.inp, width: 200 }} value={email} onChange={e => setEmail(e.target.value)} aria-label="E-mail" title="E-mail is kept on this form only; the synthetic employee record has no e-mail field." />
-            <button type="button" style={ES.arrow} disabled title="E-mail is not wired in this preview">✉</button>
           </div>
           <L>E-mail 2:</L>
           <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
             <input style={{ ...ES.inp, width: 200 }} value={email2} onChange={e => setEmail2(e.target.value)} aria-label="E-mail 2" title="E-mail is kept on this form only; the synthetic employee record has no e-mail field." />
-            <button type="button" style={ES.arrow} disabled title="E-mail is not wired in this preview">✉</button>
           </div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '112px 1fr', columnGap: 6, rowGap: 6, alignItems: 'center' }}>
@@ -439,7 +437,6 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
         <TBtn icon="⇄" label="Change ID" disabled title="Change ID is disabled in this capture; employee IDs stay fixed once saved" />
         <TBtn icon="⚑" label="Event" disabled title="Preview: employee events are not supported" />
         <TBtn icon="☰" label="Log" disabled title="Preview: no activity log is kept" />
-        <TBtn icon="✉" label="Letters" disabled title="Preview: no letter forms are wired" />
         <div className="menu-wrap" style={{ marginLeft: 4 }}>
           <TBtn icon="▤" label="Reports" caret onClick={() => setReportsOpen(o => !o)} />
           {reportsOpen && (
@@ -448,7 +445,6 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
             </ul>
           )}
         </div>
-        <TBtn icon="📎" label="Attachments" disabled title="Preview: attachments are not supported" />
         <TBtn icon="?" label="Help" disabled title="Help: captured help topics are not wired into this window" />
       </>}
       foot={saved || 'Edits stay on this screen only; leaving the screen or reloading loses them. Withholding tables and filings are not in scope.'}
@@ -457,7 +453,6 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
         <L>*Employee ID:</L>
         <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
           <input style={{ ...ES.inp, width: 210, background: isNew ? '#fff' : '#e3dfd0' }} value={id} readOnly={!isNew} maxLength={20} onChange={e => setId(e.target.value)} aria-label="Employee ID" title={isNew ? undefined : 'Employee IDs stay fixed once saved; open another record from the list.'} />
-          <button type="button" style={ES.arrow} disabled title="Employee lookup is shown for placement; pick a record in the list above." aria-label="Look up employee">⌕</button>
         </div>
         <div style={{ display: 'flex', gap: 3 }}>
           <button type="button" style={ES.arrow} onClick={onPrev} disabled={!onPrev} title={onPrev ? 'Previous employee in the list' : 'Start of the list'} aria-label="Previous employee">◄</button>

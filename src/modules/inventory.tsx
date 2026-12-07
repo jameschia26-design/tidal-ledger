@@ -197,20 +197,17 @@ function AdjustmentPane({ adjustments, onAdd, items = ITEMS }: {
             <L>Date:</L>
             <div style={{ display: 'flex', gap: 3 }}>
               <input style={{ ...S.inp, width: 118 }} type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} aria-label="Date" />
-              <button type="button" style={S.arrow} disabled title="Calendar drop-down is placement only; use the date field's own picker">▦</button>
             </div>
 
             <L>Job:</L>
             <div style={{ display: 'flex', gap: 3 }}>
               <input style={{ ...S.ro, width: 150 }} readOnly value="" aria-label="Job" title={`Job: ${SESSION_ONLY}`} />
-              <button type="button" style={S.arrow} disabled title={`Job lookup: ${SESSION_ONLY}`}>⌕</button>
             </div>
             <span /><span />
 
             <L>GL Source acct:</L>
             <div style={{ display: 'flex', gap: 3 }}>
               <input style={{ ...S.ro, width: 150 }} readOnly value="" aria-label="GL source account" title={`GL source account: ${SESSION_ONLY}`} />
-              <button type="button" style={S.arrow} disabled title={`GL source account lookup: ${SESSION_ONLY}`}>⌕</button>
             </div>
             <span style={{ gridColumn: '3 / -1', ...S.hint }}>(Account from which adjustment is taken)</span>
 
@@ -308,7 +305,6 @@ function BuildPane({ builds, onAdd, items = ITEMS }: {
                 <select style={{ ...S.inp, width: 132 }} value={assembly} onChange={e => setAssembly(e.target.value)} aria-label="Item ID" title="Item lookup: only items with a bill of materials can be built in this preview">
                   {items.map(i => <option key={i.id} value={i.id} disabled={!keys.includes(i.id)}>{i.id}</option>)}
                 </select>
-                <button type="button" style={S.arrow} disabled title="The Item ID list above is the lookup here" aria-label="Look up assembly">⌕</button>
               </div>
 
               <L>Description:</L>
@@ -317,8 +313,7 @@ function BuildPane({ builds, onAdd, items = ITEMS }: {
               <L>Date:</L>
               <div style={{ display: 'flex', gap: 3 }}>
                 <input style={{ ...S.inp, width: 104 }} type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} aria-label="Date" />
-                <button type="button" style={S.arrow} disabled title="Calendar drop-down is placement only; use the date field's own picker">▦</button>
-              </div>
+                </div>
 
               <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                 <span style={S.label}>Action:</span>
@@ -361,7 +356,6 @@ function BuildPane({ builds, onAdd, items = ITEMS }: {
             <option value=""> </option>
             {EMPLOYEES.map(e => <option key={e.id} value={e.id}>{e.id} — {e.name}</option>)}
           </select>
-          <button type="button" style={S.arrow} disabled title="The Supervisor list above is the lookup here">⌕</button>
           <span style={{ marginLeft: 12 }}>Reason:</span>
           <input style={{ ...S.inp, flex: 1, minWidth: 160 }} value={reason} onChange={e => setReason(e.target.value)} aria-label="Reason" title={`Reason is kept on this form only; ${SESSION_ONLY}`} />
         </div>
@@ -444,7 +438,6 @@ function Qty({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Lookup() { return <span style={S.lk} aria-hidden="true" title="Lookup: shown for placement only in this preview">⌕</span>; }
 
 export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext, onNew }: {
   item: Item; isNew: boolean; existingIds: string[]; onSave: (p: Item, isNew: boolean, previousId?: string) => void;
@@ -515,7 +508,6 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
           <option value=""> </option>
           {ACCOUNTS.map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
         </select>
-        <Lookup />
       </div>
       <span style={S.hint}>{value ? '' : GL_HINT}</span>
     </>
@@ -564,7 +556,6 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
             <L>Item Tax Type:</L>
             <div style={{ display: 'flex', gap: 2, alignItems: 'center' }}>
               <select style={{ ...S.inp, width: 112 }} value={taxType} onChange={e => setTaxType(e.target.value)} aria-label="Item tax type">{['1', '2', '3'].map(t => <option key={t}>{t}</option>)}</select>
-              <Lookup />
             </div>
             <span />
           </div>
@@ -583,19 +574,17 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
               <input style={{ ...S.inp, width: '100%', textAlign: 'right' }} value={reorder} onChange={e => setReorder(e.target.value)} aria-label="Reorder quantity" />
             </div>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr 20px', columnGap: 6, rowGap: 4, alignItems: 'center', marginTop: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 6, rowGap: 4, alignItems: 'center', marginTop: 10 }}>
             <L>Preferred Vendor ID:</L>
             <select style={S.inp} value={vendor} onChange={e => setVendor(e.target.value)} aria-label="Preferred vendor">
               <option value=""> </option>
               {VENDORS.map(v => <option key={v.id} value={v.id}>{v.id} — {v.name}</option>)}
             </select>
-            <Lookup />
             <L>Buyer ID:</L>
             <select style={S.inp} value={buyer} onChange={e => setBuyer(e.target.value)} aria-label="Buyer">
               <option value=""> </option>
               {EMPLOYEES.map(e => <option key={e.id} value={e.id}>{e.id} — {e.name}</option>)}
             </select>
-            <Lookup />
           </div>
           <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', alignItems: 'center', marginTop: 10 }}>
             <span>Beginning Balances:</span>
@@ -636,7 +625,6 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
         <TBtn icon="⇄" label="Change ID" onClick={() => { setNewId(id); setIdErr(''); setChangingId(true); }} title="Give this item a new ID" />
         <TBtn icon="✚" label="New" onClick={onNew ?? (() => later('creating a new item from here'))} />
         <TBtn icon="⌕" label="Detail" onClick={() => later('the detail drill-down')} />
-        <TBtn icon="✎" label="Note" onClick={() => later('notes')} />
         <TBtn icon="▤" label="Reports" caret onClick={() => later('item reports')} />
         <TBtn icon="⇥" label="Attach" onClick={() => later('attachments')} />
         <TBtn icon="?" label="Help" onClick={() => later('context help')} />

@@ -112,7 +112,6 @@ export function OpenDialog({ onClose, onPick, onPickSaved, binding }: {
         <div className="row-end">
           <button className="btn primary" onClick={open} autoFocus disabled={busy || loading}>OK</button>
           <button className="btn" onClick={onClose}>Close</button>
-          <button className="btn" disabled title="Not in scope in this preview">Browse…</button>
         </div>
       </div>
     </div>

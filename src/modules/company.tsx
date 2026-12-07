@@ -201,7 +201,6 @@ function CompanyHome({ company, current, onTab, onOpen }: {
               ['Fed Employer ID:', '00-0000000 (synthetic)'],
               ['State Unemployment ID:', '000000-0 (synthetic)'],
               ['Form of Business:', 'Corporation'],
-              ['Directory:', 'C:\\Synthetic\\Company\\Demo'],
               ['Posting Method:', company.posting],
               ['Direct Deposit:', 'Inactive'],
               ['Fig Tree Payroll Service:', 'Inactive'],
@@ -303,7 +302,7 @@ const FORM_GRID: React.CSSProperties = { display: 'grid', gap: 6 };
 type CompanyInfoForm = {
   name: string; address: string; city: string; st: string; zip: string; country: string;
   phone: string; fax: string; stateId: string; stateUnempId: string;
-  website: string; email: string; fedId: string; form: string; directory: string;
+  website: string; email: string; fedId: string; form: string;
   posting: string; method: string; directDeposit: string; managedPayroll: string;
 };
 
@@ -317,7 +316,6 @@ function companyForm(c: DemoCompany): CompanyInfoForm {
     fax: s ? '' : '(555) 000-0001', stateId: s ? '' : '00-0000000', stateUnempId: s ? '' : '000000-0',
     website: s ? '' : 'https://example.invalid/synthetic', email: s ? '' : 'synthetic@example.invalid',
     fedId: s ? '' : '00-0000000', form: 'Corporation',
-    directory: s ? '' : 'C:\\Program Files\\Sage Software\\Fig Tree\\Company\\synth',
     posting: /real/i.test(c.posting) ? 'Real-time' : 'Batch',
     method: c.method === 'Cash' ? 'Cash' : 'Accrual',
     directDeposit: 'Inactive', managedPayroll: 'Inactive',
@@ -390,12 +388,10 @@ export function CompanyGeneral({ company, onSave, onClose }: {
         <CField label="Telephone"><input style={IN} value={form.phone} onChange={set('phone')} /></CField>
         <CField label="Web Site" nowrap>
           <input style={IN} value={form.website} onChange={set('website')} />
-          <button className="btn sm" disabled title="Opens the company web site in a browser; this preview launches nothing.">www</button>
         </CField>
         <CField label="Fax"><input style={IN} value={form.fax} onChange={set('fax')} /></CField>
         <CField label="E-mail">
           <input style={IN} value={form.email} onChange={set('email')} />
-          <button className="btn sm" disabled title="Opens your e-mail program; this preview sends nothing.">✉</button>
         </CField>
         <CField label="State Employer ID"><input style={IN} value={form.stateId} onChange={set('stateId')} /></CField>
         <CField label="Fed Employer ID"><input style={IN} value={form.fedId} onChange={set('fedId')} /></CField>
@@ -405,12 +401,6 @@ export function CompanyGeneral({ company, onSave, onClose }: {
             {BIZ_FORMS.map(f => <option key={f}>{f}</option>)}
           </select>
         </CField>
-        <div style={wide}>
-          <CField label="Directory">
-            <input style={IN} value={form.directory} onChange={set('directory')} />
-            <button className="btn sm" disabled title="Folder chooser is not modelled in this preview; edit the path directly.">…</button>
-          </CField>
-        </div>
       </div>
       <div style={{ ...FORM_GRID, gridTemplateColumns: '1fr 1fr', marginTop: 10 }}>
         <CField label="Posting Method">

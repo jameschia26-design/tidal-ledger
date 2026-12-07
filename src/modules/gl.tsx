@@ -292,7 +292,6 @@ export function ChartList({ entries, onClose }: { entries: JEntry[]; onClose?: (
           {sendOpen && (
             <ul className="menu">
               <li><button className="menu-item" onClick={() => { download('chart-of-accounts.csv', chartCsv(bals)); setSendOpen(false); }}>Export CSV</button></li>
-              <li><button className="menu-item" disabled title="Preview: no mail client is wired">E-mail</button></li>
             </ul>
           )}
         </div>
@@ -484,7 +483,6 @@ function JournalList({ entries, onNew, onOpen, onClose }: {
           {sendOpen && (
             <ul className="menu">
               <li><button className="menu-item" onClick={() => { download('general-journal.csv', journalCsv(entries)); setSendOpen(false); }}>Export CSV</button></li>
-              <li><button className="menu-item" disabled title="Preview: no mail client is wired">E-mail</button></li>
             </ul>
           )}
         </div>
@@ -649,7 +647,6 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
         <TBtn icon="▤" label="List" onClick={onBack} title="Return to the General Journal List" />
         <TBtn icon="💾" label="Save" onClick={save} title="Check the entry and append it to this session's list" />
         <TBtn icon="✖" label="Delete" disabled title="Preview: entries are session stubs; nothing is stored to delete" />
-        <TBtn icon="⟲" label="Recur" disabled title="Preview: recurring entries are not supported" />
         <div className="menu-wrap">
           <TBtn icon="⊞" label="Row" caret onClick={() => setRowMenu(v => !v)} title="Insert or remove a journal row" />
           {rowMenu && (
@@ -1501,7 +1498,6 @@ function DrillCell({ row, kind, onDrill }: { row: FlatRow; kind: string; onDrill
           {!finMode && <button className="btn sm" disabled title="Fonts come from the application stylesheet; the Fonts dialog is not in this preview">Fonts</button>}
           <button className="btn sm" disabled title="Report setup is not in this preview">Setup</button>
           <button className="btn sm" disabled title="Hide collapses the report toolbar in the reference; there is nothing to hide here">Hide</button>
-          <button className="btn sm" disabled title="No mail service is connected to this preview">E-mail</button>
           <button className="btn sm" disabled={finMode || !kind} onClick={exportCsv} title={finMode ? 'No CSV shape is defined for the captured income statement; nothing is written' : kind ? 'Writes a CSV file that Excel opens' : 'This report has no body to export'}>Excel</button>
           <button className="btn sm" disabled={finMode || !kind} onClick={() => window.print()} title={finMode ? 'PDF output is not wired for this window in this preview' : kind ? 'Opens the browser print dialog; choose Save as PDF to write a file' : 'Nothing to write to PDF for this report'}>PDF</button>
           {finMode && <button className="btn sm" disabled title="Report preview rendering is not in this preview">Preview</button>}

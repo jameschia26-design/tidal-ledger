@@ -209,9 +209,7 @@ function TicketPane({ onClose }: { onClose?: () => void } = {}) {
         <TBtn icon="🗓" label="Timesheet" disabled title="Preview: the weekly timesheet (daily entries grouped per employee) is not modelled; tickets are entered and listed on this tab" />
         <TBtn icon="💾" label="Save" onClick={add} title="Save this ticket into the session list; hours must be over 0 and up to 24, and a description is required" />
         <TBtn icon="✕" label="Delete" disabled title="Preview: tickets cannot be deleted; the session list is append-only" />
-        <TBtn icon="🗒" label="Note" disabled title="Preview: ticket notes are not stored; use Invoice description" />
         <ReportsMenu items={[{ label: 'Time ticket register (CSV)', csv: () => download('time-tickets.csv', timeTicketCsv(tickets)) }]} />
-        <TBtn icon="📎" label="Attachments" disabled title="Preview: attachments are not supported" />
         <TBtn icon="?" label="Help" disabled title="Preview: no help file ships with this demo" />
         <span className="spacer" />
         <button type="button" className="btn sm" disabled title="Preview: tickets are append-only here; the list below shows every ticket">‹</button>
@@ -397,7 +395,6 @@ export function JobMaintain({ job, onSave, jobIds, onPick }: {
           { label: 'Phases (CSV)', csv: () => download(`job-${job.id}-phases.csv`, phaseCsv(phases)) },
           { label: 'Job list (CSV)', csv: () => download('job-list.csv', jobCsv(JOBS)) },
         ]} />
-        <TBtn icon="📎" label="Attachments" disabled title="Preview: attachments are not supported" />
         <TBtn icon="?" label="Help" disabled title="Preview: no help file ships with this demo" />
       </>}>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 24, rowGap: 8, padding: '10px 12px' }}>
@@ -409,7 +406,6 @@ export function JobMaintain({ job, onSave, jobIds, onPick }: {
               title={onPick ? 'Lookup: choose another job from this session list' : 'Preview: this window shows the job selected in the list above'}>
               {comboIds.map(id => <option key={id} value={id}>{id}</option>)}
             </select>
-            <button type="button" className="btn sm" disabled title="Preview: the combo is the lookup; free-text job search is not wired">▾</button>
             <button type="button" className="btn sm" onClick={() => step(-1)} disabled={!onPick || ids.length < 2}
               title={onPick ? 'Previous job in this session' : 'Preview: pick another job in the list above'}>‹</button>
             <button type="button" className="btn sm" onClick={() => step(1)} disabled={!onPick || ids.length < 2}
