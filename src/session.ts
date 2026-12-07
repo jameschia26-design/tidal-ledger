@@ -22,5 +22,8 @@ export function sessionValue<T>(key: string, fallback: T): T {
   return store.has(key) ? store.get(key) as T : fallback;
 }
 
+/** Seed a screen's state after a company opens, for records the document carries. */
+export function setSessionValue<T>(key: string, value: T): void { store.set(key, value); }
+
 /** Called whenever the open company changes, so records never cross companies. */
 export function clearSessionState(): void { store.clear(); }

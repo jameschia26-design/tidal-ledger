@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
-import { ACCOUNTS, GOODS_RECEIPTS, JOBS, PURCHASE_ORDERS, VENDOR_BILLS, VENDOR_DETAILS, VENDOR_PAYMENTS, VENDORS, ITEMS, addDays, billBalance, billListCsv, docTotal, documentEntryFor, download, fmtDate, goodsReceiptListCsv, paymentListCsv, poListCsv } from '../demo';
-import type { DocLine, GoodsReceipt, JEntry, PostResult, PurchaseOrder, SalesPurchDocs, VendorBill, VendorPayment } from '../demo';
+import { ACCOUNTS, CREDIT_MEMOS, GOODS_RECEIPTS, JOBS, PURCHASE_ORDERS, VENDOR_BILLS, VENDOR_DETAILS, VENDOR_PAYMENTS, VENDOR_CREDIT_MEMOS, VENDORS, ITEMS, addDays, billBalance, billListCsv, creditApplyAmount, creditMemoApplied, docTotal, documentEntryFor, download, fmtDate, goodsReceiptListCsv, paymentListCsv, poListCsv, vendorCreditMemoListCsv, vendorCreditMemoTotal } from '../demo';
+import type { DocLine, GoodsReceipt, JEntry, PostResult, PurchaseOrder, SalesPurchDocs, VendorBill, VendorCreditMemo, VendorPayment } from '../demo';
 import { VendorLedgerView } from './ar';
 import { LineDraft, LineEditor, blankDocLine, docLinesOf, postText } from './sales';
 import { FindBox } from '../ui/common';
 import { useSessionState } from '../session';
 
-type PostFn = (kind: 'bill' | 'payment', doc: VendorBill | VendorPayment) => PostResult;
+type PostFn = (kind: 'bill' | 'payment' | 'vendorCredit', doc: VendorBill | VendorPayment | VendorCreditMemo) => PostResult;
 
 export function PurchaseWorkspace({ initialTab, onPost, entries, onOpenEntry, onReports }: {
   initialTab?: string; onPost?: PostFn; entries?: JEntry[]; onOpenEntry?: (ref: string) => void; onReports?: () => void;
@@ -17,8 +17,9 @@ export function PurchaseWorkspace({ initialTab, onPost, entries, onOpenEntry, on
   const [grs, setGrs] = useSessionState<GoodsReceipt[]>('purchase.receipts', GOODS_RECEIPTS);
   const [bills, setBills] = useSessionState<VendorBill[]>('purchase.bills', VENDOR_BILLS);
   const [payments, setPayments] = useSessionState<VendorPayment[]>('purchase.payments', VENDOR_PAYMENTS);
+  const [vendorCredits, setVendorCredits] = useSessionState<VendorCreditMemo[]>('purchase.vendorCredits', VENDOR_CREDIT_MEMOS);
   const [postMsg, setPostMsg] = useState('');
-  const docs: SalesPurchDocs = { quotes: [], orders: [], invoices: [], receipts: [], pos, grs, bills, payments };
+  const docs: SalesPurchDocs = { quotes: [], orders: [], invoices: [], receipts: [], pos, grs, bills, payments, credits: CREDIT_MEMOS, vendorCredits };
   function receivedFor(poId: string, item: string) { return grs.filter(g => g.po === poId).flatMap(g => g.lines).filter(l => l.item === item).reduce((n, l) => n + l.qty, 0); }
   function convertPo(po: PurchaseOrder) {
     if (bills.some(b => b.po === po.id)) { setTab('Vendor Bills'); return; }
@@ -30,13 +31,32 @@ export function PurchaseWorkspace({ initialTab, onPost, entries, onOpenEntry, on
     if (po.lines.every(l => receivedFor(po.id, l.item) >= l.qty)) setPos(ls => ls.map(x => (x.id === po.id ? { ...x, status: 'Received' } : x)));
     setTab('Vendor Bills');
   }
+  // A vendor credit reduces the bill it names; anything left stays unapplied.
+  function addVendorCredit(m: VendorCreditMemo, appliedTo?: string, applied = 0) {
+    setVendorCredits(ls => [...ls, m]);
+    if (appliedTo && applied > 0) {
+      setBills(ls => ls.map(b => (b.id === appliedTo ? { ...b, credits: [...(b.credits ?? []), { id: m.id, amount: applied }] } : b)));
+    }
+    setPostMsg(postText(onPost?.('vendorCredit', m), ''));
+  }
+  function applyVendorCredit(id: string, billId: string) {
+    const memo = vendorCredits.find(x => x.id === id);
+    const bill = bills.find(b => b.id === billId);
+    if (!memo || !bill) return;
+    const applied = creditApplyAmount(vendorCreditMemoTotal(memo), billBalance(bill, payments));
+    if (applied <= 0) { setPostMsg(`Nothing is open on ${billId}, so vendor credit ${id} stays unapplied.`); return; }
+    setVendorCredits(ls => ls.map(x => (x.id === id ? { ...x, appliedTo: billId } : x)));
+    setBills(ls => ls.map(b => (b.id === billId ? { ...b, credits: [...(b.credits ?? []), { id, amount: applied }] } : b)));
+    const left = vendorCreditMemoTotal(memo) - applied;
+    setPostMsg(`Applied ${applied.toFixed(2)} of vendor credit ${id} to ${billId}.${left > 0.004 ? ` ${left.toFixed(2)} stays unapplied.` : ''}`);
+  }
   return <div>
     <div className="page-heading"><div className="eyebrow">TASKS</div><h1>Vendors &amp; Purchases</h1><p>Preview with synthetic data. Changes stay in this session and are lost on reload. Bills and payments post to the general journal.</p></div>
     <div className="taskmap" aria-label="Vendors and purchases tasks">
       {[
         [['Purchase Orders', 'Enter a purchase order']],
         [['Receive Inventory', 'Receive inventory on a purchase order']],
-        [['Vendor Bills', 'Enter bills and purchases']],
+        [['Vendor Bills', 'Enter bills and purchases'], ['Credit Memos', 'Enter vendor credit memos']],
         [['Pay Bills', 'Select invoices for payment'], ['Apply Payment', 'Apply payment to invoices']],
         [['Vendor Ledgers', 'Review vendor activity']],
       ].map((row, i) => <div className="taskrow" key={i}>
@@ -50,6 +70,7 @@ export function PurchaseWorkspace({ initialTab, onPost, entries, onOpenEntry, on
     {tab === 'Vendor Bills' && <VendorBillList bills={bills} payments={payments} onAdd={b => { setBills(ls => [...ls, b]); setPostMsg(postText(onPost?.('bill', b), '')); }} />}
     {tab === 'Pay Bills' && <PayBillList payments={payments} bills={bills} onAdd={p => { setPayments(ls => [...ls, p]); setPostMsg(postText(onPost?.('payment', p), '')); }} />}
     {tab === 'Apply Payment' && <ApplyPaymentPane bills={bills} payments={payments} onAdd={p => { setPayments(ls => [...ls, p]); setPostMsg(postText(onPost?.('payment', p), '')); }} />}
+    {tab === 'Credit Memos' && <VendorCreditPane credits={vendorCredits} bills={bills} payments={payments} entries={entries ?? []} onOpenEntry={onOpenEntry} onAdd={addVendorCredit} onApply={applyVendorCredit} />}
     {tab === 'Vendor Ledgers' && <VendorLedgerView docs={docs} />}
   </div>;
 }
@@ -583,4 +604,195 @@ function ApplyPaymentPane({ bills, payments, onAdd }: { bills: VendorBill[]; pay
       <div className="row-end wrap"><span aria-live="polite"><strong>Total {total.toFixed(2)}</strong> (session preview)</span><span className="spacer" /><button className="btn sm" onClick={applyAll}>Apply to all open bills</button><button className="btn primary" onClick={save} disabled={!open.length}>Record applied payment</button></div>
     </div>
   </div>;
+}
+
+/* Vendor Credit Memo: the captured form. Vendor, remit-to, date, credit number,
+   terms, return authorization and A/P account, then return lines with their GL
+   account, the amount applied to an invoice and the net credit due. */
+type VCreditDraft = { item: string; qty: string; desc: string; gl: string; price: string; job: string };
+const blankVCredit = (): VCreditDraft => ({ item: '', qty: '1', desc: '', gl: '', price: '', job: '' });
+
+function parseVCreditLines(drafts: VCreditDraft[]): { lines: DocLine[]; errs: string[] } {
+  const lines: DocLine[] = [];
+  const errs: string[] = [];
+  drafts.forEach((l, i) => {
+    const q = Number(l.qty), p = Number(l.price);
+    if (!(q > 0) || !(p >= 0)) errs.push(`Line ${i + 1}: quantity must exceed zero; unit price zero or more.`);
+    else lines.push({ item: l.item, qty: q, price: p });
+  });
+  if (!lines.length) errs.push('Add at least one line.');
+  return { lines, errs };
+}
+
+function VendorCreditPane({ credits, bills, payments, entries, onOpenEntry, onAdd, onApply }: {
+  credits: VendorCreditMemo[]; bills: VendorBill[]; payments: VendorPayment[]; entries: JEntry[];
+  onOpenEntry?: (ref: string) => void;
+  onAdd: (m: VendorCreditMemo, appliedTo?: string, applied?: number) => void;
+  onApply: (memoId: string, billId: string) => void;
+}) {
+  const [find, setFind] = useState('');
+  const [vendor, setVendor] = useState(VENDORS[0]?.id ?? '');
+  const [date, setDate] = useState('2026-12-05');
+  const [terms, setTerms] = useState(VENDOR_DETAILS[0]?.terms ?? 'Net 30');
+  const [returnAuth, setReturnAuth] = useState('');
+  const [reason, setReason] = useState('');
+  const [ap, setAp] = useState(ACCOUNTS.find(a => a.type === 'Accounts Payable')?.id ?? '');
+  const [mode, setMode] = useState<'invoice' | 'purchases'>('invoice');
+  const [billId, setBillId] = useState('');
+  const [lines, setLines] = useState<VCreditDraft[]>([blankVCredit()]);
+  const [errs, setErrs] = useState<string[]>([]);
+  const [apply, setApply] = useState<Record<string, string>>({});
+
+  const vd = VENDOR_DETAILS.find(v => v.id === vendor);
+  const vName = VENDORS.find(v => v.id === vendor)?.name ?? '';
+  const total = lines.reduce((a, l) => a + (Number(l.qty) || 0) * (Number(l.price) || 0), 0);
+  const openBills = bills.filter(b => b.vendor === vendor && billBalance(b, payments) > 0.004);
+  const target = openBills.find(b => b.id === billId);
+  const applied = mode === 'invoice' && target ? creditApplyAmount(total, billBalance(target, payments)) : 0;
+  const netDue = total - applied;
+  const newest = credits[credits.length - 1];
+  const posted = newest ? documentEntryFor(entries, newest.id) : undefined;
+  const shown = credits.filter(m => !find || `${m.id} ${m.vendor} ${m.reason ?? ''} ${m.appliedTo ?? ''}`.toLowerCase().includes(find.toLowerCase()));
+
+  function pickVendor(id: string) {
+    setVendor(id); setTerms(VENDOR_DETAILS.find(v => v.id === id)?.terms ?? 'Net 30'); setBillId('');
+  }
+  function setLine(i: number, patch: Partial<VCreditDraft>) {
+    setLines(ls => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  }
+  function save() {
+    const parsed = parseVCreditLines(lines);
+    const e = [...parsed.errs];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.');
+    if (total - 0.004 <= 0) e.push('Credit total must be more than zero.');
+    setErrs(e);
+    if (e.length) return;
+    const id = `VCM${String(credits.length + 1).padStart(3, '0')}`;
+    const memo: VendorCreditMemo = {
+      id, vendor, date, creditNo: id, reason: reason.trim() || undefined,
+      lines: parsed.lines, appliedTo: applied > 0 && target ? target.id : undefined,
+    };
+    onAdd(memo, memo.appliedTo, applied);
+    setLines([blankVCredit()]); setReason(''); setReturnAuth(''); setErrs([]);
+  }
+  function applyNow(memo: VendorCreditMemo) {
+    const id = apply[memo.id];
+    if (!id) { setErrs([`Choose a bill for vendor credit ${memo.id}.`]); return; }
+    onApply(memo.id, id);
+    setApply(a => ({ ...a, [memo.id]: '' })); setErrs([]);
+  }
+
+  return (
+    <div>
+      <div className="rtoolbar">
+        <FindBox find={find} onFind={setFind} />
+        <span className="spacer" />
+        <button className="btn" onClick={() => download('vendor-credit-memos.csv', vendorCreditMemoListCsv(shown, bills))}>Export CSV</button>
+      </div>
+      {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
+      <div className="entry-card">
+        <h2 className="h2">Vendor Credit Memo</h2>
+        <div className="form">
+          <label className="fld"><span>Vendor ID</span>
+            <select value={vendor} onChange={e => pickVendor(e.target.value)}>
+              {VENDORS.map(v => <option key={v.id} value={v.id}>{v.id} — {v.name}</option>)}
+            </select>
+          </label>
+          <label className="fld"><span>Remit to</span><input value={`${vName}${vd?.address ? `, ${vd.address}` : ''}`} readOnly title="Remit to comes from the vendor record; read-only here" /></label>
+          <label className="fld"><span>Date</span><input type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} /></label>
+          <label className="fld"><span>Credit No.</span><input value={`VCM${String(credits.length + 1).padStart(3, '0')}`} readOnly /></label>
+          <label className="fld"><span>Terms</span>
+            <select value={terms} onChange={e => setTerms(e.target.value)}>{['Net 30', 'Net 15', '2% 10 Net 30', 'Due on receipt'].map(t => <option key={t}>{t}</option>)}</select>
+          </label>
+          <label className="fld"><span>Return authorization</span><input value={returnAuth} onChange={e => setReturnAuth(e.target.value)} /></label>
+          <label className="fld"><span>A/P account</span><input value={ap} onChange={e => setAp(e.target.value)} placeholder="Account ID" title="Shown for parity; the post uses the chart's accounts payable account" /></label>
+          <label className="fld"><span>Reason</span><input value={reason} placeholder="Reason for the credit (optional)" onChange={e => setReason(e.target.value)} /></label>
+        </div>
+        <table className="grid">
+          <thead><tr><th scope="col" className="num">Quantity</th><th scope="col">Item</th><th scope="col">Description</th><th scope="col">GL Account</th><th scope="col" className="num">Unit Price</th><th scope="col" className="num">Amount</th><th scope="col">Job</th><th scope="col"><span className="vh">Remove</span></th></tr></thead>
+          <tbody>
+            {lines.map((l, i) => (
+              <tr key={i}>
+                <td><input className="num" type="number" min="0" step="1" value={l.qty} onChange={e => setLine(i, { qty: e.target.value })} aria-label={`Vendor credit line ${i + 1} quantity`} /></td>
+                <td><select value={l.item} onChange={e => { const it = ITEMS.find(x => x.id === e.target.value); setLine(i, { item: e.target.value, desc: it?.desc ?? l.desc, price: it ? String(it.cost || it.price) : l.price }); }} aria-label={`Vendor credit line ${i + 1} item`}>
+                  <option value=""></option>
+                  {ITEMS.filter(x => !x.inactive).map(x => <option key={x.id} value={x.id}>{x.id}</option>)}
+                </select></td>
+                <td><input value={l.desc} onChange={e => setLine(i, { desc: e.target.value })} aria-label={`Vendor credit line ${i + 1} description`} /></td>
+                <td><select value={l.gl} onChange={e => setLine(i, { gl: e.target.value })} aria-label={`Vendor credit line ${i + 1} GL account`}><option value=""></option>{ACCOUNTS.map(a => <option key={a.id} value={a.id}>{a.id}</option>)}</select></td>
+                <td><input className="num" type="number" min="0" step="0.01" value={l.price} onChange={e => setLine(i, { price: e.target.value })} aria-label={`Vendor credit line ${i + 1} unit price`} /></td>
+                <td className="num">{((Number(l.qty) || 0) * (Number(l.price) || 0)).toFixed(2)}</td>
+                <td><select value={l.job} onChange={e => setLine(i, { job: e.target.value })} aria-label={`Vendor credit line ${i + 1} job`}><option value=""></option>{JOBS.map(j => <option key={j.id} value={j.id}>{j.id}</option>)}</select></td>
+                <td><button className="btn sm" onClick={() => setLines(ls => (ls.length > 1 ? ls.filter((_, j) => j !== i) : [blankVCredit()]))} aria-label={`Remove vendor credit line ${i + 1}`}>✕</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="row-end wrap">
+          <button className="btn sm" onClick={() => setLines(ls => [...ls, blankVCredit()])}>Add line</button>
+          <span className="spacer" />
+          <span aria-live="polite"><strong>Total {total.toFixed(2)}</strong></span>
+        </div>
+        <div className="strip" style={{ display: 'grid', gap: 6, padding: 8 }}>
+          <div role="radiogroup" aria-label="Apply vendor credit to" style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span>Apply to Invoice: {applied.toFixed(2)}</span>
+            <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+              <input type="radio" name="vendor-credit-apply" checked={mode === 'invoice'} onChange={() => setMode('invoice')} /> Apply to Invoice
+            </label>
+            <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+              <input type="radio" name="vendor-credit-apply" checked={mode === 'purchases'} onChange={() => { setMode('purchases'); setBillId(''); }} /> Apply to Purchases
+            </label>
+            {mode === 'invoice' && (
+              <label className="fld"><span>Bill</span>
+                <select value={billId} onChange={e => setBillId(e.target.value)} aria-label="Bill to apply the vendor credit to">
+                  <option value="">— none —</option>
+                  {openBills.map(b => <option key={b.id} value={b.id}>{b.id} — open {billBalance(b, payments).toFixed(2)}</option>)}
+                </select>
+              </label>
+            )}
+          </div>
+          <div className="row-end wrap">
+            <span>Other applied payments <strong>0.00</strong></span>
+            <span className="spacer" />
+            <span>Credit applied to invoice <strong>{applied.toFixed(2)}</strong></span>
+            <span style={{ marginLeft: 18 }}>Credit total <strong>{total.toFixed(2)}</strong></span>
+            <span style={{ marginLeft: 18 }}>Net credit due <strong>{netDue.toFixed(2)}</strong></span>
+          </div>
+        </div>
+        <div className="row-end">
+          <button className="btn" disabled={!posted} onClick={() => newest && onOpenEntry?.(newest.id)} title={posted ? `Journal: show the posted entry for vendor credit ${newest?.id}` : 'This document has no journal entry'}>Journal</button>
+          <button className="btn primary" onClick={save}>Save vendor credit</button>
+        </div>
+        <p className="muted">Save debits A/P and credits the chart's expense account. Apply to Invoice caps at the bill's open balance; excess stays unapplied. The A/P and line GL account fields are display fields: the post resolves accounts from the chart.</p>
+      </div>
+      <table className="grid">
+        <thead><tr><th scope="col">Credit No.</th><th scope="col">Vendor</th><th scope="col">Date</th><th scope="col" className="num">Total</th><th scope="col" className="num">Applied</th><th scope="col" className="num">Unapplied</th><th scope="col">Applied to</th><th scope="col">Apply</th></tr></thead>
+        <tbody>
+          {shown.map(m => {
+            const to = bills.find(b => b.id === m.appliedTo);
+            const done = creditMemoApplied(m, to);
+            return (
+              <tr key={m.id}>
+                <td>{m.id}</td><td>{m.vendor}</td><td>{fmtDate(m.date)}</td>
+                <td className="num">{vendorCreditMemoTotal(m).toFixed(2)}</td>
+                <td className="num">{done.toFixed(2)}</td>
+                <td className="num">{(vendorCreditMemoTotal(m) - done).toFixed(2)}</td>
+                <td>{m.appliedTo || '—'}</td>
+                <td>{m.appliedTo ? <span className="muted">Applied</span> : (
+                  <span className="row-end">
+                    <select value={apply[m.id] ?? ''} onChange={e => setApply(a => ({ ...a, [m.id]: e.target.value }))} aria-label={`Bill for vendor credit ${m.id}`}>
+                      <option value="">— bill —</option>
+                      {bills.filter(b => b.vendor === m.vendor && billBalance(b, payments) > 0.004).map(b => <option key={b.id} value={b.id}>{b.id}</option>)}
+                    </select>
+                    <button className="btn sm" onClick={() => applyNow(m)}>Apply</button>
+                  </span>
+                )}</td>
+              </tr>
+            );
+          })}
+          {shown.length === 0 && <tr><td colSpan={8}>No vendor credit memos match. Save one above or clear the Find box.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
 }

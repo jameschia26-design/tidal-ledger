@@ -126,6 +126,8 @@ class WorkflowParity(unittest.TestCase):
             ('Tasks', 'Enter Bills…', 'Vendor Bills'),
             ('Tasks', 'Inventory Adjustments…', 'Adjustments'),
             ('Tasks', 'Select for Payroll Entry…', 'Add earning'),
+            ('Tasks', 'Credit Memos…', 'Net credit due'),
+            ('Tasks', 'Vendor Credit Memos…', 'Other applied payments'),
             ('Lists', 'Chart of Accounts', 'Account List'),
         ]
         for menu, entry, target in cases:

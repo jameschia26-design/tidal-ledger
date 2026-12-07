@@ -115,18 +115,51 @@ type CompanyInfo struct {
 	FormOfBusiness string `json:"formOfBusiness,omitempty"`
 }
 
+type DocLine struct {
+	Item  string  `json:"item"`
+	Qty   float64 `json:"qty"`
+	Price float64 `json:"price"`
+}
+
+// CreditMemo is a customer return credited against receivables. Lines ride in
+// the document like every other saved record; application stays on the invoice.
+type CreditMemo struct {
+	ID        string    `json:"id"`
+	Customer  string    `json:"customer"`
+	Date      string    `json:"date"`
+	CreditNo  string    `json:"creditNo"`
+	Reason    string    `json:"reason,omitempty"`
+	Lines     []DocLine `json:"lines"`
+	Tax       float64   `json:"tax"`
+	TaxCode   string    `json:"taxCode,omitempty"`
+	AppliedTo string    `json:"appliedTo,omitempty"`
+}
+
+// VendorCreditMemo is the payable-side mirror: a vendor return that reduces A/P.
+type VendorCreditMemo struct {
+	ID        string    `json:"id"`
+	Vendor    string    `json:"vendor"`
+	Date      string    `json:"date"`
+	CreditNo  string    `json:"creditNo"`
+	Reason    string    `json:"reason,omitempty"`
+	Lines     []DocLine `json:"lines"`
+	AppliedTo string    `json:"appliedTo,omitempty"`
+}
+
 type Doc struct {
-	Company     string       `json:"company"`
-	CompanyInfo *CompanyInfo `json:"companyInfo,omitempty"`
-	Accounts    []Account    `json:"accounts"`
-	Customers   []Party      `json:"customers"`
-	Vendors     []Party      `json:"vendors"`
-	Employees   []Employee   `json:"employees"`
-	Items       []Item       `json:"items"`
-	SalesTaxes  []SalesTax   `json:"salesTaxes,omitempty"`
-	TaxAgencies []TaxAgency  `json:"taxAgencies,omitempty"`
-	Entries     []Entry      `json:"entries"`
-	Balances    string       `json:"balances,omitempty"`
+	Company           string             `json:"company"`
+	CompanyInfo       *CompanyInfo       `json:"companyInfo,omitempty"`
+	Accounts          []Account          `json:"accounts"`
+	Customers         []Party            `json:"customers"`
+	Vendors           []Party            `json:"vendors"`
+	Employees         []Employee         `json:"employees"`
+	Items             []Item             `json:"items"`
+	SalesTaxes        []SalesTax         `json:"salesTaxes,omitempty"`
+	TaxAgencies       []TaxAgency        `json:"taxAgencies,omitempty"`
+	CreditMemos       []CreditMemo       `json:"creditMemos,omitempty"`
+	VendorCreditMemos []VendorCreditMemo `json:"vendorCreditMemos,omitempty"`
+	Entries           []Entry            `json:"entries"`
+	Balances          string             `json:"balances,omitempty"`
 }
 
 type Summary struct {
@@ -138,15 +171,17 @@ type Summary struct {
 }
 
 type MergeStats struct {
-	AddedAccounts    int `json:"addedAccounts"`
-	AddedCustomers   int `json:"addedCustomers"`
-	AddedVendors     int `json:"addedVendors"`
-	AddedEmployees   int `json:"addedEmployees"`
-	AddedItems       int `json:"addedItems"`
-	AddedSalesTaxes  int `json:"addedSalesTaxes"`
-	AddedTaxAgencies int `json:"addedTaxAgencies"`
-	AddedEntries     int `json:"addedEntries"`
-	SkippedEntries   int `json:"skippedEntries"`
+	AddedAccounts          int `json:"addedAccounts"`
+	AddedCustomers         int `json:"addedCustomers"`
+	AddedVendors           int `json:"addedVendors"`
+	AddedEmployees         int `json:"addedEmployees"`
+	AddedItems             int `json:"addedItems"`
+	AddedSalesTaxes        int `json:"addedSalesTaxes"`
+	AddedTaxAgencies       int `json:"addedTaxAgencies"`
+	AddedCreditMemos       int `json:"addedCreditMemos"`
+	AddedVendorCreditMemos int `json:"addedVendorCreditMemos"`
+	AddedEntries           int `json:"addedEntries"`
+	SkippedEntries         int `json:"skippedEntries"`
 }
 
 type PG struct{ pool *pgxpool.Pool }
@@ -166,7 +201,8 @@ func validate(doc Doc) error {
 		return errors.New("company name is required")
 	}
 	if len(doc.Accounts) > 10000 || len(doc.Customers) > 100000 || len(doc.Vendors) > 100000 ||
-		len(doc.Employees) > 100000 || len(doc.Items) > 100000 || len(doc.Entries) > 500000 {
+		len(doc.Employees) > 100000 || len(doc.Items) > 100000 || len(doc.Entries) > 500000 ||
+		len(doc.CreditMemos) > 100000 || len(doc.VendorCreditMemos) > 100000 {
 		return errors.New("company has too many records")
 	}
 	raw, err := json.Marshal(doc)
@@ -439,6 +475,32 @@ func merge(existing *Doc, incoming Doc) MergeStats {
 		salesTaxIDs[id] = true
 		existing.SalesTaxes = append(existing.SalesTaxes, t)
 		st.AddedSalesTaxes++
+	}
+	creditIDs := map[string]bool{}
+	for _, m := range existing.CreditMemos {
+		creditIDs[strings.ToUpper(strings.TrimSpace(m.ID))] = true
+	}
+	for _, m := range incoming.CreditMemos {
+		id := strings.ToUpper(strings.TrimSpace(m.ID))
+		if id == "" || creditIDs[id] {
+			continue
+		}
+		creditIDs[id] = true
+		existing.CreditMemos = append(existing.CreditMemos, m)
+		st.AddedCreditMemos++
+	}
+	vendorCreditIDs := map[string]bool{}
+	for _, m := range existing.VendorCreditMemos {
+		vendorCreditIDs[strings.ToUpper(strings.TrimSpace(m.ID))] = true
+	}
+	for _, m := range incoming.VendorCreditMemos {
+		id := strings.ToUpper(strings.TrimSpace(m.ID))
+		if id == "" || vendorCreditIDs[id] {
+			continue
+		}
+		vendorCreditIDs[id] = true
+		existing.VendorCreditMemos = append(existing.VendorCreditMemos, m)
+		st.AddedVendorCreditMemos++
 	}
 	seen := map[string]bool{}
 	for _, e := range existing.Entries {

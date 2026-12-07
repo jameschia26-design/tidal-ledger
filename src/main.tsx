@@ -25,7 +25,7 @@ import { NewCompanyDialog } from './NewCompany';
 import { ImportCompanyDialog } from './ImportCompany';
 import { createCompany as saveCompany, getCompany } from './company';
 import type { CompanyDoc, CompanyInfo } from './company';
-import { clearSessionState } from './session';
+import { clearSessionState, setSessionValue } from './session';
 import { readPtb } from './ptb';
 
 type MenuItem = { label: string; hint?: string; go?: () => void; sub?: MenuItem[]; sep?: boolean };
@@ -167,6 +167,10 @@ function App() {
       employees: doc.employees, items: doc.items, entries: doc.entries, balances: doc.balances,
       salesTaxes: doc.salesTaxes, taxAgencies: doc.taxAgencies,
     });
+    // Credit memos are session records like invoices; the document is the only
+    // place a saved company can carry them, so seed the session store here.
+    setSessionValue('sales.credits', doc.creditMemos ?? []);
+    setSessionValue('purchase.vendorCredits', doc.vendorCreditMemos ?? []);
     // applySeed resets the live company record; restore what this document carries.
     setCompanyInfo({ name: doc.company, address: doc.companyInfo?.address ?? '', phone: doc.companyInfo?.phone ?? '', details: doc.companyInfo });
     setEntries(doc.entries.map((e, i) => ({
@@ -317,7 +321,7 @@ function App() {
           { label: 'Sales Invoices', go: () => go({ name: 'sales', tab: 'Sales Invoices' }) },
           { label: 'Receipts', go: () => go({ name: 'sales', tab: 'Receive Money' }) },
           { label: 'Deposits', go: () => go({ name: 'banking', tab: 'Select for Deposit' }) },
-          { label: 'Credit Memos', hint: 'Credit memos are not modelled' },
+          { label: 'Credit Memos', go: () => go({ name: 'sales', tab: 'Credit Memos' }) },
           { label: 'Sales Taxes', go: () => go({ name: 'sales-taxes', action: 'view' }) },
           { label: 'Sales Tax Agencies', go: () => go({ name: 'sales-taxes', action: 'view' }) },
         ] },
@@ -327,7 +331,7 @@ function App() {
           { label: 'Purchases', go: () => go({ name: 'purchases', tab: 'Receive Inventory' }) },
           { label: 'Payments', go: () => go({ name: 'purchases', tab: 'Pay Bills' }) },
           { label: 'Write Checks', go: () => go({ name: 'banking', tab: 'Write Checks' }) },
-          { label: 'Vendor Credit Memos', hint: 'Vendor credit memos are not modelled' },
+          { label: 'Vendor Credit Memos', go: () => go({ name: 'purchases', tab: 'Credit Memos' }) },
         ] },
         { label: 'Employees & Payroll', go: () => go({ name: 'payroll', tab: 'Employees' }) },
         { label: 'Chart of Accounts', go: () => go({ name: 'chart' }) },
@@ -396,7 +400,7 @@ function App() {
         { label: 'Receipts…', go: () => go({ name: 'sales', tab: 'Receive Money' }) },
         { label: 'Finance Charge…', go: () => go({ name: 'finance-charge' }) },
         { label: 'Select for Deposit…', go: () => go({ name: 'banking', tab: 'Select for Deposit' }) },
-        { label: 'Credit Memos…', hint: 'Credit memos are not modelled' },
+        { label: 'Credit Memos…', go: () => go({ name: 'sales', tab: 'Credit Memos' }) },
         { sep: true, label: 'Select for Purchase Orders…', go: () => go({ name: 'po-filter' }) },
         { label: 'Purchase Orders…', go: () => go({ name: 'purchases' }) },
         { label: 'Purchases/Receive Inventory…', go: () => go({ name: 'purchases', tab: 'Receive Inventory' }) },
@@ -407,7 +411,7 @@ function App() {
         { label: 'Select for Payment…', go: () => go({ name: 'purchases', tab: 'Pay Bills' }) },
         { label: 'Payments…', go: () => go({ name: 'purchases', tab: 'Pay Bills' }) },
         { label: 'Write Checks…', go: () => go({ name: 'banking', tab: 'Write Checks' }) },
-        { label: 'Vendor Credit Memos…', hint: 'Vendor credit memos are not modelled' },
+        { label: 'Vendor Credit Memos…', go: () => go({ name: 'purchases', tab: 'Credit Memos' }) },
         { sep: true, label: 'Account Register…', go: () => go({ name: 'banking', tab: 'Account Register' }) },
         { label: 'Time/Expense', sub: [
           { label: 'Time Tickets…', go: () => go({ name: 'jobs', tab: 'Tickets' }) },
@@ -535,7 +539,7 @@ function App() {
   }
   // Business documents become posted journal entries; the screen reports the outcome
   // rather than claiming a post that the chart could not carry.
-  function postDocument(kind: 'invoice' | 'receipt' | 'bill' | 'payment', doc: unknown, cashId?: string): PostResult {
+  function postDocument(kind: 'invoice' | 'receipt' | 'bill' | 'payment' | 'creditMemo' | 'vendorCredit', doc: unknown, cashId?: string): PostResult {
     const out = documentEntry(kind, doc as never, cashId);
     if ('reason' in out) return { ok: false, reason: out.reason };
     addEntry(out.entry);
@@ -602,7 +606,7 @@ function App() {
               { label: 'Receive Money', row: 3, onGo: () => go({ name: 'sales', tab: 'Receive Money' }) },
               { label: 'Bank Deposits', row: 4, onGo: () => go({ name: 'banking' }) },
               { label: 'Customer Statements', row: 5, onGo: () => go(openSelector('Accounts Receivable', 'AR print')) },
-              { label: 'Credits and Returns', row: 5, onGo: () => go({ name: 'customers' }) },
+              { label: 'Credits and Returns', row: 5, onGo: () => go({ name: 'sales', tab: 'Credit Memos' }) },
               { label: 'Reports', row: 5, onGo: () => go(openSelector('Accounts Receivable', 'Customer Ledgers')) },
             ]},
             { label: 'Customer Management', tiles: [

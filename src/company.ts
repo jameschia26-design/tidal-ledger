@@ -15,6 +15,15 @@ export type CompanyInfo = {
   phone: string; fax: string; website: string; email: string;
   fedId: string; stateId: string; stateUnempId: string; formOfBusiness: string;
 };
+export type CompanyDocLine = { item: string; qty: number; price: number };
+export type CompanyCreditMemo = {
+  id: string; customer: string; date: string; creditNo: string; reason?: string;
+  lines: CompanyDocLine[]; tax: number; taxCode?: string; appliedTo?: string;
+};
+export type CompanyVendorCreditMemo = {
+  id: string; vendor: string; date: string; creditNo: string; reason?: string;
+  lines: CompanyDocLine[]; appliedTo?: string;
+};
 export type CompanyDoc = {
   company: string;
   companyInfo?: CompanyInfo;
@@ -25,13 +34,16 @@ export type CompanyDoc = {
   items: CompanyItem[];
   salesTaxes?: CompanySalesTax[];
   taxAgencies?: CompanyTaxAgency[];
+  creditMemos?: CompanyCreditMemo[];
+  vendorCreditMemos?: CompanyVendorCreditMemo[];
   entries: CompanyEntry[];
   balances?: string;
 };
 export type SavedCompany = { id: string; name: string; updatedAt: string; accounts: number; entries: number };
 export type MergeStats = {
   addedAccounts: number; addedCustomers: number; addedVendors: number; addedEmployees: number;
-  addedItems: number; addedEntries: number; skippedEntries: number;
+  addedItems: number; addedSalesTaxes: number; addedTaxAgencies: number; addedEntries: number; skippedEntries: number;
+  addedCreditMemos: number; addedVendorCreditMemos: number;
 };
 
 export async function listCompanies(binding: string): Promise<SavedCompany[]> {
