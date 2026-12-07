@@ -220,3 +220,31 @@ func TestMergeAddsPayCheckByNumber(t *testing.T) {
 		t.Fatalf("re-import duplicated pay checks: %+v", existing.PayChecks)
 	}
 }
+
+// Card 246 audit: 0505 and 505 are one check. A leading zero must not let an import
+// record the same check twice.
+func TestMergeTreatsLeadingZeroCheckNumberAsSame(t *testing.T) {
+	existing := Doc{Company: "One", PayChecks: []PayCheck{{CheckNo: "505", Date: "2026-12-05", ID: "E001", Name: "A", Gross: 900, Net: 810, Cash: "1000"}}}
+	incoming := Doc{Company: "One", PayChecks: []PayCheck{{CheckNo: "0505", Date: "2026-12-05", ID: "E001", Name: "A", Gross: 900, Net: 810, Cash: "1000"}}}
+	merge(&existing, incoming)
+	if len(existing.PayChecks) != 1 {
+		t.Fatalf("0505 duplicated check 505: %+v", existing.PayChecks)
+	}
+}
+
+// Card 246 audit: a void reversal is a dated journal row. A merge must add it once and
+// keep the check's own row, so an import cannot drop the void or double it.
+func TestMergeKeepsVoidReversalOnce(t *testing.T) {
+	check := Entry{Key: "pay-505", Date: "2026-12-05", Ref: "PAY-505", Posted: true, Lines: []Line{line("7000", 810, 0), line("1000", 0, 810)}}
+	rev := Entry{Key: "void-505", Date: "2026-12-10", Ref: "VOID-505", Posted: true, Lines: []Line{line("7000", 0, 810), line("1000", 810, 0)}}
+	existing := Doc{Company: "One", Entries: []Entry{check}}
+	incoming := Doc{Company: "One", Entries: []Entry{check, rev}}
+	merge(&existing, incoming)
+	merge(&existing, incoming)
+	if len(existing.Entries) != 2 {
+		t.Fatalf("entries = %+v", existing.Entries)
+	}
+	if existing.Entries[0].Key != "pay-505" || existing.Entries[0].Void || existing.Entries[1].Key != "void-505" || existing.Entries[1].Date != "2026-12-10" {
+		t.Fatalf("entries = %+v", existing.Entries)
+	}
+}

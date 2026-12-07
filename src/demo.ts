@@ -1347,6 +1347,76 @@ export function documentEntryFor(entries: JEntry[], ref: string): JEntry | undef
   return ref ? entries.find(e => e.ref === ref) : undefined;
 }
 
+/* Check numbers compare without leading zeros: 0505 and 505 are one check. */
+export const normCheckNo = (no?: string) => (no ?? '').trim().replace(/^0+(?=\d)/, '');
+
+/* Voiding a recorded check takes effect on its void date. The check's own journal
+   row (key pay-<no>) is never edited, and neither is the check's stored lines. The
+   void is a separate reversal row (key void-<no>) dated on the void date, so every
+   balance before that date stays as it was. Unvoid marks that reversal void: it stays
+   listed for audit and leaves balances. Refused, with nothing changed: a void date
+   before the check date, a date outside the fiscal periods or in a Closed period,
+   a void of a check already void, an unvoid whose reversal sits in a Closed period,
+   and a posting that uses an account the chart no longer has. */
+const periodProblem = (date: string, periods: Period[]): string => {
+  const p = periods.find(x => date >= x.start && date <= x.end);
+  if (!p) return `${fmtDate(date)} falls outside the fiscal periods, so nothing changed.`;
+  return p.status === 'Closed' ? `${fmtDate(date)} falls in Closed period ${p.n}, so nothing changed.` : '';
+};
+
+export type PayVoidOutcome = { entries: JEntry[]; check: PayCheck } | { reason: string };
+
+export function applyPayVoid(entries: JEntry[], check: PayCheck, voided: boolean, date: string, periods: Period[], chart: Account[]): PayVoidOutcome {
+  const no = check.checkNo ?? check.id;
+  const orig = entries.find(e => e.key === `pay-${no}`);
+  const rev = entries.find(e => e.key === `void-${no}`);
+  if (!voided) {
+    if (!check.void) return { reason: `Check ${no} is not void.` };
+    const why = rev ? periodProblem(rev.date, periods) : '';
+    if (why) return { reason: why };
+    const next = rev ? entries.map(e => (e === rev ? { ...e, void: true } : e)) : entries;
+    return { entries: next, check: { ...check, void: false } };
+  }
+  if (check.void) return { reason: `Check ${no} is already void.` };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { reason: 'Void date must be a date (YYYY-MM-DD).' };
+  if (date < check.date) return { reason: `The void date ${fmtDate(date)} is before the check date ${fmtDate(check.date)}, so nothing changed.` };
+  const why = periodProblem(date, periods);
+  if (why) return { reason: why };
+  const done = { ...check, void: true };
+  // A check that never posted has nothing to reverse, so only its flag changes.
+  if (!orig) return { entries, check: done };
+  for (const l of orig.lines) {
+    if (!chart.some(a => a.id === l.account)) return { reason: `Account ${l.account} is missing from the chart, so nothing was voided.` };
+  }
+  const reversal = {
+    key: `void-${no}`, date, ref: `VOID-${no}`, memo: `Void payroll check ${no}, ${check.name}`, posted: true, void: false,
+    lines: orig.lines.map(l => ({ account: l.account, desc: `Void ${l.desc}`, debit: l.credit, credit: l.debit })),
+  };
+  if (rev) return { entries: entries.map(e => (e === rev ? { ...reversal, id: e.id } : e)), check: done };
+  const id = entries.reduce((n, e) => Math.max(n, e.id), 0) + 1;
+  return { entries: [...entries, { ...reversal, id }], check: done };
+}
+
+/* Companies saved by the earlier repair flagged the check's own journal row void,
+   which dropped it from every date. Restore that row and post the matching reversal
+   dated on the check date, so every balance matches what the flagged row gave. */
+export function migrateLegacyPayVoids(entries: JEntry[], checks: PayCheck[]): JEntry[] {
+  let out = entries;
+  for (const c of checks) {
+    if (!c.void) continue;
+    const no = c.checkNo ?? c.id;
+    const row = out.find(e => e.key === `pay-${no}`);
+    if (!row || !row.void) continue;
+    out = out.map(e => (e === row ? { ...e, void: false, posted: true } : e));
+    if (out.some(e => e.key === `void-${no}`)) continue;
+    const id = out.reduce((n, e) => Math.max(n, e.id), 0) + 1;
+    out = [...out, {
+      id, key: `void-${no}`, date: c.date, ref: `VOID-${no}`, memo: `Void payroll check ${no}, ${c.name}`, posted: true, void: false,
+      lines: row.lines.map(l => ({ account: l.account, desc: `Void ${l.desc}`, debit: l.credit, credit: l.debit })),
+    }];
+  }
+  return out;
+}
 
 // Deep snapshot taken once at module load, before any screen or import mutates a
 // fixture. Selecting the sample company restores exactly this state.
