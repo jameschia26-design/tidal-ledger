@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
-import { ACCOUNTS } from '../demo';
+import { ACCOUNTS, budgetCsv, download } from '../demo';
 
 /* Captured layout from p-72-maintain-budgets.png and p-73-budgets-file-menu.png.
    The titlebar, in-window menu row, toolbar order, filter group and the budget
@@ -52,7 +52,7 @@ function TBtn({ icon, label, onClick, disabled, caret, title }: { icon: string; 
   );
 }
 
-export function BudgetsWindow({ onClose }: { onClose?: () => void } = {}) {
+export function BudgetsWindow({ onClose, onReports }: { onClose?: () => void; onReports?: () => void } = {}) {
   const [closed, setClosed] = useState(false);
   const [fileOpen, setFileOpen] = useState(false);
   const [note, setNote] = useState('');
@@ -77,6 +77,8 @@ export function BudgetsWindow({ onClose }: { onClose?: () => void } = {}) {
     return { ...cs, [id]: next };
   });
 
+  const exportCsv = () => download('budgets.csv', budgetCsv(MONTHS, ACCOUNT_ROWS.map(a => ({ id: a.id, name: a.name, total: total(a.id), cells: MONTHS.map((_, j) => row(a.id)[j] || '0') }))));
+
   // Captured File menu: Open Note, Import and Print work; saving and file
   // transfer commands are greyed, as captured.
   const fileItems: { label: string; go?: () => void; hint?: string; on?: boolean }[] = [
@@ -85,8 +87,8 @@ export function BudgetsWindow({ onClose }: { onClose?: () => void } = {}) {
     { label: 'Save', hint: `Save: ${NOT_SAVED}` },
     { label: 'Save As', hint: `Save As: ${NOT_SAVED}` },
     { label: 'Import', on: true, go: () => unmodelled('Import') },
-    { label: 'Export to Excel', hint: 'Export to Excel: file export is not available in this preview' },
-    { label: 'Print', on: true, go: () => unmodelled('Print') },
+    { label: 'Export to Excel', on: true, go: exportCsv },
+    { label: 'Print', on: true, go: () => window.print() },
     { label: 'Delete Budget', hint: 'Delete Budget: no saved budget exists in this preview' },
     { label: 'Close', go: close },
   ];
@@ -134,13 +136,13 @@ export function BudgetsWindow({ onClose }: { onClose?: () => void } = {}) {
         <TBtn icon="▤" label="New" onClick={reset} title="Clear the form to start a new budget; nothing is stored" />
         <TBtn icon="▣" label="Save" disabled title={`Save: ${NOT_SAVED}`} />
         <TBtn icon="▣" label="Save As" disabled title={`Save As: ${NOT_SAVED}`} />
-        <TBtn icon="🖨" label="Print" onClick={() => unmodelled('Print')} title="Print: weekly budget reports are not modelled in this preview" />
+        <TBtn icon="🖨" label="Print" onClick={() => window.print()} title="Print: opens the browser print dialog for this budget grid" />
         <TBtn icon="🗑" label="Delete" disabled title="Delete: no saved budget exists in this preview" />
         <TBtn icon="✎" label="Rename" disabled title="Rename: budgets are not stored in this preview" />
         <TBtn icon="⇩" label="Import" onClick={() => unmodelled('Import')} title="Import: budgets are not loaded from a file in this preview" />
         <TBtn icon="⇄" label="AutoFill" disabled title="AutoFill: filling the grid from a prior year is not in scope in this preview" />
-        <TBtn icon="▦" label="Excel" disabled title="Excel: export is not available in this preview" />
-        <TBtn icon="🖨" label="Reports" disabled caret title="Reports: budget reports are not printable in this preview; use Reports & Forms" />
+        <TBtn icon="▦" label="Excel" onClick={exportCsv} title="Excel: writes this budget grid to a CSV file that Excel opens" />
+        <TBtn icon="🖨" label="Reports" caret disabled={!onReports} onClick={onReports} title={onReports ? 'Reports: open Reports & Forms at the Budget report' : 'Reports: only available when this window is opened from the workspace'} />
         <TBtn icon="?" label="Help" disabled title="Help: captured help topics are not wired into this window" />
       </div>
       {note && (

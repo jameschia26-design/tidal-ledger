@@ -16,7 +16,7 @@ type TaxRow = { tax: string; amount: string; employer: string };
 
 type PayPane = 'home' | 'Employees' | 'Pay Employees' | 'Check Register';
 
-export function EmployeeWorkspace({ initialTab }: { initialTab?: string } = {}) {
+export function EmployeeWorkspace({ initialTab, onReports }: { initialTab?: string; onReports?: (report?: string) => void } = {}) {
   const [pane, setPane] = useState<PayPane>((initialTab as PayPane) ?? 'home');
   const [employees, setEmployees] = useState<Employee[]>(EMPLOYEES);
   const [sel, setSel] = useState(EMPLOYEES[0]?.id ?? '');
@@ -48,6 +48,13 @@ export function EmployeeWorkspace({ initialTab }: { initialTab?: string } = {}) 
   const map = new Map<number, typeof rows>();
   rows.forEach(r => map.set(r.row, [...(map.get(r.row) ?? []), r]));
   const recent = ['Payroll Register', 'Payroll Check Register', 'Tax Liability Report', 'Current Earnings Report', 'Payroll Journal'];
+  // Recently used names map onto the Payroll report group of Reports & Forms.
+  const REPORT_OF: Record<string, string> = {
+    'Payroll Register': 'Payroll Journal', 'Payroll Check Register': 'Payroll Journal', 'Tax Liability Report': 'Tax Liability',
+    'Current Earnings Report': 'Earnings Register', 'Payroll Journal': 'Payroll Journal',
+    'Employee List': 'Employee List', 'Employee Labels': 'Employee List', 'Earnings Register': 'Earnings Register', 'Tax Liability': 'Tax Liability',
+  };
+  const openReport = (name: string) => onReports?.(REPORT_OF[name] ?? 'Employee List');
   return (
     <div>
       {pane === 'home' && (
@@ -81,7 +88,7 @@ export function EmployeeWorkspace({ initialTab }: { initialTab?: string } = {}) 
             </div>
             <div className="side-panel">
               <div className="side-head">Recently Used Employee Reports</div>
-              <ul className="side-list">{recent.map(r => <li key={r}>{r} <button className="link" disabled title="Report output is not modelled in this preview; shown for placement only.">View</button> <button className="link" disabled title="Report output is not modelled in this preview; shown for placement only.">Print</button></li>)}</ul>
+              <ul className="side-list">{recent.map(r => <li key={r}>{r} <button className="link" disabled={!onReports} onClick={() => openReport(r)} title={onReports ? `Open the ${REPORT_OF[r] ?? r} report in Reports & Forms` : 'Open Reports & Forms from the menu to display this report'}>View</button></li>)}</ul>
             </div>
             <div className="side-panel">
               <div className="side-head">Fig Tree Solutions</div>
@@ -97,7 +104,7 @@ export function EmployeeWorkspace({ initialTab }: { initialTab?: string } = {}) 
       {pane === 'home' && <p className="muted">{SEEDED
         ? 'Imported employee names, ids and pay methods only; rates, taxes, direct deposit and payroll forms are not imported, so pay entry cannot run for this company yet.'
         : 'Preview: synthetic staff, session-only. Payroll setup, 1099s, direct deposit and payroll forms are not modelled.'}</p>}
-      {pane === 'Employees' && <EmployeeList employees={employees} sel={sel} onSelect={setSel} onSave={saveEmp} />}
+      {pane === 'Employees' && <EmployeeList employees={employees} sel={sel} onSelect={setSel} onSave={saveEmp} onReport={openReport} />}
       {pane === 'Pay Employees' && <PayEntry checks={checks} onAdd={addCheck} />}
       {pane === 'Check Register' && <CheckRegister checks={checks} onToggleVoid={toggleVoid} />}
       {pane !== 'home' && <p className="muted">{PREVIEW_NOTE}</p>}
@@ -105,7 +112,7 @@ export function EmployeeWorkspace({ initialTab }: { initialTab?: string } = {}) 
   );
 }
 
-export function EmployeeList({ employees, sel, onSelect, onSave }: { employees: Employee[]; sel: string; onSelect: (id: string) => void; onSave: (p: Employee, isNew: boolean) => void }) {
+export function EmployeeList({ employees, sel, onSelect, onSave, onReport }: { employees: Employee[]; sel: string; onSelect: (id: string) => void; onSave: (p: Employee, isNew: boolean) => void; onReport?: (name: string) => void }) {
   const [find, setFind] = useState('');
   const [draft, setDraft] = useState(false);
   const shown = employees.filter(e => !find || `${e.id} ${e.name} ${e.payMethod} ${e.frequency}`.toLowerCase().includes(find.toLowerCase()));
@@ -137,7 +144,7 @@ export function EmployeeList({ employees, sel, onSelect, onSave }: { employees: 
       <p className="muted">Double-click a row to open it, as in the reference list. Records stay on this screen only.</p>
       <h2 className="h2">{draft ? 'New Employee' : `Employee: ${emp?.id ?? '—'}`}</h2>
       {emp || draft ? <EmployeeMaintain key={draft ? 'new' : emp.id} emp={draft ? { id: '', name: '', payMethod: 'Hourly', frequency: 'Weekly', rate: 0, phone: '' } : emp} isNew={draft} existingIds={employees.map(e => e.id)} onSave={(p, isNew) => { onSave(p, isNew); setDraft(false); }}
-        onNew={() => setDraft(true)}
+        onNew={() => setDraft(true)} onReport={onReport}
         onPrev={!draft && idx > 0 ? () => onSelect(employees[idx - 1].id) : undefined}
         onNext={!draft && idx >= 0 && idx < employees.length - 1 ? () => onSelect(employees[idx + 1].id) : undefined} /> : <p className="muted">No employee records in this demo.</p>}
     </div>
@@ -219,9 +226,9 @@ function joinName(first: string, mi: string, last: string, suffix: string) {
   return [first, mi, last, suffix].map(s => s.trim()).filter(Boolean).join(' ');
 }
 
-export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPrev, onNext }: {
+export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPrev, onNext, onReport }: {
   emp: Employee; isNew: boolean; existingIds: string[]; onSave: (p: Employee, isNew: boolean) => void;
-  onNew?: () => void; onPrev?: () => void; onNext?: () => void;
+  onNew?: () => void; onPrev?: () => void; onNext?: () => void; onReport?: (name: string) => void;
 }) {
   const seed = splitName(emp.name);
   const [tab, setTab] = useState<EsTab>('General');
@@ -439,7 +446,7 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
           <TBtn icon="▤" label="Reports" caret onClick={() => setReportsOpen(o => !o)} />
           {reportsOpen && (
             <ul className="menu">
-              {ES_REPORTS.map(r => <li key={r}><button className="menu-item" disabled title="Report output is not modelled in this preview; shown for placement only.">{r}</button></li>)}
+              {ES_REPORTS.map(r => <li key={r}><button className="menu-item" disabled={!onReport} onClick={() => onReport?.(r)} title={onReport ? `Open the ${r} report in Reports & Forms` : 'Open Reports & Forms from the menu to display this report'}>{r}</button></li>)}
             </ul>
           )}
         </div>

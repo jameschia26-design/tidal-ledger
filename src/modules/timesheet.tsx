@@ -112,11 +112,10 @@ export function WeeklyTimesheetWindow({ onClose }: { onClose?: () => void } = {}
         <TBtn icon="▦" label="List" disabled title="List: no time ticket has been saved in this session, so the list is empty" />
         <TBtn icon="▣" label="Save" disabled title="Save: saved time tickets are not modelled in this preview" />
         <TBtn icon="▣＋" label="Save & New" disabled title="Save & New: saved time tickets are not modelled in this preview" />
-        <TBtn icon="🖨" label="Print" disabled title="Print: weekly timesheets are not printable in this preview" />
+        <TBtn icon="🖨" label="Print" onClick={() => window.print()} title="Print: opens the browser print dialog for this timesheet" />
         <TBtn icon="⚙" label="Settings" disabled title="Settings: timesheet settings are not saved in this preview" />
         <TBtn icon="▷" label="Row" onClick={() => setRows(rs => [...rs, blankRow()])} caret title="Add another weekly timesheet row" />
         <TBtn icon="▭" label="Description" disabled title="Description: row descriptions are not stored in this preview" />
-        <TBtn icon="🖨" label="Reports" disabled caret title="Reports: weekly timesheet reports are not printable in this preview" />
         <TBtn icon="?" label="Help" disabled title="Help: captured help topics are not wired into this window" />
       </div>
       <div style={S.caption}>Time Ticket Weekly Timesheet</div>

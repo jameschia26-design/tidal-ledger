@@ -234,7 +234,21 @@ h1{font-size:30px;line-height:1.15;margin:8px 0 6px;color:var(--ink)}
   .content{padding:18px 14px 36px}
   h1{font-size:25px}
 }
-@media print{.topmenu,.toolbar,.navpane,.statusbar,.rtoolbar{display:none}.workarea{overflow:visible}}
+/* Print: reports and lists print on their own paper, without app chrome. */
+@page{margin:12mm}
+@media print{
+  body{background:#fff}
+  .topmenu,.navpane,.statusbar,.session-bar,.coach-tip,.alert,.notice,
+  .toolbar,.rtoolbar:not(.report-window),[role="toolbar"],[role="menubar"],
+  .tabs,.taskmap,.home-side,.side-panel,.row-end,.report-window .btn.sm{display:none!important}
+  .app-shell,.shell,.workarea{display:block;overflow:visible;min-height:0}
+  .content{max-width:none;margin:0;padding:0}
+  .entry-card,.hero,.status-card,.grid,.side-panel{box-shadow:none!important;border-radius:0!important}
+  table{page-break-inside:auto}
+  thead{display:table-header-group}
+  tr{page-break-inside:avoid;page-break-after:auto}
+  .muted{color:#333}
+}
 
 /* ---------- auth ---------- */
 .auth-page{min-height:100vh;display:grid;place-items:center;padding:32px 16px}

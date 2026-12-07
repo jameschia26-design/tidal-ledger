@@ -88,9 +88,9 @@ function ReportLinks({ name, onOpen }: { name: string; onOpen?: (name: string) =
     <span style={{ whiteSpace: 'nowrap' }}>
       {onOpen
         ? <button className="link" onClick={() => onOpen(name)}>View</button>
-        : <button className="link" disabled title="Report output is not modelled in this preview; shown for placement only.">View</button>}
+        : <button className="link" disabled title="Open this company report from Reports & Forms; the link needs the workspace open.">View</button>}
       {' '}
-      <button className="link" onClick={() => window.print()} aria-label={`Print ${name}`} title="Prints this browser page; report output is not modelled">Print</button>
+      <button className="link" onClick={() => window.print()} aria-label={`Print ${name}`} title="Print: opens the browser print dialog for this page">Print</button>
     </span>
   );
 }
