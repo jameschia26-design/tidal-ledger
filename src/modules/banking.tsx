@@ -380,7 +380,6 @@ export function DepositList({ deposits, onAdd }: { deposits: DepositSlip[]; onAd
                 <div style={DP.row}>
                   <span>Deposit Ticket Date:</span>
                   <input type="date" style={{ ...DP.inp, width: 118 }} value={date} min="2026-01-01" max="2026-12-31" onChange={e => { setDate(e.target.value); setNote(''); }} aria-label="Deposit Ticket Date" />
-                  <button style={DP.btn20} disabled title="Calendar: use the date field in this preview." aria-label="Calendar">▦</button>
                 </div>
                 <div style={{ ...DP.row, justifyContent: 'flex-end' }}>
                   <span>Deposit Ticket ID:</span>
@@ -658,7 +657,6 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
           <span style={{ flex: 1 }} />
           <span>Statement Date:</span>
           <input type="date" style={{ ...RC.inp, width: 118 }} value={stmtDate} min="2026-12-01" max="2026-12-31" onChange={e => { setStmtDate(e.target.value); setNote(''); }} aria-label="Statement Date" />
-          <button style={RC.btn20} disabled title="Calendar: use the date field in this preview." aria-label="Calendar">▦</button>
         </div>
         <div style={{ margin: '0 0 5px', lineHeight: '15px' }}>
           <div>Deposits and Bank Credits - Cleared {clearedDeposits.length} for {num(clearedDeposits.reduce((a, r) => a + r.deposit, 0))}</div>
@@ -718,13 +716,13 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(190px,1fr) minmax(190px,1fr) minmax(250px,1.15fr)', gap: 18, alignItems: 'start' }}>
           <div style={{ display: 'grid', gap: 4, justifyItems: 'start' }}>
             <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Interest Income:</span><input className="num" type="number" min="0" step="0.01" style={{ ...RC.inp, width: 78, textAlign: 'right' }} value={interest} onChange={e => setInterest(e.target.value)} placeholder="0.00" aria-label="Interest Income" /></div>
-            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Date:</span><input type="date" style={{ ...RC.inp, width: 108 }} value={interestDate} min="2026-12-01" max="2026-12-31" onChange={e => setInterestDate(e.target.value)} aria-label="Interest Date" /><button style={RC.btn20} disabled title="Calendar: use the date field in this preview." aria-label="Interest calendar">▦</button></div>
+            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Date:</span><input type="date" style={{ ...RC.inp, width: 108 }} value={interestDate} min="2026-12-01" max="2026-12-31" onChange={e => setInterestDate(e.target.value)} aria-label="Interest Date" /></div>
             <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Account:</span><select style={{ ...RC.inp, width: 120 }} value={interestAcct} onChange={e => setInterestAcct(e.target.value)} aria-label="Interest Account">{INTEREST_ACCOUNTS.map(a => <option key={a}>{a}</option>)}</select></div>
             <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Imported Interest:</span><input className="num" style={{ ...RC.inp, width: 78, textAlign: 'right', background: '#e9e4d2' }} value="0.00" readOnly aria-label="Imported Interest" /></div>
           </div>
           <div style={{ display: 'grid', gap: 4, justifyItems: 'start' }}>
             <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Service Charges:</span><input className="num" type="number" min="0" step="0.01" style={{ ...RC.inp, width: 78, textAlign: 'right' }} value={charge} onChange={e => setCharge(e.target.value)} placeholder="0.00" aria-label="Service Charges" /></div>
-            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Date:</span><input type="date" style={{ ...RC.inp, width: 108 }} value={chargeDate} min="2026-12-01" max="2026-12-31" onChange={e => setChargeDate(e.target.value)} aria-label="Service Charges Date" /><button style={RC.btn20} disabled title="Calendar: use the date field in this preview." aria-label="Service charges calendar">▦</button></div>
+            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Date:</span><input type="date" style={{ ...RC.inp, width: 108 }} value={chargeDate} min="2026-12-01" max="2026-12-31" onChange={e => setChargeDate(e.target.value)} aria-label="Service Charges Date" /></div>
             <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Account:</span><select style={{ ...RC.inp, width: 120 }} value={chargeAcct} onChange={e => setChargeAcct(e.target.value)} aria-label="Service Charges Account">{CHARGE_ACCOUNTS.map(a => <option key={a}>{a}</option>)}</select></div>
             <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Imported Charges:</span><input className="num" style={{ ...RC.inp, width: 78, textAlign: 'right', background: '#e9e4d2' }} value="0.00" readOnly aria-label="Imported Charges" /></div>
           </div>

@@ -86,7 +86,6 @@ export function BudgetsWindow({ onClose }: { onClose?: () => void } = {}) {
     { label: 'Save As', hint: `Save As: ${NOT_SAVED}` },
     { label: 'Import', on: true, go: () => unmodelled('Import') },
     { label: 'Export to Excel', hint: 'Export to Excel: file export is not available in this preview' },
-    { label: 'Add Attachments', hint: 'Attachments: files are not attached in this preview' },
     { label: 'Print', on: true, go: () => unmodelled('Print') },
     { label: 'Delete Budget', hint: 'Delete Budget: no saved budget exists in this preview' },
     { label: 'Close', go: close },

@@ -85,8 +85,10 @@ class WorkflowParity(unittest.TestCase):
             self.assertIn(entry, norm(tasks))
         page.keyboard.press('Escape')
         page.get_by_role('button', name='Tasks', exact=True).click()
-        self.assertEqual(page.locator('.menu[role="menu"] > li[role="separator"]').count(), 5,
-                         'Tasks menu must keep the five captured group separators')
+        # Four captured groups remain; the fifth held the Write Letters stub removed
+        # under board card 262, so no empty group is left behind.
+        self.assertEqual(page.locator('.menu[role="menu"] > li[role="separator"]').count(), 4,
+                         'Tasks menu must keep four group separators after the Letters removal')
         # Deliberate removal (board card 230): Shipments is gone from this build.
         self.assertNotIn('Shipments', norm(tasks))
         page.keyboard.press('Escape')

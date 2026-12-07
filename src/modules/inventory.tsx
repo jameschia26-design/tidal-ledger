@@ -658,7 +658,6 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
         <L>Item ID:</L>
         <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
           <input style={{ ...S.inp, width: 140, background: isNew ? '#fff' : '#e3dfd0' }} value={id} readOnly={!isNew} maxLength={20} onChange={e => setId(e.target.value)} aria-label="Item ID" title={isNew ? undefined : 'Item IDs stay fixed once saved in this preview'} />
-          <button type="button" style={S.arrow} onClick={() => later('the item lookup')} aria-label="Look up item" title="Item lookup: preview only">⌕</button>
         </div>
         <div style={{ display: 'flex', gap: 3 }}>
           <button type="button" style={S.arrow} onClick={onPrev} disabled={!onPrev} title={onPrev ? 'Previous item in the list' : 'Start of the list'} aria-label="Previous item">◄</button>

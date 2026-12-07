@@ -30,7 +30,6 @@ const S: Record<string, CSSProperties> = {
 };
 
 const LOOKUP_TITLE = 'Lookup: the captured company has no customer or account list to look up in this preview';
-const PICKER_TITLE = 'Date picker: enter the date directly; the calendar is not modelled in this preview';
 
 function TitleBar({ title, onClose, closed }: { title: string; onClose?: () => void; closed: boolean }) {
   return (
@@ -102,7 +101,6 @@ export function FinanceChargeDialog({ onClose }: { onClose?: () => void } = {}) 
             <div style={S.fieldRow}>
               <label htmlFor="fc-date" style={S.label}>Date</label>
               <input id="fc-date" type="date" style={S.inp} value={date} onChange={e => setDate(e.target.value)} aria-label="Date" />
-              <button type="button" style={S.lookup} aria-label="Choose date" title={PICKER_TITLE}>▦</button>
             </div>
             {error && <p style={S.msg} role="alert">{error}</p>}
             {done && <p style={S.note}>Finance charges are not computed or posted in this preview; nothing is stored.</p>}
@@ -141,7 +139,6 @@ export function VoidExistingChecks({ onClose }: { onClose?: () => void } = {}) {
           <div style={{ display: 'flex', gap: 4, alignItems: 'center', marginLeft: 'auto' }}>
             <label htmlFor="vc-date" style={{ fontSize: 11 }}>Void Date:</label>
             <input id="vc-date" type="date" style={{ ...S.inp, width: 130 }} value={date} onChange={e => setDate(e.target.value)} aria-label="Void Date" />
-            <button type="button" style={S.lookup} aria-label="Choose void date" title={PICKER_TITLE}>▦</button>
           </div>
         </div>
         <div style={S.gridWrap}>

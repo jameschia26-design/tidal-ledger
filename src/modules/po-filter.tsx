@@ -23,7 +23,6 @@ const S: Record<string, CSSProperties> = {
   closed: { padding: '6px 10px', fontSize: 11, color: '#3b3a33' },
 };
 
-const PICKER_TITLE = 'Date picker: type the date directly; the calendar is not modelled in this preview';
 const HELP_TITLE = 'Help: captured help topics are not wired into this preview';
 
 function Radio({ group, value, checked, onChange, wrap, children }: { group: string; value: string; checked: boolean; onChange: (v: string) => void; wrap?: boolean; children: ReactNode }) {
@@ -146,7 +145,6 @@ export function SelectForPurchaseOrders({ onClose }: { onClose?: () => void } = 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 12 }}>
                   <label htmlFor="po-as-of" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>As of:</label>
                   <input id="po-as-of" type="date" style={{ ...S.inp, width: 120 }} value={asOf} onChange={e => setAsOf(e.target.value)} aria-label="As of" />
-                  <button type="button" style={S.lookup} aria-label="Choose as-of date" title={PICKER_TITLE}>▦</button>
                 </div>
               </div>
               <div style={{ width: 155 }}>

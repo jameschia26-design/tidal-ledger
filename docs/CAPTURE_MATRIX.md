@@ -49,6 +49,11 @@ here so the evidence above stays honest; absence is asserted in
   placement buttons, Outlook/e-mail/Send To targets, disabled E-mail buttons,
   and the Attachments, Events, Activity log, Letters, Note, Layout and Recur
   buttons (cards 235-241, 260, 262).
+- Follow-up pass on the same cards: calendar ▦ stubs in the deposit ticket,
+  reconciliation, interest and service-charge rows, Finance Charge and Void
+  Check dialogs and PO filter; the inventory Item ID lookup glyph; the Budgets
+  File > Add Attachments item; the Tasks > Write Letters submenu; and both list
+  Send To menus, which are now direct Export CSV buttons (cards 239-241, 262).
 
 ## Captured reference screens
 

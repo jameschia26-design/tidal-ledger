@@ -398,7 +398,6 @@ function App() {
         { label: 'Assemblies…', go: () => go({ name: 'items', tab: 'Build Assemblies' }) },
         { label: 'Account Reconciliation…', go: () => go({ name: 'banking', tab: 'Account Reconciliation' }) },
         { sep: true, label: 'Void Checks…', go: () => go({ name: 'void-checks' }) },
-        { sep: true, label: 'Write Letters', sub: [{ label: 'Write Letters…', hint: 'Letters are not modelled' }] },
         { label: 'Action Items…', go: () => go({ name: 'action-items' }) },
         { sep: true, label: 'System', sub: [
           { label: 'Change Accounting Period…', go: () => go({ name: 'change-period' }) },

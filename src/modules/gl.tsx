@@ -247,7 +247,6 @@ export function ChartList({ entries, onClose }: { entries: JEntry[]; onClose?: (
   const [field, setField] = useState(ACCOUNT_SEARCH_FIELDS[0]);
   const [sel, setSel] = useState<string | null>(null);
   const [asc, setAsc] = useState(true);
-  const [sendOpen, setSendOpen] = useState(false);
   const [custom, setCustom] = useState<Account[]>([]);
   const [dlg, setDlg] = useState<{ a: Account | null } | null>(null);
   const bals = useMemo(() => balances(entries, maxDate(entries), false), [entries]);
@@ -265,7 +264,7 @@ export function ChartList({ entries, onClose }: { entries: JEntry[]; onClose?: (
   const saveAccount = (a: Account) => setCustom(cs => (cs.some(c => c.id === a.id) ? cs.map(c => (c.id === a.id ? a : c)) : [...cs, a]));
   const deleteAccount = (id: string) => setCustom(cs => cs.filter(c => c.id !== id));
 
-  function refresh() { setQ(''); setApplied(''); setField(ACCOUNT_SEARCH_FIELDS[0]); setSel(null); setAsc(true); setSendOpen(false); setCustom([]); setDlg(null); }
+  function refresh() { setQ(''); setApplied(''); setField(ACCOUNT_SEARCH_FIELDS[0]); setSel(null); setAsc(true); setCustom([]); setDlg(null); }
 
   return (
     <>
@@ -287,14 +286,8 @@ export function ChartList({ entries, onClose }: { entries: JEntry[]; onClose?: (
         <TBtn icon="⎙" label="Print" onClick={() => window.print()} />
         <TBtn icon="⚙" label="Settings" disabled title="Preview: no view settings are saved" />
         <TBtn icon="⟳" label="Refresh" onClick={refresh} title="Reload the synthetic accounts and reset the filters" />
-        <div className="menu-wrap" style={{ marginLeft: 4 }}>
-          <TBtn icon="✉" label="Send To" caret onClick={() => setSendOpen(o => !o)} />
-          {sendOpen && (
-            <ul className="menu">
-              <li><button className="menu-item" onClick={() => { download('chart-of-accounts.csv', chartCsv(bals)); setSendOpen(false); }}>Export CSV</button></li>
-            </ul>
-          )}
-        </div>
+        <TBtn icon="⇩" label="Export CSV" onClick={() => download('chart-of-accounts.csv', chartCsv(bals))}
+          title="Writes a CSV file that Excel opens" />
       </div>
       <div style={S.search}>
         <span>Search for:</span>
@@ -438,7 +431,6 @@ function JournalList({ entries, onNew, onOpen, onClose }: {
   const [field, setField] = useState(SEARCH_FIELDS[0]);
   const [sel, setSel] = useState<number | null>(null);
   const [asc, setAsc] = useState(true);
-  const [sendOpen, setSendOpen] = useState(false);
   const { from, to } = rangeFor(range);
   const rangeText = from ? `${longDate(from)} to ${longDate(to)}` : 'All dates';
 
@@ -457,7 +449,7 @@ function JournalList({ entries, onNew, onOpen, onClose }: {
   const selected = entries.find(e => e.id === sel) ?? null;
 
   function refresh() {
-    setRange('This Period'); setQ(''); setApplied(''); setField(SEARCH_FIELDS[0]); setSel(null); setAsc(true); setSendOpen(false);
+    setRange('This Period'); setQ(''); setApplied(''); setField(SEARCH_FIELDS[0]); setSel(null); setAsc(true);
   }
 
   return (
@@ -478,14 +470,8 @@ function JournalList({ entries, onNew, onOpen, onClose }: {
         <TBtn icon="⎙" label="Print" onClick={() => window.print()} />
         <TBtn icon="⚙" label="Settings" disabled title="Preview: list view settings are not saved" />
         <TBtn icon="⟳" label="Refresh" onClick={refresh} title="Reload the synthetic entries and reset the filters" />
-        <div className="menu-wrap" style={{ marginLeft: 4 }}>
-          <TBtn icon="✉" label="Send To" caret onClick={() => setSendOpen(o => !o)} />
-          {sendOpen && (
-            <ul className="menu">
-              <li><button className="menu-item" onClick={() => { download('general-journal.csv', journalCsv(entries)); setSendOpen(false); }}>Export CSV</button></li>
-            </ul>
-          )}
-        </div>
+        <TBtn icon="⇩" label="Export CSV" onClick={() => download('general-journal.csv', journalCsv(entries))}
+          title="Writes a CSV file that Excel opens" />
       </div>
       <div style={S.search}>
         <span>Date Range:</span>
@@ -966,7 +952,7 @@ export function ReportSelector({ initialQuery, selGroup, onGroup, selReport, onR
       )}
       {tab === 'Reports' && (
         <>
-          <p className="muted">Print, Fonts, Send To and Styles are limited to Print and CSV export in this preview. Session-only: nothing is saved.</p>
+          <p className="muted">Print, Fonts and Styles are limited to Print and CSV export in this preview. Session-only: nothing is saved.</p>
           <div className="row-end">
             <button className="btn primary" disabled={!selReport} onClick={onDisplay}>OK</button>
             <button className="btn" disabled={!onClose} onClick={onClose}>Cancel</button>
