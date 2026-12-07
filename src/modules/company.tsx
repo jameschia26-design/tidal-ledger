@@ -73,7 +73,7 @@ const HOME_TASKS: HomeGroup[] = [
 ];
 
 const FIN_STMTS = ['Std Income Stmnt', 'Std Balance Sheet', 'Std Income 2 yrs', 'Std Income/Budget', 'Std GL Account Summary'];
-const COMPANY_REPORTS = ['General Ledger', 'Audit Trail Report', 'Find Transactions Report', 'Daily Register', 'Internal Accounting Review'];
+const COMPANY_REPORTS = ['General Ledger', 'Audit Trail Report', 'Find Transactions Report'];
 const REVENUE_ROWS = [
   { label: 'Total Revenue', color: '#2c2c2c' },
   { label: 'Cost of Sales –', color: '#d4a017' },
