@@ -515,6 +515,17 @@ class WorkflowParity(unittest.TestCase):
             found = wizard.find(label, pos)
             self.assertNotEqual(found, -1, f'{label} missing from the sales tax wizard')
             pos = found + len(label)
+        # Card 244: the wizard now continues to the captured new-tax page instead
+        # of explaining that setup is out of scope.
+        page.get_by_role('button', name='Next ›', exact=True).click()
+        page.wait_for_timeout(200)
+        new_tax = page.locator('.workarea').inner_text()
+        for label in ('Set Up New Sales Tax',
+                      'A sales tax is comprised of one or more individual rates for a state, locality, or other taxing agency.',
+                      'What is the total rate that you will charge?',
+                      'How many individual rates make up this total rate?',
+                      '* = required field'):
+            self.assertIn(label, new_tax)
         page.close()
 
     def test_action_items_and_payroll_wizard_match_p34_p35(self):

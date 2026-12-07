@@ -17,5 +17,10 @@ export function useSessionState<T>(key: string, initial: T) {
   return [value, set] as const;
 }
 
+/** Read what another screen has already stored this session, without subscribing. */
+export function sessionValue<T>(key: string, fallback: T): T {
+  return store.has(key) ? store.get(key) as T : fallback;
+}
+
 /** Called whenever the open company changes, so records never cross companies. */
 export function clearSessionState(): void { store.clear(); }

@@ -1,8 +1,8 @@
 import { cashAccounts } from '../demo';
 import { useState } from 'react';
 import {
-  CUSTOMER_DETAILS, CUSTOMERS, EMPLOYEES, GOODS_RECEIPTS, INVOICES, ITEMS, PURCHASE_ORDERS, QUOTES, RECEIPTS, SALES_ORDERS, VENDOR_BILLS, VENDOR_PAYMENTS,
-  docSource, docTotal, documentEntryFor, download, fmtDate, invoiceBalance, invoiceRegisterCsv, invoiceTotal,
+  CUSTOMER_DETAILS, CUSTOMERS, EMPLOYEES, GOODS_RECEIPTS, INVOICES, ITEMS, PURCHASE_ORDERS, QUOTES, RECEIPTS, SALES_ORDERS, SALES_TAXES, VENDOR_BILLS, VENDOR_PAYMENTS,
+  docSource, docTotal, documentEntryFor, download, fmtDate, invoiceBalance, invoiceRegisterCsv, invoiceTotal, taxAmount,
   quoteRegisterCsv, receiptListCsv, salesOrderListCsv,
 } from '../demo';
 import type { DocLine, Invoice, JEntry, PostResult, Quote, Receipt, SalesOrder, SalesPurchDocs } from '../demo';
@@ -62,7 +62,7 @@ export function LineEditor({ lines, onChange, taxable = true }: { lines: LineDra
       <div className="row-end wrap">
         <button className="btn sm" onClick={() => onChange([...lines, blankDocLine()])}>Add line</button>
         <span className="spacer" />
-        <span aria-live="polite"><strong>Total {total.toFixed(2)}</strong> (preview: no tax-rate math; taxability follows the customer)</span>
+        <span aria-live="polite"><strong>Total {total.toFixed(2)}</strong> before sales tax</span>
       </div>
     </div>
   );
@@ -291,23 +291,24 @@ function InvoiceList({ invoices, receipts, entries, onOpenEntry, onAdd }: {
 }) {
   const [find, setFind] = useState('');
   const h = useDocHeader();
-  const [tax, setTax] = useState('0');
+  const [taxCode, setTaxCode] = useState('');
   const [lines, setLines] = useState<LineDraft[]>([blankDocLine()]);
   const [errs, setErrs] = useState<string[]>([]);
   const shown = invoices.filter(i => !find || `${i.id} ${i.customer} ${custName(i.customer)} ${i.quote} ${i.po ?? ''}`.toLowerCase().includes(find.toLowerCase()));
+  const taxRec = SALES_TAXES.find(t => t.id === taxCode && !t.inactive);
+  const net = lines.reduce((a, l) => a + (Number(l.qty) || 0) * (Number(l.price) || 0), 0);
+  const tax = taxRec ? taxAmount(net, taxRec.rate) : 0;
   // The form posts on save, so Journal shows the entry for the newest invoice in this list.
   const newest = invoices[invoices.length - 1];
   const posted = newest ? documentEntryFor(entries, newest.id) : undefined;
   function save() {
     const parsed = docLinesOf(lines);
-    const t = Number(tax);
     const e = [...parsed.errs];
     if (!/^\d{4}-\d{2}-\d{2}$/.test(h.date)) e.push('Date must be YYYY-MM-DD.');
-    if (!(t >= 0)) e.push('Tax must be zero or more (preview: flat amount, no rate math).');
     setErrs(e);
     if (e.length) return;
-    onAdd({ id: nextNo('INV', invoices), customer: h.customer, date: h.date, quote: '', tax: t, lines: parsed.lines, terms: h.terms, shipTo: h.shipTo, rep: h.rep, po: h.po });
-    setLines([blankDocLine()]); setTax('0'); setErrs([]);
+    onAdd({ id: nextNo('INV', invoices), customer: h.customer, date: h.date, quote: '', tax, taxCode: taxRec?.id, lines: parsed.lines, terms: h.terms, shipTo: h.shipTo, rep: h.rep, po: h.po });
+    setLines([blankDocLine()]); setTaxCode(''); setErrs([]);
   }
   return (
     <div>
@@ -321,11 +322,17 @@ function InvoiceList({ invoices, receipts, entries, onOpenEntry, onAdd }: {
         <h2 className="h2">New Sales Invoice</h2>
         <DocHeader {...h} docNo={nextNo('INV', invoices)} />
         <div className="form">
-          <label className="fld"><span>Tax (flat amount)</span><input className="num" type="number" min="0" step="0.01" value={tax} onChange={e => setTax(e.target.value)} /></label>
+          <label className="fld"><span>Sales tax</span>
+            <select value={taxCode} onChange={e => setTaxCode(e.target.value)} aria-label="Sales tax">
+              <option value="">No sales tax</option>
+              {SALES_TAXES.filter(t => !t.inactive).map(t => <option key={t.id} value={t.id}>{t.id} — {t.name} ({t.rate}%)</option>)}
+            </select>
+          </label>
+          <label className="fld"><span>Tax amount</span><input className="num" readOnly value={tax.toFixed(2)} aria-label="Tax amount" /></label>
         </div>
         <LineEditor lines={lines} onChange={setLines} taxable={custDetail(h.customer)?.taxable ?? true} />
         <div className="row-end"><button className="btn" disabled={!posted} onClick={() => newest && onOpenEntry?.(newest.id)} title={posted ? `Journal: show the posted entry for invoice ${newest?.id}` : 'This document has no journal entry'}>Journal</button><button className="btn primary" onClick={save}>Save invoice</button></div>
-        <p className="muted">Tax is a flat amount, posted as its own line when the chart has a sales-tax account.</p>
+        <p className="muted">Tax is {taxRec ? `${taxRec.rate}% of ${net.toFixed(2)}` : 'not charged'} on this invoice; it posts to each agency's payable account when the chart carries them. Legacy invoices keep their stored tax amount.</p>
       </div>
       <table className="grid">
         <thead><tr><th scope="col">Invoice #</th><th scope="col">Customer</th><th scope="col">Name</th><th scope="col">Date</th><th scope="col">From</th><th scope="col">PO</th><th scope="col" className="num">Total</th><th scope="col" className="num">Paid</th><th scope="col" className="num">Balance</th><th scope="col">Status</th></tr></thead>

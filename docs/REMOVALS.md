@@ -43,3 +43,5 @@ Verified: full check chain green (`python3 -m unittest discover -s tests`,
 tests/frontend-safety.mjs`, `npm run build`, `cd server && go test -count=1
 ./...`), source and built output greps clean, and a headless walk of every
 module and menu on the live site shows none of the removed items.
+
+Sales Taxes and Sales Tax Agencies are no longer placeholder Lists entries: both open the Set Up Sales Taxes window, which stores taxes and agencies in this session only (card 244). No feature was removed for that change.
