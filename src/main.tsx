@@ -478,7 +478,7 @@ function App() {
         ] },
         { label: 'Sales Taxes…', go: () => go({ name: 'sales-taxes' }) },
         { label: 'Users', sub: [
-          { label: 'Set Up Users and Roles…', go: () => go({ name: 'company' }) },
+          { label: 'Set Up Users and Roles…', go: () => go({ name: 'company', tab: 'Users & Roles' }) },
           { label: 'Set Up Security…', go: () => go({ name: 'settings' }) },
         ] },
       ],
