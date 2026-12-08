@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
-import { ACCOUNTS, CREDIT_MEMOS, GOODS_RECEIPTS, JOBS, PURCHASE_ORDERS, VENDOR_BILLS, VENDOR_DETAILS, VENDOR_PAYMENTS, VENDOR_CREDIT_MEMOS, VENDORS, ITEMS, addDays, referencesTo, deleteRecord, billBalance, billListCsv, creditApplyAmount, creditMemoApplied, docTotal, documentEntryFor, nextDocNo, download, fmtDate, goodsReceiptListCsv, paymentListCsv, poListCsv, vendorCreditMemoListCsv, vendorCreditMemoTotal } from '../demo';
+import { ACCOUNTS, CREDIT_MEMOS, GOODS_RECEIPTS, JOBS, PURCHASE_ORDERS, VENDOR_BILLS, VENDOR_DETAILS, VENDOR_PAYMENTS, VENDOR_CREDIT_MEMOS, VENDORS, ITEMS, addDays, referencesTo, deleteRecord, renameReferences, billBalance, billListCsv, creditApplyAmount, creditMemoApplied, docTotal, documentEntryFor, nextDocNo, download, fmtDate, goodsReceiptListCsv, paymentListCsv, poListCsv, vendorCreditMemoListCsv, vendorCreditMemoTotal } from '../demo';
 import type { DocLine, GoodsReceipt, JEntry, PostResult, PurchaseOrder, SalesPurchDocs, VendorBill, VendorCreditMemo, VendorPayment } from '../demo';
 import { VendorLedgerView } from './ar';
 import { LineDraft, LineEditor, blankDocLine, docLinesOf, postText } from './sales';
@@ -47,6 +47,35 @@ export function PurchaseWorkspace({ initialTab, onPost, entries, onOpenEntry, on
     setGrs(ls => ls.filter(g => g.id !== id));
     setPostMsg(`Deleted receipt ${id}.`);
   }
+  // Trims the new ID and refuses a blank, over-long or already used one. Returns the id to use.
+  function checkId(rows: { id: string }[], from: string, to: string): { id: string } | { err: string } {
+    const id = to.trim();
+    if (!id) return { err: 'The new ID cannot be blank or spaces only. Nothing changed.' };
+    if (id.length > 20) return { err: 'The new ID is limited to 20 characters in this demo. Nothing changed.' };
+    if (id !== from && rows.some(r => r.id === id)) return { err: `${id} already exists. Nothing changed.` };
+    return { id };
+  }
+  // A PO number is named by its bills, its goods receipts and any journal row, so all follow.
+  function renamePo(from: string, to: string): string {
+    const next = checkId(pos, from, to);
+    if ('err' in next) return next.err;
+    if (next.id === from) return '';
+    renameReferences('po', from, next.id);
+    setPos(ls => ls.map(p => (p.id === from ? { ...p, id: next.id } : p)));
+    setBills(ls => ls.map(b => (b.po === from ? { ...b, po: next.id } : b)));
+    setGrs(ls => ls.map(g => (g.po === from ? { ...g, po: next.id } : g)));
+    setPostMsg(`Renamed purchase order ${from} to ${next.id}. Bills, receipts and journal entries now use ${next.id}.`);
+    return '';
+  }
+  function renameGr(from: string, to: string): string {
+    const next = checkId(grs, from, to);
+    if ('err' in next) return next.err;
+    if (next.id === from) return '';
+    renameReferences('receipt', from, next.id);
+    setGrs(ls => ls.map(g => (g.id === from ? { ...g, id: next.id } : g)));
+    setPostMsg(`Renamed goods receipt ${from} to ${next.id}. Journal entries now use ${next.id}.`);
+    return '';
+  }
   // A vendor credit reduces the bill it names; anything left stays unapplied.
   // Post first: a credit the chart cannot post is not saved and leaves the bill alone.
   function addVendorCredit(m: VendorCreditMemo, appliedTo?: string, applied = 0): boolean {
@@ -84,8 +113,8 @@ export function PurchaseWorkspace({ initialTab, onPost, entries, onOpenEntry, on
       </div>)}
     </div>
     <p className="muted" aria-live="polite">Current task: <strong>{tab}</strong></p>
-    {tab === 'Purchase Orders' && <PurchaseOrderList pos={pos} grs={grs} bills={bills} entries={entries ?? []} onOpenEntry={onOpenEntry} onReports={onReports} onAdd={p => setPos(ls => [...ls, p])} onToBill={convertPo} onDelete={deletePo} />}
-    {tab === 'Receive Inventory' && <ReceiveGoodsList grs={grs} pos={pos} entries={entries ?? []} onOpenEntry={onOpenEntry} onReports={onReports} onAdd={g => setGrs(ls => [...ls, g])} onToBill={convertPo} onDelete={deleteGr} />}
+    {tab === 'Purchase Orders' && <PurchaseOrderList pos={pos} grs={grs} bills={bills} entries={entries ?? []} onOpenEntry={onOpenEntry} onReports={onReports} onAdd={p => setPos(ls => [...ls, p])} onToBill={convertPo} onDelete={deletePo} onRename={renamePo} />}
+    {tab === 'Receive Inventory' && <ReceiveGoodsList grs={grs} pos={pos} entries={entries ?? []} onOpenEntry={onOpenEntry} onReports={onReports} onAdd={g => setGrs(ls => [...ls, g])} onToBill={convertPo} onDelete={deleteGr} onRename={renameGr} />}
     {postMsg && <p className="ok" role="status">{postMsg}</p>}
     {tab === 'Vendor Bills' && <VendorBillList bills={bills} payments={payments} onAdd={b => { setBills(ls => [...ls, b]); setPostMsg(postText(onPost?.('bill', b), '')); }} />}
     {tab === 'Pay Bills' && <PayBillList payments={payments} bills={bills} onAdd={p => { setPayments(ls => [...ls, p]); setPostMsg(postText(onPost?.('payment', p), '')); }} />}
@@ -95,10 +124,11 @@ export function PurchaseWorkspace({ initialTab, onPost, entries, onOpenEntry, on
   </div>;
 }
 
-function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, onAdd, onToBill, onDelete }: {
+function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, onAdd, onToBill, onDelete, onRename }: {
   pos: PurchaseOrder[]; grs: GoodsReceipt[]; bills: VendorBill[]; entries: JEntry[];
   onOpenEntry?: (ref: string) => void; onReports?: () => void;
   onAdd: (p: PurchaseOrder) => void; onToBill: (p: PurchaseOrder) => void; onDelete: (id: string) => void;
+  onRename: (from: string, to: string) => string;
 }) {
   const [find, setFind] = useState(''); const [listOpen, setListOpen] = useState(true); const [closed, setClosed] = useState(false);
   const [vendor, setVendor] = useState(VENDORS[0]?.id ?? ''); const [number, setNumber] = useState('');
@@ -111,6 +141,7 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
   const [ship, setShip] = useState(() => shipFor(vendor));
   const [lines, setLines] = useState<RcvLine[]>([blankRcv()]);
   const [errs, setErrs] = useState<string[]>([]); const [warn, setWarn] = useState('');
+  const [renaming, setRenaming] = useState<string | null>(null); const [newId, setNewId] = useState(''); const [idErr, setIdErr] = useState('');
 
   const vd = VENDOR_DETAILS.find(v => v.id === vendor); const vName = VENDORS.find(v => v.id === vendor)?.name ?? '';
   const receivedOn = (item: string) => grs.filter(g => g.po === number.trim()).flatMap(g => g.lines).filter(l => l.item === item).reduce((n, l) => n + l.qty, 0);
@@ -298,10 +329,30 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
     {listOpen && <div>
       <div className="rtoolbar"><FindBox find={find} onFind={setFind} /><span className="spacer" /><button className="btn" onClick={() => download('purchase-orders.csv', poListCsv(shown))}>Export CSV</button></div>
       <table className="grid"><thead><tr><th>PO</th><th>Vendor ID</th><th>Date</th><th>Status</th><th className="num">Amount</th><th>Actions</th></tr></thead><tbody>
-        {shown.map(p => <tr key={p.id}><td>{p.id}</td><td>{p.vendor}</td><td>{fmtDate(p.date)}</td><td>{p.status}</td><td className="num">{docTotal(p.lines).toFixed(2)}</td><td><button className="btn sm" onClick={() => onToBill(p)} disabled={billedFor(p.id)} title={billedFor(p.id) ? 'A bill already references this PO' : undefined} aria-label={`Convert ${p.id} to bill`}>To bill</button> <button className="btn sm" onClick={() => onDelete(p.id)} aria-label={`Delete ${p.id}`} title={`Delete ${p.id} if no bill or receipt refers to it`}>Delete</button></td></tr>)}
+        {shown.map(p => <tr key={p.id}><td>{p.id}</td><td>{p.vendor}</td><td>{fmtDate(p.date)}</td><td>{p.status}</td><td className="num">{docTotal(p.lines).toFixed(2)}</td><td><button className="btn sm" onClick={() => onToBill(p)} disabled={billedFor(p.id)} title={billedFor(p.id) ? 'A bill already references this PO' : undefined} aria-label={`Convert ${p.id} to bill`}>To bill</button> <button className="btn sm" onClick={() => onDelete(p.id)} aria-label={`Delete ${p.id}`} title={`Delete ${p.id} if no bill or receipt refers to it`}>Delete</button> <button className="btn sm" onClick={() => { setNewId(p.id); setIdErr(''); setRenaming(p.id); }} aria-label={`Change ${p.id} ID`} title={`Rename ${p.id}; bills, receipts and journal entries follow`}>Change ID</button></td></tr>)}
         {!shown.length && <tr><td colSpan={6}>No purchase orders match. Add one above or clear the Find box.</td></tr>}
       </tbody></table>
     </div>}
+    {renaming !== null && (
+      <div className="overlay" role="dialog" aria-modal="true" aria-label="Change PO ID">
+        <div className="dialog">
+          <div className="dialog-title"><span>Change PO ID</span><button className="x" onClick={() => setRenaming(null)} aria-label="Close Change PO ID">✕</button></div>
+          <p>Bills, goods receipts and journal entries that name {renaming} follow the new ID.</p>
+          <div className="form">
+            <label className="fld"><span>New PO ID</span><input value={newId} maxLength={20} onChange={e => setNewId(e.target.value)} aria-label="New PO ID" /></label>
+            {idErr && <p className="alert" role="alert">{idErr}</p>}
+          </div>
+          <div className="row-end">
+            <button className="btn" onClick={() => setRenaming(null)}>Cancel</button>
+            <button className="btn primary" onClick={() => {
+              const err = onRename(renaming, newId);
+              if (err) { setIdErr(err); return; }
+              setRenaming(null);
+            }}>OK</button>
+          </div>
+        </div>
+      </div>
+    )}
   </div>;
 }
 
@@ -345,12 +396,14 @@ const blankRcv = (): RcvLine => ({ qty: '', item: '', desc: '', gl: '', price: '
 const SHIP_VIA = ['Airborne', 'FedEx', 'UPS', 'US Mail', 'Pickup'];
 const TERMS = ['Net 30', 'Net 15', '2% 10 Net 30', 'Due on receipt'];
 
-function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, onToBill, onDelete }: {
+function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, onToBill, onDelete, onRename }: {
   grs: GoodsReceipt[]; pos: PurchaseOrder[]; entries: JEntry[];
   onOpenEntry?: (ref: string) => void; onReports?: () => void;
   onAdd: (g: GoodsReceipt) => void; onToBill: (p: PurchaseOrder) => void; onDelete: (id: string) => void;
+  onRename: (from: string, to: string) => string;
 }) {
   const [find, setFind] = useState(''); const [listOpen, setListOpen] = useState(true); const [closed, setClosed] = useState(false);
+  const [renaming, setRenaming] = useState<string | null>(null); const [newId, setNewId] = useState(''); const [idErr, setIdErr] = useState('');
   const [vendor, setVendor] = useState(VENDORS[0]?.id ?? ''); const [invoiceNo, setInvoiceNo] = useState('');
   const firstPo = pos.find(p => p.status !== 'Received')?.id ?? pos[0]?.id ?? '';
   const [date, setDate] = useState('2026-12-05'); const [po, setPo] = useState(firstPo);
@@ -551,9 +604,29 @@ function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, on
     {listOpen && <div>
       <div className="rtoolbar"><FindBox find={find} onFind={setFind} /><span className="spacer" /><button className="btn" onClick={() => download('goods-receipts.csv', goodsReceiptListCsv(shown))}>Export CSV</button></div>
       <table className="grid"><thead><tr><th>Receipt</th><th>PO</th><th>Date</th><th>Received</th><th className="num">Amount</th></tr></thead><tbody>
-        {shown.map(g => <tr key={g.id}><td>{g.id}</td><td>{g.po || '—'}</td><td>{fmtDate(g.date)}</td><td>{g.lines.map(l => `${l.item}×${l.qty}`).join(', ')}</td><td className="num">{docTotal(g.lines).toFixed(2)}</td><td><button className="btn sm" onClick={() => onDelete(g.id)} aria-label={`Delete ${g.id}`} title={`Delete receipt ${g.id} if its journal entry does not exist`}>Delete</button></td></tr>)}{!shown.length && <tr><td colSpan={5}>No receipts match. Record one above or clear the Find box.</td></tr>}
+        {shown.map(g => <tr key={g.id}><td>{g.id}</td><td>{g.po || '—'}</td><td>{fmtDate(g.date)}</td><td>{g.lines.map(l => `${l.item}×${l.qty}`).join(', ')}</td><td className="num">{docTotal(g.lines).toFixed(2)}</td><td><button className="btn sm" onClick={() => onDelete(g.id)} aria-label={`Delete ${g.id}`} title={`Delete receipt ${g.id} if its journal entry does not exist`}>Delete</button> <button className="btn sm" onClick={() => { setNewId(g.id); setIdErr(''); setRenaming(g.id); }} aria-label={`Change ${g.id} ID`} title={`Rename ${g.id}; journal entries follow`}>Change ID</button></td></tr>)}{!shown.length && <tr><td colSpan={5}>No receipts match. Record one above or clear the Find box.</td></tr>}
       </tbody></table>
     </div>}
+    {renaming !== null && (
+      <div className="overlay" role="dialog" aria-modal="true" aria-label="Change Receipt ID">
+        <div className="dialog">
+          <div className="dialog-title"><span>Change Receipt ID</span><button className="x" onClick={() => setRenaming(null)} aria-label="Close Change Receipt ID">✕</button></div>
+          <p>Every journal entry that names {renaming} follows the new ID.</p>
+          <div className="form">
+            <label className="fld"><span>New Receipt ID</span><input value={newId} maxLength={20} onChange={e => setNewId(e.target.value)} aria-label="New Receipt ID" /></label>
+            {idErr && <p className="alert" role="alert">{idErr}</p>}
+          </div>
+          <div className="row-end">
+            <button className="btn" onClick={() => setRenaming(null)}>Cancel</button>
+            <button className="btn primary" onClick={() => {
+              const err = onRename(renaming, newId);
+              if (err) { setIdErr(err); return; }
+              setRenaming(null);
+            }}>OK</button>
+          </div>
+        </div>
+      </div>
+    )}
   </div>;
 }
 
