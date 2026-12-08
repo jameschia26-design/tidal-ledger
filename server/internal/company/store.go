@@ -625,6 +625,21 @@ func (s *PG) List(ctx context.Context, owner string) ([]Summary, error) {
 	return out, rows.Err()
 }
 
+// Delete is a hard delete of the row. The document is the caller's own data and
+// nothing else references the row, so no retention copy is kept here. A missing
+// row, including another owner's, is auth.ErrNotFound, so a late autosave cannot
+// recreate it: SaveRecords and Update only ever UPDATE an existing row.
+func (s *PG) Delete(ctx context.Context, owner, id string) error {
+	tag, err := s.pool.Exec(ctx, `DELETE FROM companies WHERE id = $1 AND owner_user_id = $2`, id, owner)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return auth.ErrNotFound
+	}
+	return nil
+}
+
 func (s *PG) Get(ctx context.Context, owner, id string) (Doc, error) {
 	var raw []byte
 	err := s.pool.QueryRow(ctx, `SELECT data FROM companies WHERE id = $1 AND owner_user_id = $2`, id, owner).Scan(&raw)

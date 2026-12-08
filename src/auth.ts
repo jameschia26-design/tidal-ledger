@@ -56,6 +56,9 @@ export function apiPost<T>(path: string, body: object, binding: string): Promise
 export function apiPut<T>(path: string, body: object, binding: string): Promise<T> {
   return post(path, body, { 'X-Session-Binding': binding }, 'PUT') as Promise<T>;
 }
+export function apiDelete<T>(path: string, binding: string): Promise<T> {
+  return post(path, undefined, { 'X-Session-Binding': binding }, 'DELETE') as Promise<T>;
+}
 
 export type Membership = { tenant: string; role: string };
 export type SessionUser = { email: string; sessionBinding: string; memberships: Membership[] };

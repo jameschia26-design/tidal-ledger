@@ -231,7 +231,7 @@ export function setCurrentPeriod(n: number): void {
   }
 }
 
-export type BankTxn = { date: string; ref: string; desc: string; payment: number; deposit: number; cleared: boolean; void?: boolean; account?: string };
+export type BankTxn = { date: string; ref: string; desc: string; payment: number; deposit: number; cleared: boolean; void?: boolean; account?: string; payee?: string };
 
 export let BANK_TXNS: BankTxn[] = [
   { date: '2026-12-01', ref: 'DEP-101', desc: 'Synthetic receipt batch', payment: 0, deposit: 500, cleared: true },
@@ -1517,8 +1517,11 @@ const usesItem = (lines: DocLine[] | undefined, id: string) => (lines ?? []).som
 
 /** Every place this record id is used, as the session currently holds it. An empty
  *  result means nothing refers to the record, so Delete is allowed. */
-export function referencesTo(kind: RefKind, id: string, entries: JEntry[] = []): RefUse[] {
+export function referencesTo(kind: RefKind, id: string, entries?: JEntry[]): RefUse[] {
   const L = <T>(key: string, fallback: T[]): T[] => sessionValue<T[]>(key, fallback);
+  // The journal lives in app state; main.tsx mirrors it to the session store so a
+  // screen that was handed no entries still sees a manual row that names the record.
+  const journal = entries ?? sessionValue<JEntry[]>('journal.entries', []);
   const invoices = L<Invoice>('sales.invoices', INVOICES), quotes = L<Quote>('sales.quotes', QUOTES);
   const orders = L<SalesOrder>('sales.orders', SALES_ORDERS), receipts = L<Receipt>('sales.receipts', RECEIPTS);
   const credits = L<CreditMemo>('sales.credits', CREDIT_MEMOS), bills = L<VendorBill>('purchase.bills', VENDOR_BILLS);
@@ -1560,7 +1563,7 @@ export function referencesTo(kind: RefKind, id: string, entries: JEntry[] = []):
     case 'receipt':
       break;
   }
-  uses.push(['journal entries', entries.filter(e => e.ref === id).length]);
+  uses.push(['journal entries', journal.filter(e => e.ref === id).length]);
   uses.push(['fixed assets', assets.filter(a => Object.values(a).some(v => v === id)).length]);
   return uses.filter(([, n]) => n > 0).map(([where, count]) => ({ where, count }));
 }
@@ -1577,6 +1580,8 @@ function editList<T>(key: string, get: () => T[], put: (v: T[]) => void, fn: (ro
 
 /** Renames a record id and rewrites every reference to it in one step. The caller checks the new id is free. */
 export function renameReferences(kind: RefKind, from: string, to: string): void {
+  const renameDoc = <T extends { id: string }>(key: string, get: () => T[], put: (v: T[]) => void): void =>
+    editList(key, get, put, rows => rows.map(r => (r.id === from ? { ...r, id: to } : r)));
   const swap = <T extends object>(rows: T[], field: keyof T): T[] =>
     rows.map(r => (r[field] === (from as unknown) ? ({ ...r, [field]: to }) as T : r));
   // Only documents that carry item lines (receipts and payments do not) are rewritten.
@@ -1626,6 +1631,8 @@ export function renameReferences(kind: RefKind, from: string, to: string): void 
       docs('rep')(rows => swap(rows, 'rep'));
       memos(memo(b => (b.rep === from ? { ...b, rep: to } : b)));
       TIME_TICKETS = swap(TIME_TICKETS, 'employee');
+      // The payroll tax report reads these rows by employee ID; a stale ID hides them.
+      PAYROLL_TAX_ROWS = swap(PAYROLL_TAX_ROWS, 'id');
       editList('payChecks', () => PAY_CHECKS, v => { PAY_CHECKS = v; }, rows => swap(rows, 'id'));
       EMPLOYEES = swap(EMPLOYEES, 'id');
       break;
@@ -1635,16 +1642,25 @@ export function renameReferences(kind: RefKind, from: string, to: string): void 
       JOBS = swap(JOBS, 'id');
       break;
     case 'po':
+      // Every list goes through editList: a screen's session copy is what the save
+      // snapshot writes, so updating the module array alone never reaches the server.
+      renameDoc('purchase.orders', () => PURCHASE_ORDERS, v => { PURCHASE_ORDERS = v; });
+      editList('purchase.bills', () => VENDOR_BILLS, v => { VENDOR_BILLS = v; }, rows => swap(rows, 'po'));
       editList('purchase.receipts', () => GOODS_RECEIPTS, v => { GOODS_RECEIPTS = v; }, rows => swap(rows, 'po'));
-      VENDOR_BILLS = swap(VENDOR_BILLS, 'po');
-      PURCHASE_ORDERS = swap(PURCHASE_ORDERS, 'id');
+      journalRefRename?.(from, to);
       break;
     case 'receipt':
-      GOODS_RECEIPTS = swap(GOODS_RECEIPTS, 'id');
+      renameDoc('purchase.receipts', () => GOODS_RECEIPTS, v => { GOODS_RECEIPTS = v; });
+      journalRefRename?.(from, to);
       break;
   }
   notifyRecordsChanged();
 }
+
+// The journal rows live in app state, not the session store; main.tsx registers how
+// to rewrite a document number there so a PO or receipt rename leaves no stale ref.
+let journalRefRename: ((from: string, to: string) => void) | undefined;
+export function onJournalRefRename(fn: ((from: string, to: string) => void) | undefined): void { journalRefRename = fn; }
 
 /** Removes a record. Callers must check referencesTo first: this does not rewrite other records. */
 export function deleteRecord(kind: RefKind, id: string): void {

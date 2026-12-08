@@ -4,9 +4,11 @@ import type { CompanyDoc, SavedCompany } from './company';
 
 function count(n: number, one: string, many = `${one}s`) { return `${n} ${n === 1 ? one : many}`; }
 
-export function ImportCompanyDialog({ doc, suggestedName, binding, onClose, onDone }: {
+export function ImportCompanyDialog({ doc, suggestedName, title = 'Import Company Backup', binding, onClose, onDone }: {
   doc: CompanyDoc;
   suggestedName: string;
+  // File > Restore opens this same dialog under its own title.
+  title?: string;
   binding?: string;
   onClose: () => void;
   onDone: (doc: CompanyDoc, message: string, savedId?: string) => void;
@@ -65,7 +67,7 @@ export function ImportCompanyDialog({ doc, suggestedName, binding, onClose, onDo
   return (
     <div className="overlay" onKeyDown={e => { if (e.key === 'Escape' && !busy) onClose(); }}>
       <form className="dialog" role="dialog" aria-modal="true" aria-labelledby="import-title" onSubmit={submit}>
-        <div className="dialog-title" id="import-title"><span aria-hidden="true">▦</span>Import Company Backup<button type="button" className="x" onClick={onClose} disabled={busy} aria-label="Close import">✕</button></div>
+        <div className="dialog-title" id="import-title"><span aria-hidden="true">▦</span>{title}<button type="button" className="x" onClick={onClose} disabled={busy} aria-label="Close import">✕</button></div>
         <p><strong>Choose where this backup should be saved.</strong> Existing records are matched by their backup identifiers or transaction content; matching entries are skipped, not duplicated.</p>
         <div className="entry-card">
           <p>Backup contains <strong>{count(doc.accounts.length, 'account')}</strong>, <strong>{count(doc.customers.length, 'customer')}</strong>, <strong>{count(doc.vendors.length, 'vendor')}</strong> and <strong>{count(doc.entries.length, 'journal entry', 'journal entries')}</strong>.</p>

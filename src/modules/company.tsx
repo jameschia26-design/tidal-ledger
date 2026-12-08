@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import {
-  COMPANY_INFO, DEMO_USERS, PERIODS, SEEDED, USER_ROLES, buildDemoBackup, download, fmtDate, parseDemoBackup, periodCsv, userCsv,
+  COMPANY_INFO, DEMO_USERS, PERIODS, SEEDED, USER_ROLES, buildDemoBackup, download, fmtDate, periodCsv, userCsv,
 } from '../demo';
-import type { DemoBackup, DemoCompany, DemoRole, DemoUser, JEntry, Period } from '../demo';
+import type { DemoCompany, DemoRole, DemoUser, JEntry, Period } from '../demo';
 import { updateCompany } from '../company';
 import type { CompanyInfo } from '../company';
 
@@ -28,7 +28,7 @@ const TASK_INTRO: Record<TaskTab, string> = {
   'Company Information': 'Fig Tree keeps this on Maintain ▸ Company Information. Accounting method and fiscal year are fixed; posting method is changeable in Fig Tree.',
   'Accounting Periods': 'Fig Tree opens this from Tasks ▸ System ▸ Change Accounting Period. At most two fiscal years stay open at once.',
   'Users & Roles': 'Fig Tree opens this from Maintain ▸ Users ▸ Set Up Security. Users get roles; roles carry access levels.',
-  'Back Up / Restore': 'Fig Tree uses File ▸ Back Up and File ▸ Restore with .ptb files. This preview only writes and reads a labelled demo JSON snapshot.',
+  'Back Up / Restore': 'Fig Tree uses File ▸ Back Up and File ▸ Restore with .ptb files. This preview only writes a labelled demo JSON snapshot.',
   'Year-End Wizard': 'Fig Tree runs the Year-End Wizard from Tasks ▸ System. Close the fiscal year, then open the next one.',
   'Purge Wizard': 'Fig Tree runs the Purge Wizard from Tasks ▸ System. It removes old transactions and inactive records, and never the current period.',
 };
@@ -54,7 +54,6 @@ const HOME_TASKS: HomeGroup[] = [
     tasks: [
       { title: 'Back up your company data', sub: 'Write a snapshot of this session', icon: '🗂', tab: 'Back Up / Restore' },
       { title: 'Automate your backup process', sub: 'Schedule and name backup sets', icon: '🗓', tab: 'Back Up / Restore' },
-      { title: 'Restore a backup', sub: 'Replace data from a snapshot', icon: '↩', tab: 'Back Up / Restore' },
       { title: 'Verify that company files are not missing or damaged', sub: 'Check data integrity', icon: '🛡', tab: 'Back Up / Restore' },
       { title: 'Change old company data', sub: 'Post entries to an earlier period', icon: '🕘', tab: 'Accounting Periods' },
       { title: 'Purge unused or inactive data', sub: 'Remove records you no longer need', icon: '🧹', tab: 'Purge Wizard' },
@@ -218,14 +217,13 @@ function CompanyHome({ company, current, onTab, onOpen }: {
   );
 }
 
-export function useCompanySession(entries: JEntry[]): CompanySession & { updateCompany: (c: DemoCompany) => void; applyBackup: (b: DemoBackup) => void; periodsApi: { list: Period[]; setCurrent: (n: number) => void; setStatus: (n: number, s: string) => void; toggle: (n: number) => void }; usersApi: { list: DemoUser[]; setRole: (id: string, r: DemoRole) => void } } {
+export function useCompanySession(entries: JEntry[]): CompanySession & { updateCompany: (c: DemoCompany) => void; periodsApi: { list: Period[]; setCurrent: (n: number) => void; setStatus: (n: number, s: string) => void; toggle: (n: number) => void }; usersApi: { list: DemoUser[]; setRole: (id: string, r: DemoRole) => void } } {
   const [company, setCompany] = useState<DemoCompany>({ ...COMPANY_INFO });
   const [periods, setPeriods] = useState<Period[]>(PERIODS);
   const [users, setUsers] = useState<DemoUser[]>(DEMO_USERS);
   return {
     company, periods, users,
     updateCompany: setCompany,
-    applyBackup: b => { setCompany({ ...b.company }); setPeriods(b.periods.map(p => ({ ...p }))); setUsers(b.users.map(u => ({ ...u }))); },
     periodsApi: {
       list: periods,
       setCurrent: n => setPeriods(ps => ps.map(p => ({ ...p, status: p.n === n ? 'Current' : p.status === 'Current' ? 'Open' : p.status }))),
@@ -236,8 +234,8 @@ export function useCompanySession(entries: JEntry[]): CompanySession & { updateC
   };
 }
 
-export function CompanyWorkspace({ session, entries, onRestore, onOpenReport, initialTab, savedId, binding, onInfoSaved, memberships }: {
-  onOpenReport?: (name: string) => void; initialTab?: string; entries?: JEntry[]; onRestore?: (b: DemoBackup) => void;
+export function CompanyWorkspace({ session, entries, onOpenReport, initialTab, savedId, binding, onInfoSaved, memberships }: {
+  onOpenReport?: (name: string) => void; initialTab?: string; entries?: JEntry[];
   // The saved company the workspace is editing, when this company came from the server.
   savedId?: string | null; binding?: string; onInfoSaved?: (info: CompanyInfo) => void;
   memberships?: { tenant: string; role: string }[];
@@ -249,7 +247,6 @@ export function CompanyWorkspace({ session, entries, onRestore, onOpenReport, in
   const fallback = useCompanySession(entries ?? []);
   const s = session ?? fallback;
   const es = entries ?? [];
-  const restore = onRestore ?? fallback.applyBackup;
   const current = s.periods.find(p => p.status === 'Current') ?? s.periods[s.periods.length - 1];
   return (
     <div>
@@ -288,7 +285,7 @@ export function CompanyWorkspace({ session, entries, onRestore, onOpenReport, in
             savedId={savedId} binding={binding} onInfoSaved={onInfoSaved} />}
           {tab === 'Accounting Periods' && <CompanyPeriods api={s.periodsApi} />}
           {tab === 'Users & Roles' && <CompanyUsers api={s.usersApi} memberships={memberships} />}
-          {tab === 'Back Up / Restore' && <BackupPane company={s.company} periods={s.periods} users={s.users} entries={es} onRestore={restore} />}
+          {tab === 'Back Up / Restore' && <BackupPane company={s.company} periods={s.periods} users={s.users} entries={es} />}
           {tab === 'Year-End Wizard' && <YearEndStub />}
           {tab === 'Purge Wizard' && <PurgeStub />}
         </>
@@ -587,31 +584,16 @@ export function CompanyUsers({ api, memberships }: { api: { list: DemoUser[]; se
 
 /* ---------- Back Up / Restore Company Data ---------- */
 
-export function BackupPane({ company, periods, users, entries, onRestore }: { company: DemoCompany; periods: Period[]; users: DemoUser[]; entries: JEntry[]; onRestore: (b: DemoBackup) => void }) {
-  const [errs, setErrs] = useState<string[]>([]);
+export function BackupPane({ company, periods, users, entries }: { company: DemoCompany; periods: Period[]; users: DemoUser[]; entries: JEntry[] }) {
   const [ok, setOk] = useState('');
-  const [into, setInto] = useState('existing');
   function backup() {
-    setErrs([]); setOk('');
+    setOk('');
     const snap = buildDemoBackup(company, periods, users, []);
     download('figtree-demo-backup.json', JSON.stringify(snap, null, 2));
     setOk('Demo snapshot downloaded to your browser. Labelled demo-only; it is not a .ptb backup and cannot be restored into Fig Tree.');
   }
-  function restore(file: File) {
-    setErrs([]); setOk('');
-    file.text().then(text => {
-      let raw: unknown;
-      try { raw = JSON.parse(text); }
-      catch { setErrs(['That file is not valid JSON. Real .ptb backups are not imported.']); return; }
-      const r = parseDemoBackup(raw);
-      if (!r.ok) { setErrs(r.errors); return; }
-      onRestore(r.data);
-      setOk(`Company information, ${r.data.periods.length} periods and ${r.data.users.length} users replaced while Company Setup stays open. Leaving it resets these changes; journal entries were not restored.`);
-    }).catch(() => setErrs(['Could not read that file.']));
-  }
   return (
     <div>
-      {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
       {ok && <p className="ok" role="status">{ok}</p>}
       <div className="entry-card">
         <h2 className="h2">Back Up Company Data</h2>
@@ -625,31 +607,6 @@ export function BackupPane({ company, periods, users, entries, onRestore }: { co
         <div className="row-end">
           <span className="spacer" /><button className="btn" onClick={() => setOk('')}>Cancel</button>
           <button className="btn primary" onClick={backup}>Back Up</button>
-        </div>
-      </div>
-      <div className="entry-card">
-        <h2 className="h2">Restore Company Data Files</h2>
-        <p><strong>Restoring overwrites the destination company.</strong> Fig Tree warns that company data restores as a set, never as single files, and that entries made after the backup are lost. Here the destination is this session's preview company and the effect lasts until you leave the screen.</p>
-        <fieldset>
-          <legend>Restore into</legend>
-          <label><input type="radio" name="restore-into" checked={into === 'existing'} onChange={() => setInto('existing')} /> Existing company — {company.name}</label>
-          <br />
-          <label className="muted"><input type="radio" name="restore-into" disabled /> New company (not available in this preview)</label>
-        </fieldset>
-        <fieldset>
-          <legend>Restore options</legend>
-          <label><input type="checkbox" checked readOnly /> Company Data — required, restores as a set</label>
-          <br />
-          <label className="muted"><input type="checkbox" disabled /> Customized Forms (not in this preview)</label>
-          <br />
-          <label className="muted"><input type="checkbox" disabled /> Web Transactions (not in this preview)</label>
-        </fieldset>
-        <p className="muted">Accepts only a demo JSON snapshot from this preview. Real <code>.ptb</code> backups are never opened, and a restore cannot be undone here.</p>
-        <div className="row-end">
-          <span className="spacer" /><button className="btn" onClick={() => setOk('')}>Cancel</button>
-          <label className="btn primary">Restore…
-            <input type="file" accept=".json,application/json" hidden onChange={e => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (f) restore(f); }} />
-          </label>
         </div>
       </div>
     </div>
