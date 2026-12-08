@@ -204,7 +204,7 @@ export function CashFlowManager({ onClose, onReports }: { onClose?: () => void; 
       </div>
       <div style={S.menus} aria-label="Cash Flow Manager menus">
         {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => (
-          <span key={m} style={S.menu} title="In-window menus are shown for placement only; the app menu bar above carries the working commands">{m}</span>
+          <span key={m} style={S.menu} title="In-window menus are not available; use the menu bar above">{m}</span>
         ))}
       </div>
       <div style={S.bar} role="toolbar" aria-label="Cash Flow Manager toolbar">
@@ -227,7 +227,7 @@ export function CashFlowManager({ onClose, onReports }: { onClose?: () => void; 
               {FRAMES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
             <span style={S.range} aria-label="Date range">{rangeLabel}</span>
-            <button type="button" style={{ ...S.btn, marginLeft: 'auto', opacity: 0.5 }} disabled title="Change Cash Flow Settings: the captured settings dialog is not modelled in this preview">Change Cash Flow Settings</button>
+            <button type="button" style={{ ...S.btn, marginLeft: 'auto', opacity: 0.5 }} disabled title="Change Cash Flow Settings: the captured settings dialog is not available yet">Change Cash Flow Settings</button>
           </div>
           <div style={S.tabStrip} role="tablist" aria-label="Cash Flow Manager tabs">
             {TABS.map(t => (
@@ -262,7 +262,7 @@ export function CashFlowManager({ onClose, onReports }: { onClose?: () => void; 
                       onChange={e => setIncluded(included => ({ ...included, [`${tab}|${r.key}`]: e.target.checked }))} />
                   </td>
                   <td style={S.td}>
-                    <button type="button" style={S.detail} disabled title="Detail: drill-down to the transactions behind this row is not modelled in this preview">Detail</button>
+                    <button type="button" style={S.detail} disabled title="Detail: drill-down to the transactions behind this row is not available yet">Detail</button>
                   </td>
                   <td style={S.td}>
                     {r.custom

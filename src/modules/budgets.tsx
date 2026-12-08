@@ -42,7 +42,7 @@ const BAND = ['#ffffff', '#eef6e2'];
 const INCOME_TYPES = new Set(['Income', 'Revenue', 'Expense', 'Cost of Sales', 'Other Income', 'Other Expense']);
 const ACCOUNT_ROWS = ACCOUNTS.filter(a => INCOME_TYPES.has(a.type)).map(a => ({ id: a.id, name: a.desc }));
 
-const NOT_SAVED = 'Budgets are not stored in this preview; nothing is written to a company file.';
+const NOT_SAVED = 'Budgets are not stored; nothing is written to a company file.';
 
 function TBtn({ icon, label, onClick, disabled, caret, title }: { icon: string; label: string; onClick?: () => void; disabled?: boolean; caret?: boolean; title: string }) {
   return (
@@ -66,7 +66,7 @@ export function BudgetsWindow({ onClose, onReports }: { onClose?: () => void; on
   const [cells, setCells] = useState<Record<string, string[]>>({});
 
   // Enabled-but-unmodelled commands say so inline instead of doing nothing.
-  const unmodelled = (label: string) => { setFileOpen(false); setNote(`${label} is not modelled in this preview.`); };
+  const unmodelled = (label: string) => { setFileOpen(false); setNote(`${label} is not available yet.`); };
 
   const close = () => { setFileOpen(false); setNote(''); if (onClose) onClose(); else setClosed(true); };
   const reset = () => { setName(''); setDesc(''); setType('Income Statement Accounts'); setDeptMask(''); setInactive(false); setFileOpen(false); setNote(''); setCells({}); };
@@ -90,7 +90,7 @@ export function BudgetsWindow({ onClose, onReports }: { onClose?: () => void; on
     { label: 'Import', on: true, go: () => unmodelled('Import') },
     { label: 'Export to Excel', on: true, go: exportCsv },
     { label: 'Print', on: true, go: () => window.print() },
-    { label: 'Delete Budget', hint: 'Delete Budget: no saved budget exists in this preview' },
+    { label: 'Delete Budget', hint: 'Delete Budget: no saved budget exists' },
     { label: 'Close', go: close },
   ];
 
@@ -129,7 +129,7 @@ export function BudgetsWindow({ onClose, onReports }: { onClose?: () => void; on
           )}
         </div>
         {['Edit', 'Go To', 'Window', 'Help'].map(m => (
-          <span key={m} style={S.menu} title="In-window menus are shown for placement only; the app menu bar above carries the working commands">{m}</span>
+          <span key={m} style={S.menu} title="In-window menus are not available; use the menu bar above">{m}</span>
         ))}
       </div>
       <div style={S.bar} role="toolbar" aria-label="Maintain Budgets toolbar">
@@ -138,10 +138,10 @@ export function BudgetsWindow({ onClose, onReports }: { onClose?: () => void; on
         <TBtn icon="▣" label="Save" disabled title={`Save: ${NOT_SAVED}`} />
         <TBtn icon="▣" label="Save As" disabled title={`Save As: ${NOT_SAVED}`} />
         <TBtn icon="🖨" label="Print" onClick={() => window.print()} title="Print: opens the browser print dialog for this budget grid" />
-        <TBtn icon="🗑" label="Delete" disabled title="Delete: no saved budget exists in this preview" />
-        <TBtn icon="✎" label="Rename" disabled title="Rename: budgets are not stored in this preview" />
-        <TBtn icon="⇩" label="Import" onClick={() => unmodelled('Import')} title="Import: budgets are not loaded from a file in this preview" />
-        <TBtn icon="⇄" label="AutoFill" disabled title="AutoFill: filling the grid from a prior year is not in scope in this preview" />
+        <TBtn icon="🗑" label="Delete" disabled title="Delete: no saved budget exists" />
+        <TBtn icon="✎" label="Rename" disabled title="Rename: budgets are not stored" />
+        <TBtn icon="⇩" label="Import" onClick={() => unmodelled('Import')} title="Import: budgets are not loaded from a file" />
+        <TBtn icon="⇄" label="AutoFill" disabled title="AutoFill: filling the grid from a prior year is not available yet" />
         <TBtn icon="▦" label="Excel" onClick={exportCsv} title="Excel: writes this budget grid to a CSV file that Excel opens" />
         <TBtn icon="🖨" label="Reports" caret disabled={!onReports} onClick={onReports} title={onReports ? 'Reports: open Reports & Forms at the Budget report' : 'Reports: only available when this window is opened from the workspace'} />
         <TBtn icon="?" label="Help" onClick={() => openHelp('budgets')} title="Help: how this window works" />
@@ -154,11 +154,11 @@ export function BudgetsWindow({ onClose, onReports }: { onClose?: () => void; on
         <div style={{ display: 'grid', gridTemplateColumns: '92px 235px 22px 22px', gap: 4, alignItems: 'center', marginBottom: 4 }}>
           <label htmlFor="budget-name" style={S.label}>Budget Name:</label>
           <select id="budget-name" style={{ ...S.inp, width: '100%' }} value={name} onChange={e => setName(e.target.value)} aria-label="Budget Name"
-            title="Lookup list: no saved budgets exist in this preview">
-            <option value="">(no saved budgets in this preview)</option>
+            title="Lookup list: no saved budgets exist">
+            <option value="">(no saved budgets)</option>
           </select>
-          <button type="button" style={{ ...S.inp, width: 22, padding: 0 }} disabled title="Previous record: no saved budgets exist in this preview" aria-label="Previous budget record">◀</button>
-          <button type="button" style={{ ...S.inp, width: 22, padding: 0 }} disabled title="Next record: no saved budgets exist in this preview" aria-label="Next budget record">▶</button>
+          <button type="button" style={{ ...S.inp, width: 22, padding: 0 }} disabled title="Previous record: no saved budgets exist" aria-label="Previous budget record">◀</button>
+          <button type="button" style={{ ...S.inp, width: 22, padding: 0 }} disabled title="Next record: no saved budgets exist" aria-label="Next budget record">▶</button>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '92px 235px', gap: 4, alignItems: 'center', marginBottom: 8 }}>
           <label htmlFor="budget-desc" style={S.label}>Description:</label>

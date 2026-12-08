@@ -79,8 +79,8 @@ export function SelectForPurchaseOrders({ onClose }: { onClose?: () => void } = 
       </div>
       <div style={S.body}>
         <div style={S.buttons}>
-          <button type="button" style={S.btn} onClick={() => setDone(true)} title="OK: the filtered item list is not produced in this preview">OK</button>
-          <button type="button" style={S.btn} onClick={close} title="Cancel: no selection is made or stored in this preview">Cancel</button>
+          <button type="button" style={S.btn} onClick={() => setDone(true)} title="OK: the filtered item list is not produced yet">OK</button>
+          <button type="button" style={S.btn} onClick={close} title="Cancel: nothing is selected or stored">Cancel</button>
           <button type="button" style={S.btn} onClick={() => openHelp('po-filter')} title="Help: how this window works">Help</button>
         </div>
         <div style={S.main}>
@@ -167,7 +167,7 @@ export function SelectForPurchaseOrders({ onClose }: { onClose?: () => void } = 
             </div>
           </Group>
 
-          {done && <p style={S.note}>The filtered item list is not produced in this preview; nothing is stored.</p>}
+          {done && <p style={S.note}>The filtered item list is not produced yet; nothing is stored.</p>}
         </div>
       </div>
     </section>

@@ -139,7 +139,7 @@ export function VendorDefaultsDialog() {
       </div>
     </div>
   </> : tab === 'Account Aging' ? <>
-    <div role="note" style={{ ...S.hint, marginBottom: 8 }}>Saved with this company, but not yet used: vendor aging columns are not modelled in this preview.</div>
+    <div role="note" style={{ ...S.hint, marginBottom: 8 }}>Saved with this company, but not yet used: vendor aging columns are not available yet.</div>
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
       <div style={S.group}><span style={S.legend}>Age Invoices by</span><Radios name="vendor-age" value={v.ageBy} onChange={x => edit(d => { d.vendors.ageBy = x; })} options={AGING_BY} /></div>
       <div style={S.group}><span style={S.legend}>Aging Categories</span>
@@ -175,7 +175,7 @@ export function EmployeeDefaultsDialog() {
   const [open, setOpen] = useState(true);
   return <Frame title="Employee Defaults" help="employee-defaults" tabs={['General']} tab="General" setTab={() => {}} onOk={ok} onCancel={cancel} message={msg}
     open={open} onOpen={() => setOpen(true)} onClose={() => { cancel(); setOpen(false); }}>
-    <div style={S.hint}>The reference could not open Employee Defaults until Payroll Setup was complete, so its tabs were not captured. Only the two defaults this preview uses for a new employee are shown; no invented tabs or tax tables.</div>
+    <div style={S.hint}>The reference could not open Employee Defaults until Payroll Setup was complete, so its tabs were not captured. Only the two defaults used for a new employee are shown; no invented tabs or tax tables.</div>
     <div style={{ ...S.grid, gridTemplateColumns: 'auto 180px', marginTop: 14 }}>
       <L>Pay method</L><Sel label="Default pay method" value={draft.employees.payMethod} onChange={x => edit(d => { d.employees.payMethod = x; })} options={['', 'Hourly', 'Salary', 'Hourly - Time Ticket']} />
       <L>Pay frequency</L><Sel label="Default pay frequency" value={draft.employees.payFrequency} onChange={x => edit(d => { d.employees.payFrequency = x; })} options={['', 'Weekly', 'Biweekly', 'Semimonthly', 'Monthly']} />
@@ -257,7 +257,7 @@ export function StatementDefaultsDialog() {
   const [open, setOpen] = useState(true);
   const { draft, edit, ok, cancel, msg } = useDraft();
   const v = draft.statements;
-  const notice = <div style={{ ...S.hint, marginBottom: 8 }} role="note">Saved with this company, but not yet used: printed statements and invoices are not modelled in this preview, so these options do not change any form or posting.</div>;
+  const notice = <div style={{ ...S.hint, marginBottom: 8 }} role="note">Saved with this company, but not yet used: printed statements and invoices are not available yet, so these options do not change any form or posting.</div>;
   const body = tab === 'Statement Print Options' ? <>
     <div style={S.group}><span style={S.legend}>Activity and Balance Print Options</span>
       <div style={{ ...S.hint, marginBottom: 6 }}>Print statements for customer accounts with:</div>
@@ -282,7 +282,7 @@ export function StatementDefaultsDialog() {
     </div>
   </>;
   return <Frame title="Statement/Invoices Defaults" help="statement-defaults" tabs={['Statement Print Options', 'Dunning Messages']} tab={tab} setTab={setTab}
-    foot="Saved with this company. These options do not change forms, printed statements or posting in this preview."
+    foot="Saved with this company. These options do not change forms, printed statements or posting."
     onOk={ok} onCancel={cancel} message={msg} open={open} onOpen={() => setOpen(true)} onClose={() => { cancel(); setOpen(false); }}>{notice}{body}</Frame>;
 }
 
@@ -293,7 +293,7 @@ export function GLDefaultsDialog() {
   const v = draft.gl;
   const accounts = accountOptions('<Undefined Account>');
   const total = v.segments.reduce((n, s) => n + (Number(s.length) || 0), 0);
-  const notice = <div style={{ ...S.hint, marginBottom: 8 }} role="note">Saved with this company, but not yet used: posting-date rules and retained-earnings defaults are not modelled in this preview, so the rounding account and account segments are stored for reference only.</div>;
+  const notice = <div style={{ ...S.hint, marginBottom: 8 }} role="note">Saved with this company, but not yet used: posting-date rules and retained-earnings defaults are not available yet, so the rounding account and account segments are stored for reference only.</div>;
   const body = tab === 'Rounding Account' ? <>
     <div style={{ ...S.hint, marginBottom: 8 }}>Rounding Account</div>
     <div style={{ ...S.grid, gridTemplateColumns: '80px 260px 1fr' }}>
@@ -310,6 +310,6 @@ export function GLDefaultsDialog() {
     <div style={{ marginTop: 8, textAlign: 'right' }}>Total Account Length: <strong>{total}</strong>{total > 15 && <> — over the 15-character maximum</>}</div>
   </>;
   return <Frame title="General Ledger Defaults" help="gl-defaults" tabs={['Rounding Account', 'Account Segments']} tab={tab} setTab={setTab}
-    foot="Saved with this company. These options do not change forms, printed statements or posting in this preview."
+    foot="Saved with this company. These options do not change forms, printed statements or posting."
     onOk={ok} onCancel={cancel} message={msg} open={open} onOpen={() => setOpen(true)} onClose={() => { cancel(); setOpen(false); }}>{notice}{body}</Frame>;
 }

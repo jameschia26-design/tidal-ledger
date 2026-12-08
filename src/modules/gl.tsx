@@ -127,13 +127,13 @@ function MaintainChart({ accounts, entries, initial, canDelete, onSave, onDelete
       </div>
       <div style={S.bar} role="toolbar" aria-label="Maintain Chart of Accounts toolbar">
         <TBtn icon="✕" label="Close" onClick={onClose} title="Close this dialog and return to the Account List" />
-        <TBtn icon="✚" label="New" onClick={blank} title="Start a blank account; it is kept in this session only" />
+        <TBtn icon="✚" label="New" onClick={blank} title="Start a blank account" />
         <TBtn icon="▤" label="List" onClick={onClose} title="Return to the Account List" />
         <TBtn icon="💾" label="Save" onClick={() => save(false)} title="Validate and add or update this account for this session" />
         <TBtn icon="💾＋" label="Save & New" onClick={() => save(true)} title="Save, then start another blank account" />
         <TBtn icon="✖" label="Delete" onClick={del} disabled={!deletable}
-          title={deletable ? 'Remove this session account from the chart' : 'Only accounts added in this session can be deleted; the synthetic chart is fixed'} />
-        <TBtn icon="🆔" label="Change ID" disabled title="Preview: changing an ID would renumber every entry; not available" />
+          title={deletable ? 'Remove this account from the chart' : 'Only accounts added in this session can be deleted'} />
+        <TBtn icon="🆔" label="Change ID" disabled title="Changing an account ID is not available yet." />
         <div className="menu-wrap" style={{ marginLeft: 4 }}>
           <TBtn icon="▤" label="Reports" caret onClick={() => setReports(o => !o)} />
           {reports && (
@@ -235,7 +235,7 @@ function MaintainChart({ accounts, entries, initial, canDelete, onSave, onDelete
       </div>
       <div style={S.foot}>
         {note && <span style={{ color: '#3c5f36' }}>{note} </span>}
-        Preview: this dialog edits the synthetic chart for this session only. Saved accounts are lost on reload, nothing posts to a ledger, and the period history is read-only.
+        Chart changes are saved with a saved company. Period history is read-only.
       </div>
     </section>
   );
@@ -279,17 +279,17 @@ export function ChartList({ entries, onClose }: { entries: JEntry[]; onClose?: (
         <button data-window="min" style={S.tbBtn} aria-label="Minimize" >_</button>
         <button data-window="max" style={S.tbBtn} aria-label="Maximize" >▢</button>
         <button data-window="close" style={S.tbBtn} onClick={onClose} disabled={!onClose} aria-label="Close"
-          title={onClose ? 'Close the Account List' : 'Preview: this list opened from the menu; there is no window here to close'}>✕</button>
+          title={onClose ? 'Close the Account List' : 'This list opened from the menu; there is no window here to close'}>✕</button>
       </div>
       <div style={S.bar} role="toolbar" aria-label="Account List toolbar">
         <TBtn icon="✕" label="Close" onClick={onClose} disabled={!onClose}
-          title={onClose ? 'Close the Account List' : 'Preview: this list opened from the menu; there is no window here to close'} />
+          title={onClose ? 'Close the Account List' : 'This list opened from the menu; there is no window here to close'} />
         <TBtn icon="✚" label="New" onClick={() => setDlg({ a: null })} title="Maintain Chart of Accounts: add an account for this session" />
         <TBtn icon="▤" label="Open" onClick={() => setDlg({ a: shown.find(a => a.id === sel) ?? null })} disabled={!sel}
           title={sel ? `Open ${sel} in Maintain Chart of Accounts` : 'Select an account in the grid to open it'} />
         <TBtn icon="⎙" label="Print" onClick={() => window.print()} />
-        <TBtn icon="⚙" label="Settings" disabled title="Preview: no view settings are saved" />
-        <TBtn icon="⟳" label="Refresh" onClick={refresh} title="Reload the synthetic accounts and reset the filters" />
+        <TBtn icon="⚙" label="Settings" disabled title="View settings are not available yet." />
+        <TBtn icon="⟳" label="Refresh" onClick={refresh} title="Reload the accounts and reset the filters" />
         <TBtn icon="⇩" label="Export CSV" onClick={() => download('chart-of-accounts.csv', chartCsv(bals))}
           title="Writes a CSV file that Excel opens" />
       </div>
@@ -310,14 +310,14 @@ export function ChartList({ entries, onClose }: { entries: JEntry[]; onClose?: (
         <div className="ph-tasks" style={S.tasks}>
           <strong>Tasks</strong>
           <ul style={{ listStyle: 'none', margin: '4px 0 10px', padding: 0, lineHeight: '16px' }}>
-            {ACCOUNT_TASKS.map(t => <li key={t}><span style={{ color: '#2c4632', fontSize: 11 }} title="Shortcut for placement only in this preview">{t}</span></li>)}
+            {ACCOUNT_TASKS.map(t => <li key={t}><span style={{ color: '#2c4632', fontSize: 11 }} title="Not available yet.">{t}</span></li>)}
           </ul>
           <strong>Reports</strong>
           <ul style={{ listStyle: 'none', margin: '4px 0 10px', padding: 0, lineHeight: '16px' }}>
             {ACCOUNT_REPORTS.map(t => <li key={t}><span style={{ color: '#2c4632', fontSize: 11 }} title="Open Reports &amp; Forms › General Ledger to display this report">{t}</span></li>)}
           </ul>
           <button className="btn sm" disabled style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-            title="Preview: this shortcut is shown for placement; open Banking from the navigation pane">
+            title="Open Banking from the navigation pane">
             <span aria-hidden="true">🏦</span>Banking
           </button>
           <p style={{ margin: '14px 0 0', fontWeight: 700, fontSize: 12 }}>Accounts listed: {shown.length}</p>
@@ -356,7 +356,7 @@ export function ChartList({ entries, onClose }: { entries: JEntry[]; onClose?: (
           </table>
         </div>
       </div>
-      <div style={S.foot}>Preview: synthetic chart and session balances only. Accounts and balances are not saved anywhere.</div>
+      <div style={S.foot}>Accounts and journal entries are saved with a saved company.</div>
     </section>
     {dlg && (
       <MaintainChart accounts={chart.slice().sort((x, y) => x.id.localeCompare(y.id))} entries={entries} initial={dlg.a}
@@ -391,7 +391,7 @@ function TBtn({ icon, label, onClick, disabled, caret, title }: {
 }) {
   return (
     <button type="button" style={{ ...S.tbtn, opacity: disabled ? 0.45 : 1, cursor: disabled ? 'default' : 'pointer' }} onClick={onClick} disabled={disabled}
-      title={title ?? (onClick ? label : `${label}: shown for placement only in this preview`)}>
+      title={title ?? (onClick ? label : `${label}: Not available yet.`)}>
       {icon && <span style={S.tglyph} aria-hidden="true">{icon}</span>}
       <span>{label}{caret ? ' ▾' : ''}</span>
     </button>
@@ -473,16 +473,16 @@ function JournalList({ entries, onNew, onOpen, onClose, initialRef }: {
         <button data-window="min" style={S.tbBtn} aria-label="Minimize" >_</button>
         <button data-window="max" style={S.tbBtn} aria-label="Maximize" >▢</button>
         <button data-window="close" style={S.tbBtn} onClick={onClose} disabled={!onClose} aria-label="Close"
-          title={onClose ? 'Close the General Journal List' : 'Preview: this list opened from the menu; there is no window here to close'}>✕</button>
+          title={onClose ? 'Close the General Journal List' : 'This list opened from the menu; there is no window here to close'}>✕</button>
       </div>
       <div style={S.bar} role="toolbar" aria-label="General Journal List toolbar">
         <TBtn icon="✕" label="Close" onClick={onClose} disabled={!onClose} />
-        <TBtn icon="✚" label="New" onClick={onNew} title="New general journal entry (preview)" />
+        <TBtn icon="✚" label="New" onClick={onNew} title="New general journal entry" />
         <TBtn icon="▤" label="Open" onClick={() => selected && onOpen(selected)} disabled={!selected}
           title={selected ? `Open ${selected.ref}` : 'Select an entry in the grid to open it'} />
         <TBtn icon="⎙" label="Print" onClick={() => window.print()} />
-        <TBtn icon="⚙" label="Settings" disabled title="Preview: list view settings are not saved" />
-        <TBtn icon="⟳" label="Refresh" onClick={refresh} title="Reload the synthetic entries and reset the filters" />
+        <TBtn icon="⚙" label="Settings" disabled title="List view settings are not available yet." />
+        <TBtn icon="⟳" label="Refresh" onClick={refresh} title="Reload the entries and reset the filters" />
         <TBtn icon="⇩" label="Export CSV" onClick={() => download('general-journal.csv', journalCsv(entries))}
           title="Writes a CSV file that Excel opens" />
       </div>
@@ -510,14 +510,14 @@ function JournalList({ entries, onNew, onOpen, onClose, initialRef }: {
         <div className="ph-tasks" style={S.tasks}>
           <strong>Tasks</strong>
           <ul style={{ listStyle: 'none', margin: '4px 0 10px', padding: 0, lineHeight: '16px' }}>
-            {JOURNAL_TASKS.map(t => <li key={t}><span style={{ color: '#2c4632', fontSize: 11 }} title="Shortcut for placement only in this preview">{t}</span></li>)}
+            {JOURNAL_TASKS.map(t => <li key={t}><span style={{ color: '#2c4632', fontSize: 11 }} title="Not available yet.">{t}</span></li>)}
           </ul>
           <strong>Reports</strong>
           <ul style={{ listStyle: 'none', margin: '4px 0 10px', padding: 0, lineHeight: '16px' }}>
             {JOURNAL_REPORTS.map(t => <li key={t}><span style={{ color: '#2c4632', fontSize: 11 }} title="Open Reports &amp; Forms › General Ledger to display this report">{t}</span></li>)}
           </ul>
           <button className="btn sm" disabled style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-            title="Preview: this shortcut is shown for placement; open Banking from the navigation pane">
+            title="Open Banking from the navigation pane">
             <span aria-hidden="true">🏦</span>Banking
           </button>
           <p style={{ margin: '14px 0 0', fontWeight: 700, fontSize: 12 }}>Journal Entries Listed: {shown.length}</p>
@@ -548,7 +548,7 @@ function JournalList({ entries, onNew, onOpen, onClose, initialRef }: {
                   <td>{periodOf(e.date)}</td>
                   <td>{longDate(e.date)}</td>
                   <td style={S.num}>{money(entryAmount(e))}</td>
-                  <td><input type="checkbox" disabled aria-label={`Reverse ${e.ref || 'entry'}`} title="Preview: reversing a transaction is not available; entries stay in this session" /></td>
+                  <td><input type="checkbox" disabled aria-label={`Reverse ${e.ref || 'entry'}`} title="Reversing a transaction is not available yet." /></td>
                 </tr>
               ))}
               {shown.length === 0 && <tr><td colSpan={5}>No journal entries match the date range and search.</td></tr>}
@@ -573,7 +573,7 @@ function JournalList({ entries, onNew, onOpen, onClose, initialRef }: {
           </table>
         </div>
       )}
-      <div style={S.foot}>Preview: entries live in this browser session; documents post here but nothing is written to a database.</div>
+      <div style={S.foot}>Journal entries are saved with a saved company.</div>
     </section>
   );
 }
@@ -678,7 +678,7 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
         <TBtn icon="▤" label="List" onClick={onBack} title="Return to the General Journal List" />
         <TBtn icon="💾" label="Save" onClick={save} title="Check the entry and append it to this session's list" />
         <TBtn icon="▤" label="Memorize" onClick={memorize} title="Save this balanced entry as a template; nothing is posted" />
-        <TBtn icon="✖" label="Delete" disabled title="Preview: entries are session stubs; nothing is stored to delete" />
+        <TBtn icon="✖" label="Delete" disabled title="Deleting an entry is not available yet." />
         <div className="menu-wrap">
           <TBtn icon="⊞" label="Row" caret onClick={() => setRowMenu(v => !v)} title="Insert or remove a journal row" />
           {rowMenu && (
@@ -688,14 +688,14 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
             </ul>
           )}
         </div>
-        <TBtn icon="▥" label="Reports" disabled title="Preview: open Reports & Forms › General Ledger for journal reports" />
+        <TBtn icon="▥" label="Reports" disabled title="Open Reports & Forms › General Ledger for journal reports" />
         <TBtn icon="?" label="Help" onClick={() => openHelp('journal-entry')} title="Help: how this window works" />
       </div>
       <div style={S.body}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6, marginBottom: 8 }}>
           <strong style={{ fontSize: 14 }}>Journal Entry</strong>
-          <button style={S.tbBtn} disabled aria-label="Previous record" title="Preview: open another entry from the General Journal List">◀</button>
-          <button style={S.tbBtn} disabled aria-label="Next record" title="Preview: open another entry from the General Journal List">▶</button>
+          <button style={S.tbBtn} disabled aria-label="Previous record" title="Open another entry from the General Journal List">◀</button>
+          <button style={S.tbBtn} disabled aria-label="Next record" title="Open another entry from the General Journal List">▶</button>
         </div>
         {errors.length > 0 && <div className="alert" role="alert"><ul>{errors.map(e => <li key={e}>{e}</li>)}</ul></div>}
         {memoMsg && <p className="ok" role="status">{memoMsg}</p>}
@@ -708,7 +708,7 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
               <button type="button" style={S.dpBtn} onClick={() => dateRef.current?.showPicker?.()} title="Pick a date from the calendar" aria-label="Calendar">▦</button>
             </span>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <input type="checkbox" disabled title="Preview: nothing posts, so there is no transaction to reverse" /> Reverse Transaction
+              <input type="checkbox" disabled title="Reversing a transaction is not available yet." /> Reverse Transaction
             </label>
           </div>
           <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6 }}>
@@ -730,7 +730,7 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
             {lines.map((l, i) => (
               <tr key={i}>
                 <td><select value={l.account} onChange={e => setLine(i, { account: e.target.value })} aria-label={`Line ${i + 1} account`}
-                  title="Look up a synthetic account" style={{ width: '100%', maxWidth: 250 }}>
+                  title="Look up an account" style={{ width: '100%', maxWidth: 250 }}>
                   <option value="">—</option>
                   {ACCOUNTS.map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
                 </select></td>
@@ -738,7 +738,7 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
                 <td><input className="num" type="number" min="0" step="0.01" value={l.debit} onChange={e => setLine(i, { debit: e.target.value })} aria-label={`Line ${i + 1} debit`} style={{ width: '100%' }} /></td>
                 <td><input className="num" type="number" min="0" step="0.01" value={l.credit} onChange={e => setLine(i, { credit: e.target.value })} aria-label={`Line ${i + 1} credit`} style={{ width: '100%' }} /></td>
                 <td><select disabled value="" onChange={() => undefined} aria-label={`Line ${i + 1} job`} style={{ width: '100%' }}
-                  title="Preview: the synthetic journal carries no job on journal lines"><option value="">—</option></select></td>
+                  title="Jobs on journal lines are not available yet."><option value="">—</option></select></td>
               </tr>
             ))}
           </tbody>
@@ -756,7 +756,7 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
           <span style={{ width: 150 }} />
         </div>
       </div>
-      <div style={S.foot}>Preview: entries stay in memory until reload{draft ? '; saving updates this entry in place' : ''}. Nothing is posted or written.</div>
+      <div style={S.foot}>Journal entries are saved with a saved company{draft ? '; saving updates this entry in place' : ''}.</div>
     </section>
   );
 }
@@ -878,7 +878,7 @@ function FormsPicker() {
         </ul>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 14 }}>
           <span style={{ fontWeight: 700 }}>Forms:</span>
-          <button type="button" disabled title="No letter template editor in this preview; templates would be stored with the company data"
+          <button type="button" disabled title="Letter template editor is not available yet."
             style={{ border: 0, background: 'none', padding: 0, font: 'inherit', color: '#5c6b58', textDecoration: 'underline', cursor: 'default' }}>
             New Letter Template
           </button>
@@ -897,18 +897,18 @@ function FormsPicker() {
           style={{ display: 'block', width: '100%', height: 58, marginTop: 4, resize: 'none', border: '1px solid #9aa59a', background: '#fff', padding: '4px 6px', font: 'inherit', color: '#1c2733', boxSizing: 'border-box' }} />
         <div style={{ marginTop: 6 }}>
           <span style={{ color: '#2c4632', textDecoration: 'underline', cursor: 'default' }}
-            title="Order Fig Tree Checks and Forms: the reference opens the vendor's ordering page; no external links in this preview">Order Fig Tree Checks and Forms;</span>
+            title="Ordering checks and forms is not available yet.">Order Fig Tree Checks and Forms;</span>
         </div>
         <div style={{ display: 'grid', placeItems: 'center', minHeight: 300, marginTop: 14, border: '1px solid #9aa59a', background: '#fff', padding: 24, textAlign: 'center' }}>
           <div style={{ width: 'min(360px, 100%)', border: '1px solid #9aa59a', background: '#fffdf6', padding: '20px 16px' }}>
             <div style={{ fontSize: 26, fontWeight: 700, letterSpacing: 3, color: '#c0504d' }}>SAMPLE</div>
             <div style={{ marginTop: 8, fontWeight: 700 }}>Use with plain paper.</div>
-            <p className="muted" style={{ margin: '6px 0 0' }}>The form template is not carried by this preview, so nothing is laid out or printed.</p>
+            <p className="muted" style={{ margin: '6px 0 0' }}>This form template is not available yet.</p>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 10 }}>
-          <button className="btn sm" disabled title="Preview and Print: no form templates are carried by this preview">Preview and Print</button>
-          <button className="btn sm" disabled title="Customize: form layouts are not editable in this preview">Customize</button>
+          <button className="btn sm" disabled title="Preview and Print: form templates are not available yet.">Preview and Print</button>
+          <button className="btn sm" disabled title="Customize: form layouts are not editable yet.">Customize</button>
         </div>
       </div>
     </div>
@@ -938,9 +938,9 @@ export function ReportSelector({ initialQuery, selGroup, onGroup, selReport, onR
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '3px 4px 3px 8px', background: 'linear-gradient(180deg,#1f3325,#3c5c44)', color: '#fff' }}>
             <strong style={{ fontSize: 12 }}>Select a Report or Form</strong>
             <span style={{ flex: 1 }} />
-            <button className="btn sm" disabled title="Minimise belongs to the workspace tab in this preview" aria-label="Minimise selector window" style={{ padding: '0 6px' }}>–</button>
-            <button className="btn sm" disabled title="Maximise belongs to the workspace tab in this preview" aria-label="Maximise selector window" style={{ padding: '0 6px' }}>□</button>
-            <button className="btn sm" disabled={!onClose} onClick={onClose} title={onClose ? 'Close the selector window' : 'Preview: this window has no parent to close back to'} aria-label="Close selector window" style={{ padding: '0 6px' }}>✕</button>
+            <button className="btn sm" disabled title="Use the workspace tab to minimise" aria-label="Minimise selector window" style={{ padding: '0 6px' }}>–</button>
+            <button className="btn sm" disabled title="Use the workspace tab to maximise" aria-label="Maximise selector window" style={{ padding: '0 6px' }}>□</button>
+            <button className="btn sm" disabled={!onClose} onClick={onClose} title={onClose ? 'Close the selector window' : 'This window has no parent to close back to'} aria-label="Close selector window" style={{ padding: '0 6px' }}>✕</button>
           </div>
           <div role="menubar" aria-label="Selector window menus" style={{ display: 'flex', gap: 2, padding: '2px 4px', borderBottom: '1px solid #b9c6b4', background: '#f4f1e6' }}>
             {formMenus.map(([label, why]) => (
@@ -957,20 +957,20 @@ export function ReportSelector({ initialQuery, selGroup, onGroup, selReport, onR
       {tab === 'Forms' ? (
         <div className="rtoolbar" role="toolbar" aria-label="Form selector actions">
           <button className="btn" disabled={!onClose} onClick={onClose}
-            title={onClose ? 'Close the selector window' : 'Preview: this window has no parent to close back to'}>Close</button>
-          <button className="btn" disabled title="Preview: Delete would remove a stored form template, and this preview stores none">Delete</button>
-          <button className="btn" disabled title="Preview: Copy would save a new form template to the company data, which is not saved here">Copy</button>
+            title={onClose ? 'Close the selector window' : 'This window has no parent to close back to'}>Close</button>
+          <button className="btn" disabled title="Deleting form templates is not available yet.">Delete</button>
+          <button className="btn" disabled title="Copying form templates is not available yet.">Copy</button>
           <button className="btn" onClick={() => openHelp('forms-selector')} title="Help: how this window works">Help</button>
         </div>
       ) : (
       <div className="rtoolbar" role="toolbar" aria-label="Report selector actions">
         {onClose && <button className="btn" onClick={onClose}>Close</button>}
-        <button className="btn" disabled title="Not in scope in this preview">Delete</button>
-        <button className="btn" disabled title="Not in scope in this preview">Group</button>
+        <button className="btn" disabled title="Not available yet.">Delete</button>
+        <button className="btn" disabled title="Not available yet.">Group</button>
         <button className="btn" disabled={!selReport} onClick={onDisplay}>Display</button>
-        <button className="btn" disabled title="Not in scope in this preview">Options</button>
-        <button className="btn" disabled title="Not in scope in this preview">Columns</button>
-        <button className="btn" disabled title="Not in scope in this preview">Fonts</button>
+        <button className="btn" disabled title="Not available yet.">Options</button>
+        <button className="btn" disabled title="Not available yet.">Columns</button>
+        <button className="btn" disabled title="Not available yet.">Fonts</button>
         <span className="spacer" />
         <FindBox find={q} onFind={setQ} />
       </div>
@@ -1000,7 +1000,7 @@ export function ReportSelector({ initialQuery, selGroup, onGroup, selReport, onR
       )}
       {tab === 'Reports' && (
         <>
-          <p className="muted">Print, Fonts and Styles are limited to Print and CSV export in this preview. Session-only: nothing is saved.</p>
+          <p className="muted">Print and CSV export are available. Fonts and Styles are not available yet.</p>
           <div className="row-end">
             <button className="btn primary" disabled={!selReport} onClick={onDisplay}>OK</button>
             <button className="btn" disabled={!onClose} onClick={onClose}>Cancel</button>
@@ -1084,7 +1084,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
   let bs: BsData | null = null;
 
   if (!kind) {
-    criteria = 'This report body is not in scope in this preview. The selector description above is the full coverage.';
+    criteria = 'This report body is not available yet.';
     const scope = posted === 'posted' ? 'Posted only.' : posted === 'unposted' ? 'Unposted only.' : 'Posted and unposted.';
     const sortTxt = sort === 'desc' ? 'Description' : sort === 'id' ? 'ID' : sort;
     criteria += ` Filter: ${scope} Sort by ${sortTxt}.`;
@@ -1161,7 +1161,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
     headers = ['Item ID', 'Description', 'Class', 'Price', 'On Hand'];
     rows = ilist.map(i => ({ cells: [i.id, i.desc, i.cls, i.price.toFixed(2), String(i.onHand)], numIdx: [3, 4] }));
     csv = itemCsv(ilist);
-    criteria = `Synthetic item master records. Prices and quantities are invented demo values. ${ref ? `Reference contains “${ref}”. ` : ''}Sort by ${sort === 'desc' ? 'Description' : 'ID'}. ${posted === 'all' ? 'Posted and unposted.' : posted + '.'}`;
+    criteria = `Item master records. ${ref ? `Reference contains “${ref}”. ` : ''}Sort by ${sort === 'desc' ? 'Description' : 'ID'}. ${posted === 'all' ? 'Posted and unposted.' : posted + '.'}`;
   } else if (kind === 'employees') {
     const rq = ref.toLowerCase();
     let elist = EMPLOYEES.filter(e => !rq || `${e.id} ${e.name} ${e.payMethod}`.toLowerCase().includes(rq));
@@ -1169,7 +1169,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
     headers = ['Employee ID', 'Name', 'Pay Method', 'Frequency', 'Rate'];
     rows = elist.map(e => ({ cells: [e.id, e.name, e.payMethod, e.frequency, String(e.rate)], numIdx: [4] }));
     csv = employeeCsv(elist);
-    criteria = `Synthetic employee master records. No payroll has been run in this demo. ${ref ? `Reference contains “${ref}”. ` : ''}Sort by ${sort === 'desc' ? 'Name' : 'ID'}. ${posted === 'all' ? 'Posted and unposted.' : posted + '.'}`;
+    criteria = `Employee master records. ${ref ? `Reference contains “${ref}”. ` : ''}Sort by ${sort === 'desc' ? 'Name' : 'ID'}. ${posted === 'all' ? 'Posted and unposted.' : posted + '.'}`;
   } else if (kind === 'payroll-checks' || kind === 'payroll-earnings' || kind === 'payroll-tax') {
     const rq = ref.toLowerCase();
     const inRange = (d: string) => d >= from && d <= to;
@@ -1184,7 +1184,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
       const tg = list.reduce((a, t) => a + t.gross, 0), tw = list.reduce((a, t) => a + t.withholding, 0), tf = list.reduce((a, t) => a + t.fica, 0);
       totalRow = ['TOTAL', '', '', tg.toFixed(2), tw.toFixed(2), tf.toFixed(2)];
       csv = payrollTaxCsv(list);
-      criteria = `Synthetic stub liability. Flat demo amounts; no tax tables. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
+      criteria = `Liability amounts; no tax tables. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
     } else if (kind === 'payroll-earnings') {
       let list = checkSource.filter(c => !c.void && inRange(c.date) && (!rq || `${c.id} ${c.name} ${c.checkNo ?? ''}`.toLowerCase().includes(rq)));
       list = [...list].sort((a, b) => sort === 'ref' ? (a.checkNo ?? '').localeCompare(b.checkNo ?? '') : a.date.localeCompare(b.date) || (a.checkNo ?? '').localeCompare(b.checkNo ?? ''));
@@ -1226,7 +1226,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
     headers = ['Job ID', 'Description', 'Customer', 'Status', 'Estimate', 'Actual'];
     rows = jlist.map(j => ({ cells: [j.id, j.desc, j.customer || '—', j.status, j.estimate.toFixed(2), j.actual.toFixed(2)], numIdx: [4, 5] }));
     csv = jobCsv(jlist);
-    criteria = `Synthetic job records. Estimate versus actual is invented demo data. ${ref ? `Reference contains “${ref}”. ` : ''}Sort by ${sort === 'desc' ? 'Description' : 'ID'}. ${posted === 'all' ? 'Posted and unposted.' : posted + '.'}`;
+    criteria = `Job records. Estimate versus actual uses sample data. ${ref ? `Reference contains “${ref}”. ` : ''}Sort by ${sort === 'desc' ? 'Description' : 'ID'}. ${posted === 'all' ? 'Posted and unposted.' : posted + '.'}`;
   } else if (kind === 'periods') {
     headers = ['Period', 'Start', 'End', 'Status'];
     rows = PERIODS.map(p => ({ cells: [String(p.n), fmtDate(p.start), fmtDate(p.end), p.status], numIdx: [0] }));
@@ -1251,7 +1251,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
     headers = ['User ID', 'Name', 'Role'];
     rows = ulist.map(u => ({ cells: [u.id, u.name, u.role], numIdx: [] }));
     csv = userCsv(ulist);
-    criteria = `Synthetic session users. Session role changes are not reflected here. ${ref ? `Reference contains \u201c${ref}\u201d. ` : ''}Sort by ${sort === 'name' ? 'Name' : 'ID'}. Date range and posted status do not apply to user lists.`;
+    criteria = `User list. Session role changes are not reflected here. ${ref ? `Reference contains \u201c${ref}\u201d. ` : ''}Sort by ${sort === 'name' ? 'Name' : 'ID'}. Date range and posted status do not apply to user lists.`;
   } else if (kind === 'sales-journal' || kind === 'cash-receipts' || kind === 'purchase-journal' || kind === 'cash-disbursements' || kind === 'invoice-register' || kind === 'quote-register') {
     const rq = ref.toLowerCase();
     const inRange = (d: string) => d >= from && d <= to;
@@ -1263,7 +1263,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
       const t = list.reduce((a, i) => a + invoiceTotal(i), 0);
       totalRow = ['TOTAL', '', '', t.toFixed(2), t.toFixed(2)];
       csv = salesJournalCsv(list);
-      criteria = `Synthetic sales invoices, session stubs only. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
+      criteria = `Sales invoices. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
     } else if (kind === 'cash-receipts') {
       let list = RECEIPTS.filter(r => inRange(r.date) && (!rq || `${r.id} ${r.customer} ${r.invoice}`.toLowerCase().includes(rq)));
       list = [...list].sort((a, b) => sort === 'ref' ? a.id.localeCompare(b.id) : a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
@@ -1272,7 +1272,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
       const t = list.reduce((a, r) => a + r.amount, 0);
       totalRow = ['TOTAL', '', '', '', t.toFixed(2), t.toFixed(2)];
       csv = cashReceiptsCsv(list);
-      criteria = `Synthetic receipts, session stubs only. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
+      criteria = `Receipts. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
     } else if (kind === 'purchase-journal') {
       let list = VENDOR_BILLS.filter(b => inRange(b.date) && (!rq || `${b.id} ${b.vendor} ${b.invoiceNo}`.toLowerCase().includes(rq)));
       list = [...list].sort((a, b) => sort === 'ref' ? a.id.localeCompare(b.id) : a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
@@ -1281,7 +1281,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
       const t = list.reduce((a, b) => a + b.amount, 0);
       totalRow = ['TOTAL', '', '', '', t.toFixed(2), t.toFixed(2)];
       csv = purchaseJournalCsv(list);
-      criteria = `Synthetic vendor bills, session stubs only. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
+      criteria = `Vendor bills. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
     } else if (kind === 'cash-disbursements') {
       let list = VENDOR_PAYMENTS.filter(p => inRange(p.date) && (!rq || `${p.id} ${p.vendor} ${p.bill}`.toLowerCase().includes(rq)));
       list = [...list].sort((a, b) => sort === 'ref' ? a.id.localeCompare(b.id) : a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
@@ -1290,7 +1290,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
       const t = list.reduce((a, p) => a + p.amount, 0);
       totalRow = ['TOTAL', '', '', '', t.toFixed(2), t.toFixed(2)];
       csv = cashDisbursementsCsv(list);
-      criteria = `Synthetic vendor payments, session stubs only. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
+      criteria = `Vendor payments. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
     } else if (kind === 'invoice-register') {
       let list = INVOICES.filter(i => inRange(i.date) && (!rq || `${i.id} ${i.customer} ${i.quote} ${i.order ?? ''}`.toLowerCase().includes(rq)));
       list = [...list].sort((a, b) => sort === 'ref' ? a.id.localeCompare(b.id) : a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
@@ -1300,7 +1300,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
       const b = list.reduce((a, i) => a + invoiceBalance(i, RECEIPTS), 0);
       totalRow = ['TOTAL', '', '', '', t.toFixed(2), b.toFixed(2)];
       csv = invoiceRegisterCsv(list, RECEIPTS);
-      criteria = `Synthetic invoice register, session stubs only. Balances use seed receipts. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
+      criteria = `Invoice register. Balances use seed receipts. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
     } else {
       let list = QUOTES.filter(qq => qq.date >= from && qq.date <= to && (!rq || `${qq.id} ${qq.customer}`.toLowerCase().includes(rq)));
       list = [...list].sort((a, b) => sort === 'ref' ? a.id.localeCompare(b.id) : a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
@@ -1309,7 +1309,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
       const t = list.reduce((a, qq) => a + docTotal(qq.lines), 0);
       totalRow = ['TOTAL', '', '', '', '', t.toFixed(2)];
       csv = quoteRegisterCsv(list);
-      criteria = `Synthetic quote register, session stubs only. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
+      criteria = `Quote register. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
     }
   } else if (kind === 'customer-ledger' || kind === 'vendor-ledger') {
     const rq = ref.toLowerCase();
@@ -1337,7 +1337,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
     csv = kind === 'customer-ledger' ? customerLedgerCsv(lrows) : vendorLedgerCsv(lrows);
     criteria = SEEDED
       ? `Imported ${who.toLowerCase()} balances only: invoices and bills are not imported, so no ledger detail exists. Date range ${fmtDate(from)}–${fmtDate(to)}.`
-      : `Synthetic ${who.toLowerCase()} ledger from seed invoices/bills and receipts/payments. Session edits are not reflected here. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
+      : `${who.toLowerCase()} ledger from seed invoices/bills and receipts/payments. Session edits are not reflected here. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
   } else if (kind === 'aged-receivables' || kind === 'aged-payables') {
     const aseed: SalesPurchDocs = {
       quotes: QUOTES, orders: SALES_ORDERS, invoices: INVOICES, receipts: RECEIPTS,
@@ -1356,14 +1356,14 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
     csv = agingCsv(alist, awho);
     criteria = SEEDED
       ? `As of ${fmtDate(asOf)}. Imported ${awho.toLowerCase()} balances shown as one balance-forward line each; invoices and bills are not imported, so no ageing split is claimed. Sort by ${sort === 'ref' ? 'Reference' : awho}.`
-      : `Synthetic aging, net-30 due dates, as of ${fmtDate(asOf)}. Seed invoices/bills minus seed receipts/payments; session edits are not reflected here. Sort by ${sort === 'ref' ? 'Reference' : awho + ' / Due'}.`;
+      : `Aging, net-30 due dates, as of ${fmtDate(asOf)}. Seed invoices/bills minus seed receipts/payments; session edits are not reflected here. Sort by ${sort === 'ref' ? 'Reference' : awho + ' / Due'}.`;
   } else if (kind === 'audit-trail') {
     const aq = ref.toLowerCase();
     const alist = auditTrailRows(filtered).filter(r => !aq || `${r.trxId} ${r.trxRef}`.toLowerCase().includes(aq));
     headers = ['Date', 'Time', 'User Name', 'Action', 'Window Name', 'Transaction ID', 'Transaction Reference', 'Amount'];
     rows = alist.map(r => ({ cells: [fmtDate(r.date), r.time, r.user, r.action, r.window, r.trxId, r.trxRef, r.amount.toFixed(2)], numIdx: [7] }));
     csv = auditTrailCsv(alist);
-    criteria = `1) All Actions. Date range ${fmtDate(from)}–${fmtDate(to)}. ${ref ? `Transaction contains \u201c${ref}\u201d. ` : ''}Synthetic session journal; no maintenance-item changes are tracked in this preview.`;
+    criteria = `1) All Actions. Date range ${fmtDate(from)}–${fmtDate(to)}. ${ref ? `Transaction contains \u201c${ref}\u201d. ` : ''}Journal activity; maintenance-item changes are not tracked.`;
   } else if (kind === 'income-statement') {
     // p-90: Current Month and Year to Date columns, amounts straight from the journal.
     const last = currentPeriod();
@@ -1387,7 +1387,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
     const unclassified = ACCOUNTS.filter(a => a.type === 'Unclassified' && net(a.id, last.start, last.end) !== 0).length;
     criteria = (SEEDED
       ? 'Income Statement. Imported balances where the export supplied them; accounts absent when the chart has none.'
-      : 'Income Statement. Synthetic journal only; accounts absent when the chart has none.')
+      : 'Income Statement. Journal entries; accounts absent when the chart has none.')
       + (unclassified ? ` ${unclassified} unclassified account${unclassified === 1 ? '' : 's'} with a balance are not shown; classify them in Maintain Chart to include them.` : '');
   } else if (kind === 'balance-sheet') {
     // p-91: assets, liabilities and capital as of the fiscal year end, straight from the journal.
@@ -1428,7 +1428,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
     const unclassified = ACCOUNTS.filter(a => a.type === 'Unclassified' && balOf(a.id) !== 0).length;
     criteria = (SEEDED
       ? 'Balance Sheet. Imported balances where the export supplied them; accounts absent when the chart has none.'
-      : 'Balance Sheet. Synthetic journal only; accounts absent when the chart has none.')
+      : 'Balance Sheet. Journal entries; accounts absent when the chart has none.')
       + (unclassified ? ` ${unclassified} unclassified account${unclassified === 1 ? '' : 's'} with a balance are not shown; classify them in Maintain Chart to include them.` : '');
   } else {
     type P = { id: string; name: string; phone: string; bal: number };
@@ -1442,7 +1442,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
     csv = partyCsv(pkind, kind === 'customers' ? CUSTOMERS : VENDORS);
     criteria = SEEDED
       ? `${pkind} master records. Imported names and balances where the export supplied them. ${ref ? `Reference contains “${ref}”. ` : ''}Sort by ${sort === 'name' ? 'Name' : 'ID'}. Date range and posted status do not apply to master lists.`
-      : `${pkind} master records. Synthetic names, zero balances. ${ref ? `Reference contains “${ref}”. ` : ''}Sort by ${sort === 'name' ? 'Name' : 'ID'}. Date range and posted status do not apply to master lists.`;
+      : `${pkind} master records. Names and balances. ${ref ? `Reference contains “${ref}”. ` : ''}Sort by ${sort === 'name' ? 'Name' : 'ID'}. Date range and posted status do not apply to master lists.`;
   }
 
   const q = find.toLowerCase();
@@ -1450,7 +1450,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
   const gh = new Set(groupHeads.map(g => g.at));
   const glabel = new Map(groupHeads.map(g => [g.at, g.label]));
 function DrillButton({ label, onDrill }: { label: string; onDrill: () => void }) {
-  return <button className="link" title="Drill to detail (preview)" onClick={onDrill}>{label}</button>;
+  return <button className="link" title="Drill to detail" onClick={onDrill}>{label}</button>;
 }
 
 function PartyDetail({ kind, id, det, onClose }: { kind: 'Customer' | 'Vendor'; id: string; det?: { contact: string; address: string; terms: string; credit: number }; onClose: () => void }) {
@@ -1463,7 +1463,7 @@ function PartyDetail({ kind, id, det, onClose }: { kind: 'Customer' | 'Vendor'; 
         <li>Terms: {det?.terms ?? '—'}</li>
         <li>Credit limit: {(det?.credit ?? 0).toFixed(2)}</li>
       </ul>
-      <p className="muted">Session-only view. Balances are zero: no invoices or bills exist in this demo.</p>
+      <p className="muted">Contact details are shown above.</p>
       <button className="btn sm" onClick={onClose}>Close detail</button>
     </div>
   );
@@ -1513,7 +1513,7 @@ function DrillCell({ row, kind, onDrill }: { row: FlatRow; kind: string; onDrill
   const menus: { label: string; items: { label: string; run?: () => void; why?: string }[] }[] = [
     { label: 'File', items: [
       { label: 'Print…', run: () => window.print() },
-      { label: 'Export CSV', run: kind ? exportCsv : undefined, why: kind ? undefined : 'This report has no body in this preview.' },
+      { label: 'Export CSV', run: kind ? exportCsv : undefined, why: kind ? undefined : 'This report has no body yet.' },
       { label: 'Close', run: onClose },
     ] },
     { label: 'Edit', items: [{ label: 'Find', why: 'Find is the toolbar box; it filters the rows on screen.' }] },
@@ -1529,8 +1529,8 @@ function DrillCell({ row, kind, onDrill }: { row: FlatRow; kind: string; onDrill
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '3px 4px 3px 8px', background: 'linear-gradient(180deg,#1f3325,#3c5c44)', color: '#fff' }}>
           <strong style={{ fontSize: 12 }}>{windowTitle}</strong>
           <span style={{ flex: 1 }} />
-          <button className="btn sm" disabled title="Minimise belongs to the workspace tab in this preview" aria-label="Minimise report window" style={{ padding: '0 6px' }}>–</button>
-          <button className="btn sm" disabled title="Maximise belongs to the workspace tab in this preview" aria-label="Maximise report window" style={{ padding: '0 6px' }}>□</button>
+          <button className="btn sm" disabled title="Use the workspace tab to minimise" aria-label="Minimise report window" style={{ padding: '0 6px' }}>–</button>
+          <button className="btn sm" disabled title="Use the workspace tab to maximise" aria-label="Maximise report window" style={{ padding: '0 6px' }}>□</button>
           <button className="btn sm" onClick={onClose} title="Close this report window" aria-label="Close report window" style={{ padding: '0 6px' }}>✕</button>
         </div>
         <div role="menubar" aria-label="Report window menus" style={{ display: 'flex', gap: 2, padding: '2px 4px', borderBottom: '1px solid #b9c6b4', background: '#f4f1e6' }}>
@@ -1553,18 +1553,18 @@ function DrillCell({ row, kind, onDrill }: { row: FlatRow; kind: string; onDrill
         </div>
         <div className="rtoolbar" role="toolbar" aria-label="Report actions" style={{ margin: 0, padding: '4px 6px', gap: 4, borderBottom: '1px solid #b9c6b4', background: '#f4f1e6' }}>
           <button className="btn sm" onClick={onClose}>Close</button>
-          <button className="btn sm" disabled title="No saved report layout is written in this preview">Save</button>
-          <button className="btn sm" disabled={finMode} onClick={() => window.print()} title={finMode ? 'Printing this window is not wired in this preview; nothing is sent to a printer' : 'Opens the browser print dialog'}>Print</button>
-          <button className="btn sm" disabled={finMode || !kind} onClick={() => setOptsOpen(true)} title={finMode ? 'Options are fixed to the captured layout in this preview' : kind ? 'Report options and filters' : 'This report has no options in this preview'}>Options</button>
-          {!finMode && <button className="btn sm" disabled title="Columns are fixed to the captured order (p-48); the Columns dialog is not in this preview">Columns</button>}
-          {!finMode && <button className="btn sm" disabled title="Fonts come from the application stylesheet; the Fonts dialog is not in this preview">Fonts</button>}
-          <button className="btn sm" disabled title="Report setup is not in this preview">Setup</button>
+          <button className="btn sm" disabled title="Saving report layouts is not available yet.">Save</button>
+          <button className="btn sm" disabled={finMode} onClick={() => window.print()} title={finMode ? 'Printing this window is not available yet.' : 'Opens the browser print dialog'}>Print</button>
+          <button className="btn sm" disabled={finMode || !kind} onClick={() => setOptsOpen(true)} title={finMode ? 'Options are fixed to the captured layout' : kind ? 'Report options and filters' : 'This report has no options yet'}>Options</button>
+          {!finMode && <button className="btn sm" disabled title="Columns are fixed; the Columns dialog is not available yet.">Columns</button>}
+          {!finMode && <button className="btn sm" disabled title="The Fonts dialog is not available yet.">Fonts</button>}
+          <button className="btn sm" disabled title="Report setup is not available yet.">Setup</button>
           <button className="btn sm" disabled title="Hide collapses the report toolbar in the reference; there is nothing to hide here">Hide</button>
           <button className="btn sm" disabled={finMode || !kind} onClick={exportCsv} title={finMode ? 'No CSV shape is defined for the captured income statement; nothing is written' : kind ? 'Writes a CSV file that Excel opens' : 'This report has no body to export'}>Excel</button>
-          <button className="btn sm" disabled={finMode || !kind} onClick={() => window.print()} title={finMode ? 'PDF output is not wired for this window in this preview' : kind ? 'Opens the browser print dialog; choose Save as PDF to write a file' : 'Nothing to write to PDF for this report'}>PDF</button>
-          {finMode && <button className="btn sm" disabled title="Report preview rendering is not in this preview">Preview</button>}
-          {finMode && <button className="btn sm" disabled title="Report design is not in this preview">Design</button>}
-          {finMode ? <button className="btn sm" disabled title="Find is not wired for this captured statement in this preview">Find</button> : <FindBox find={find} onFind={setFind} />}
+          <button className="btn sm" disabled={finMode || !kind} onClick={() => window.print()} title={finMode ? 'PDF output is not available for this window yet.' : kind ? 'Opens the browser print dialog; choose Save as PDF to write a file' : 'Nothing to write to PDF for this report'}>PDF</button>
+          {finMode && <button className="btn sm" disabled title="Report print preview is not available yet.">Preview</button>}
+          {finMode && <button className="btn sm" disabled title="Report design is not available yet.">Design</button>}
+          {finMode ? <button className="btn sm" disabled title="Find is not available for this statement yet.">Find</button> : <FindBox find={find} onFind={setFind} />}
           <button className="btn sm" onClick={() => openHelp('report-window')} title="Help: how this window works">Help</button>
         </div>
         {!finMode && (
@@ -1585,7 +1585,7 @@ function DrillCell({ row, kind, onDrill }: { row: FlatRow; kind: string; onDrill
           </div>
         )}
       {!kind ? (
-        <div className="placeholder" style={{ margin: '0 12px 0' }}><p>This report body is not in scope in this preview.</p>
+        <div className="placeholder" style={{ margin: '0 12px 0' }}><p>This report body is not available yet.</p>
           <p className="muted">Active filters: {criteria}</p></div>
       ) : bsMode && bs ? (
         <div style={{ padding: '0 12px 14px', background: '#fff' }}>
@@ -1776,7 +1776,7 @@ function DrillCell({ row, kind, onDrill }: { row: FlatRow; kind: string; onDrill
         </table>
       )}
         <div style={{ marginTop: 12, borderTop: '1px solid #cfc9b2', padding: '6px 12px', fontSize: 11, color: '#555', display: 'flex', justifyContent: 'space-between', gap: 12, background: '#f4f1e6' }}>
-          <span>{SEEDED ? 'Local company loaded from a backup copy. Figures follow the supplied export.' : 'Synthetic demo data. No company records were read.'}</span>
+          <span>{SEEDED ? 'Local company loaded from a backup copy. Figures follow the supplied export.' : 'Demo data. No company records were read.'}</span>
           <span>{report.name} · Page 1</span>
         </div>
       </div>
@@ -1845,7 +1845,7 @@ function DrillCell({ row, kind, onDrill }: { row: FlatRow; kind: string; onDrill
               {kind === 'journal' && <label className="check"><input type="checkbox" checked={summary} onChange={e => setSummary(e.target.checked)} /> Summary totals by account</label>}
               {(kind === 'chart' || kind === 'trial') && <label className="check"><input type="checkbox" checked={zero} onChange={e => setZero(e.target.checked)} /> Include zero-balance accounts</label>}
             </div>
-            <p className="muted">Filters apply immediately. Column layout, fonts and saved customizations are not in scope.</p>
+            <p className="muted">Filters apply immediately. Column layout, fonts and saved customizations are not available yet.</p>
             <div className="row-end"><button className="btn primary" onClick={() => setOptsOpen(false)} autoFocus>Close</button></div>
           </div>
         </div>
@@ -1858,30 +1858,19 @@ export function Placeholder({ title, desc }: { title: string; desc: string }) {
   return (
     <div>
       <div className="page-heading"><div className="eyebrow">MODULE</div><h1>{title}</h1><p>{desc}</p></div>
-      <div className="placeholder"><p>This form is not in scope in this preview. Navigation and placement mirror the reference; no function is implied.</p></div>
+      <div className="placeholder"><p>This form is not available yet.</p></div>
     </div>
   );
 }
 
 export function AboutPanel() {
-  return (
-    <div>
-      <div className="page-heading"><div className="eyebrow">HELP</div><h1>About this preview</h1><p>Workflow parity preview: placement and navigation mirror the reference; calculations are demo-only.</p></div>
-      <div className="entry-card">
-        <p><strong>Screen map (evidence kept privately with the reference installation; the captures themselves are not shipped):</strong></p>
-        <ul>
-          <li>Startup buttons → c1.png; open dialog → c2.png; module navigation pane and task map → cw2.png (Customers &amp; Sales pane: module tabs, task tiles, shortcuts column).</li>
-          <li>Inventory Items (list + General / Beginning Balances / Serials / History tabs), Employees &amp; Payroll (list + pay entry), Account Reconciliation (statement balance, clear, difference), Customers/Vendors maintain tabs, Jobs, Company periods: layout mirrors the Fig Tree maintain/task panes; all values synthetic.</li>
-          <li>Reports &amp; Forms menu → rf1.png; selector Reports/Forms tabs, category list with icons, report list and toolbar order → rf2.png (AR), rf3.png (GL).</li>
-          <li>Report options dialog → rf4.png (columns dialog with OK/Cancel/Apply/Filters; this preview covers its Filters control as date/reference/posted/sort options).</li>
-          <li>Report viewer with toolbar order, criteria line and underlined drill links on account IDs → rf5.png (trial balance grid with debit/credit columns and totals).</li>
-        </ul>
-        <p><strong>Covered reports</strong> (synthetic data only): Chart of Accounts, General Journal / JV, General Ledger / GL, Trial Balance / TB, Transaction Detail, Customer / Vendor lists, Sales Journal, Cash Receipts Journal, Purchase Journal, Cash Disbursements Journal, Invoice / Quote Registers, Customer / Vendor Ledgers, Aged Receivables / Aged Payables (net-30, buckets current/1–30/31–60/61+), Payroll Employee List / Payroll Journal (stub amounts) / Earnings Register / Tax Liability. All other listed reports show descriptions only.</p>
-        <p><strong>Journal fields</strong> follow the help-documented entry shape: date, reference, account, debit or credit, description, optional posting — see docs/GENERAL_LEDGER_HELP_INVENTORY.md.</p>
-        <p className="muted">No real company data anywhere in this preview. Keyboard: Tab moves, Enter activates, Escape closes dialogs and menus.</p>
-      </div>
+  return <div>
+    <div className="page-heading"><div className="eyebrow">HELP</div><h1>About Fig Tree</h1><p>Accounting tools for your company.</p></div>
+    <div className="entry-card">
+      <p>Signed-in companies are saved to the server. Demo workspace data stays in your browser; the sample company is not saved.</p>
+      <p>Use Tab to move, Enter to activate, and Escape to close dialogs and menus.</p>
     </div>
-  );
+  </div>;
 }
 
 /* ---------- inventory: list + maintain (i1/i2 layout: list left, form tabs right) ---------- */

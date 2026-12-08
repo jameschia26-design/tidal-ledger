@@ -101,7 +101,7 @@ export function PurchaseWorkspace({ initialTab, onPost, entries, onOpenEntry, on
     setPostMsg(`Applied ${applied.toFixed(2)} of vendor credit ${id} to ${billId}.${left > 0.004 ? ` ${left.toFixed(2)} stays unapplied.` : ''}`);
   }
   return <div>
-    <div className="page-heading"><div className="eyebrow">TASKS</div><h1>Vendors &amp; Purchases</h1><p>Preview with synthetic data. The sample company is session-only and lost on reload; a signed-in company saves every change. Bills and payments post to the general journal.</p></div>
+    <div className="page-heading"><div className="eyebrow">TASKS</div><h1>Vendors &amp; Purchases</h1><p>The sample company resets on reload. Bills and payments post to the general journal.</p></div>
     <div className="taskmap" aria-label="Vendors and purchases tasks">
       {[
         [['Purchase Orders', 'Enter a purchase order']],
@@ -184,7 +184,7 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
     setErrs(e); if (e.length) { setWarn(''); return; }
     onAdd({ id, vendor, date, status: 'Open', lines: out });
     setNumber(''); setLines([blankRcv()]); setDiscount('0.00'); setErrs([]);
-    setWarn(`Purchase order ${id} saved to this session. Nothing posts and inventory does not change.`);
+    setWarn(`Purchase order ${id} recorded. Inventory does not change.`);
   }
 
   return <div>
@@ -198,7 +198,7 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
         <button style={S.tbBtn} onClick={() => setClosed(c => !c)} aria-label={closed ? 'Restore' : 'Close'} title={closed ? 'Reopen the purchase order window' : 'Close the purchase order window; saved orders stay listed below'}>{closed ? '▣' : '✕'}</button>
       </div>
       <div style={S.menus} aria-label="Purchase order menus">
-        {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} style={S.menu} title="In-window menus are shown for placement only; the app menu bar above carries the working commands">{m}</span>)}
+        {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} style={S.menu} title="In-window menus are not available; use the menu bar above">{m}</span>)}
       </div>
       <div style={S.bar} role="toolbar" aria-label="Purchase Orders toolbar">
         <TBtn icon="✖" label="Close" onClick={() => setClosed(true)} title="Close the purchase order window; saved orders stay listed below" />
@@ -208,7 +208,7 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
         <TBtn icon="🖨" label="Print" onClick={() => window.print()} title="Print: opens the browser print dialog for this purchase order window" />
         <TBtn icon="🗑" label="Delete" disabled title="Delete a saved order with its Delete button in the list below" />
         <TBtn icon="✓" label="Row" onClick={() => setLines(ls => [...ls, blankRcv()])} title="Add a line to the order grid" />
-        <TBtn icon="⇄" label="AutoFill" disabled title="AutoFill: filling the grid from another order is not in scope in this preview" />
+        <TBtn icon="⇄" label="AutoFill" disabled title="AutoFill: filling the grid from another order is not available yet" />
         <TBtn icon="⚖" label="Journal" disabled={!posted} onClick={() => posted && onOpenEntry?.(billRef)} title={posted ? `Journal: show the posted entry for bill ${billRef}` : 'This document has no journal entry'} />
         <TBtn icon="🖨" label="Reports" caret disabled={!onReports} onClick={onReports} title={onReports ? 'Reports: open Reports & Forms at the purchase reports' : 'Reports: only available when this window is opened from the workspace'} />
         <TBtn icon="?" label="Help" onClick={() => openHelp('purchase-orders')} title="Help: how this window works" />
@@ -231,7 +231,7 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
           <fieldset style={S.box}>
             <legend style={S.legend}>Remit to:</legend>
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 2 }}>
-              <select style={{ ...S.inp, width: 110, height: 18 }} value="mail" disabled title="Remit to always uses the vendor's mailing address in this preview; edit the vendor in Maintain Vendors">
+              <select style={{ ...S.inp, width: 110, height: 18 }} value="mail" disabled title="Remit to always uses the vendor's mailing address; edit the vendor in Maintain Vendors">
                 <option value="mail">Mail To</option>
               </select>
             </div>
@@ -322,7 +322,7 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
       </div>}
       <div style={S.foot}>
         <div style={{ display: 'flex', gap: 6 }}>
-          <button className="btn primary sm" onClick={save} title="Session preview only. Saving records this order in this session; nothing posts, reserves inventory or moves a vendor balance. Addresses, terms, ship via and the A/P account are display fields.">Save PO</button>
+          <button className="btn primary sm" onClick={save} title="Saving records this order without reserving inventory or changing a vendor balance. Addresses, terms, ship via and the A/P account are display fields.">Save PO</button>
         </div>
       </div>
     </section>
@@ -385,7 +385,7 @@ function TBtn({ icon, label, onClick, disabled, caret, title }: {
   return (
     <button type="button" style={{ ...S.tool, opacity: disabled ? 0.45 : 1, cursor: disabled ? 'default' : 'pointer' }}
       onClick={onClick} disabled={disabled}
-      title={title ?? (disabled ? `${label}: not available in this preview` : label)}>
+      title={title ?? (disabled ? `${label}: not available yet` : label)}>
       <span style={S.glyph} aria-hidden="true">{icon}</span>
       <span>{label}{caret ? ' ▾' : ''}</span>
     </button>
@@ -467,7 +467,7 @@ function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, on
     if (!out.length && !e.length) e.push('Enter a quantity on at least one line.');
     setErrs(e); if (e.length) { setWarn(''); return; }
     onAdd({ id: nextDocNo('GR', grs), po, date, lines: out });
-    setWarn(`Receipt recorded${over ? ' within 10% of the remaining quantity' : ''}. Session only; nothing posts and inventory does not change.`);
+    setWarn(`Receipt recorded${over ? ' within 10% of the remaining quantity' : ''}. Inventory does not change.`);
     setInvoiceNo(''); setLines(target ? [blankRcv()] : [blankRcv()]); setPaid('0');
   }
   const shown = grs.filter(g => !find || `${g.id} ${g.po}`.toLowerCase().includes(find.toLowerCase()));
@@ -485,7 +485,7 @@ function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, on
         <button style={S.tbBtn} onClick={() => setClosed(c => !c)} aria-label={closed ? 'Restore' : 'Close'} title={closed ? 'Reopen the purchase window' : 'Close the purchase window; saved receipts stay listed below'}>{closed ? '▣' : '✕'}</button>
       </div>
       <div style={S.menus} aria-label="Purchase window menus">
-        {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} style={S.menu} title="In-window menus are shown for placement only; the app menu bar above carries the working commands">{m}</span>)}
+        {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} style={S.menu} title="In-window menus are not available; use the menu bar above">{m}</span>)}
       </div>
       <div style={S.bar} role="toolbar" aria-label="Purchases/Receive Inventory toolbar">
         <TBtn icon="✖" label="Close" onClick={() => setClosed(true)} title="Close the purchase window; saved receipts stay listed below" />
@@ -494,7 +494,7 @@ function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, on
         <TBtn icon="▣" label="Save" onClick={save} title="Record this receipt in the session" />
         <TBtn icon="🗑" label="Delete" disabled title="Delete a saved receipt with its Delete button in the list below" />
         <TBtn icon="⊞" label="Row" onClick={() => setLines(ls => [...ls, blankRcv()])} caret title="Add a line to the purchase grid" />
-        <TBtn icon="#" label="Serial No" disabled title="Serial No: serial numbers are not recorded for received lines in this preview" />
+        <TBtn icon="#" label="Serial No" disabled title="Serial No: serial numbers are not recorded for received lines" />
         <TBtn icon="⚖" label="Journal" disabled={!documentEntryFor(entries, invoiceNo.trim())} onClick={() => documentEntryFor(entries, invoiceNo.trim()) && onOpenEntry?.(invoiceNo.trim())} title={documentEntryFor(entries, invoiceNo.trim()) ? `Journal: show the posted entry for ${invoiceNo.trim()}` : 'This document has no journal entry'} />
         <TBtn icon="🖨" label="Reports" caret disabled={!onReports} onClick={onReports} title={onReports ? 'Reports: open Reports & Forms at the purchase reports' : 'Reports: only available when this window is opened from the workspace'} />
         <TBtn icon="?" label="Help" onClick={() => openHelp('receive-inventory')} title="Help: how this window works" />
@@ -594,7 +594,7 @@ function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, on
         </div>
       </div>}
       <div style={S.foot}>
-        Session preview only. Saving records this receipt in this session and nothing posts: no journal entry, no inventory movement, no vendor balance. Invoice No., addresses, terms, ship via, A/P account and jobs are display fields.
+        Saving records this receipt without a journal entry, inventory movement or vendor balance change. Invoice No., addresses, terms, ship via, A/P account and jobs are display fields.
         <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
           <button className="btn primary sm" onClick={save}>Record receipt</button>
           {target && <button className="btn sm" onClick={() => onToBill(target)}>Enter bill for this PO</button>}
@@ -664,7 +664,7 @@ function VendorBillList({ bills, payments, onAdd }: { bills: VendorBill[]; payme
       <label className="fld"><span>Terms</span><input value={terms} onChange={e => setTerms(e.target.value)} /></label><label className="fld"><span>Ship via</span><input value={shipVia} onChange={e => setShipVia(e.target.value)} /></label>
       <label className="fld"><span>Discount</span><input className="num" type="number" min="0" step="0.01" value={discount} onChange={e => setDiscount(e.target.value)} /></label>
     </div><LineEditor lines={lines} onChange={setLines} />
-    <p className="muted">Line tax is not calculated. Shipping and discount are preview fields; the discount reduces the saved bill amount.</p>{memoMsg && <p className="ok" role="status">{memoMsg}</p>}<div className="row-end"><button className="btn" onClick={memorize} title="Save this form as a template; no document is created or posted">Memorize</button><button className="btn primary" onClick={save}>Save bill</button></div>
+    <p className="muted">Line tax is not calculated. Shipping and discount are layout fields; the discount reduces the saved bill amount.</p>{memoMsg && <p className="ok" role="status">{memoMsg}</p>}<div className="row-end"><button className="btn" onClick={memorize} title="Save this form as a template; no document is created or posted">Memorize</button><button className="btn primary" onClick={save}>Save bill</button></div>
     </div>
     <table className="grid"><thead><tr><th>Bill</th><th>Vendor ID</th><th>Vendor invoice</th><th>Date</th><th>Due date</th><th>From PO</th><th className="num">Amount</th><th className="num">Balance</th></tr></thead><tbody>
       {shown.map(b => <tr key={b.id}><td>{b.id}</td><td>{b.vendor}</td><td>{b.invoiceNo}</td><td>{fmtDate(b.date)}</td><td>{fmtDate(addDays(b.date, 30))}</td><td>{b.po || '—'}</td><td className="num">{b.amount.toFixed(2)}</td><td className="num">{billBalance(b, payments).toFixed(2)}</td></tr>)}{!shown.length && <tr><td colSpan={8}>No bills match. Convert a PO or add one above.</td></tr>}
@@ -698,12 +698,12 @@ function ApplyPaymentPane({ bills, payments, onAdd }: { bills: VendorBill[]; pay
   function save() { const e: string[] = []; if (!open.length) e.push('No open bills for this vendor in this session.'); if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.'); let sum = 0;
     open.forEach(b => { const a = amounts[b.id] === undefined || amounts[b.id] === '' ? 0 : Number(amounts[b.id]), due = billBalance(b, payments); if (!Number.isFinite(a) || a < 0) e.push(`Amount for ${b.id} must be zero or more.`); else if (a - due > .004) e.push(`Over-apply on ${b.id}: ${due.toFixed(2)} is due.`); else sum += a; });
     if (sum <= 0) e.push('Enter an amount against at least one bill.'); setErrs(e); if (e.length) { setSaved(''); return; } const applyId = nextDocNo('PA', payments);
-    open.forEach(b => { const a = Number(amounts[b.id] || 0); if (a > .004) onAdd({ id: `${applyId}-${b.id}`, vendor, bill: b.id, date, amount: a, applyId }); }); setAmounts({}); setErrs([]); setSaved(`Applied ${sum.toFixed(2)} as ${applyId}. Session only; nothing posts.`);
+    open.forEach(b => { const a = Number(amounts[b.id] || 0); if (a > .004) onAdd({ id: `${applyId}-${b.id}`, vendor, bill: b.id, date, amount: a, applyId }); }); setAmounts({}); setErrs([]); setSaved(`Applied ${sum.toFixed(2)} as ${applyId}.`);
   }
   return <div>{errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}{saved && <p className="ok" role="status">{saved}</p>}
     <div className="entry-card"><h2 className="h2">Apply Payment to Invoices</h2><div className="form"><label className="fld"><span>Vendor ID</span><select value={vendor} onChange={e => { setVendor(e.target.value); setAmounts({}); }}>{VENDORS.map(v => <option key={v.id} value={v.id}>{v.id} — {v.name}</option>)}</select></label><label className="fld"><span>Payment date</span><input type="date" value={date} onChange={e => setDate(e.target.value)} /></label></div>
       {open.length ? <table className="grid"><thead><tr><th>Bill</th><th>Vendor invoice</th><th>Date</th><th>Due date</th><th className="num">Amount due</th><th className="num">Apply</th></tr></thead><tbody>{open.map(b => <tr key={b.id}><td>{b.id}</td><td>{b.invoiceNo}</td><td>{fmtDate(b.date)}</td><td>{fmtDate(addDays(b.date, 30))}</td><td className="num">{billBalance(b, payments).toFixed(2)}</td><td><input className="num" type="number" min="0" step="0.01" max={billBalance(b, payments).toFixed(2)} placeholder={billBalance(b, payments).toFixed(2)} value={amounts[b.id] ?? ''} onChange={e => setAmounts(m => ({ ...m, [b.id]: e.target.value }))} aria-label={`Apply amount for ${b.id}`} /></td></tr>)}</tbody></table> : <p className="muted">No open bills for {vendor}. Enter or convert a bill first.</p>}
-      <div className="row-end wrap"><span aria-live="polite"><strong>Total {total.toFixed(2)}</strong> (session preview)</span><span className="spacer" /><button className="btn sm" onClick={applyAll}>Apply to all open bills</button><button className="btn primary" onClick={save} disabled={!open.length}>Record applied payment</button></div>
+      <div className="row-end wrap"><span aria-live="polite"><strong>Total {total.toFixed(2)}</strong> </span><span className="spacer" /><button className="btn sm" onClick={applyAll}>Apply to all open bills</button><button className="btn primary" onClick={save} disabled={!open.length}>Record applied payment</button></div>
     </div>
   </div>;
 }

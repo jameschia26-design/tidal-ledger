@@ -147,7 +147,7 @@ export function SalesWorkspace({ initialTab, onPost, entries, onOpenEntry }: {
     setOrders(ls => [...ls, { id, customer: q.customer, date: TODAY, status: 'Open', quote: q.id, lines: q.lines.map(l => ({ ...l })), ...carry(q) }]);
     setQuotes(ls => ls.map(x => (x.id === q.id ? { ...x, status: 'Accepted' } : x)));
     setTab('Sales Orders');
-    setMsg(`Sales order ${id} created from quote ${q.id}. Quote marked Accepted. Preview only — nothing posts.`);
+    setMsg(`Sales order ${id} created from quote ${q.id}. Quote marked Accepted.`);
   }
   function convertQuoteDirect(q: QuoteX) {
     const id = nextDocNo('INV', ...salesDocLists());
@@ -195,7 +195,7 @@ export function SalesWorkspace({ initialTab, onPost, entries, onOpenEntry }: {
   return (
     <div>
       <div className="page-heading"><div className="eyebrow">TASKS</div><h1>Customers &amp; Sales</h1>
-        <p>Reference task order: Quotes → Sales Orders → Sales Invoices → Receive Money, with Apply Receipts and Customer Ledgers alongside. Synthetic preview; the sample company is session-only and lost on reload, a signed-in company saves every change. Saved documents post to the general journal.</p></div>
+        <p>Reference task order: Quotes → Sales Orders → Sales Invoices → Receive Money, with Apply Receipts and Customer Ledgers alongside. The sample company resets on reload. Saved invoices and receipts post to the general journal.</p></div>
       {msg && <p className="ok" role="status">{msg}</p>}
       <div className="tabs" role="tablist" aria-label="Sales views">
         {flow.map(t => (
@@ -261,7 +261,7 @@ function QuoteList({ quotes, onAdd, onToOrder, onToInvoice }: { quotes: QuoteX[]
         </div>
         <LineEditor lines={lines} onChange={setLines} taxable={custDetail(h.customer)?.taxable ?? true} />
         <div className="row-end"><button className="btn primary" onClick={save}>Save quote</button></div>
-        <p className="muted">Preview: quote numbers assign in session; good-thru is a date only, no expiry logic. Quotes do not post.</p>
+        <p className="muted">Good-thru is a date only; quotes do not expire automatically or post to the journal.</p>
       </div>
       <table className="grid">
         <thead><tr><th scope="col">Quote #</th><th scope="col">Customer</th><th scope="col">Name</th><th scope="col">Date</th><th scope="col">Good thru</th><th scope="col">Rep</th><th scope="col" className="num">Amount</th><th scope="col">Status</th><th scope="col">Convert</th></tr></thead>
@@ -306,7 +306,7 @@ function SalesOrderList({ orders, onAdd, onToInvoice }: { orders: OrderX[]; onAd
         <DocHeader {...h} docNo={nextDocNo('SO', ...salesDocLists())} />
         <LineEditor lines={lines} onChange={setLines} taxable={custDetail(h.customer)?.taxable ?? true} />
         <div className="row-end"><button className="btn primary" onClick={save}>Save order</button></div>
-        <p className="muted">Preview: orders do not reserve stock or post. Convert copies the lines and header into a new invoice this session.</p>
+        <p className="muted">Orders do not reserve stock or post to the journal. Convert copies the lines and header into a new invoice.</p>
       </div>
       <table className="grid">
         <thead><tr><th scope="col">Order #</th><th scope="col">Customer</th><th scope="col">Name</th><th scope="col">Date</th><th scope="col">Quote</th><th scope="col">PO</th><th scope="col" className="num">Amount</th><th scope="col">Status</th><th scope="col">Convert</th></tr></thead>
@@ -482,7 +482,7 @@ function ReceiveMoneyPane({ receipts, invoices, entries, onOpenEntry, onAdd, cas
           </table>
         )}
         <div className="row-end wrap">
-          <span aria-live="polite"><strong>Total {total.toFixed(2)}</strong> (preview: each line caps at its invoice due; check/reference numbers are not stored)</span>
+          <span aria-live="polite"><strong>Total {total.toFixed(2)}</strong> (each line caps at its invoice due; check and reference numbers are not stored)</span>
           <span className="spacer" />
           <button className="btn" disabled={!posted} onClick={() => newest && onOpenEntry?.(newest.id)} title={posted ? `Journal: show the posted entry for receipt ${newest?.id}` : 'This document has no journal entry'}>Journal</button>
           <button className="btn primary" onClick={save} disabled={open.length === 0}>Record receipt</button>
@@ -729,8 +729,8 @@ function CreditMemoPane({ credits, invoices, receipts, entries, onOpenEntry, onA
             </select>
           </label>
           <label className="fld"><span>Sales tax amount</span><input className="num" readOnly value={tax.toFixed(2)} aria-label="Sales tax amount" /></label>
-          <label className="fld"><span>Freight</span><input className="num" readOnly value="0.00" title="Freight is shown for layout parity; this preview does not add a freight line to the credit" /></label>
-          <label className="fld"><span>Other applied receipts</span><input className="num" readOnly value="0.00" title="Other receipts already applied are not tracked in this preview" /></label>
+          <label className="fld"><span>Freight</span><input className="num" readOnly value="0.00" title="Freight is shown for layout parity; no freight line is added to the credit" /></label>
+          <label className="fld"><span>Other applied receipts</span><input className="num" readOnly value="0.00" title="Other receipts already applied are not tracked" /></label>
         </div>
         <div className="strip" style={{ display: 'grid', gap: 6, padding: 8 }}>
           <div role="radiogroup" aria-label="Apply credit to" style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -761,7 +761,7 @@ function CreditMemoPane({ credits, invoices, receipts, entries, onOpenEntry, onA
           <button className="btn" disabled={!posted} onClick={() => newest && onOpenEntry?.(newest.id)} title={posted ? `Journal: show the posted entry for credit memo ${newest?.id}` : 'This document has no journal entry'}>Journal</button>
           <button className="btn primary" onClick={save}>Save credit memo</button>
         </div>
-        <p className="muted">Save credits A/R and debits income plus the sales tax at its agency accounts. Apply to Invoice caps the credit at the invoice's open balance; any excess stays unapplied. Freight and other applied receipts are layout-only in this preview.</p>
+        <p className="muted">Save credits A/R and debits income plus the sales tax at its agency accounts. Apply to Invoice caps the credit at the invoice's open balance; any excess stays unapplied. Freight and other applied receipts are layout-only.</p>
       </div>
       <table className="grid">
         <thead><tr><th scope="col">Credit No.</th><th scope="col">Customer</th><th scope="col">Name</th><th scope="col">Date</th><th scope="col" className="num">Total</th><th scope="col" className="num">Applied</th><th scope="col" className="num">Unapplied</th><th scope="col">Applied to</th><th scope="col">Apply</th><th scope="col"><span className="vh">Print</span></th></tr></thead>

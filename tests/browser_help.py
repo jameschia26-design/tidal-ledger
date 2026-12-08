@@ -217,7 +217,7 @@ def app_help_menu(page, label):
     page.get_by_role('button', name='Help', exact=True).first.click()
     page.get_by_role('menuitem', name='About', exact=True).click()
     page.wait_for_timeout(200)
-    check(f'{label} About opens', page.get_by_text('About this preview').count() > 0)
+    check(f'{label} About opens', page.get_by_role('heading', name='About Fig Tree', exact=True).count() > 0)
     page.get_by_role('button', name='Options', exact=True).click()
     check(f'{label} no "About This Preview" entry left in Options', page.locator('.menu [role="menuitem"]', has_text='About This Preview').count() == 0)
     page.keyboard.press('Escape')

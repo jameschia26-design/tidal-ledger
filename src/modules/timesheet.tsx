@@ -50,7 +50,7 @@ function TBtn({ icon, label, onClick, disabled, caret, title }: {
   return (
     <button type="button" style={{ ...S.tool, opacity: disabled ? 0.45 : 1, cursor: disabled ? 'default' : 'pointer' }}
       onClick={onClick} disabled={disabled}
-      title={title ?? (disabled ? `${label}: not available in this preview` : label)}>
+      title={title ?? (disabled ? `${label}: not available yet` : label)}>
       <span style={S.glyph} aria-hidden="true">{icon}</span>
       <span>{label}{caret ? ' ▾' : ''}</span>
     </button>
@@ -111,12 +111,12 @@ export function WeeklyTimesheetWindow({ onClose }: { onClose?: () => void } = {}
         <TBtn icon="✖" label="Close" onClick={close} title="Close: leave the weekly timesheet; nothing is stored" />
         <TBtn icon="▤" label="New" disabled title="New: the timesheet is entered in the grid below and nothing is saved" />
         <TBtn icon="▦" label="List" disabled title="List: no time ticket has been saved in this session, so the list is empty" />
-        <TBtn icon="▣" label="Save" disabled title="Save: saved time tickets are not modelled in this preview" />
-        <TBtn icon="▣＋" label="Save & New" disabled title="Save & New: saved time tickets are not modelled in this preview" />
+        <TBtn icon="▣" label="Save" disabled title="Save: saved time tickets are not available yet" />
+        <TBtn icon="▣＋" label="Save & New" disabled title="Save & New: saved time tickets are not available yet" />
         <TBtn icon="🖨" label="Print" onClick={() => window.print()} title="Print: opens the browser print dialog for this timesheet" />
-        <TBtn icon="⚙" label="Settings" disabled title="Settings: timesheet settings are not saved in this preview" />
+        <TBtn icon="⚙" label="Settings" disabled title="Settings: timesheet settings are not saved" />
         <TBtn icon="▷" label="Row" onClick={() => setRows(rs => [...rs, blankRow()])} caret title="Add another weekly timesheet row" />
-        <TBtn icon="▭" label="Description" disabled title="Description: row descriptions are not stored in this preview" />
+        <TBtn icon="▭" label="Description" disabled title="Description: row descriptions are not stored" />
         <TBtn icon="?" label="Help" onClick={() => openHelp('timesheet')} title="Help: how this window works" />
       </div>
       <div style={S.caption}>Time Ticket Weekly Timesheet</div>
@@ -138,7 +138,7 @@ export function WeeklyTimesheetWindow({ onClose }: { onClose?: () => void } = {}
             <label htmlFor="ts-employee">Employee ID:</label>
             <select id="ts-employee" style={{ ...S.inp, width: '100%', opacity: employeeDisabled ? 0.5 : 1 }} value={employee}
               disabled={employeeDisabled} onChange={e => setEmployee(e.target.value)}
-              title={employeeDisabled ? 'Disabled while Vendor is chosen: vendor time tickets are not modelled in this preview' : 'Employee IDs come from the session employee list'}
+              title={employeeDisabled ? 'Disabled while Vendor is chosen: vendor time tickets are not available yet' : 'Employee IDs come from the session employee list'}
               aria-describedby={employeeDisabled ? 'ts-vendor-why' : undefined}>
               {EMPLOYEES.length === 0 && <option value="">No employees</option>}
               {EMPLOYEES.map(e => <option key={e.id} value={e.id}>{e.id}</option>)}
@@ -146,10 +146,10 @@ export function WeeklyTimesheetWindow({ onClose }: { onClose?: () => void } = {}
             <label htmlFor="ts-name">Employee name:</label>
             <input id="ts-name" style={{ ...S.inp, width: '100%', opacity: employeeDisabled ? 0.5 : 1 }} readOnly
               disabled={employeeDisabled} value={employeeName}
-              title={employeeDisabled ? 'Disabled while Vendor is chosen: vendor time tickets are not modelled in this preview' : 'Read-only: the name follows the chosen employee ID'} />
+              title={employeeDisabled ? 'Disabled while Vendor is chosen: vendor time tickets are not available yet' : 'Read-only: the name follows the chosen employee ID'} />
             {employeeDisabled && (
               <span id="ts-vendor-why" style={{ gridColumn: '1 / -1', fontSize: 10.5, color: '#5a5648' }}>
-                Vendor time tickets are not modelled in this preview; choose Employee to enter an employee timesheet.
+                Vendor time tickets are not available yet; choose Employee to enter an employee timesheet.
               </span>
             )}
           </div>
@@ -189,14 +189,14 @@ export function WeeklyTimesheetWindow({ onClose }: { onClose?: () => void } = {}
                   {(['cust', 'custId', 'activity', 'status', 'type', 'rate', 'level'] as const).map(k => (
                     <td key={k} style={{ borderRight: '1px solid #e2ddcb', borderBottom: '1px solid #e2ddcb', padding: 0 }}>
                       <input style={cellStyle} value={r[k]} onChange={e => setField(ri, k, e.target.value)} aria-label={k === 'cust' ? 'Customer / Job / Administrative?' : k}
-                        title="Editable text; kept in this session only" />
+                        title="Editable text; kept until you leave this screen" />
                     </td>
                   ))}
                   {r.days.map((v, i) => (
                     <td key={i} style={{ borderRight: '1px solid #e2ddcb', borderBottom: '1px solid #e2ddcb', padding: 0 }}>
                       <input style={{ ...cellStyle, textAlign: 'right' }} inputMode="decimal" value={v}
                         onChange={e => setCell(ri, 'days', i, e.target.value)} aria-label={`${WEEK_DAYS[i]} hours`}
-                        title="Editable hours for this day; kept in this session only" />
+                        title="Editable hours for this day; kept until you leave this screen" />
                     </td>
                   ))}
                   <td style={{ borderBottom: '1px solid #e2ddcb', padding: 0 }}>

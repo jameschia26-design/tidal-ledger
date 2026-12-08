@@ -486,7 +486,7 @@ function App() {
         binding
           ? { label: 'Delete Company…', go: () => setDeleteDlg(true) }
           : { label: 'Delete Company…', hint: 'Sign in to manage saved companies' },
-        { label: 'Save Deposit Ticket', hint: 'Preview keeps deposits in this session only' },
+        { label: 'Save Deposit Ticket', hint: 'Deposits are kept on this screen until you leave it' },
         { label: 'Print…', go: () => window.print() },
         { label: 'Exit', go: () => { flushSave(); setCompany(null); setCompanyId(null); go({ name: 'business' }); } },
       ],
@@ -557,10 +557,10 @@ function App() {
         { label: 'Fixed Assets', go: () => go({ name: 'fixed-assets' }) },
         { label: 'Company Information…', go: () => go({ name: 'company', tab: 'Company Information' }) },
         { label: 'Memorized Transactions', sub: [
-          { label: 'Quotes…', hint: 'Memorized quotes are not modelled; use Sales Invoices, General Journal or a bill template instead.' },
+          { label: 'Quotes…', hint: 'Memorized quotes are not available yet; use a sales invoice, general journal or a bill template instead.' },
           { label: 'Sales Invoices…', go: () => go({ name: 'memorized' }) },
-          { label: 'Purchase Orders…', hint: 'Memorized purchase orders are not modelled; use a vendor bill template instead.' },
-          { label: 'Payments…', hint: 'Memorized payments are not modelled; memorized documents post through their invoice, bill or journal template.' },
+          { label: 'Purchase Orders…', hint: 'Memorized purchase orders are not available yet; use a vendor bill template instead.' },
+          { label: 'Payments…', hint: 'Memorized payments are not available yet; memorized documents post through their invoice, bill or journal template.' },
           { label: 'General Journal Entries…', go: () => go({ name: 'memorized' }) },
         ] },
         { label: 'Default Information', sub: [
@@ -631,7 +631,7 @@ function App() {
     },
     {
       label: 'Options', items: [
-        { label: 'Global…', hint: 'Global options are not modelled in this preview' },
+        { label: 'Global…', hint: 'Global options are not available yet' },
         { label: `${startLast ? '✓ ' : ''}Start with Last Opened Company`, hint: accountEmail ? undefined : 'Sign in to choose this', go: accountEmail ? () => { writeStartWithLast(accountEmail, !startLast); setMenu(null); } : undefined },
         { label: 'Settings', go: () => go({ name: 'settings' }) },
       ],
@@ -786,7 +786,7 @@ function App() {
             <div className="status-card"><span>Journal entries</span><strong>{entries.length}</strong></div>
             <div className="status-card"><span>Reports covered</span><strong>6</strong></div>
           </div>
-          <div className="entry-card"><p><strong>Welcome to the Fig Tree workflow preview.</strong> Open the sample company, then work the panes the way the reference lays them out: left navigation, task tiles, then reports. <button className="link" onClick={() => go({ name: 'about' })}>What maps to what</button></p></div>
+          <div className="entry-card"><p><strong>Welcome to Fig Tree.</strong> Use the navigation, task tiles and reports to work with your company. <button className="link" onClick={() => go({ name: 'about' })}>About Fig Tree</button></p></div>
         </div>
       );
     }
@@ -912,7 +912,7 @@ function App() {
   if (view.name === 'settings') return <div className="app-shell" key={`${seedVersion}-${periodVersion}`}>
     <div className="topmenu"><button type="button" className="topmenu-app" onClick={() => go({ name: 'business' })} title="Go to the main page"><BrandMark size={20} />Fig Tree</button><span className="spacer" /><span className="user-chip">{sessionLabel}</span><button className="menu-btn" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}</div>
     <main className="content settings-page"><div className="page-heading"><div className="eyebrow">SETTINGS</div><h1>Authentication</h1></div>
-      <div className="entry-card"><p><strong>{identity === 'demo' ? 'Demo only — identity not checked for this preview' : authMessage ? 'Session status uncertain' : 'Server session confirmed'}</strong>.</p><p>Sign-in protects saved companies and invitations. Company data is stored per signed-in account; the sample workspace is not saved.</p><button className="btn" onClick={() => go({ name: 'business' })}>Back to workspace</button></div>
+      <div className="entry-card"><p><strong>{identity === 'demo' ? 'Demo only — you are not signed in' : authMessage ? 'Session status uncertain' : 'Server session confirmed'}</strong>.</p><p>Sign-in protects saved companies and invitations. Company data is stored per signed-in account; the sample workspace is not saved.</p><button className="btn" onClick={() => go({ name: 'business' })}>Back to workspace</button></div>
       {typeof identity === 'object' && <InvitationsCard user={identity} onRotated={changeIdentity} />}
     </main></div>;
 
@@ -938,7 +938,7 @@ function App() {
         </div>
         <div className="session-bar"><span className="user-chip">{sessionLabel}</span><button className="link" onClick={() => go({ name: 'settings' })}>Settings</button><button className="link" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}</div>
         <StartupScreen onOpen={() => setOpenDlg(true)} onCreate={() => setNewCompany(true)} onSample={() => { clearSessionState(); restoreSyntheticCompany(); setSessionValue(DEFAULTS_KEY, demoDefaults()); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany('Synthetic Demo Co. — Dec 2026 (synthetic data only)'); }} />
-        <div className="statusbar" role="contentinfo"><span>No company open</span><span className="spacer" /><span>Synthetic data only in this preview</span></div>
+        <div className="statusbar" role="contentinfo"><span>No company open</span><span className="spacer" /><span>Open or create a company</span></div>
         {openDlg && <OpenDialog binding={binding} onPickSaved={id => void openSavedCompany(id)} onClose={() => setOpenDlg(false)} onPick={name => { clearSessionState(); restoreSyntheticCompany(); setSessionValue(DEFAULTS_KEY, demoDefaults()); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
         {importMsg && <div className={importErr ? 'alert' : 'notice'} role={importErr ? 'alert' : 'status'} style={{ margin: '10px 16px' }}>{importMsg}</div>}
         {newCompany && <NewCompanyDialog onClose={() => setNewCompany(false)} onCreate={createCompany} />}

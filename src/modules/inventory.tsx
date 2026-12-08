@@ -45,7 +45,7 @@ function TBtn({ icon, label, onClick, disabled, caret, title }: {
 }) {
   return (
     <button type="button" style={{ ...S.tbtn, opacity: disabled ? 0.45 : 1, cursor: disabled ? 'default' : 'pointer' }} onClick={onClick} disabled={disabled}
-      title={title ?? (onClick ? label : `${label}: shown for placement only in this preview`)}>
+      title={title ?? (onClick ? label : `${label}: Not available yet.`)}>
       {icon && <span style={S.tglyph} aria-hidden="true">{icon}</span>}
       <span>{label}{caret ? ' ▾' : ''}</span>
     </button>
@@ -123,7 +123,7 @@ export function ItemWorkspace({ initialTab }: { initialTab?: string } = {}) {
   }
   return (
     <div>
-      <div className="page-heading"><div className="eyebrow">INVENTORY &amp; SERVICES</div><h1>Item List</h1><p>Synthetic items, stock adjustments, assembly builds and serials. Session-only preview; nothing posts.</p></div>
+      <div className="page-heading"><div className="eyebrow">INVENTORY &amp; SERVICES</div><h1>Item List</h1><p>Items, stock adjustments, assembly builds and serial numbers.</p></div>
       <div className="tabs" role="tablist" aria-label="Inventory views">
         {['Item List', 'Adjustments', 'Build Assemblies', 'Serial Numbers'].map(t => <button key={t} role="tab" aria-selected={t === tab} className={t === tab ? 'tab active' : 'tab'} onClick={() => setTab(t)}>{t}</button>)}
       </div>
@@ -157,7 +157,7 @@ export function ItemWorkspace({ initialTab }: { initialTab?: string } = {}) {
   );
 }
 
-const SESSION_ONLY = 'not stored in this preview: the synthetic record holds date, item, quantity and reason only, and nothing posts, costs or saves beyond this screen session';
+const SESSION_ONLY = 'Kept on this screen only; not saved with the company';
 
 function AdjustmentPane({ adjustments, onAdd, items = ITEMS }: {
   adjustments: StockAdjustment[]; onAdd: (a: StockAdjustment) => void; items?: Item[];
@@ -197,13 +197,13 @@ function AdjustmentPane({ adjustments, onAdd, items = ITEMS }: {
       <Win title="Inventory Adjustments" bar={<>
         <TBtn icon="✕" label="Close" onClick={reset} title="Clear the adjustment form (nothing is recorded until Save)" />
         <TBtn icon="✚" label="New" onClick={reset} title="Start a blank adjustment" />
-        <TBtn icon="☰" label="List" disabled title="Adjustment list window is not modelled here; recorded adjustments are listed under this window" />
+        <TBtn icon="☰" label="List" disabled title="Adjustment list window is not available yet; recorded adjustments are listed below" />
         <TBtn icon="▣" label="Save" onClick={save} title="Record this adjustment for the session (validates item, date, quantity, reference)" />
-        <TBtn icon="✗" label="Delete" disabled title="Recorded adjustments cannot be deleted in this preview; they are session-only and vanish on reload" />
-        <TBtn icon="⇄" label="Serial No" disabled title="Serial tracking is not modelled for adjustments in this preview" />
+        <TBtn icon="✗" label="Delete" disabled title="Recorded adjustments cannot be deleted; they are kept on this screen only" />
+        <TBtn icon="⇄" label="Serial No" disabled title="Serial tracking for adjustments is not available yet." />
         <TBtn icon="?" label="Help" onClick={() => openHelp('inventory-adjustments')} title="Help: how this window works" />
       </>}
-        foot={`Preview only: ${SESSION_ONLY}.`}>
+        foot={`${SESSION_ONLY}.`}>
         <div style={S.hdr}>
           <div style={{ display: 'grid', gridTemplateColumns: '108px 190px 110px 1fr', columnGap: 6, rowGap: 5, alignItems: 'center' }}>
             <L>Item ID:</L>
@@ -218,7 +218,7 @@ function AdjustmentPane({ adjustments, onAdd, items = ITEMS }: {
             <div><input style={{ ...S.inp, width: 150 }} value={ref} onChange={e => setRef(e.target.value)} placeholder="Optional; defaults to ADJ-001" maxLength={20} aria-label="Reference" /></div>
 
             <L>Name:</L>
-            <div><input style={{ ...S.ro, width: 150 }} readOnly value={cur?.desc ?? ''} aria-label="Item name" title="From the selected synthetic item; edit it in Maintain Inventory Items" /></div>
+            <div><input style={{ ...S.ro, width: 150 }} readOnly value={cur?.desc ?? ''} aria-label="Item name" title="From the selected item; edit it in Maintain Inventory Items" /></div>
             <L>Date:</L>
             <div style={{ display: 'flex', gap: 3 }}>
               <input style={{ ...S.inp, width: 118 }} type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} aria-label="Date" />
@@ -237,23 +237,23 @@ function AdjustmentPane({ adjustments, onAdd, items = ITEMS }: {
             <span style={{ gridColumn: '3 / -1', ...S.hint }}>(Account from which adjustment is taken)</span>
 
             <L>Unit cost:</L>
-            <div><input style={{ ...S.ro, width: 150, textAlign: 'right' }} readOnly value={(cur?.cost ?? 0).toFixed(2)} aria-label="Unit cost" title="Last unit cost of the synthetic item; adjustments here are not costed" /></div>
+            <div><input style={{ ...S.ro, width: 150, textAlign: 'right' }} readOnly value={(cur?.cost ?? 0).toFixed(2)} aria-label="Unit cost" title="Last unit cost of the item; adjustments here are not costed" /></div>
             <span /><span />
 
             <L>Quantity on-hand:</L>
-            <div><input style={{ ...S.ro, width: 150, textAlign: 'right' }} readOnly value={onHand.toFixed(2)} aria-label="Quantity on-hand" title="Base on hand of the synthetic item; recorded adjustments below are not added to this figure" /></div>
+            <div><input style={{ ...S.ro, width: 150, textAlign: 'right' }} readOnly value={onHand.toFixed(2)} aria-label="Quantity on-hand" title="Base on hand of the item; recorded adjustments below are not added to this figure" /></div>
             <L>Adjust quantity by:</L>
             <div><input style={{ ...S.inp, width: 150, textAlign: 'right' }} type="number" step="1" value={change} onChange={e => setChange(e.target.value)} placeholder="-2" aria-label="Adjust quantity by" /></div>
 
             <L>New quantity:</L>
             <div><input style={{ ...S.ro, width: 150, textAlign: 'right' }} readOnly value={newQty.toFixed(2)} aria-label="New quantity" title="Quantity on-hand + the adjustment typed above" /></div>
             <L>Reason to adjust:</L>
-            <div><input style={{ ...S.inp, width: 150 }} value={reason} onChange={e => setReason(e.target.value)} placeholder="Synthetic count correction" maxLength={30} aria-label="Reason to adjust" /></div>
+            <div><input style={{ ...S.inp, width: 150 }} value={reason} onChange={e => setReason(e.target.value)} placeholder="Count correction" maxLength={30} aria-label="Reason to adjust" /></div>
           </div>
         </div>
         <div style={S.body}>
           {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
-          <p className="muted">Preview only: adjustments shift the On Hand column this session and are lost on reload. No costing, G/L effect or posting.</p>
+          <p className="muted">Adjustments are kept on this screen only. No costing or G/L posting.</p>
         </div>
       </Win>
       <table className="grid">
@@ -306,14 +306,14 @@ function BuildPane({ builds, onAdd, items = ITEMS }: {
       <Win title="Build/Unbuild Assemblies" bar={<>
         <TBtn icon="✕" label="Close" onClick={reset} title="Clear the build form (nothing is recorded until Save)" />
         <TBtn icon="✚" label="New" onClick={reset} title="Start a blank build" />
-        <TBtn icon="▤" label="Open" disabled title="Opening a saved build is not modelled; saved builds are listed under this window" />
+        <TBtn icon="▤" label="Open" disabled title="Opening a build is not available yet; builds are listed below" />
         <TBtn icon="▣" label="Save" onClick={save} title="Record this build for the session (validates assembly, date and quantity)" />
-        <TBtn icon="✗" label="Delete" disabled title="Recorded builds cannot be deleted in this preview; they are session-only and vanish on reload" />
+        <TBtn icon="✗" label="Delete" disabled title="Recorded builds cannot be deleted; they are kept on this screen only" />
         <TBtn icon="⇄" label="Serial No" disabled title={`Serial numbers: ${SESSION_ONLY}`} />
-        <TBtn icon="▤" label="Reports" caret disabled title="Assembly reports are not part of this preview" />
+        <TBtn icon="▤" label="Reports" caret disabled title="Assembly reports are not available yet." />
         <TBtn icon="?" label="Help" onClick={() => openHelp('assemblies')} title="Help: how this window works" />
       </>}
-        foot={`Preview only: ${SESSION_ONLY}. Components are shown, not relieved.`}>
+        foot={`${SESSION_ONLY}. Components are shown, not relieved.`}>
         <div style={S.hdr}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -327,13 +327,13 @@ function BuildPane({ builds, onAdd, items = ITEMS }: {
             <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '78px 1fr', columnGap: 6, rowGap: 5, alignItems: 'center', flex: '1 1 320px' }}>
               <L>Item ID:</L>
               <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
-                <select style={{ ...S.inp, width: 132 }} value={assembly} onChange={e => setAssembly(e.target.value)} aria-label="Item ID" title="Item lookup: only items with a bill of materials can be built in this preview">
+                <select style={{ ...S.inp, width: 132 }} value={assembly} onChange={e => setAssembly(e.target.value)} aria-label="Item ID" title="Item lookup: only items with a bill of materials can be built">
                   {items.map(i => <option key={i.id} value={i.id} disabled={!keys.includes(i.id)}>{i.id}</option>)}
                 </select>
               </div>
 
               <L>Description:</L>
-              <input style={{ ...S.ro, width: 132 }} readOnly value={unit?.desc ?? ''} aria-label="Description" title="From the selected synthetic item; edit it in Maintain Inventory Items" />
+              <input style={{ ...S.ro, width: 132 }} readOnly value={unit?.desc ?? ''} aria-label="Description" title="From the selected item; edit it in Maintain Inventory Items" />
 
               <L>Date:</L>
               <div style={{ display: 'flex', gap: 3 }}>
@@ -373,7 +373,7 @@ function BuildPane({ builds, onAdd, items = ITEMS }: {
               })}</tbody>
             </table>
           ) : <p className="muted">No component list for this assembly.</p>}
-          <p className="muted">Preview only: build list is synthetic and session-only. Components are not relieved; no costing or posting occurs.</p>
+          <p className="muted">Builds are kept on this screen only. Components are not relieved; no costing or posting occurs.</p>
         </div>
         <div style={{ ...S.foot, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '6px 12px' }}>
           <span>Supervisor:</span>
@@ -420,13 +420,13 @@ function SerialPane({ serials, onAdd }: { serials: SerialEntry[]; onAdd: (s: Ser
       </div>
       {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
       <div className="entry-card">
-        <h2 className="h2">Serial Number List — preview</h2>
+        <h2 className="h2">Serial Number List</h2>
         <div className="form">
           <label className="fld"><span>Item</span><select value={item} onChange={e => setItem(e.target.value)}>{ITEMS.map(i => <option key={i.id} value={i.id}>{i.id} — {i.desc}</option>)}</select></label>
           <label className="fld"><span>Serial number</span><input value={serial} onChange={e => setSerial(e.target.value)} placeholder="SN-001" /></label>
         </div>
         <div className="row-end"><button className="btn primary" onClick={save}>Record serial</button></div>
-        <p className="muted">Preview only: synthetic serial list is session-only and lost on reload. No costing, warranty or transaction tracking.</p>
+        <p className="muted">Serial numbers are kept on this screen only. No costing, warranty or transaction tracking.</p>
       </div>
       <table className="grid">
         <thead><tr><th scope="col">Item</th><th scope="col">Serial</th></tr></thead>
@@ -502,7 +502,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
   const [btotal, setBTotal] = useState('');
   const [errs, setErrs] = useState<string[]>([]);
   const [msg, setMsg] = useState('');
-  const later = (what: string) => setMsg(`Preview only: ${what} is not implemented here; nothing changed.`);
+  const later = (what: string) => setMsg(`${what} is not available yet. Nothing changed.`);
 
   function reset() {
     setId(item.id); setDesc(item.desc); setCls(item.cls);
@@ -523,7 +523,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
     setErrs(e);
     if (e.length) return;
     onSave({ id: nid, desc: desc.trim(), cls, price: p, cost: c, onHand: item.onHand, reorder: r, inactive, commission }, isNew, item.id);
-    setMsg(`Saved ${nid} for this preview screen only — values last until you leave the screen or reload. Nothing posts to the ledger.`);
+    setMsg(`Saved ${nid}. Items are saved with a saved company; demo changes are kept in this browser and are not saved to an account.`);
   }
 
   function calcTotal() {
@@ -554,7 +554,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
         <textarea rows={2} aria-label="Long item description" defaultValue="" style={{ ...S.inp, width: '100%', height: 32, resize: 'vertical', padding: 3 }} />
       </div>
       <div style={{ margin: '4px 0 8px' }}>
-        <span style={S.grp} title="Collapsible For Sales section header; shown for placement only">For Sales</span>
+        <span style={S.grp} title="Collapsible For Sales section header">For Sales</span>
       </div>
       <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '260px 1fr', columnGap: 20 }}>
         <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '100px 1fr', columnGap: 6, rowGap: 4, alignItems: 'center' }}>
@@ -622,7 +622,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
           </div>
           <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', alignItems: 'center', marginTop: 10 }}>
             <span>Beginning Balances:</span>
-            <button type="button" style={S.arrow} onClick={() => setBb(v => !v)} aria-expanded={bb} title="Open the synthetic Beginning Balances pane (preview only)">▶</button>
+            <button type="button" style={S.arrow} onClick={() => setBb(v => !v)} aria-expanded={bb} title="Open the Beginning Balances pane">▶</button>
           </div>
         </div>
       </div>
@@ -637,14 +637,14 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
           <input style={S.inp} defaultValue="" aria-label={c} />
         </div>
       ))}
-      <p style={{ fontSize: 11, color: '#7a7666', margin: '8px 0 0' }}>Preview only: custom field labels and values are shown for placement and are not stored.</p>
+      <p style={{ fontSize: 11, color: '#7a7666', margin: '8px 0 0' }}>Custom fields are kept on this screen only.</p>
     </div>
   );
 
   const history = (
     <div style={{ marginTop: 6 }}>
-      <p style={{ margin: '0 0 6px' }}>No transactions in this preview.</p>
-      <p style={{ fontSize: 11, color: '#7a7666', margin: 0 }}>Sales history, receipt history and costing layers are not in scope; nothing is calculated from posted activity.</p>
+      <p style={{ margin: '0 0 6px' }}>No transactions are shown here.</p>
+      <p style={{ fontSize: 11, color: '#7a7666', margin: 0 }}>Sales history, receipt history and costing layers are not available yet.</p>
     </div>
   );
 
@@ -662,7 +662,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
         <TBtn icon="▤" label="Reports" caret onClick={() => later('item reports')} />
         <TBtn icon="?" label="Help" onClick={() => openHelp('items')} title="Help: how this window works" />
       </>}
-      foot={delMsg || msg || 'Preview only: synthetic values, session-only. Cost methods, G/L accounts, lookups and beginning balances are shown for placement and are not stored or posted.'}
+      foot={delMsg || msg || 'Item details are saved with a saved company. Cost method, G/L accounts, lookups and beginning balances on this form are kept on this screen only.'}
     >
       {confirmDel && (
         <div className="overlay" role="dialog" aria-modal="true" aria-label="Delete Item">
@@ -680,7 +680,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
         <div className="overlay" role="dialog" aria-modal="true" aria-label="Change Item ID">
           <div className="dialog">
             <div className="dialog-title"><span>Change Item ID</span><button className="x" onClick={() => setChangingId(false)} aria-label="Close Change Item ID">✕</button></div>
-            <p>Every record that refers to {item.id} follows the new ID in this preview session.</p>
+            <p>Records that refer to {item.id} follow the new ID.</p>
             <div className="form">
               <label className="fld"><span>New Item ID</span><input value={newId} onChange={e => setNewId(e.target.value)} aria-label="New Item ID" /></label>
               {idErr && <p className="alert" role="alert">{idErr}</p>}
@@ -705,7 +705,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
       <div className="ph-head" style={S.head}>
         <L>Item ID:</L>
         <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
-          <input style={{ ...S.inp, width: 140, background: isNew ? '#fff' : '#e3dfd0' }} value={id} readOnly={!isNew} onChange={e => setId(e.target.value)} aria-label="Item ID" title={isNew ? undefined : 'Item IDs stay fixed once saved in this preview'} />
+          <input style={{ ...S.inp, width: 140, background: isNew ? '#fff' : '#e3dfd0' }} value={id} readOnly={!isNew} onChange={e => setId(e.target.value)} aria-label="Item ID" title={isNew ? undefined : 'Use Change ID to change a saved item ID'} />
         </div>
         <div style={{ display: 'flex', gap: 3 }}>
           <button type="button" style={S.arrow} onClick={onPrev} disabled={!onPrev} title={onPrev ? 'Previous item in the list' : 'Start of the list'} aria-label="Previous item">◄</button>
@@ -735,7 +735,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
           const active = t === tab;
           return (
             <button key={t} type="button" role="tab" aria-selected={active} disabled={!!limit}
-              title={limit ? `${t} applies to ${allows.join(' / ')} items only and is disabled in this preview; this item's class is ${cls}.` : undefined}
+              title={limit ? `${t} applies to ${allows.join(' / ')} items only and is disabled; this item's class is ${cls}.` : undefined}
               style={{
                 flex: 1, border: '1px solid #8b94a1', borderBottom: active ? '1px solid #f7f5ea' : '1px solid #8b94a1',
                 background: active ? '#f7f5ea' : '#e9e4d2', padding: '4px 6px', fontSize: 11, marginRight: 1,
@@ -768,7 +768,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
                 <label style={{ display: 'grid', gap: 2 }}><span>Total cost</span><input style={{ ...S.inp, width: 110, textAlign: 'right' }} value={btotal} onChange={e => setBTotal(e.target.value)} /></label>
                 <button className="btn sm" onClick={calcTotal}>Calculate</button>
               </div>
-              <div style={{ color: '#7a7666', fontSize: 11, padding: '6px 0' }}>Preview only: enter any two of quantity, unit cost and total cost; Calculate fills the third. Nothing is saved or posted.</div>
+              <div style={{ color: '#7a7666', fontSize: 11, padding: '6px 0' }}>Enter any two of quantity, unit cost and total cost; Calculate fills the third. Kept on this screen only.</div>
             </div>
           </div>
         )}

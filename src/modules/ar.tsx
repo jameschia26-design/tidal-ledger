@@ -46,7 +46,7 @@ function TBtn({ icon, label, onClick, disabled, caret, title }: {
 }) {
   return (
     <button type="button" style={{ ...S.tbtn, opacity: disabled ? 0.45 : 1, cursor: disabled ? 'default' : 'pointer' }} onClick={onClick} disabled={disabled}
-      title={title ?? (onClick ? label : `${label}: shown for placement only in this preview`)}>
+      title={title ?? (onClick ? label : `${label}: not available yet`)}>
       {icon && <span style={S.tglyph} aria-hidden="true">{icon}</span>}
       <span>{label}{caret ? ' ▾' : ''}</span>
     </button>
@@ -125,12 +125,12 @@ function ListWindow({ kind, rows, sel, onOpen, onNew, onClose }: {
   return (
     <Win title={`${kind} List`} bar={<>
       <TBtn icon="✕" label="Close" onClick={onClose} disabled={!onClose}
-        title={onClose ? 'Close this list' : 'Preview: this list opened from the menu; there is no window here to close'} />
+        title={onClose ? 'Close this list' : 'This list opened from the menu; there is no window here to close'} />
       <TBtn icon="✚" label="New" onClick={onNew} />
       <TBtn icon="▤" label="Open" onClick={() => sel && onOpen(sel)} disabled={!sel}
         title={sel ? `Open ${sel} in Maintain` : 'Select a record in the grid to open it'} />
       <TBtn icon="⎙" label="Print" onClick={() => window.print()} />
-      <TBtn icon="⚙" label="Settings" disabled title="Preview: list view settings are not saved" />
+      <TBtn icon="⚙" label="Settings" disabled title="List view settings are not saved" />
       <TBtn icon="⟳" label="Refresh" onClick={() => { setFind(''); setApplied(''); setField(SEARCH_FIELDS[kind][0]); }}
         title="Clear the search and show all synthetic records in this session" />
       <span style={{ flex: 1 }} />
@@ -151,15 +151,15 @@ function ListWindow({ kind, rows, sel, onOpen, onNew, onClose }: {
         <div className="ph-tasks" style={S.tasks}>
           <strong>Tasks</strong>
           <ul style={{ listStyle: 'none', margin: '4px 0 10px', padding: 0, lineHeight: '16px' }}>
-            {TASKS[kind].map(t => <li key={t}><span style={{ color: '#2c4632', fontSize: 11 }} title="Shortcut for placement only in this preview">{t}</span></li>)}
+            {TASKS[kind].map(t => <li key={t}><span style={{ color: '#2c4632', fontSize: 11 }} title="Shortcut: not available yet">{t}</span></li>)}
           </ul>
           <strong>Reports</strong>
           <ul style={{ listStyle: 'none', margin: '4px 0 10px', padding: 0, lineHeight: '16px' }}>
-            {REPORTS[kind].map(t => <li key={t}><span style={{ color: '#2c4632', fontSize: 11 }} title="Report for placement only in this preview">{t}</span></li>)}
+            {REPORTS[kind].map(t => <li key={t}><span style={{ color: '#2c4632', fontSize: 11 }} title="Report: not available yet">{t}</span></li>)}
           </ul>
           <div style={{ textAlign: 'right', fontSize: 11, marginBottom: 10 }}>More Shortcuts ▸</div>
           <button className="btn sm" disabled style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-            title="Preview: this shortcut is shown for placement; open the module from the navigation pane">
+            title="Open the module from the navigation pane">
             <span aria-hidden="true">👤</span>{kind === 'Customer' ? 'Customers & Sales' : 'Vendors & Purchases'}
           </button>
           <p style={{ margin: '14px 0 0', fontWeight: 700, fontSize: 12 }}>{kind}s Listed: {shown.length}</p>
@@ -190,7 +190,7 @@ function ListWindow({ kind, rows, sel, onOpen, onNew, onClose }: {
       </div>
       <div style={S.foot}>{SEEDED
         ? `Imported ${kind.toLowerCase()} records and balances. ${kind === 'Customer' ? 'Invoices' : 'Bills'} and party types are not imported, so the ageing report shows one balance-forward line per party.`
-        : `Synthetic ${kind.toLowerCase()} records, session only. Balances are zero: no ${kind === 'Customer' ? 'invoices' : 'bills'} exist in this demo. Type is blank because the fixture carries no party types.`}</div>
+        : `Synthetic ${kind.toLowerCase()} records that are not saved. Balances are zero: no ${kind === 'Customer' ? 'invoices' : 'bills'} exist in this demo. Type is blank because the fixture carries no party types.`}</div>
     </Win>
   );
 }
@@ -363,7 +363,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
   function save(andNew = false) {
     if (!v.name.trim()) { setSaved('Enter a name before saving. Nothing was changed.'); return; }
     onSave({ ...base, name: v.name.trim(), phone: v.phone1 });
-    setSaved(`Saved ${base.id} for this preview screen only — lost on leaving the screen or reload.`);
+    setSaved(`Updated ${base.id}.`);
     if (andNew) onNew();
   }
   function reset() { setV(seedV()); setB(seedB()); setSaved(''); }
@@ -422,7 +422,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
           <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="web" v={v} set={set} width={199} /></div>
         </div>
 
-        <span /><div><button className="btn sm" disabled title="Preview: this address is already used as the ship-to address in this demo">Copy to Ship Address 1</button></div><span />
+        <span /><div><button className="btn sm" disabled title="This address is already used as the ship-to address in this demo">Copy to Ship Address 1</button></div><span />
       </div>
       {customFields(freshCustomer?.customLabels.some(Boolean) ? freshCustomer.customLabels : CUSTOMER_CUSTOM_LABELS)}
     </>
@@ -465,7 +465,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
           <L>Telephone 2:</L><Text k="phone2" v={v} set={set} width={140} />
         </div>
 
-        <span /><div><button className="btn sm" disabled title="Preview: this address is already used as the remit-to address in this demo">Copy to Remit To Address 1</button></div>
+        <span /><div><button className="btn sm" disabled title="This address is already used as the remit-to address in this demo">Copy to Remit To Address 1</button></div>
         <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
           <L>Fax:</L><Text k="fax" v={v} set={set} width={140} />
         </div>
@@ -500,7 +500,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
           ))}
         </div>
         <div style={{ textAlign: 'right', marginTop: 8 }}>
-          <span style={{ color: '#2c4632', textDecoration: 'underline', fontSize: 11 }} title="Field customisation is not in scope in this preview">Customize these fields for your business</span>
+          <span style={{ color: '#2c4632', textDecoration: 'underline', fontSize: 11 }} title="Field customisation is not available yet">Customize these fields for your business</span>
         </div>
       </div>
     );
@@ -513,9 +513,9 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           <span>Select a contact:</span>
           <select style={{ ...S.inp, flex: 1 }} aria-label="Select a contact"><option>{detail?.contact || '(no contacts)'}</option></select>
-          <button className="btn sm" disabled title="Preview: contacts are not stored; edit the bill-to contact fields below">New Contact</button>
-          <button className="btn sm" disabled title="Preview: contacts are not stored; edit the bill-to contact fields below">Save Contact</button>
-          <button className="btn sm" disabled title="Preview: contacts are not stored; edit the bill-to contact fields below">Delete Contact</button>
+          <button className="btn sm" disabled title="Contacts are not stored; edit the bill-to contact fields below">New Contact</button>
+          <button className="btn sm" disabled title="Contacts are not stored; edit the bill-to contact fields below">Save Contact</button>
+          <button className="btn sm" disabled title="Contacts are not stored; edit the bill-to contact fields below">Delete Contact</button>
         </div>
       </div>
       <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 12 }}>
@@ -543,8 +543,8 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
         <div style={S.group}>
           <span style={S.legend}>Address Information</span>
           <div style={{ display: 'grid', gridTemplateColumns: '70px 1fr auto', columnGap: 6, rowGap: 6, alignItems: 'center' }}>
-            <L>Address:</L><Pick k="addrKind" v={v} set={set} options={['Bill To', 'Ship To']} /><button className="btn sm" disabled style={{ padding: '3px 6px' }} title="Preview: only the bill-to address is editable in this demo">New Address</button>
-            <span /><span style={{ textAlign: 'right' }}><button className="btn sm" disabled style={{ padding: '3px 6px' }} title="Preview: only the bill-to address is editable in this demo">Edit Address</button></span><span />
+            <L>Address:</L><Pick k="addrKind" v={v} set={set} options={['Bill To', 'Ship To']} /><button className="btn sm" disabled style={{ padding: '3px 6px' }} title="Only the bill-to address is editable in this demo">New Address</button>
+            <span /><span style={{ textAlign: 'right' }}><button className="btn sm" disabled style={{ padding: '3px 6px' }} title="Only the bill-to address is editable in this demo">Edit Address</button></span><span />
           </div>
           <div style={{ marginTop: 8 }}>
             <div style={{ fontSize: 12 }}>Notes:</div>
@@ -571,7 +571,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '18px 0 6px' }}>
         <span>Copy billing address to:</span>
         <Pick k="copyTo" v={v} set={set} options={['Ship to Address 1']} width={150} />
-        <button className="btn sm" disabled title="Preview: address 1 already mirrors the billing address here">Copy</button>
+        <button className="btn sm" disabled title="Address 1 already mirrors the billing address here">Copy</button>
       </div>
       <table className="grid compact" aria-label="Ship-to addresses">
         <thead><tr><th scope="col" style={{ width: 44 }}>Ship to</th><th scope="col">Address Line 1</th><th scope="col">Address Line 2</th><th scope="col">City</th><th scope="col" style={{ width: 44 }}>ST</th><th scope="col">Zip Code</th><th scope="col">Country</th><th scope="col">Sales Tax</th></tr></thead>
@@ -610,7 +610,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
       <div>
         {historyGrid(kind === 'customer' ? ['Sales', 'Receipts'] : ['Payments', 'Purchases'])}
         <div style={{ textAlign: 'center', marginTop: 10 }}>
-          <button className="btn sm" disabled title="Preview: beginning balances are not stored; the history grid is synthetic">{kind === 'customer' ? 'Customer' : 'Vendor'} Beginning Balances</button>
+          <button className="btn sm" disabled title="Beginning balances are not stored; the history grid is synthetic">{kind === 'customer' ? 'Customer' : 'Vendor'} Beginning Balances</button>
         </div>
       </div>
     </div>
@@ -626,10 +626,10 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
           <span>{freshCustomer?.glSalesNote ? <span role="note">Default {freshCustomer.glSalesNote.toLowerCase()}</span> : null}</span>
           <L>Open PO number:</L><Text k="openPO" v={v} set={set} width={175} /><span />
           <L>Ship via:</L><Pick k="shipVia" v={v} set={set} options={SHIP_VIA} width={84} />
-          <span style={{ color: '#2c4632', textDecoration: 'underline', fontSize: 11 }} title="Ship method editing is not in scope">Customize the ship methods</span>
+          <span style={{ color: '#2c4632', textDecoration: 'underline', fontSize: 11 }} title="Ship method editing is not available yet">Customize the ship methods</span>
           <L>Resale number:</L><Text k="resale" v={v} set={set} width={175} /><span />
           <L>Pricing level:</L><Pick k="priceLevel" v={v} set={set} options={PRICE_LEVELS} width={84} />
-          <span style={{ color: '#2c4632', textDecoration: 'underline', fontSize: 11 }} title="Price level editing is not in scope">Customize the price levels</span>
+          <span style={{ color: '#2c4632', textDecoration: 'underline', fontSize: 11 }} title="Price level editing is not available yet">Customize the price levels</span>
         </div>
       </div>
       <div style={S.group}>
@@ -713,7 +713,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '18px 0 6px' }}>
         <span>Copy Mailing Address to:</span>
         <Pick k="copyTo" v={v} set={set} options={['Remit to Address 1']} width={150} />
-        <button className="btn sm" disabled title="Preview: address 1 already mirrors the mailing address here">Copy</button>
+        <button className="btn sm" disabled title="Address 1 already mirrors the mailing address here">Copy</button>
       </div>
       <table className="grid compact" aria-label="Remit-to addresses">
         <thead><tr><th scope="col" style={{ width: 48 }}>Remit to</th><th scope="col">Recipient</th><th scope="col">Address Line 1</th><th scope="col">Address Line 2</th><th scope="col">City</th><th scope="col" style={{ width: 44 }}>ST</th><th scope="col">Zip Code</th><th scope="col">Country</th></tr></thead>
@@ -741,7 +741,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
             <L>Purchase Rep:</L><Pick k="purchaseRep" v={v} set={set} options={['', 'Synthetic Buyer A', 'Synthetic Buyer B']} width={102} /><span />
             <L>Tax ID Number:</L><Text k="taxId" v={v} set={set} width={130} /><span />
             <L>Ship Via:</L><Pick k="shipVia" v={v} set={set} options={SHIP_VIA} width={102} />
-            <span style={{ color: '#2c4632', textDecoration: 'underline', fontSize: 11 }} title="Ship method editing is not in scope">Customize the ship methods</span>
+            <span style={{ color: '#2c4632', textDecoration: 'underline', fontSize: 11 }} title="Ship method editing is not available yet">Customize the ship methods</span>
           </div>
         </div>
         <div style={S.group}>
@@ -793,14 +793,14 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
       bar={<>
         <TBtn icon="✕" label="Close" onClick={reset} />
         <TBtn icon="✚" label="New" onClick={onNew} />
-        <TBtn icon="▤" label="List" onClick={() => setTab('General')} title="The list window sits above this record in this preview" />
+        <TBtn icon="▤" label="List" onClick={() => setTab('General')} title="The list window sits above this record" />
         <TBtn icon="💾" label="Save" onClick={() => save()} />
         <TBtn icon="💾" label="Save & New" onClick={() => save(true)} />
         <TBtn icon="✕" label="Delete" onClick={() => { setActionMsg(''); setConfirmDelete(true); }} title={`Delete this ${kind} if nothing refers to it`} />
         <TBtn icon="⇄" label="Change ID" onClick={() => { setActionMsg(''); setIdError(''); setIdDialog(base.id); }} title={`Rename this ${kind} ID and every record that uses it`} />
-        <TBtn icon="▤" label="Reports" caret disabled title="Preview: open Reports &amp; Forms from the menu for party reports" />
+        <TBtn icon="▤" label="Reports" caret disabled title="Open Reports &amp; Forms from the menu for party reports" />
       </>}
-      foot={saved || 'Edits stay in this session only. Balances, terms, statement dates and custom-field values are synthetic; conversion and posting rules are not in scope.'}
+      foot={saved || 'Save changes to update this record. Some fields are not available yet.'}
     >
       {idDialog !== null && (
         <div className="overlay" role="dialog" aria-modal="true" aria-label={`Change ${idLabel} ID`}>
@@ -845,10 +845,10 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
             <L>*{idLabel === 'Customer' ? 'Customer ID' : 'Vendor ID'}:</L>
             <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
               <select style={{ ...S.inp, width: 232 }} value={base.id} disabled
-                title="Preview: pick a record in the list window above; this screen shows the selected one"
+                title="Pick a record in the list window above; this screen shows the selected one"
                 aria-label={`${idLabel} ID`}><option>{base.id}</option></select>
-              <button className="btn sm" disabled style={{ padding: '2px 5px' }} title="Preview: pick a record in the list window above to change records">◄</button>
-              <button className="btn sm" disabled style={{ padding: '2px 5px' }} title="Preview: pick a record in the list window above to change records">►</button>
+              <button className="btn sm" disabled style={{ padding: '2px 5px' }} title="Pick a record in the list window above to change records">◄</button>
+              <button className="btn sm" disabled style={{ padding: '2px 5px' }} title="Pick a record in the list window above to change records">►</button>
             </div>
             <div style={{ display: 'grid', gap: 2, alignContent: 'center' }}>
               {kind === 'customer' && <Chk k="prospect" b={b} set={setb}>Prospect</Chk>}
@@ -881,7 +881,7 @@ const CD_TABS = ['Terms and Credit', 'Account Aging', 'Custom Fields', 'Finance 
 const CD_TERMS = ['C.O.D.', 'Prepaid', 'Due in number of days', 'Due on day of next month', 'Due by end of month'];
 const CD_CREDIT = ['No Credit Limit', 'Notify Over Limit', 'Always Notify', 'Hold Over Limit', 'Always Hold'];
 const CD_MUTED: React.CSSProperties = { color: '#7a7666', fontSize: 11, lineHeight: '15px' };
-const CD_NOTE = 'The contents of this tab were not captured. Fields follow the Fig Tree help topic wording for this tab; their placement and values here are synthetic preview placeholders.';
+const CD_NOTE = 'The contents of this tab were not captured. Fields follow the Fig Tree help topic wording for this tab; their placement and values here are synthetic placeholders.';
 
 export function CustomerDefaultsDialog() {
   const [saved, setSaved] = useCompanyDefaults();
@@ -970,7 +970,7 @@ export function CustomerDefaultsDialog() {
             <L>2nd column, # of Days</L><Text k="age2" v={draft} set={set} />
             <L>3rd column, # of Days</L><Text k="age3" v={draft} set={set} />
           </div>
-          <div style={{ ...CD_MUTED, marginTop: 6 }}>The fourth column shows anything older than the third. Statement-day settings are not modelled.</div>
+          <div style={{ ...CD_MUTED, marginTop: 6 }}>The fourth column shows anything older than the third. Statement-day settings are not available yet.</div>
         </div>
       </div>
     </>
@@ -1077,7 +1077,7 @@ function LedgerView({ kind, docs }: { kind: 'Customer' | 'Vendor'; docs: SalesPu
   const lower = kind.toLowerCase();
   return (
     <div>
-      <div className="page-heading"><div className="eyebrow">REPORTS</div><h1>{kind} Ledgers</h1><p>Synthetic {lower} transactions with running balance for the December 2026 demo period. Date-range and zero-balance options are not in scope.</p></div>
+      <div className="page-heading"><div className="eyebrow">REPORTS</div><h1>{kind} Ledgers</h1><p>Synthetic {lower} transactions with running balance for the December 2026 demo period. Date-range and zero-balance options are not available yet.</p></div>
       <div className="rtoolbar">
         <FindBox find={find} onFind={setFind} />
         <span className="spacer" />

@@ -58,7 +58,7 @@ export function StartupScreen({ onOpen, onSample, onCreate }: { onOpen: () => vo
         <div className="startup-other">
           <p>Other Tasks:</p>
           <button className="link" onClick={onSample}>▸ Explore a sample company</button>
-          <span className="muted">▸ Convert from another accounting program (not in scope in this preview)</span>
+          <span className="muted">▸ Convert from another accounting program (unavailable)</span>
         </div>
       </div>
     </div>
