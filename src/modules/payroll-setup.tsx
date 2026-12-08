@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { openHelp } from '../ui/help';
 
 /* Captured layout from p-35-payroll-setup-wizard.png, with real content for
    Payroll Options (p-66/67/68) and Company Information (p-69/70/71). The three
@@ -98,12 +99,13 @@ function Dialog({ children, footer, label }: { children: React.ReactNode; footer
   );
 }
 
-function Link({ children, title }: { children: React.ReactNode; title: string }) {
+function Link({ children, title, help }: { children: React.ReactNode; title: string; help?: boolean }) {
+  if (help) return <button type="button" style={{ ...S.link, border: 0, background: 'none', padding: 0, font: 'inherit', cursor: 'pointer' }} onClick={() => openHelp('payroll-setup')} title={title}>{children}</button>;
   return <span style={S.link} title={title}>{children}</span>;
 }
 
 function LearnMore({ about }: { about: string }) {
-  return <Link title={`Learn more about ${about}: help topics are not wired into this preview`}>Learn more</Link>;
+  return <Link help title={`Learn more about ${about}: opens the Payroll Setup Wizard help`}>Learn more</Link>;
 }
 
 function OrderNow({ service }: { service: string }) {
@@ -330,14 +332,14 @@ export function PayrollSetupWizard({ onClose }: { onClose?: () => void } = {}) {
                     <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <input style={S.input} value={suiId} onChange={e => setSuiId(e.target.value)}
                         title="State Unemployment ID: local to this preview; nothing is stored or filed" />
-                      <span style={S.link} title="What is this?: help topics are not wired into this preview">What is this?</span>
+                      <Link help title="What is this?: opens the Payroll Setup Wizard help">What is this?</Link>
                     </span>
                   </div>
                   <div style={S.row}>
                     <span style={S.rowLabel}>State Unemployment Rate:</span>
                     <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <span style={S.readonly} title="State Unemployment Rate: read-only in this preview; nothing is stored or filed">0.00000 %</span>
-                      <span style={S.link} title="What is this?: help topics are not wired into this preview">What is this?</span>
+                      <Link help title="What is this?: opens the Payroll Setup Wizard help">What is this?</Link>
                     </span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '20px 0 0' }}>
@@ -350,7 +352,7 @@ export function PayrollSetupWizard({ onClose }: { onClose?: () => void } = {}) {
                       <input type="radio" name="meals-tips" checked={mealsTips === 'no'} onChange={() => setMealsTips('no')}
                         title="No: local to this preview; nothing is stored or filed" /> No
                     </label>
-                    <span style={S.link} title="What is this?: help topics are not wired into this preview">What is this?</span>
+                    <Link help title="What is this?: opens the Payroll Setup Wizard help">What is this?</Link>
                   </div>
                   <p style={{ textAlign: 'right', margin: '48px 0 0', color: '#7a7666' }}><span style={{ color: '#b03030' }}>*</span> = required field</p>
                 </>
@@ -360,7 +362,7 @@ export function PayrollSetupWizard({ onClose }: { onClose?: () => void } = {}) {
             </div>
           </div>
           <div style={S.foot}>
-            <button type="button" style={S.help} disabled title="Help: payroll setup help topics are not wired into this preview">? Help</button>
+            <button type="button" className="btn sm" onClick={() => openHelp('payroll-setup')} title="Help: how this window works">? Help</button>
             <span style={{ flex: 1 }} />
             <TBtn label="Cancel" onClick={requestCancel} title="Cancel: asks whether to save the information for later" />
             <TBtn label="Save for Later" onClick={close} title="Save for Later: payroll setup is not stored, so this returns to the payroll workspace" />

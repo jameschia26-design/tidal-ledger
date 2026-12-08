@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react';
 import { PAY_CHECKS, fmtDate } from '../demo';
 import type { PayCheck } from '../demo';
 import { useSessionState } from '../session';
+import { openHelp } from '../ui/help';
 
 /* Captured layouts from p-78-calculate-finance-charges.png and
    p-79-void-existing-checks.png. Field placement, button order and the empty
@@ -83,7 +84,7 @@ export function FinanceChargeDialog({ onClose }: { onClose?: () => void } = {}) 
           <div style={S.left}>
             <button type="button" style={S.btn} onClick={ok} title="OK: validate the range; nothing is calculated or posted in this preview">OK</button>
             <button type="button" style={S.btn} title="Cancel: finance charges are not computed or posted in this preview, so there is nothing to cancel">Cancel</button>
-            <button type="button" style={S.btnOff} disabled title="Help: captured help topics are not wired into this preview">Help</button>
+            <button type="button" style={S.btn} onClick={() => openHelp('finance-charge')} title="Help: how this window works">Help</button>
             <button type="button" style={{ ...S.btn, marginTop: 12, padding: '0 4px', whiteSpace: 'nowrap' }} title="Starting Customer Only: selecting a single customer is not modelled in this preview">Starting Customer Only</button>
           </div>
           <div style={{ flex: 1 }}>
@@ -188,7 +189,7 @@ export function VoidExistingChecks({ onClose, onVoidCheck }: { onClose?: () => v
           <button type="button" style={pick && !pick.void ? S.btn : S.btnOff} disabled={!pick || !!pick.void} onClick={voidCheck}
             title={pick && !pick.void ? `Void check ${pick.checkNo ?? pick.id} as of the Void Date; a reversal is posted on that date` : 'Void: select a recorded check above first'}>Void</button>
           <button type="button" style={S.btn} onClick={close} title="Close this window; the register keeps the checks as they are">Close</button>
-          <button type="button" style={S.btnOff} disabled title="Help: captured help topics are not wired into this preview">Help</button>
+          <button type="button" style={S.btn} onClick={() => openHelp('void-checks')} title="Help: how this window works">Help</button>
         </div>
       </div>
     </section>

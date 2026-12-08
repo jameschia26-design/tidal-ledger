@@ -17,6 +17,7 @@ import type { AssemblyBuild, BankTxn, CostCode, DemoBackup, DemoCompany, DemoRol
 import { FindBox } from '../ui/common';
 import { useCompanyDefaults } from '../defaults';
 import { isPersisting } from '../session';
+import { openHelp } from '../ui/help';
 
 /* Captured window chrome. Placement follows p-43 Maintain Jobs and p-42 Time Tickets;
    labels, tab order and toolbar order mirror the captures. Values and storage stay
@@ -231,7 +232,7 @@ function TicketPane({ onClose }: { onClose?: () => void } = {}) {
         <TBtn icon="💾" label="Save" onClick={add} title="Save this ticket into the session list; hours must be over 0 and up to 24, and a description is required" />
         <TBtn icon="✕" label="Delete" disabled title="Preview: tickets cannot be deleted; the session list is append-only" />
         <ReportsMenu items={[{ label: 'Time ticket register (CSV)', csv: () => download('time-tickets.csv', timeTicketCsv(tickets)) }]} />
-        <TBtn icon="?" label="Help" disabled title="Preview: no help file ships with this demo" />
+        <TBtn icon="?" label="Help" onClick={() => openHelp('time-tickets')} title="Help: how this window works" />
         <span className="spacer" />
         <button type="button" className="btn sm" disabled title="Preview: tickets are append-only here; the list below shows every ticket">‹</button>
         <button type="button" className="btn sm" disabled title="Preview: tickets are append-only here; the list below shows every ticket">›</button>
@@ -426,7 +427,7 @@ export function JobMaintain({ job, onSave, jobIds, onPick, onRename, onDelete }:
           { label: 'Phases (CSV)', csv: () => download(`job-${job.id}-phases.csv`, phaseCsv(phases)) },
           { label: 'Job list (CSV)', csv: () => download('job-list.csv', jobCsv(JOBS)) },
         ]} />
-        <TBtn icon="?" label="Help" disabled title="Preview: no help file ships with this demo" />
+        <TBtn icon="?" label="Help" onClick={() => openHelp('jobs')} title="Help: how this window works" />
       </>}>
       {idOpen && (
         <div className="overlay" role="dialog" aria-modal="true" aria-label="Change Job ID">

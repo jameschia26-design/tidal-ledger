@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import { ACCOUNTS, CUSTOMERS, CUSTOMER_DETAILS, VENDORS, VENDOR_DETAILS, balances, cashFlowCsv, download, seedEntries } from '../demo';
+import { openHelp } from '../ui/help';
 
 /* Captured layout from p-84-cash-flow-manager.png: window chrome, in-window
    menu row, toolbar order, time frame row, tab strip, grid columns, totals
@@ -214,7 +215,7 @@ export function CashFlowManager({ onClose, onReports }: { onClose?: () => void; 
         <TBtn icon="⇩" label="Excel" onClick={() => download('cash-flow.csv', cashFlowCsv(tab, rowsFor(tab).filter(r => isIn(tab, r)), subtotal(tab)))} title="Excel: writes the ticked rows of this tab to a CSV file that Excel opens" />
         <TBtn icon="↻" label="Refresh" onClick={() => setTick(t => t + 1)} title="Refresh: redraw the tracked rows from this session's synthetic demo data" />
         <TBtn icon="▦" label="Reports" caret disabled={!onReports} onClick={onReports} title={onReports ? 'Reports: open Reports & Forms at the Cash Flow report' : 'Reports: only available when this window is opened from the workspace'} />
-        <TBtn icon="?" label="Help" disabled title="Help: captured help topics are not wired into this window" />
+        <TBtn icon="?" label="Help" onClick={() => openHelp('cash-flow')} title="Help: how this window works" />
       </div>
       <div style={S.body}>
         <h2 style={S.h1}>Cash Flow Manager</h2>
@@ -307,7 +308,7 @@ export function CashFlowManager({ onClose, onReports }: { onClose?: () => void; 
                   </label>
                 ))}
               </span>
-              <span style={{ ...S.link, order: 1 }} title="Help: cash flow improvement topics are not modelled in this preview">How can I improve my cash flow?</span>
+              <button type="button" style={{ ...S.link, order: 1 }} onClick={() => openHelp('cash-flow')} title="Help: how this window works">How can I improve my cash flow?</button>
             </div>
             <div style={S.chartHead}>
               <div style={S.yAxis} aria-hidden="true"><span>{money(niceMax, false)}</span><span>$0</span></div>

@@ -13,6 +13,7 @@ import {
   serialCsv, stockStatus, stockStatusCsv, timeTicketCsv, trialCsv, userCsv, vendorLedgerCsv, vendorLedgerRows,
 } from '../demo';
 import type { AssemblyBuild, BankTxn, CostCode, DemoBackup, DemoCompany, DemoRole, DemoUser, DepositSlip, DocLine, Employee, GoodsReceipt, Invoice, Item, JEntry, JLine, Job, JobPhase, LedgerRow, Party, PayCheck, PayrollTaxRow, Period, PurchaseOrder, Quote, Receipt, ReportDef, ReportPreset, SalesOrder, SalesPurchDocs, SerialEntry, StockAdjustment, TimeTicket, TrialRow, VendorBill, VendorPayment } from '../demo';
+import { openHelp } from '../ui/help';
 
 
 
@@ -170,7 +171,7 @@ export function BankRegister({ rows, onToggleClear, onToggleVoid, account = '100
           </span>
           <BankToolBtn icon="🗑" label="Delete" disabled title="Delete: deleting register rows is not wired in this preview; rows come from the session fixtures." />
           <BankToolBtn icon="⇄" label="Reconcile" disabled title="Reconcile: open the Account Reconciliation tab to clear this account's items." />
-          <BankToolBtn icon="?" label="Help" disabled title="Help: no help file ships with this preview." />
+          <BankToolBtn icon="?" label="Help" onClick={() => openHelp('account-register')} title="Help: how this window works" />
         </div>
         {closed ? (
           <div style={{ ...BR.body, display: 'flex', gap: 10, alignItems: 'center' }}>
@@ -362,7 +363,7 @@ export function DepositList({ deposits, onAdd }: { deposits: DepositSlip[]; onAd
           <DepToolBtn icon="🗑" label="Delete" onClick={() => { setSel([]); setNote('Delete: cleared the receipt selection on this screen; saved tickets are unchanged.'); }} disabled={sel.length === 0} title={sel.length ? 'Delete: clear the selected receipts from this ticket on screen only.' : 'Delete: select receipts in the Deposit column first.'} />
           <DepToolBtn icon="☑" label="All" disabled title="All: disabled in the p-31 capture; select receipts in the Deposit column." />
           <DepToolBtn icon="☑" label="All" disabled title="All: disabled in the p-31 capture; select receipts in the Deposit column." />
-          <DepToolBtn icon="?" label="Help" disabled title="Help: no help file ships with this preview." />
+          <DepToolBtn icon="?" label="Help" onClick={() => openHelp('select-for-deposit')} title="Help: how this window works" />
         </div>
         {closed ? (
           <div style={{ ...DP.body, display: 'flex', gap: 10, alignItems: 'center' }}>
@@ -636,7 +637,7 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
         <RecToolBtn icon="▦" label="Detail" disabled title="Detail: transaction detail is read-only in this preview." />
         <RecToolBtn icon="✎" label="Adjust" onClick={adjust} title="Adjust: add the entered interest and service charges as cleared preview items." />
         <RecToolBtn icon="📄" label="Reports" disabled title="Reports: reconciliation reports are not written in this preview." />
-        <RecToolBtn icon="?" label="Help" disabled title="Help: no help file ships with this preview." />
+        <RecToolBtn icon="?" label="Help" onClick={() => openHelp('reconciliation')} title="Help: how this window works" />
       </div>
       <div style={RC.body}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 14px', alignItems: 'center' }}>

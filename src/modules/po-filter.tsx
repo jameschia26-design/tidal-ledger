@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
+import { openHelp } from '../ui/help';
 
 /* Captured from p-82-select-for-purchase-orders.png. Three group boxes, the
    right-hand button column and the control order follow the capture. Nothing
@@ -22,8 +23,6 @@ const S: Record<string, CSSProperties> = {
   note: { margin: '8px 0 0', fontSize: 11, lineHeight: '15px', color: '#7a7666' },
   closed: { padding: '6px 10px', fontSize: 11, color: '#3b3a33' },
 };
-
-const HELP_TITLE = 'Help: captured help topics are not wired into this preview';
 
 function Radio({ group, value, checked, onChange, wrap, children }: { group: string; value: string; checked: boolean; onChange: (v: string) => void; wrap?: boolean; children: ReactNode }) {
   return (
@@ -82,7 +81,7 @@ export function SelectForPurchaseOrders({ onClose }: { onClose?: () => void } = 
         <div style={S.buttons}>
           <button type="button" style={S.btn} onClick={() => setDone(true)} title="OK: the filtered item list is not produced in this preview">OK</button>
           <button type="button" style={S.btn} onClick={close} title="Cancel: no selection is made or stored in this preview">Cancel</button>
-          <button type="button" style={{ ...S.btn, opacity: 0.5 }} disabled title={HELP_TITLE}>Help</button>
+          <button type="button" style={S.btn} onClick={() => openHelp('po-filter')} title="Help: how this window works">Help</button>
         </div>
         <div style={S.main}>
           <Group title="Select items with">

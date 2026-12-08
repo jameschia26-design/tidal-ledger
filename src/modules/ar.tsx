@@ -7,6 +7,7 @@ import type { DemoCompany, DemoUser, Party, Period, SalesPurchDocs } from '../de
 import { FindBox } from '../ui/common';
 import { TYPES_1099, accountId, accountOptions, cloneDefaults, emptyCustomerDefaults, missingAccountNote, newCustomerFields, newVendorFields, termsFor, useCompanyDefaults, usableAccount } from '../defaults';
 import { isPersisting, useSessionState } from '../session';
+import { openHelp } from '../ui/help';
 
 /* Look, feel, placement and navigation only. Balances, posting and reports are
    synthetic preview values; nothing here is established accounting parity.
@@ -1057,7 +1058,7 @@ export function CustomerDefaultsDialog() {
         <div style={{ display: 'grid', alignContent: 'start', gap: 6, padding: '10px 8px', borderLeft: '1px solid #c9c2ab', background: '#f4f1e6' }}>
           <button className="btn sm" onClick={ok}>OK</button>
           <button className="btn sm" onClick={cancel}>Cancel</button>
-          <button className="btn sm" disabled title="Preview: no Fig Tree help file is bundled with this demo">Help</button>
+          <button className="btn sm" onClick={() => openHelp('customer-defaults')} title="Help: how this window works">Help</button>
         </div>
       </div>
       <div style={S.foot}>{msg || 'OK keeps these defaults for this company. A new Customer record reads them when it opens; saved companies keep them with the company.'}</div>

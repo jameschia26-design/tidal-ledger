@@ -3,6 +3,7 @@ import { ITEM_CLASSES, liveChart } from '../demo';
 import type { CompanyDefaults } from '../company';
 import { TYPES_1099, accountOptions, cloneDefaults, normalize1099, useCompanyDefaults } from '../defaults';
 import { isPersisting } from '../session';
+import { openHelp } from '../ui/help';
 
 /* Maintain > Default Information. Tabs, labels and order follow captures p-197..200,
    p-279..284, p-287..289 and p-277/278. Values are per company; a blank company
@@ -70,8 +71,8 @@ function CustomFields({ value, onChange }: { value: { labels: string[]; enabled:
   </>;
 }
 
-function Frame({ title, tabs, tab, setTab, children, onOk, onCancel, message, onClose, open, onOpen, foot }: {
-  title: string; tabs: string[]; tab: string; setTab: (t: string) => void; children: React.ReactNode;
+function Frame({ title, help, tabs, tab, setTab, children, onOk, onCancel, message, onClose, open, onOpen, foot }: {
+  title: string; help: string; tabs: string[]; tab: string; setTab: (t: string) => void; children: React.ReactNode;
   onOk: () => void; onCancel: () => void; message: string; onClose: () => void; open: boolean; onOpen: () => void; foot?: string;
 }) {
   if (!open) return <section style={S.win} aria-label={`${title} (closed)`}>
@@ -92,7 +93,7 @@ function Frame({ title, tabs, tab, setTab, children, onOk, onCancel, message, on
       <div style={S.side}>
         <button className="btn sm" onClick={onOk}>OK</button>
         <button className="btn sm" onClick={onCancel}>Cancel</button>
-        <button className="btn sm" disabled title="Help topics are not bundled with this preview">Help</button>
+        <button className="btn sm" onClick={() => openHelp(help)} title="Help: how this window works">Help</button>
       </div>
     </div>
     <div style={S.foot}>{message || foot || 'OK keeps these defaults for this company. They are used when a new record opens; saved companies keep them with the company.'}</div>
@@ -165,14 +166,14 @@ export function VendorDefaultsDialog() {
       </tbody></table>
     <div style={{ marginTop: 8 }}><button className="btn sm" onClick={() => edit(d => { d.vendors.type1099 = Object.fromEntries(chart.map(a => [a.id, 'MISC'])); })}>Reset Default</button></div>
   </>;
-  return <Frame title="Vendor Defaults" tabs={['Payment Terms', 'Account Aging', 'Custom Fields', '1099 Settings']} tab={tab} setTab={setTab}
+  return <Frame title="Vendor Defaults" help="vendor-defaults" tabs={['Payment Terms', 'Account Aging', 'Custom Fields', '1099 Settings']} tab={tab} setTab={setTab}
     onOk={ok} onCancel={cancel} message={msg} open={open} onOpen={() => setOpen(true)} onClose={() => { cancel(); setOpen(false); }}>{body}</Frame>;
 }
 
 export function EmployeeDefaultsDialog() {
   const { draft, edit, ok, cancel, msg } = useDraft();
   const [open, setOpen] = useState(true);
-  return <Frame title="Employee Defaults" tabs={['General']} tab="General" setTab={() => {}} onOk={ok} onCancel={cancel} message={msg}
+  return <Frame title="Employee Defaults" help="employee-defaults" tabs={['General']} tab="General" setTab={() => {}} onOk={ok} onCancel={cancel} message={msg}
     open={open} onOpen={() => setOpen(true)} onClose={() => { cancel(); setOpen(false); }}>
     <div style={S.hint}>The reference could not open Employee Defaults until Payroll Setup was complete, so its tabs were not captured. Only the two defaults this preview uses for a new employee are shown; no invented tabs or tax tables.</div>
     <div style={{ ...S.grid, gridTemplateColumns: 'auto 180px', marginTop: 14 }}>
@@ -238,14 +239,14 @@ export function InventoryDefaultsDialog() {
       {v.priceLevels.map((p, i) => <tr key={i}><td style={S.td}>Level {i + 1}</td><td style={S.td}><input style={{ ...S.inp, width: '100%' }} aria-label={`Price level ${i + 1} name`} value={p.name} onChange={e => edit(d => { d.items.priceLevels[i].name = e.target.value; })} /></td><td style={S.td}><input type="checkbox" aria-label={`Price level ${i + 1} enabled`} checked={p.enabled} onChange={e => edit(d => { d.items.priceLevels[i].enabled = e.target.checked; })} /></td><td style={S.td}>{p.calc}</td><td style={S.td}><button className="btn sm" disabled title="Price-level calculation editing was not captured">Edit</button></td></tr>)}
     </tbody></table>
   </>;
-  return <Frame title="Inventory Item Defaults" tabs={['General', 'Ordering', 'GL Accts/Costing', 'Taxes/Shipping', 'Custom Fields', 'Price Levels']} tab={tab} setTab={setTab}
+  return <Frame title="Inventory Item Defaults" help="item-defaults" tabs={['General', 'Ordering', 'GL Accts/Costing', 'Taxes/Shipping', 'Custom Fields', 'Price Levels']} tab={tab} setTab={setTab}
     onOk={ok} onCancel={cancel} message={msg} open={open} onOpen={() => setOpen(true)} onClose={() => { cancel(); setOpen(false); }}>{storedNote}{body}</Frame>;
 }
 
 export function JobDefaultsDialog() {
   const { draft, edit, ok, cancel, msg } = useDraft();
   const [open, setOpen] = useState(true);
-  return <Frame title="Job Defaults" tabs={['Custom Fields']} tab="Custom Fields" setTab={() => {}} onOk={ok} onCancel={cancel} message={msg}
+  return <Frame title="Job Defaults" help="job-defaults" tabs={['Custom Fields']} tab="Custom Fields" setTab={() => {}} onOk={ok} onCancel={cancel} message={msg}
     open={open} onOpen={() => setOpen(true)} onClose={() => { cancel(); setOpen(false); }}>
     <CustomFields value={draft.jobs.custom} onChange={x => edit(d => { d.jobs.custom = x; })} />
   </Frame>;
@@ -280,7 +281,7 @@ export function StatementDefaultsDialog() {
       <textarea style={{ ...S.inp, width: '100%', height: 36, resize: 'vertical' }} aria-label="Dunning message 4" value={v.dunning[3] ?? ''} onChange={e => edit(d => { d.statements.dunning[3] = e.target.value; })} />
     </div>
   </>;
-  return <Frame title="Statement/Invoices Defaults" tabs={['Statement Print Options', 'Dunning Messages']} tab={tab} setTab={setTab}
+  return <Frame title="Statement/Invoices Defaults" help="statement-defaults" tabs={['Statement Print Options', 'Dunning Messages']} tab={tab} setTab={setTab}
     foot="Saved with this company. These options do not change forms, printed statements or posting in this preview."
     onOk={ok} onCancel={cancel} message={msg} open={open} onOpen={() => setOpen(true)} onClose={() => { cancel(); setOpen(false); }}>{notice}{body}</Frame>;
 }
@@ -308,7 +309,7 @@ export function GLDefaultsDialog() {
     </tbody></table>
     <div style={{ marginTop: 8, textAlign: 'right' }}>Total Account Length: <strong>{total}</strong>{total > 15 && <> — over the 15-character maximum</>}</div>
   </>;
-  return <Frame title="General Ledger Defaults" tabs={['Rounding Account', 'Account Segments']} tab={tab} setTab={setTab}
+  return <Frame title="General Ledger Defaults" help="gl-defaults" tabs={['Rounding Account', 'Account Segments']} tab={tab} setTab={setTab}
     foot="Saved with this company. These options do not change forms, printed statements or posting in this preview."
     onOk={ok} onCancel={cancel} message={msg} open={open} onOpen={() => setOpen(true)} onClose={() => { cancel(); setOpen(false); }}>{notice}{body}</Frame>;
 }

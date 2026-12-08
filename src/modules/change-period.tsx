@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { PERIODS, setCurrentPeriod } from '../demo';
+import { openHelp } from '../ui/help';
 
 /* Captured layout from p-58-change-accounting-period.png. The titlebar, button
    row, instructional paragraph and the three right-hand boxes follow the
@@ -86,8 +87,8 @@ export function ChangeAccountingPeriod({ onClose, onApply }: { onClose?: () => v
             title={`OK: set the current period to ${selected.label} for this session only; no company file is written`}>
             <Glyph icon="✔" color="#2c7a2c" /><span>OK</span>
           </button>
-          <button type="button" style={{ ...S.tool, opacity: 0.45 }} disabled
-            title="Help: the reference help file is not modelled in this preview">
+          <button type="button" style={S.tool} onClick={() => openHelp('change-period')}
+            title="Help: how this window works">
             <Glyph icon="?" color="#2c4632" /><span>Help</span>
           </button>
         </div>
