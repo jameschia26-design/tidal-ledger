@@ -231,7 +231,7 @@ export function setCurrentPeriod(n: number): void {
   }
 }
 
-export type BankTxn = { date: string; ref: string; desc: string; payment: number; deposit: number; cleared: boolean; void?: boolean; account?: string };
+export type BankTxn = { date: string; ref: string; desc: string; payment: number; deposit: number; cleared: boolean; void?: boolean; account?: string; payee?: string };
 
 export let BANK_TXNS: BankTxn[] = [
   { date: '2026-12-01', ref: 'DEP-101', desc: 'Synthetic receipt batch', payment: 0, deposit: 500, cleared: true },

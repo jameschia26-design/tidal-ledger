@@ -13,6 +13,7 @@ import {
   BrandMark, ReconcileWorkspace, ReportSelector, ReportView, SalesWorkspace, StartupScreen, VendorWorkspace,
 } from './screens';
 import { ActionItems } from './modules/action-items';
+import { FORM_GROUPS, FormsWindow, PrintHost } from './modules/forms';
 import { PayrollSetupWizard } from './modules/payroll-setup';
 import { ChangeAccountingPeriod } from './modules/change-period';
 import { BudgetsWindow } from './modules/budgets';
@@ -48,6 +49,7 @@ type View =
   | { name: 'budgets' } | { name: 'sales-taxes'; action?: 'view' | 'edit' | 'delete' }
   | { name: 'finance-charge' } | { name: 'void-checks' } | { name: 'timesheet' } | { name: 'po-filter' } | { name: 'cash-flow' }
   | { name: 'selector'; group: string; report: string }
+  | { name: 'forms'; group: string }
   | { name: 'report'; group: string; report: string; preset?: ReportPreset }
   | { name: 'inspector' } | { name: 'about' } | { name: 'settings' };
 
@@ -549,18 +551,8 @@ function App() {
     {
       label: 'Reports & Forms', items: [
         {
-          label: 'Forms', sub: [
-            { label: 'Accounts Receivable…', hint: 'Printed invoice/form output is not modelled' },
-            { label: 'Accounts Payable…', hint: 'Printed check/form output is not modelled' },
-            { label: 'Payroll…', hint: 'Payroll forms and filings are not modelled' },
-            { label: 'General Ledger…', hint: 'No printable GL forms in this preview' },
-            { label: 'Financial Statements…', hint: 'Statement layouts are not modelled' },
-            { label: 'Inventory…', hint: 'Inventory forms are not modelled' },
-            { label: 'Jobs…', hint: 'Job forms are not modelled' },
-            { label: 'Account Reconciliation…', hint: 'Reconciliation worksheet printing is not modelled' },
-            { label: 'Time/Expense…', hint: 'Time and expense forms are not modelled' },
-            { label: 'Company…', hint: 'Company forms are not modelled' },
-          ],
+          // Only groups with a print layout are listed (card 255). Payroll forms and filings are phase 2.
+          label: 'Forms', sub: FORM_GROUPS.map(g => ({ label: `${g.name}…`, go: () => go({ name: 'forms', group: g.name }) })),
         },
         ...REPORT_GROUPS.filter(g => g.name !== 'Report Groups').map(g => ({
           // The reference shortens these three labels in the menu.
@@ -782,6 +774,7 @@ function App() {
     if (view.name === 'cash-flow') return <CashFlowManager onClose={() => go({ name: 'business' })} onReports={() => go(openSelector('Financial Statements', '<Standard> Cash Flow'))} />;
     if (view.name === 'chart') return <ChartList entries={entries} />;
     if (view.name === 'journal') return <JournalScreen key={view.ref ?? 'journal'} entries={entries} onSave={addEntry} onTogglePost={togglePost} initialRef={view.ref} />;
+    if (view.name === 'forms') return <FormsWindow key={view.group} group={view.group} onClose={() => go({ name: 'business' })} />;
     if (view.name === 'selector') {
       const g = REPORT_GROUPS.find(x => x.name === view.group) ?? REPORT_GROUPS[3];
       // A group can legitimately be empty (the reference has no custom report groups).
@@ -952,6 +945,7 @@ function App() {
       <div className="statusbar" role="contentinfo">
         <span>{seed ? seed.company : company}</span><span className="spacer" /><span>{sessionLabel}</span><button className="link" onClick={() => go({ name: 'settings' })}>Settings</button><button className="link" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}<span>Demo period {PERIODS.find(p => p.status === 'Current')?.n ?? 12} — {PERIODS.find(p => p.status === 'Current') ? `${PERIODS.find(p => p.status === 'Current')!.start} to ${PERIODS.find(p => p.status === 'Current')!.end}` : '12/01/26–12/31/26'}</span>
       </div>
+      <PrintHost />
     </div>
   );
 }

@@ -248,7 +248,43 @@ h1{font-size:30px;line-height:1.15;margin:8px 0 6px;color:var(--ink)}
   thead{display:table-header-group}
   tr{page-break-inside:avoid;page-break-after:auto}
   .muted{color:#333}
+  /* Printed forms: while a form preview is open, only the sheet prints. */
+  body.form-preview #root{display:none!important}
+  body.form-preview .print-overlay{position:static!important;background:#fff!important;padding:0!important;display:block!important}
+  body.form-preview .print-toolbar{display:none!important}
 }
+/* Printed forms (card 255): one sheet, same layout on screen and on paper. */
+.print-overlay{position:fixed;inset:0;z-index:200;background:#6b6b66;overflow:auto;padding:18px;display:grid;justify-items:center;align-content:start;gap:12px}
+.print-toolbar{display:flex;gap:10px;align-items:center;background:var(--surface);padding:8px 12px;border-radius:10px}
+.print-form{position:relative;background:#fff;color:#111;width:min(100%,8.5in);min-height:9in;box-sizing:border-box;padding:.5in;font:12px/1.45 Arial,Helvetica,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.3)}
+.print-form .pf-head{display:flex;justify-content:space-between;gap:24px;border-bottom:2px solid #111;padding-bottom:10px}
+.print-form .pf-name{font-size:17px}
+.print-form .pf-title{text-align:right}
+.print-form h1{font-size:22px;margin:0 0 6px;text-transform:uppercase;letter-spacing:.04em}
+.print-form h2{font-size:11px;text-transform:uppercase;color:#444;margin:0 0 2px}
+.print-form dl{margin:0;display:grid;gap:2px}
+.print-form dl>div{display:flex;justify-content:flex-end;gap:8px}
+.print-form dt{color:#444}
+.print-form dd{margin:0;min-width:110px;text-align:right}
+.print-form .pf-parties{display:flex;gap:40px;margin:16px 0}
+.print-form .pf-table,.print-form .pf-totals{width:100%;border-collapse:collapse;margin-top:12px}
+.print-form .pf-table th,.print-form .pf-table td{border-bottom:1px solid #bbb;padding:5px 6px;text-align:left}
+.print-form .pf-table th{border-bottom:1px solid #111;font-size:11px;text-transform:uppercase}
+.print-form .num{text-align:right;font-variant-numeric:tabular-nums}
+.print-form .pf-totals{width:42%;margin-left:auto}
+.print-form .pf-totals th,.print-form .pf-totals td{padding:3px 6px;text-align:right}
+.print-form .pf-totals th{font-weight:400;text-align:left}
+.print-form .pf-totals .pf-strong th,.print-form .pf-totals .pf-strong td{font-weight:700;border-top:1px solid #111}
+.print-form .pf-note{margin-top:14px;font-style:italic}
+.print-form .pf-foot{position:absolute;left:.5in;right:.5in;bottom:.35in;color:#666;font-size:10px;border-top:1px solid #ccc;padding-top:4px}
+.print-form .pf-void{position:absolute;inset:0;display:grid;place-items:center;font-size:120px;font-weight:900;color:rgba(180,0,0,.22);letter-spacing:.1em;pointer-events:none;transform:rotate(-20deg)}
+.print-form .pf-check{margin-top:24px;border:1px solid #111;padding:14px 16px;display:grid;gap:14px}
+.print-form .pf-payto{display:grid;gap:2px}
+.print-form .pf-payto span{font-size:10px;color:#444;text-transform:uppercase}
+.print-form .pf-payto strong{font-size:15px}
+.print-form .pf-amount{justify-self:end;font-size:22px;font-weight:700;border:1px solid #111;padding:4px 12px;font-variant-numeric:tabular-nums}
+.print-form .pf-memo span{color:#444}
+@media print{.print-form{box-shadow:none;width:auto;min-height:0;padding:0}.print-form .pf-foot{position:static;margin-top:20px}}
 
 /* ---------- auth ---------- */
 .auth-page{min-height:100vh;display:grid;place-items:center;padding:32px 16px}

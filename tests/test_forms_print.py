@@ -45,8 +45,8 @@ class FormsPrint(unittest.TestCase):
         cls.pw.stop()
         cls.httpd.shutdown()
 
-    def sample(self):
-        page = self.browser.new_page(viewport={'width': 1024, 'height': 768})
+    def sample(self, width=1024):
+        page = self.browser.new_page(viewport={'width': width, 'height': 768})
         self.errors = []
         page.on('pageerror', lambda e: self.errors.append(str(e)))
         page.goto(self.url)
@@ -60,7 +60,7 @@ class FormsPrint(unittest.TestCase):
     def test_forms_menu_lists_only_forms_with_a_layout(self):
         page = self.sample()
         page.get_by_role('button', name='Reports & Forms', exact=True).click()
-        page.get_by_role('menuitem', name='Forms', exact=True).hover()
+        page.get_by_role('menuitem', name='Forms ▸', exact=True).hover()
         forms_menu = page.locator('li.menu-has-sub').filter(has_text='Forms').locator('ul.submenu')
         items = [t.strip() for t in forms_menu.locator('button[role="menuitem"]').all_inner_texts()]
         self.assertEqual(items, ['Accounts Receivable…', 'Accounts Payable…'],
@@ -93,21 +93,27 @@ class FormsPrint(unittest.TestCase):
         page.close()
 
     def test_voided_check_prints_void_not_a_live_check(self):
-        page = self.sample()
+        # Void a register row, then print it from Reports & Forms > Accounts Payable > Check.
+        # At 1024px the register icon column overlaps (pre-existing on main), so use 1400px.
+        page = self.sample(width=1400)
         page.locator('button.nav-btn', has_text='Banking').click()
         page.wait_for_timeout(200)
         page.get_by_role('tab', name='Account Register', exact=True).click()
         page.wait_for_timeout(200)
         page.get_by_role('button', name='Void 102', exact=True).click()
         page.wait_for_timeout(100)
-        page.get_by_role('button', name='Print check 102', exact=True).click()
+        page.get_by_role('button', name='Reports & Forms', exact=True).click()
+        page.get_by_role('menuitem', name='Forms ▸', exact=True).hover()
+        page.locator('li.menu-has-sub').filter(has_text='Forms').get_by_role('menuitem', name='Accounts Payable…', exact=True).click()
+        page.wait_for_timeout(200)
+        page.get_by_label('Check to print').select_option(label=page.get_by_label('Check to print').locator('option').filter(has_text='102').first.inner_text())
+        page.get_by_role('button', name='Preview and Print', exact=True).click()
         page.wait_for_timeout(250)
         form = page.locator('.print-form').inner_text()
         self.assertIn('VOID', form)
         self.assertNotIn('150.00', form)
         self.assertEqual(self.errors, [])
         page.close()
-
 
 if __name__ == '__main__':
     unittest.main()

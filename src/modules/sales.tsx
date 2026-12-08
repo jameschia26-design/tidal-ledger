@@ -12,6 +12,7 @@ import { CustomerLedgerView } from './ar';
 import { FindBox } from '../ui/common';
 import { useSessionState } from '../session';
 import { advanceDate, useMemorized } from './memorized';
+import { creditPage, formContext, invoicePage, showForm } from './forms';
 
 const TODAY = '2026-12-05';
 
@@ -381,13 +382,14 @@ function InvoiceList({ invoices, receipts, entries, onOpenEntry, onAdd }: {
         <p className="muted">Tax is {taxRec ? `${taxRec.rate}% of ${net.toFixed(2)}` : 'not charged'} on this invoice; it posts to each agency's payable account when the chart carries them. Legacy invoices keep their stored tax amount.</p>
       </div>
       <table className="grid">
-        <thead><tr><th scope="col">Invoice #</th><th scope="col">Customer</th><th scope="col">Name</th><th scope="col">Date</th><th scope="col">From</th><th scope="col">PO</th><th scope="col" className="num">Total</th><th scope="col" className="num">Paid</th><th scope="col" className="num">Balance</th><th scope="col">Status</th></tr></thead>
+        <thead><tr><th scope="col">Invoice #</th><th scope="col">Customer</th><th scope="col">Name</th><th scope="col">Date</th><th scope="col">From</th><th scope="col">PO</th><th scope="col" className="num">Total</th><th scope="col" className="num">Paid</th><th scope="col" className="num">Balance</th><th scope="col">Status</th><th scope="col"><span className="vh">Print</span></th></tr></thead>
         <tbody>
           {shown.map(i => {
             const paid = invoiceTotal(i) - invoiceBalance(i, receipts);
-            return <tr key={i.id}><td>{i.id}</td><td>{i.customer}</td><td>{custName(i.customer)}</td><td>{fmtDate(i.date)}</td><td>{docSource(i)}</td><td>{i.po || '—'}</td><td className="num">{invoiceTotal(i).toFixed(2)}</td><td className="num">{paid.toFixed(2)}</td><td className="num">{invoiceBalance(i, receipts).toFixed(2)}</td><td>{invStatus(i, receipts)}</td></tr>;
+            return <tr key={i.id}><td>{i.id}</td><td>{i.customer}</td><td>{custName(i.customer)}</td><td>{fmtDate(i.date)}</td><td>{docSource(i)}</td><td>{i.po || '—'}</td><td className="num">{invoiceTotal(i).toFixed(2)}</td><td className="num">{paid.toFixed(2)}</td><td className="num">{invoiceBalance(i, receipts).toFixed(2)}</td><td>{invStatus(i, receipts)}</td>
+              <td><button className="btn sm" onClick={() => showForm(invoicePage(i, formContext({ docs: { invoices, receipts } })))} aria-label={`Print ${i.id}`} title="Print: opens a print preview of this invoice">Print</button></td></tr>;
           })}
-          {shown.length === 0 && <tr><td colSpan={10}>No invoices match. Convert a quote or order, add one above, or clear the Find box.</td></tr>}
+          {shown.length === 0 && <tr><td colSpan={11}>No invoices match. Convert a quote or order, add one above, or clear the Find box.</td></tr>}
         </tbody>
       </table>
     </div>
@@ -762,7 +764,7 @@ function CreditMemoPane({ credits, invoices, receipts, entries, onOpenEntry, onA
         <p className="muted">Save credits A/R and debits income plus the sales tax at its agency accounts. Apply to Invoice caps the credit at the invoice's open balance; any excess stays unapplied. Freight and other applied receipts are layout-only in this preview.</p>
       </div>
       <table className="grid">
-        <thead><tr><th scope="col">Credit No.</th><th scope="col">Customer</th><th scope="col">Name</th><th scope="col">Date</th><th scope="col" className="num">Total</th><th scope="col" className="num">Applied</th><th scope="col" className="num">Unapplied</th><th scope="col">Applied to</th><th scope="col">Apply</th></tr></thead>
+        <thead><tr><th scope="col">Credit No.</th><th scope="col">Customer</th><th scope="col">Name</th><th scope="col">Date</th><th scope="col" className="num">Total</th><th scope="col" className="num">Applied</th><th scope="col" className="num">Unapplied</th><th scope="col">Applied to</th><th scope="col">Apply</th><th scope="col"><span className="vh">Print</span></th></tr></thead>
         <tbody>
           {shown.map(m => {
             const to = invoices.find(i => i.id === m.appliedTo);
@@ -783,10 +785,11 @@ function CreditMemoPane({ credits, invoices, receipts, entries, onOpenEntry, onA
                     <button className="btn sm" onClick={() => applyNow(m)}>Apply</button>
                   </span>
                 )}</td>
+                <td><button className="btn sm" onClick={() => showForm(creditPage(m, formContext({ docs: { invoices, receipts, credits } })))} aria-label={`Print ${m.id}`} title="Print: opens a print preview of this credit memo">Print</button></td>
               </tr>
             );
           })}
-          {shown.length === 0 && <tr><td colSpan={9}>No credit memos match. Save one above or clear the Find box.</td></tr>}
+          {shown.length === 0 && <tr><td colSpan={10}>No credit memos match. Save one above or clear the Find box.</td></tr>}
         </tbody>
       </table>
     </div>

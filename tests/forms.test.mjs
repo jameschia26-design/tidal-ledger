@@ -3,18 +3,21 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { createRequire } from 'node:module';
 
-// Card 255: printed forms. Bundles the TS module for Node, same loader as fixed_assets.test.mjs.
-async function load(entry) {
-  const result = await build({ entryPoints: [entry], bundle: true, platform: 'node', format: 'cjs', write: false, jsx: 'automatic',
-    define: { 'process.env.NODE_ENV': '"production"' } });
+// Card 255: printed forms. One bundle holds demo.ts and forms.tsx together, so the test
+// and the form read the same company state. A fresh bundle gives a fresh company.
+const require = createRequire(import.meta.url);
+async function loadShared() {
+  const result = await build({
+    stdin: { contents: "export * as demo from './src/demo'; export * as forms from './src/modules/forms';", resolveDir: process.cwd(), loader: 'ts' },
+    bundle: true, platform: 'node', format: 'cjs', write: false, jsx: 'automatic',
+    define: { 'process.env.NODE_ENV': '"production"' },
+  });
   const module = { exports: {} };
-  new Function('module', 'exports', 'require', result.outputFiles[0].text)(module, module.exports, createRequire(import.meta.url));
+  new Function('module', 'exports', 'require', result.outputFiles[0].text)(module, module.exports, require);
   return module.exports;
 }
 
-const require = createRequire(import.meta.url);
-const demo = await load('src/demo.ts');
-const forms = await load('src/modules/forms.tsx');
+const { demo, forms } = await loadShared();
 const { renderToStaticMarkup } = require('react-dom/server');
 const React = require('react');
 
@@ -65,15 +68,19 @@ test('a check for a zero amount is refused, not printed as a live check', () => 
   assert.equal(result.voided, undefined);
 });
 
-test('a blank company header shows the name only: no undefined, no empty labels', () => {
-  const blank = { name: 'Synthetic Blank Co.', address: '', phone: '', fiscalYear: '1/1/2027', method: 'Accrual', posting: 'Real Time' };
-  const head = forms.companyBlock(blank);
-  assert.equal(head.name, 'Synthetic Blank Co.');
+test('a blank company prints no undefined and no empty labels, from the real session state', async () => {
+  const fresh = await loadShared();
+  fresh.demo.createBlankCompany({ name: 'Synthetic Blank Co.', address: '', phone: '', fiscalYear: '1/1/2027', method: 'Accrual', posting: 'Real Time' });
+  const ctx = fresh.forms.formContext();
+  assert.equal(ctx.company.name, 'Synthetic Blank Co.');
+  assert.equal(ctx.customers.length, 0);
+  const head = fresh.forms.companyBlock(ctx.company);
   assert.deepEqual(head.address, []);
   assert.equal(head.phone, '');
-  const page = forms.checkPage({ date: '2026-12-10', ref: '105', desc: 'P', payment: 1, deposit: 0, cleared: false }, ctx({ company: blank }));
-  const out = html(page);
-  assert.doesNotMatch(out, /undefined|null|Phone:/);
+  const page = fresh.forms.checkPage({ date: '2026-12-10', ref: '105', desc: 'P', payment: 1, deposit: 0, cleared: false, payee: 'Synthetic Payee' }, ctx);
+  const out = renderToStaticMarkup(React.createElement(fresh.forms.PrintedForm, { page }));
+  assert.match(out, /Synthetic Blank Co\./);
+  assert.doesNotMatch(out, /undefined|null|Phone:|NaN/);
 });
 
 test('a company with city and phone prints each line once, labelled', () => {
