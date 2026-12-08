@@ -96,6 +96,8 @@ export type CompanyPayCheck = {
 };
 
 export type CompanyDoc = {
+  // The saved revision this document was read at; every records save sends it back.
+  rev?: number;
   company: string;
   companyInfo?: CompanyInfo;
   accounts: CompanyAccount[];
@@ -118,7 +120,7 @@ export type CompanyDoc = {
   // live on the invoice or bill, so they only restore from here.
   records?: Record<string, unknown[]>;
 };
-export type SavedCompany = { id: string; name: string; updatedAt: string; accounts: number; entries: number };
+export type SavedCompany = { id: string; rev?: number; name: string; updatedAt: string; accounts: number; entries: number };
 export type MergeStats = {
   addedAccounts: number; addedCustomers: number; addedVendors: number; addedEmployees: number;
   addedItems: number; addedSalesTaxes: number; addedTaxAgencies: number; addedEntries: number; skippedEntries: number;
@@ -162,14 +164,17 @@ export async function mergeCompany(binding: string, id: string, doc: CompanyDoc)
 // Autosave of what the screens edit: staff, taxes, credits, journal and documents.
 // Sections left out are kept as stored; the server never lets this touch the chart.
 export type RecordsEdit = {
+  // The revision the browser loaded. The server refuses a save from an older one.
+  rev?: number;
   employees?: CompanyEmployee[]; salesTaxes?: CompanySalesTax[]; taxAgencies?: CompanyTaxAgency[];
   creditMemos?: CompanyCreditMemo[]; vendorCreditMemos?: CompanyVendorCreditMemo[];
   entries?: CompanyEntry[]; records?: Record<string, unknown[]>; defaults?: CompanyDefaults; memorized?: CompanyMemorized[]; fixedAssets?: CompanyFixedAsset[]; payrollTaxes?: CompanyPayrollTax[]; payChecks?: CompanyPayCheck[];
   customers?: CompanyParty[]; vendors?: CompanyParty[]; items?: CompanyItem[];
 };
-export async function saveRecords(binding: string, id: string, edit: RecordsEdit): Promise<void> {
+export async function saveRecords(binding: string, id: string, edit: RecordsEdit): Promise<SavedCompany> {
   const saved = await apiPut<SavedCompany>(`/companies/${encodeURIComponent(id)}/records`, edit, binding);
   if (typeof saved?.id !== 'string' || !saved.id) throw new Error('The changes could not be saved.');
+  return saved;
 }
 
 // Saves the company name and Company Information. The server keeps every other

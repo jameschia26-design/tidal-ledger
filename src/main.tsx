@@ -204,6 +204,9 @@ function App() {
   entriesRef.current = entries;
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveTarget = useRef<{ id: string; binding: string } | null>(null);
+  // The saved revision this screen was built from. The server refuses a save from
+  // an older one, so a second tab can never undo another tab's work.
+  const docRev = useRef(0);
   const flushSave = () => {
     if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
     const target = saveTarget.current;
@@ -212,6 +215,7 @@ function App() {
     const records: Record<string, unknown[]> = {};
     for (const [k, v] of Object.entries(snap)) if (!['sales.credits', 'purchase.vendorCredits', 'memorized', 'fixedAssets', 'payrollTaxes', 'payChecks'].includes(k)) records[k] = v as unknown[];
     saveRecords(target.binding, target.id, {
+      rev: docRev.current,
       employees: EMPLOYEES.map(e => ({ id: e.id, name: e.name, payMethod: e.payMethod, frequency: e.frequency, rate: e.rate, phone: e.phone, kind: e.kind, commission: e.commission, inactive: e.inactive, address: e.address, taxStatus: e.taxStatus, allowances: e.allowances, dob: e.dob, citizenship: e.citizenship, race: e.race, religion: e.religion, prFullCpf: e.prFullCpf, shgOverride: e.shgOverride })),
       salesTaxes: SALES_TAXES.map(t => ({ ...t, agencies: [...t.agencies] })),
       taxAgencies: TAX_AGENCIES.map(a => ({ ...a })),
@@ -226,8 +230,21 @@ function App() {
       customers: CUSTOMERS.map(p => ({ id: p.id, name: p.name, phone: p.phone, balance: p.balance })),
       vendors: VENDORS.map(p => ({ id: p.id, name: p.name, phone: p.phone, balance: p.balance })),
       items: ITEMS.map(i => ({ id: i.id, desc: i.desc, cls: i.cls, price: i.price, cost: i.cost, onHand: i.onHand, reorder: i.reorder, inactive: i.inactive })),
-    }).then(() => { if (saveTarget.current === target) { setImportErr(false); setImportMsg(m => (m.startsWith('Changes could not be saved') ? '' : m)); } })
-      .catch(err => { setImportErr(true); setImportMsg(`Changes could not be saved: ${err instanceof Error ? err.message : 'unknown error'}. They are still on screen; the next edit tries again.`); });
+    }).then(saved => {
+      docRev.current = typeof saved.rev === 'number' ? saved.rev : docRev.current + 1;
+      if (saveTarget.current === target) { setImportErr(false); setImportMsg(m => (m.startsWith('Changes could not be saved') ? '' : m)); }
+    }).catch(err => {
+      // Another tab saved first. Reopening the stored version is the only safe move:
+      // writing this screen's older copy would undo that tab's work.
+      if (err instanceof auth.AuthError && err.status === 409) {
+        const said = 'This company was changed in another tab or on another device. The saved version is open again; repeat the edit you just made.';
+        setImportErr(true); setImportMsg(said);
+        // Reopening sets its own "opened" note, so say this again once it lands.
+        if (saveTarget.current === target) void loadSaved(target.binding, target.id).then(() => { setImportErr(true); setImportMsg(said); });
+        return;
+      }
+      setImportErr(true); setImportMsg(`Changes could not be saved: ${err instanceof Error ? err.message : 'unknown error'}. They are still on screen; the next edit tries again.`);
+    });
   };
   const flushRef = useRef(flushSave);
   flushRef.current = flushSave;
@@ -262,6 +279,7 @@ function App() {
   const startLast = accountEmail ? readStartWithLast(accountEmail) : false;
   const applyCompanyDoc = (doc: CompanyDoc, message: string, savedId?: string | null) => {
     clearSessionState();
+    docRev.current = doc.rev ?? 0;
     entriesLoaded.current = true;
     setCompanyId(savedId ?? null);
     applySeed({
@@ -309,7 +327,7 @@ function App() {
     setNewCompany(false);
     if (binding) {
       saveCompany(binding, blank)
-        .then(saved => { setCompanyId(saved.id); setImportErr(false); setImportMsg(`Company “${info.name}” was saved to your account.`); })
+        .then(saved => { setCompanyId(saved.id); docRev.current = saved.rev ?? 0; setImportErr(false); setImportMsg(`Company “${info.name}” was saved to your account.`); })
         .catch(err => { setImportErr(true); setImportMsg(`Company opened but could not be saved: ${err instanceof Error ? err.message : 'unknown error'}`); });
     }
   };

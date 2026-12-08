@@ -195,6 +195,11 @@ func (h *Handler) saveRecords(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusNotFound, "not_found")
 		return
 	}
+	// A save built from an older revision would undo another tab's work.
+	if errors.Is(err, ErrStale) {
+		fail(w, http.StatusConflict, "stale")
+		return
+	}
 	if err != nil {
 		fail(w, http.StatusBadRequest, "bad_request")
 		return

@@ -234,6 +234,9 @@ type PayCheck struct {
 }
 
 type Doc struct {
+	// Rev counts records saves. The browser sends the revision it loaded; a save
+	// from an older revision is refused instead of overwriting another tab's work.
+	Rev               int64              `json:"rev,omitempty"`
 	Company           string             `json:"company"`
 	CompanyInfo       *CompanyInfo       `json:"companyInfo,omitempty"`
 	Accounts          []Account          `json:"accounts"`
@@ -290,6 +293,9 @@ func validateRecords(records map[string]json.RawMessage) error {
 // Records is what the browser autosaves after every edit. A nil section is left
 // as stored, so a client that does not know a section can never wipe it.
 type RecordsDoc struct {
+	// Rev is the revision the browser loaded. Nil means a caller that predates
+	// revisions; those saves are still accepted.
+	Rev               *int64                     `json:"rev"`
 	Employees         *[]Employee                `json:"employees"`
 	SalesTaxes        *[]SalesTax                `json:"salesTaxes"`
 	TaxAgencies       *[]TaxAgency               `json:"taxAgencies"`
@@ -306,6 +312,10 @@ type RecordsDoc struct {
 	Vendors           *[]Party                   `json:"vendors"`
 	Items             *[]Item                    `json:"items"`
 }
+
+// ErrStale means the save was built from a revision that is no longer current:
+// another tab or device saved in between, so applying it would undo that work.
+var ErrStale = errors.New("company changed since it was opened")
 
 func applyRecords(doc *Doc, in RecordsDoc) {
 	if in.Employees != nil {
@@ -380,7 +390,11 @@ func (s *PG) SaveRecords(ctx context.Context, owner, id string, in RecordsDoc) (
 		if err := json.Unmarshal(raw, &stored); err != nil {
 			return err
 		}
+		if in.Rev != nil && *in.Rev != stored.Rev {
+			return ErrStale
+		}
 		applyRecords(&stored, in)
+		stored.Rev++
 		if err := validate(stored); err != nil {
 			return err
 		}
@@ -392,7 +406,7 @@ func (s *PG) SaveRecords(ctx context.Context, owner, id string, in RecordsDoc) (
 		if err := tx.QueryRow(ctx, `UPDATE companies SET data = $2, updated_at = now() WHERE id = $1 RETURNING updated_at`, id, updated).Scan(&at); err != nil {
 			return err
 		}
-		sum = Summary{ID: id, Name: stored.Company, UpdatedAt: at, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}
+		sum = Summary{ID: id, Rev: stored.Rev, Name: stored.Company, UpdatedAt: at, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}
 		return nil
 	})
 	return sum, err
@@ -400,6 +414,7 @@ func (s *PG) SaveRecords(ctx context.Context, owner, id string, in RecordsDoc) (
 
 type Summary struct {
 	ID        string    `json:"id"`
+	Rev       int64     `json:"rev"`
 	Name      string    `json:"name"`
 	UpdatedAt time.Time `json:"updatedAt"`
 	Accounts  int       `json:"accounts"`
@@ -521,12 +536,14 @@ func (s *PG) Create(ctx context.Context, owner string, doc Doc) (Summary, error)
 	if err != nil {
 		return Summary{}, err
 	}
+	// A new company starts at revision 1, so its first records save is checkable.
+	doc.Rev = 1
 	raw, _ := json.Marshal(doc)
 	var updated time.Time
 	if err := s.pool.QueryRow(ctx, `INSERT INTO companies (id, owner_user_id, name, data) VALUES ($1,$2,$3,$4) RETURNING updated_at`, id, owner, doc.Company, raw).Scan(&updated); err != nil {
 		return Summary{}, err
 	}
-	return Summary{ID: id, Name: doc.Company, UpdatedAt: updated, Accounts: len(doc.Accounts), Entries: len(doc.Entries)}, nil
+	return Summary{ID: id, Rev: doc.Rev, Name: doc.Company, UpdatedAt: updated, Accounts: len(doc.Accounts), Entries: len(doc.Entries)}, nil
 }
 
 const (
