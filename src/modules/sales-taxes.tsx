@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react';
 import { ACCOUNTS, INVOICES, SALES_TAXES, TAX_AGENCIES, setTaxRecords } from '../demo';
 import type { Invoice, SalesTax, TaxAgency } from '../demo';
 import { isPersisting, sessionValue } from '../session';
+import { openHelp } from '../ui/help';
 
 /* Captured layouts: p-314 (the five choices), p-315 (total rate and agency
    count), p-316 (the cancel prompt) and the View All Sales Taxes page, which is
@@ -240,7 +241,7 @@ export function SalesTaxWizard({ onClose, initialAction }: { onClose?: () => voi
   function footer(primary: 'Next ›' | 'Finish', onPrimary: () => void, back: () => void, backDisabled = false) {
     return (
       <div style={S.foot}>
-        <button type="button" style={{ ...S.btn, opacity: 0.5 }} disabled title="Help: captured sales tax help is not wired into this window">? Help</button>
+        <button type="button" style={S.btn} onClick={() => openHelp('sales-taxes')} title="Help: how this window works">? Help</button>
         <span style={{ flex: 1 }} />
         <button type="button" style={S.btn} onClick={requestClose} title="Cancel: leave the wizard; unsaved changes are discarded">Cancel</button>
         <button type="button" style={{ ...S.btn, opacity: backDisabled ? 0.5 : 1 }} disabled={backDisabled} onClick={back} title={backDisabled ? 'Back: this is the first page of the wizard' : 'Back to the previous page'}>‹ Back</button>

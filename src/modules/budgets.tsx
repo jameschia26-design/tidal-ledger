@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import { ACCOUNTS, budgetCsv, download } from '../demo';
+import { openHelp } from '../ui/help';
 
 /* Captured layout from p-72-maintain-budgets.png and p-73-budgets-file-menu.png.
    The titlebar, in-window menu row, toolbar order, filter group and the budget
@@ -143,7 +144,7 @@ export function BudgetsWindow({ onClose, onReports }: { onClose?: () => void; on
         <TBtn icon="⇄" label="AutoFill" disabled title="AutoFill: filling the grid from a prior year is not in scope in this preview" />
         <TBtn icon="▦" label="Excel" onClick={exportCsv} title="Excel: writes this budget grid to a CSV file that Excel opens" />
         <TBtn icon="🖨" label="Reports" caret disabled={!onReports} onClick={onReports} title={onReports ? 'Reports: open Reports & Forms at the Budget report' : 'Reports: only available when this window is opened from the workspace'} />
-        <TBtn icon="?" label="Help" disabled title="Help: captured help topics are not wired into this window" />
+        <TBtn icon="?" label="Help" onClick={() => openHelp('budgets')} title="Help: how this window works" />
       </div>
       {note && (
         <p style={S.note} role="status">{note}</p>

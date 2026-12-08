@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { openHelp } from '../ui/help';
 
 /* Captured layout from p-34-action-items.png. The window chrome, toolbar order,
    date/filter row, status line, tabs and grid columns follow the capture. Every
@@ -94,7 +95,7 @@ export function ActionItems() {
         <TBtn icon="🗑" label="Delete" disabled title="Delete: every row here is synthetic and read-only, so there is nothing to delete" />
         <TBtn icon="⚙" label="Options" disabled title="Options: action item and event log options are not modelled in this preview" />
         <TBtn icon="🔔" label="Alert" disabled title="Alert: new alerts are not stored in this preview" />
-        <TBtn icon="?" label="Help" disabled title="Help: captured help topics are not wired into this window" />
+        <TBtn icon="?" label="Help" onClick={() => openHelp('action-items')} title="Help: how this window works" />
       </div>
       {closed ? (
         <div style={{ ...S.foot, padding: '14px 10px' }}>Window closed. <button className="btn sm" onClick={() => setClosed(false)}>Reopen</button> Nothing on this window was saved or sent.</div>

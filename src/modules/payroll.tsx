@@ -5,6 +5,7 @@ import { isPersisting, useSessionState } from '../session';
 import { calculateCPF, calculateSDL, calculateSHG } from '../payroll-sg';
 import { FindBox } from '../ui/common';
 import { useCompanyDefaults } from '../defaults';
+import { openHelp } from '../ui/help';
 
 /* Fig Tree default hourly pay levels are Regular and Overtime; additional named
    types are synthetic here. Payroll taxes come from the editable company table. */
@@ -514,7 +515,7 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
             </ul>
           )}
         </div>
-        <TBtn icon="?" label="Help" disabled title="Help: captured help topics are not wired into this window" />
+        <TBtn icon="?" label="Help" onClick={() => openHelp('employees')} title="Help: how this window works" />
       </>}
       foot={saved || 'Edits stay on this screen only; leaving the screen or reloading loses them. Statutory rates are used as published; filings are not in scope.'}
     >

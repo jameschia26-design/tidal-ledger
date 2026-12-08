@@ -33,6 +33,8 @@ import { createCompany as saveCompany, getCompany, listCompanies, saveRecords } 
 import type { CompanyDefaults, CompanyDoc, CompanyFixedAsset, CompanyInfo, CompanyMemorized, CompanyPayCheck, CompanyPayrollTax } from './company';
 import { PERSISTED_KEYS, clearSessionState, notifyRecordsChanged, onRecordsChanged, sessionSnapshot, sessionValue, setBeforeClear, setPersisting, setSessionValue } from './session';
 import { readPtb } from './ptb';
+import { HelpHost } from './ui/HelpDialog';
+import { openHelp } from './ui/help';
 import { mostRecent, readLastCompany, readStartWithLast, startupCompany, writeLastCompany, writeStartWithLast } from './last-company';
 
 type MenuItem = { label: string; hint?: string; go?: () => void; sub?: MenuItem[]; sep?: boolean };
@@ -632,7 +634,6 @@ function App() {
         { label: 'Global…', hint: 'Global options are not modelled in this preview' },
         { label: `${startLast ? '✓ ' : ''}Start with Last Opened Company`, hint: accountEmail ? undefined : 'Sign in to choose this', go: accountEmail ? () => { writeStartWithLast(accountEmail, !startLast); setMenu(null); } : undefined },
         { label: 'Settings', go: () => go({ name: 'settings' }) },
-        { label: 'About This Preview', go: () => go({ name: 'about' }) },
       ],
     },
     {
@@ -655,7 +656,10 @@ function App() {
       ],
     },
     {
-      label: 'Help', items: [{ label: 'About This Preview', go: () => go({ name: 'about' }) }],
+      label: 'Help', items: [
+        { label: 'Help Topics', go: () => { setMenu(null); openHelp(); } },
+        { label: 'About', go: () => go({ name: 'about' }) },
+      ],
     },
   );
   // Startup (no company open) shows only File, Options, Services, Help — per c1/f3 captures.
@@ -941,6 +945,7 @@ function App() {
         {deleteDlg && binding && <DeleteCompanyDialog binding={binding} onClose={() => setDeleteDlg(false)} onDeleted={companyDeleted} />}
         {pendingImport && <ImportCompanyDialog doc={pendingImport.doc} suggestedName={pendingImport.suggestedName} title={pendingImport.title} binding={binding} onClose={() => setPendingImport(null)} onDone={(doc, message, id) => { setPendingImport(null); applyCompanyDoc(doc, message, id); }} />}
         {backupField}
+        <HelpHost />
       </div>
     );
   }
@@ -1034,7 +1039,7 @@ function App() {
             <p>When you make General Journal entries, you can use a 2-line entry to show which accounts are affected and if they are increased or decreased by the entry. Use Global Options to change the Line Item Entry Display.</p>
           </div>
           <div className="coach-foot">
-            <span title="Tell me more: the reference opens its help viewer; captured help topics are not wired into this preview">Tell me more…</span>
+            <button type="button" className="link" onClick={() => openHelp('journal-entry')} title="Help: how the General Journal Entry window works">Tell me more…</button>
           </div>
         </aside>
       )}
@@ -1043,6 +1048,7 @@ function App() {
       {deleteDlg && binding && <DeleteCompanyDialog binding={binding} onClose={() => setDeleteDlg(false)} onDeleted={companyDeleted} />}
       {pendingImport && <ImportCompanyDialog doc={pendingImport.doc} suggestedName={pendingImport.suggestedName} title={pendingImport.title} binding={binding} onClose={() => setPendingImport(null)} onDone={(doc, message, id) => { setPendingImport(null); applyCompanyDoc(doc, message, id); }} />}
       {backupField}
+      <HelpHost />
       <div className="statusbar" role="contentinfo">
         <span>{seed ? seed.company : company}</span><span className="spacer" /><span>{sessionLabel}</span><button className="link" onClick={() => go({ name: 'settings' })}>Settings</button><button className="link" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}<span>Demo period {PERIODS.find(p => p.status === 'Current')?.n ?? 12} — {PERIODS.find(p => p.status === 'Current') ? `${PERIODS.find(p => p.status === 'Current')!.start} to ${PERIODS.find(p => p.status === 'Current')!.end}` : '12/01/26–12/31/26'}</span>
       </div>

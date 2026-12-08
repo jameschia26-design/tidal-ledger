@@ -11,6 +11,7 @@ import type { AssemblyBuild, Item, SerialEntry, StockAdjustment } from '../demo'
 import { FindBox } from '../ui/common';
 import { missingAccountNote, usableAccount, useCompanyDefaults } from '../defaults';
 import { isPersisting } from '../session';
+import { openHelp } from '../ui/help';
 
 /* ---------- captured chrome (inline: this file owns no stylesheet) ---------- */
 
@@ -200,7 +201,7 @@ function AdjustmentPane({ adjustments, onAdd, items = ITEMS }: {
         <TBtn icon="▣" label="Save" onClick={save} title="Record this adjustment for the session (validates item, date, quantity, reference)" />
         <TBtn icon="✗" label="Delete" disabled title="Recorded adjustments cannot be deleted in this preview; they are session-only and vanish on reload" />
         <TBtn icon="⇄" label="Serial No" disabled title="Serial tracking is not modelled for adjustments in this preview" />
-        <TBtn icon="?" label="Help" disabled title="Context help is not part of this preview" />
+        <TBtn icon="?" label="Help" onClick={() => openHelp('inventory-adjustments')} title="Help: how this window works" />
       </>}
         foot={`Preview only: ${SESSION_ONLY}.`}>
         <div style={S.hdr}>
@@ -310,7 +311,7 @@ function BuildPane({ builds, onAdd, items = ITEMS }: {
         <TBtn icon="✗" label="Delete" disabled title="Recorded builds cannot be deleted in this preview; they are session-only and vanish on reload" />
         <TBtn icon="⇄" label="Serial No" disabled title={`Serial numbers: ${SESSION_ONLY}`} />
         <TBtn icon="▤" label="Reports" caret disabled title="Assembly reports are not part of this preview" />
-        <TBtn icon="?" label="Help" disabled title="Context help is not part of this preview" />
+        <TBtn icon="?" label="Help" onClick={() => openHelp('assemblies')} title="Help: how this window works" />
       </>}
         foot={`Preview only: ${SESSION_ONLY}. Components are shown, not relieved.`}>
         <div style={S.hdr}>
@@ -659,7 +660,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
         <TBtn icon="✚" label="New" onClick={onNew ?? (() => later('creating a new item from here'))} />
         <TBtn icon="⌕" label="Detail" onClick={() => later('the detail drill-down')} />
         <TBtn icon="▤" label="Reports" caret onClick={() => later('item reports')} />
-        <TBtn icon="?" label="Help" onClick={() => later('context help')} />
+        <TBtn icon="?" label="Help" onClick={() => openHelp('items')} title="Help: how this window works" />
       </>}
       foot={delMsg || msg || 'Preview only: synthetic values, session-only. Cost methods, G/L accounts, lookups and beginning balances are shown for placement and are not stored or posted.'}
     >

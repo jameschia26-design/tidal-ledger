@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import { EMPLOYEES } from '../demo';
+import { openHelp } from '../ui/help';
 
 /* Captured layout from p-81-weekly-timesheet.png: title bar, inert in-window
    menus, toolbar, right-aligned caption, the two group boxes, the weekly grid
@@ -116,7 +117,7 @@ export function WeeklyTimesheetWindow({ onClose }: { onClose?: () => void } = {}
         <TBtn icon="⚙" label="Settings" disabled title="Settings: timesheet settings are not saved in this preview" />
         <TBtn icon="▷" label="Row" onClick={() => setRows(rs => [...rs, blankRow()])} caret title="Add another weekly timesheet row" />
         <TBtn icon="▭" label="Description" disabled title="Description: row descriptions are not stored in this preview" />
-        <TBtn icon="?" label="Help" disabled title="Help: captured help topics are not wired into this window" />
+        <TBtn icon="?" label="Help" onClick={() => openHelp('timesheet')} title="Help: how this window works" />
       </div>
       <div style={S.caption}>Time Ticket Weekly Timesheet</div>
 
@@ -166,8 +167,8 @@ export function WeeklyTimesheetWindow({ onClose }: { onClose?: () => void } = {}
               title="Show the seven days of the previous week">&lt;&lt; Previous Week</button>
             <button type="button" className="btn sm" onClick={() => shiftWeek(1)}
               title="Show the seven days of the next week">Next Week &gt;&gt;</button>
-            <span style={{ ...S.link, marginLeft: 'auto' }}
-              title="How do I change the first day of my work week?: the reference opens its help topic; help is not wired into this preview">How do I change the first day of my work week?</span>
+            <button type="button" style={{ ...S.link, marginLeft: 'auto', border: 0, background: 'none', padding: 0, font: 'inherit', cursor: 'pointer' }} onClick={() => openHelp('timesheet')}
+              title="Help: how this window works">How do I change the first day of my work week?</button>
           </div>
         </fieldset>
 

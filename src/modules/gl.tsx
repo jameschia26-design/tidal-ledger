@@ -17,6 +17,7 @@ import type { Account, AssemblyBuild, BankTxn, CostCode, DemoBackup, DemoCompany
 import { FindBox, type PostFilter } from '../ui/common';
 import { advanceDate, nextJournalRef, useMemorized } from './memorized';
 import { sessionValue } from '../session';
+import { openHelp } from '../ui/help';
 
 const ACCOUNT_TYPE_LABEL: Record<string, string> = {
   '16': 'Equity-does not close',
@@ -688,7 +689,7 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
           )}
         </div>
         <TBtn icon="▥" label="Reports" disabled title="Preview: open Reports & Forms › General Ledger for journal reports" />
-        <TBtn icon="?" label="Help" disabled title="Preview: help topics ship with the reference, not this preview" />
+        <TBtn icon="?" label="Help" onClick={() => openHelp('journal-entry')} title="Help: how this window works" />
       </div>
       <div style={S.body}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6, marginBottom: 8 }}>
@@ -929,7 +930,6 @@ export function ReportSelector({ initialQuery, selGroup, onGroup, selReport, onR
     ['Edit', 'Find is the toolbar box in the Reports view; the Forms view does not filter.'],
     ['Go To', 'Windows are workspace tabs here; use the tabs to move.'],
     ['Window', 'Tiling belongs to the reference desktop; workspace tabs replace it.'],
-    ['Help', 'Help topics ship with the reference, not this preview.'],
   ];
   return (
     <div>
@@ -947,6 +947,8 @@ export function ReportSelector({ initialQuery, selGroup, onGroup, selReport, onR
               <span key={label} role="menuitem" aria-disabled="true" title={why}
                 style={{ padding: '2px 8px', fontSize: 12, color: '#1c2733', cursor: 'default' }}>{label}</span>
             ))}
+            <button type="button" role="menuitem" className="link" onClick={() => openHelp('forms-selector')} title="Help: how this window works"
+              style={{ padding: '2px 8px', fontSize: 12, color: '#1c2733' }}>Help</button>
           </div>
         </div>
       ) : (
@@ -958,7 +960,7 @@ export function ReportSelector({ initialQuery, selGroup, onGroup, selReport, onR
             title={onClose ? 'Close the selector window' : 'Preview: this window has no parent to close back to'}>Close</button>
           <button className="btn" disabled title="Preview: Delete would remove a stored form template, and this preview stores none">Delete</button>
           <button className="btn" disabled title="Preview: Copy would save a new form template to the company data, which is not saved here">Copy</button>
-          <button className="btn" disabled title="Help is not included in this preview">Help</button>
+          <button className="btn" onClick={() => openHelp('forms-selector')} title="Help: how this window works">Help</button>
         </div>
       ) : (
       <div className="rtoolbar" role="toolbar" aria-label="Report selector actions">
@@ -1517,7 +1519,7 @@ function DrillCell({ row, kind, onDrill }: { row: FlatRow; kind: string; onDrill
     { label: 'Edit', items: [{ label: 'Find', why: 'Find is the toolbar box; it filters the rows on screen.' }] },
     { label: 'Go To', items: [{ label: 'Next window', why: 'Windows are workspace tabs here; use the tabs to move.' }] },
     { label: 'Window', items: [{ label: 'Tile', why: 'Tiling belongs to the reference desktop; workspace tabs replace it.' }] },
-    { label: 'Help', items: [{ label: 'Help topics', why: 'Help topics ship with the reference, not this preview.' }] },
+    { label: 'Help', items: [{ label: 'Help topics', run: () => openHelp('report-window') }] },
   ];
 
   return (
@@ -1563,7 +1565,7 @@ function DrillCell({ row, kind, onDrill }: { row: FlatRow; kind: string; onDrill
           {finMode && <button className="btn sm" disabled title="Report preview rendering is not in this preview">Preview</button>}
           {finMode && <button className="btn sm" disabled title="Report design is not in this preview">Design</button>}
           {finMode ? <button className="btn sm" disabled title="Find is not wired for this captured statement in this preview">Find</button> : <FindBox find={find} onFind={setFind} />}
-          <button className="btn sm" disabled title="Help topics ship with the reference, not this preview">Help</button>
+          <button className="btn sm" onClick={() => openHelp('report-window')} title="Help: how this window works">Help</button>
         </div>
         {!finMode && (
           <div aria-hidden="true" style={{ display: 'flex', background: '#f4f1e6', borderBottom: '1px solid #8b94a1', color: '#333', fontSize: 10, lineHeight: '18px' }}>

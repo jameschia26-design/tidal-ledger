@@ -7,6 +7,7 @@ import { LineDraft, LineEditor, blankDocLine, docLinesOf, postText } from './sal
 import { FindBox } from '../ui/common';
 import { useSessionState } from '../session';
 import { advanceDate, useMemorized } from './memorized';
+import { openHelp } from '../ui/help';
 
 type PostFn = (kind: 'bill' | 'payment' | 'vendorCredit', doc: VendorBill | VendorPayment | VendorCreditMemo) => PostResult;
 
@@ -210,7 +211,7 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
         <TBtn icon="⇄" label="AutoFill" disabled title="AutoFill: filling the grid from another order is not in scope in this preview" />
         <TBtn icon="⚖" label="Journal" disabled={!posted} onClick={() => posted && onOpenEntry?.(billRef)} title={posted ? `Journal: show the posted entry for bill ${billRef}` : 'This document has no journal entry'} />
         <TBtn icon="🖨" label="Reports" caret disabled={!onReports} onClick={onReports} title={onReports ? 'Reports: open Reports & Forms at the purchase reports' : 'Reports: only available when this window is opened from the workspace'} />
-        <TBtn icon="?" label="Help" disabled title="Help: captured help topics are not wired into this window" />
+        <TBtn icon="?" label="Help" onClick={() => openHelp('purchase-orders')} title="Help: how this window works" />
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: 8, alignItems: 'center', padding: '4px 10px', borderBottom: '1px solid #b9b3a0', background: '#e9e4d2' }}>
         <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
@@ -496,7 +497,7 @@ function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, on
         <TBtn icon="#" label="Serial No" disabled title="Serial No: serial numbers are not recorded for received lines in this preview" />
         <TBtn icon="⚖" label="Journal" disabled={!documentEntryFor(entries, invoiceNo.trim())} onClick={() => documentEntryFor(entries, invoiceNo.trim()) && onOpenEntry?.(invoiceNo.trim())} title={documentEntryFor(entries, invoiceNo.trim()) ? `Journal: show the posted entry for ${invoiceNo.trim()}` : 'This document has no journal entry'} />
         <TBtn icon="🖨" label="Reports" caret disabled={!onReports} onClick={onReports} title={onReports ? 'Reports: open Reports & Forms at the purchase reports' : 'Reports: only available when this window is opened from the workspace'} />
-        <TBtn icon="?" label="Help" disabled title="Help: captured help topics are not wired into this window" />
+        <TBtn icon="?" label="Help" onClick={() => openHelp('receive-inventory')} title="Help: how this window works" />
       </div>
       <div style={{ ...S.caption, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
         <span>Purchase</span>

@@ -104,6 +104,7 @@ h1,h2,h3{letter-spacing:-.01em}
 .dialog p,.dialog .form,.dialog .row-end{padding:0 18px}
 .dialog > .fld{padding:0 18px}
 .dialog .form{margin-top:8px}
+.dialog .help-list{list-style:none;margin:0;padding:0 18px;display:grid;gap:2px}
 .row-end{display:flex;gap:9px;justify-content:flex-end;margin-top:16px}
 .row-end.wrap{flex-wrap:wrap;align-items:center}
 

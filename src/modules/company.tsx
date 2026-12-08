@@ -9,6 +9,7 @@ import type { CompanyInfo } from '../company';
 
 import { CompanySession } from './ar';
 import { FindBox } from '../ui/common';
+import { openHelp } from '../ui/help';
 
 /* ---------- Company module (cw2 shell: work-area tabs, module banner, task map) ---------- */
 
@@ -407,7 +408,7 @@ export function CompanyGeneral({ company, onSave, onClose, savedId, binding, onI
         <button className="btn" onClick={cancel} disabled={busy || (!dirty && !onClose)}
           title={!dirty && !onClose ? 'Cancel: nothing has changed and this screen has no parent to close back to' : 'Cancel: discard edits and close this form'}>Cancel</button>
         <button className="btn primary" onClick={() => void save()} disabled={busy}>{busy ? 'Saving…' : 'OK'}</button>
-        <button className="btn" disabled title="Fig Tree Help topics are not included in this preview.">Help</button>
+        <button className="btn" onClick={() => openHelp('company-info')} title="Help: how this window works">Help</button>
       </div>
       {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
       {saved && <p className={savedId ? 'ok' : 'muted'} role="status">{saved}</p>}
@@ -671,7 +672,7 @@ export function YearEndStub({ periods = PERIODS }: { periods?: Period[] } = {}) 
         <button className="btn" onClick={() => setPage(0)}>Back</button>
         <button className="btn" disabled title="Not available: this preview never closes a year">Next</button>
         <button className="btn" onClick={() => setClosed(true)}>Cancel</button>
-        <button className="btn" disabled title="Context help is not modelled in this preview">Help</button>
+        <button className="btn" onClick={() => openHelp('year-end')} title="Help: how this window works">Help</button>
       </div>
     </section>
   );
@@ -704,7 +705,7 @@ export function YearEndStub({ periods = PERIODS }: { periods?: Period[] } = {}) 
         <button className="btn" disabled title="Welcome page: there is no previous page">Back</button>
         <button className="btn primary" onClick={() => setPage(1)}>Next</button>
         <button className="btn" onClick={() => setClosed(true)}>Cancel</button>
-        <button className="btn" disabled title="Context help is not modelled in this preview">Help</button>
+        <button className="btn" onClick={() => openHelp('year-end')} title="Help: how this window works">Help</button>
       </div>
     </section>
   );
