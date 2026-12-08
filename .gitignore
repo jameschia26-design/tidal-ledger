@@ -21,3 +21,7 @@ docs/REPORT_TOPIC_METADATA.md
 /public/seed.local.json
 /public/seed*.json
 tests/company-name.local
+
+# Markdown notes are local-only: verification briefs, research and design notes are not part of
+# the product repository. Keep them on disk, never in git.
+*.md
