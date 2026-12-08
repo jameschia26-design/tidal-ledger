@@ -134,7 +134,7 @@ function ListWindow({ kind, rows, sel, onOpen, onNew, onClose }: {
         title="Clear the search and show all synthetic records in this session" />
       <span style={{ flex: 1 }} />
     </>}>
-      <div style={S.search}>
+      <div className="ph-wrap" style={S.search}>
         <span>Search for:</span>
         <input style={{ ...S.inp, width: 150 }} value={find} onChange={e => setFind(e.target.value)} placeholder="Enter Search Text" aria-label={`Search ${kind.toLowerCase()}s`} />
         <span>in</span>
@@ -146,8 +146,8 @@ function ListWindow({ kind, rows, sel, onOpen, onNew, onClose }: {
         <span style={{ flex: 1 }} />
         <strong style={{ fontSize: 15 }}>{kind} List</strong>
       </div>
-      <div style={S.panel}>
-        <div style={S.tasks}>
+      <div className="ph-stack" style={S.panel}>
+        <div className="ph-tasks" style={S.tasks}>
           <strong>Tasks</strong>
           <ul style={{ listStyle: 'none', margin: '4px 0 10px', padding: 0, lineHeight: '16px' }}>
             {TASKS[kind].map(t => <li key={t}><span style={{ color: '#2c4632', fontSize: 11 }} title="Shortcut for placement only in this preview">{t}</span></li>)}
@@ -379,16 +379,16 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
 
   const generalCustomer = (
     <>
-      <div style={{ display: 'grid', gridTemplateColumns: '118px 1fr 1fr', columnGap: 8, rowGap: 6, marginTop: 10 }}>
+      <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: '118px 1fr 1fr', columnGap: 8, rowGap: 6, marginTop: 10 }}>
         <L>Bill to contact:</L>
         <div><Text k="billContact" v={v} set={set} width={230} /></div>
-        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+        <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
           <L>Customer type:</L><Pick k="custType" v={v} set={set} options={CUSTOMER_TYPES} width={90} />
         </div>
 
         <L>Account number:</L>
         <div><Text k="accountNo" v={v} set={set} width={230} /></div>
-        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+        <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
           <L>Telephone 1:</L><Text k="phone1" v={v} set={set} width={199} />
         </div>
 
@@ -397,26 +397,26 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
           <Text k="addr1" v={v} set={set} width={230} />
           <Text k="addr2" v={v} set={set} width={230} />
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+        <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
           <L>Telephone 2:</L><Text k="phone2" v={v} set={set} width={199} />
         </div>
 
         <L>City, ST, Zip:</L>
         <div>{addressSplit}</div>
-        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+        <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
           <L>Fax:</L><Text k="fax" v={v} set={set} width={199} />
         </div>
 
         <L>Country:</L>
         <div><Text k="country" v={v} set={set} width={148} /></div>
-        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+        <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
           <L>E-mail:</L>
           <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="email" v={v} set={set} width={199} /></div>
         </div>
 
         <L>Sales tax:</L>
         <div><Pick k="salesTax" v={v} set={set} options={['Tax code 1', 'Tax code 2', 'Non-taxable']} width={148} /></div>
-        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+        <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
           <L>Web site:</L>
           <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="web" v={v} set={set} width={199} /></div>
         </div>
@@ -429,22 +429,22 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
 
   const generalVendor = (
     <>
-      <div style={{ display: 'grid', gridTemplateColumns: '118px 1fr 1fr', columnGap: 8, rowGap: 6, marginTop: 10 }}>
+      <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: '118px 1fr 1fr', columnGap: 8, rowGap: 6, marginTop: 10 }}>
         <L>Contact:</L>
         <div><Text k="billContact" v={v} set={set} width={193} /></div>
-        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+        <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
           <L>Vendor Type:</L><Pick k="vendorType" v={v} set={set} options={VENDOR_TYPES} width={110} />
         </div>
 
         <L>Account Number:</L>
         <div><Text k="accountNo" v={v} set={set} width={193} /></div>
-        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+        <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
           <L>1099 Type:</L><Pick k="type1099" v={v} set={set} options={TYPES_1099} width={90} />
         </div>
 
         <L>Mailing Address:</L>
         <div><Text k="addr1" v={v} set={set} width={193} /></div>
-        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+        <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
           <L>*Expense Account:</L>
           <div>
             <Pick k="expenseAcct" v={v} set={set} options={accountChoices.map(o => o.label)} width={145} />
@@ -454,29 +454,29 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
 
         <L>City, ST, Zip:</L>
         <div>{addressSplit}</div>
-        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+        <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
           <L>Telephone 1:</L><Text k="phone1" v={v} set={set} width={140} />
         </div>
 
         <L>Country:</L>
         <div><Text k="country" v={v} set={set} width={148} /></div>
-        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+        <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
           <L>Telephone 2:</L><Text k="phone2" v={v} set={set} width={140} />
         </div>
 
         <span /><div><button className="btn sm" disabled title="Preview: this address is already used as the remit-to address in this demo">Copy to Remit To Address 1</button></div>
-        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+        <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
           <L>Fax:</L><Text k="fax" v={v} set={set} width={140} />
         </div>
 
         <span /><span />
-        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+        <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
           <L>E-mail:</L>
           <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="email" v={v} set={set} width={140} /></div>
         </div>
 
         <span /><span />
-        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
+        <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
           <L>Web Site:</L>
           <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="web" v={v} set={set} width={140} /></div>
         </div>
@@ -490,7 +490,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
     return (
       <div style={S.group}>
         <span style={S.legend}>Customizable Fields</span>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gridTemplateRows: 'repeat(3, auto)', gridAutoFlow: 'column', columnGap: 26, rowGap: 6 }}>
+        <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gridTemplateRows: 'repeat(3, auto)', gridAutoFlow: 'column', columnGap: 26, rowGap: 6 }}>
           {labels.map((label, i) => (
             <div key={i}>
               <div style={{ fontSize: 12 }}>{i + 1}. {label}</div>
@@ -517,10 +517,10 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
           <button className="btn sm" disabled title="Preview: contacts are not stored; edit the bill-to contact fields below">Delete Contact</button>
         </div>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 12 }}>
+      <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 12 }}>
         <div style={S.group}>
           <span style={S.legend}>Contact Information</span>
-          <div style={{ display: 'grid', gridTemplateColumns: '84px 1fr', columnGap: 6, rowGap: 4, alignItems: 'center' }}>
+          <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '84px 1fr', columnGap: 6, rowGap: 4, alignItems: 'center' }}>
             <L>Contact name:</L>
             <div style={{ display: 'grid', gridTemplateColumns: '50px 1fr 32px 52px 44px', gap: 2 }}>
               <Pick k="nameTitle" v={v} set={set} options={['Title', 'Mr.', 'Ms.', 'Dr.']} />
@@ -596,8 +596,8 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
   );
 
   const historyTab = (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.1fr', gap: 26, marginTop: 6, alignItems: 'start' }}>
-      <div style={{ display: 'grid', gridTemplateColumns: '124px 1fr', columnGap: 6, rowGap: 10, alignItems: 'center' }}>
+    <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1.1fr', gap: 26, marginTop: 6, alignItems: 'start' }}>
+      <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '124px 1fr', columnGap: 6, rowGap: 10, alignItems: 'center' }}>
         <L>{kind === 'customer' ? 'Customer' : 'Vendor'} since:</L><Pick k="since" v={v} set={set} options={['Dec 5, 2026', 'Nov 30, 2026']} width={98} />
         <L>Last invoice date:</L><Pick k="lastInvDate" v={v} set={set} options={['', 'Dec 1, 2026', 'Nov 12, 2026']} width={98} />
         <L>Last invoice amount:</L><Text k="lastInvAmt" v={v} set={set} width={98} readOnly />
@@ -616,7 +616,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
   );
 
   const salesInfo = (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.15fr', gap: 12, marginTop: 10 }}>
+    <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1.15fr', gap: 12, marginTop: 10 }}>
       <div style={S.group}>
         <span style={S.legend}>Sales Defaults</span>
         <div style={{ display: 'grid', gridTemplateColumns: '104px 1fr auto', columnGap: 6, rowGap: 6, alignItems: 'center' }}>
@@ -656,10 +656,10 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
 
   const paymentCredit = (
     <>
-      <div style={{ display: 'grid', gridTemplateColumns: '1.05fr 1fr', gap: 12, marginTop: 10 }}>
+      <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: '1.05fr 1fr', gap: 12, marginTop: 10 }}>
         <div style={S.group}>
           <span style={S.legend}>Credit Card Information</span>
-          <div style={{ display: 'grid', gridTemplateColumns: '106px 1fr', columnGap: 6, rowGap: 5, alignItems: 'center' }}>
+          <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '106px 1fr', columnGap: 6, rowGap: 5, alignItems: 'center' }}>
             <L>Cardholder's name:</L><Text k="cardName" v={v} set={set} width={195} />
             <L>Address:</L><Text k="cardAddr" v={v} set={set} width={195} />
             <L>City, ST, Zip:</L>
@@ -689,7 +689,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
       <div style={S.group}>
         <span style={S.legend}>Receipt Settings</span>
         <Chk k="useLastReceipt" b={b} set={setb}>Use payment method and cash account from last saved receipt.</Chk>
-        <div style={{ display: 'grid', gridTemplateColumns: '104px 1fr', columnGap: 6, rowGap: 6, alignItems: 'center', marginTop: 10 }}>
+        <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '104px 1fr', columnGap: 6, rowGap: 6, alignItems: 'center', marginTop: 10 }}>
           <L>Payment method:</L><Pick k="payMethod" v={v} set={set} options={['Check', 'Cash', 'Credit card']} width={140} />
           <L>Cash account:</L><Pick k="cashAccount" v={v} set={set} options={['', '10100 · Checking']} width={140} />
         </div>
@@ -703,7 +703,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
       <div style={S.group}>
         <span style={S.legend}>Address Defaults</span>
         <div style={{ fontSize: 12, marginBottom: 8 }}>Select default addresses for the following transactions:</div>
-        <div style={{ display: 'grid', gridTemplateColumns: '104px 1fr', columnGap: 6, rowGap: 5, alignItems: 'center' }}>
+        <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '104px 1fr', columnGap: 6, rowGap: 5, alignItems: 'center' }}>
           <L>Payments:</L><Pick k="defPay" v={v} set={set} options={['Mailing Address', 'Remit to Address 1']} width={160} />
           <L>Purchase Orders:</L><Pick k="defPO" v={v} set={set} options={['Mailing Address', 'Remit to Address 1']} width={160} />
           <L>Shipments:</L><Pick k="defShip" v={v} set={set} options={['Mailing Address', 'Remit to Address 1']} width={160} />
@@ -733,7 +733,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
 
   const purchaseInfo = (
     <>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.15fr', gap: 12, marginTop: 10 }}>
+      <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1.15fr', gap: 12, marginTop: 10 }}>
         <div style={S.group}>
           <span style={S.legend}>Purchase Defaults</span>
           <div style={{ display: 'grid', gridTemplateColumns: '96px 1fr auto', columnGap: 6, rowGap: 6, alignItems: 'center' }}>
@@ -840,7 +840,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
       <div style={S.body}>
         {actionMsg && <p role="alert" style={{ margin: '0 0 8px', color: '#8a1f11', fontWeight: 600 }}>{actionMsg}</p>}
         <div style={{ ...S.card, paddingBottom: 8 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '112px 1fr 1fr', columnGap: 8, rowGap: 4, alignItems: 'center' }}>
+          <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: '112px 1fr 1fr', columnGap: 8, rowGap: 4, alignItems: 'center' }}>
             <L>*{idLabel === 'Customer' ? 'Customer ID' : 'Vendor ID'}:</L>
             <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
               <select style={{ ...S.inp, width: 232 }} value={base.id} disabled
@@ -918,7 +918,7 @@ export function CustomerDefaultsDialog() {
   }
 
   const termsTab = (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 6 }}>
+    <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 6 }}>
       <div style={S.group}>
         <span style={S.legend}>Standard Terms</span>
         <div style={{ ...CD_MUTED, marginBottom: 6 }}>Sets Default Terms, Credit Limit, and Credit Status</div>
@@ -953,7 +953,7 @@ export function CustomerDefaultsDialog() {
   const agingTab = (
     <>
       <p style={CD_MUTED}>{CD_NOTE}</p>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+      <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
         <div style={S.group}>
           <span style={S.legend}>Age Invoices By</span>
           {['Invoice Date', 'Due Date'].map(o => (
@@ -1020,7 +1020,7 @@ export function CustomerDefaultsDialog() {
       <div style={S.group}>
         <span style={S.legend}>Customer Payment Methods</span>
         <div style={{ ...CD_MUTED, marginBottom: 6 }}>Up to 10 methods. In Fig Tree this list appears in Sales/Invoicing and Receipts; deposit-ticket ID settings were not captured.</div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gridAutoFlow: 'column', gridTemplateRows: 'repeat(5, auto)', columnGap: 24, rowGap: 4 }}>
+        <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gridAutoFlow: 'column', gridTemplateRows: 'repeat(5, auto)', columnGap: 24, rowGap: 4 }}>
           {Array.from({ length: 10 }, (_, i) => (
             <div key={i} style={{ display: 'grid', gridTemplateColumns: '22px 1fr', gap: 6, alignItems: 'center' }}>
               <span>{i + 1}.</span><Text k={`pm${i + 1}`} v={draft} set={set} />

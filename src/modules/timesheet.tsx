@@ -133,7 +133,7 @@ export function WeeklyTimesheetWindow({ onClose }: { onClose?: () => void } = {}
                 title="Bill this weekly timesheet to a vendor instead of an employee" /> Vendor
             </label>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '96px 1fr', gap: 3, alignItems: 'center' }}>
+          <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '96px 1fr', gap: 3, alignItems: 'center' }}>
             <label htmlFor="ts-employee">Employee ID:</label>
             <select id="ts-employee" style={{ ...S.inp, width: '100%', opacity: employeeDisabled ? 0.5 : 1 }} value={employee}
               disabled={employeeDisabled} onChange={e => setEmployee(e.target.value)}
