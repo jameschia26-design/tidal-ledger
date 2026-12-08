@@ -118,7 +118,8 @@ class DeferredReports(unittest.TestCase):
         self.assertIn('Report Groups', menu)
         page.get_by_role('menuitem', name='Report Groups…', exact=True).click()
         page.wait_for_timeout(300)
-        self.assertIn('REPORTS & FORMS', page.locator('.workarea').inner_text())
+        # The redesign changed heading case; the point is that the window is the deferred report pane.
+        self.assertIn('reports & forms', page.locator('.workarea').inner_text().lower())
 
     def test_sample_company_hides_deferred_reports(self):
         page, errors = self.sample()

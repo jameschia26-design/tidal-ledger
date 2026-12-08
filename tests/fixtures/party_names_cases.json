@@ -1,0 +1,74 @@
+{
+ "junk": [
+  "v,O#4",
+  "z]A",
+  "&'E",
+  "5$e",
+  "Q40",
+  "n $",
+  "%)P",
+  "t~5B",
+  "#6t",
+  "_=@",
+  "2N2",
+  "^4j",
+  "M#4",
+  "IFC0",
+  "vBq",
+  "chv",
+  "qtr",
+  "B?E&E",
+  "PC`",
+  "h8r",
+  "et8",
+  "1Ae"
+ ],
+ "real": [
+  "HAFIZ",
+  "Starhub",
+  "HRS Marketing Pte Ltd",
+  "Ong Sze Sheng",
+  "O'Brien Trading",
+  "T&T Holdings",
+  "AL-TAWASUL AL-IRAQIA CO. LTD",
+  "Cash sales",
+  "Société Générale",
+  "Café de Flore",
+  "Changi Airport Group (S) Pte. Ltd.",
+  "DBS Bank Ltd"
+ ],
+ "trim": [
+  [
+   ";Rotiboy Bakeshoppe Pte Ltd",
+   "Rotiboy Bakeshoppe Pte Ltd"
+  ],
+  [
+   "Cash sales]",
+   "Cash sales"
+  ],
+  [
+   "<CPF Board",
+   "CPF Board"
+  ],
+  [
+   "Engie Services Singapore Pte Ltd{",
+   "Engie Services Singapore Pte Ltd"
+  ]
+ ],
+ "order": {
+  "input": [
+   "v,O#4",
+   "HAFIZ",
+   "HAFIZ",
+   "z]A",
+   "Starhub",
+   ";HRS Marketing Pte Ltd",
+   "5$e"
+  ],
+  "keep": [
+   "HAFIZ",
+   "Starhub",
+   "HRS Marketing Pte Ltd"
+  ]
+ }
+}

@@ -114,11 +114,37 @@ function pairAccounts(list: string[]): { id: string; desc: string }[] {
   return [...found].map(([id, desc]) => ({ id, desc }));
 }
 
-function partyNames(list: string[]): { name: string }[] {
+// Party names come from raw pages, so a run of bytes can look like text without being a
+// name: v,O#4 and z]A sit in page fill before the first real record. Keep runs that read
+// like names (letters dominate, no code-like symbols) and drop the rest. The vendor and
+// customer list exports are the authoritative source when they are available.
+const NAME_SYMBOL = /[#_=@^~|$`{}<>?[\]\\]/;
+// Latin-1 letters and vowels, so accented names (Société, Café) are not junk.
+const LETTER = /[A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u00ff]/;
+const VOWEL = /[aeiouy\u00e0-\u00e6\u00e8-\u00ef\u00f2-\u00f6\u00f9-\u00fc]/i;
+const NAME_GLUE = /^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/;
+
+// A page boundary can leave one printable punctuation byte attached to a real
+// name (';Rotiboy...', 'Cash sales]'); trim it before judging the run.
+export function cleanPartyName(text: string): string {
+  return text.trim().replace(NAME_GLUE, '');
+}
+
+export function plausiblePartyName(text: string): boolean {
+  const name = cleanPartyName(text);
+  if (name.length < 3 || name.length > 60) return false;
+  if (NAME_SYMBOL.test(name) || /[0-9]/.test(name)) return false;
+  const letters = [...name].filter(c => LETTER.test(c)).length;
+  if (letters < 3) return false;
+  // Every name carries a vowel; consonant clusters with none are binary noise.
+  return VOWEL.test(name);
+}
+
+export function partyNames(list: string[]): { name: string }[] {
   const seen = new Map<string, string>();
   for (const text of list) {
-    const name = text.trim();
-    if (name.length < 3 || NON_NAME.test(name)) continue;
+    if (!plausiblePartyName(text)) continue;
+    const name = cleanPartyName(text);
     seen.set(name.toLowerCase(), seen.get(name.toLowerCase()) ?? name);
   }
   return [...seen.values()].map(name => ({ name }));
@@ -134,6 +160,11 @@ export async function readPtb(file: File): Promise<PtbCompany> {
   const customer = byName.get('CUSTOMER.DAT');
   const vendor = byName.get('VENDOR.DAT');
   if (!chart || !customer || !vendor) throw new Error('Backup lacks CHART.DAT, CUSTOMER.DAT or VENDOR.DAT.');
+  // Party files are still scraped, so count what the name filter removed and say so.
+  const customerRuns = runs(await inflate(buf, customer));
+  const vendorRuns = runs(await inflate(buf, vendor));
+  const customers = partyNames(customerRuns), vendors = partyNames(vendorRuns);
+  const dropped = Math.max(0, customerRuns.length - customers.length) + Math.max(0, vendorRuns.length - vendors.length);
   const chartBytes = await inflate(buf, chart);
   let accounts = pairAccounts(runs(chartBytes));
   let decodedAccounts: { id: string; desc: string; gl: number; type: string; typeCode: string }[] = [];
@@ -202,12 +233,15 @@ export async function readPtb(file: File): Promise<PtbCompany> {
 
   return {
     accounts,
-    customers: partyNames(runs(await inflate(buf, customer))),
-    vendors: partyNames(runs(await inflate(buf, vendor))),
+    customers: partyNames(customerRuns),
+    vendors: partyNames(vendorRuns),
     entries: journal,
     files: list.map(e => e.name),
-    note: journal.length
+    note: [journal.length
       ? `Chart headings, parties and ${journal.length} balanced journal entries read from the backup. Opening balances before the earliest entry are not decoded, so reports start from the imported entries.`
       : 'Account headings and party names read from the backup. Journal rows were not found; balances stay zero rather than invented.',
+    ...(dropped > 0 ? [`${dropped} scraped byte runs were not names and were skipped.`] : []),
+    // Party ids are positions in this list, not the file's vendor numbers.
+    'Party IDs follow list order here; a Vendor/Customer list export gives the real IDs.'].join(' '),
   };
 }

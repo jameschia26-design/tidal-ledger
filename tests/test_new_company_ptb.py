@@ -31,6 +31,17 @@ def make_forged_ptb(path):
     open(path, 'wb').write(data)
 
 
+def make_junk_ptb(path):
+    """A backup whose party pages carry binary noise before the real records."""
+    chart = b'\x00'.join([b'CASH', b'1000', b'Cash', b'4000', b'Sales'])
+    cust = b'\x00'.join([b'M#4', b'ACME CUSTOMER', b'%$g'])
+    vend = b'\x00'.join([b'v,O#4', b'ACME VENDOR', b'z]A', b'OTHER VENDOR'])
+    with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('CHART.DAT', chart)
+        z.writestr('CUSTOMER.DAT', cust)
+        z.writestr('VENDOR.DAT', vend)
+
+
 def make_ptb(path):
     chart = b'\x00'.join([b'CASH', b'1000', b'Cash', b'4000', b'Sales', b'5000', b'Rent'])
     cust = b'\x00'.join([b'ACME CUSTOMER', b'OTHER CUSTOMER'])
@@ -135,6 +146,27 @@ class NewCompanyAndImport(unittest.TestCase):
         field = self.page.get_by_label('Company name').bounding_box()
         self.assertGreaterEqual(field['x'] - dialog['x'], 12)
         self.assertGreaterEqual(dialog['x'] + dialog['width'] - (field['x'] + field['width']), 12)
+
+    def test_ptb_import_drops_binary_junk_from_parties(self):
+        junk = os.path.join(self.tmp, 'Junk Co.ptb')
+        make_junk_ptb(junk)
+        self.page.get_by_role('button', name='File', exact=True).click()
+        self.page.get_by_role('menuitem', name='Import Backup (.ptb)…').click()
+        self.page.set_input_files('input[aria-label="Choose a .ptb backup"]', junk)
+        self.page.get_by_role('dialog', name='Import Company Backup').wait_for(timeout=30000)
+        # The junk runs are dropped before the counts are shown.
+        note = self.page.get_by_role('dialog', name='Import Company Backup').inner_text()
+        self.assertIn('2 vendors', note)
+        self.assertIn('1 customer', note)
+        self.page.get_by_role('button', name='Open in This Session').click()
+        self.page.wait_for_timeout(500)
+        self.page.get_by_role('button', name='Vendors & Purchases', exact=True).click()
+        self.page.locator('.tile').filter(has_text='Vendors').first.click()
+        self.page.wait_for_timeout(400)
+        table = self.page.locator('table').inner_text()
+        self.assertIn('ACME VENDOR', table)
+        self.assertNotIn('v,O#4', table)
+        self.assertNotIn('z]A', table)
 
     def test_ptb_import_fills_chart_and_parties(self):
         self.page.get_by_role('button', name='File', exact=True).click()

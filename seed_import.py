@@ -90,20 +90,51 @@ def infer_type(heading: str) -> str:
     return 'Unclassified'
 
 
-def party_names(runs: list[str]) -> list[str]:
-    """Party names: printable runs that look like names, de-duplicated in order.
+NAME_SYMBOL = re.compile(r'[#_=@^~|$`{}<>?\[\]\\]')
+NAME_GLUE = re.compile(r'^[^A-Za-z0-9]+|[^A-Za-z0-9]+$')
+LETTER = re.compile(r'[A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u00ff]')
 
-    Codes, masks and one-word fragments shorter than three characters are
-    dropped; repeats collapse to the first spelling seen.
+
+def clean_party_name(text: str) -> str:
+    """Trim punctuation a page boundary glued onto an otherwise real name."""
+    return NAME_GLUE.sub('', text.strip())
+
+
+def plausible_party_name(text: str) -> bool:
+    """A party name rather than binary noise.
+
+    Raw pages carry fill, index pointers and RLE markers; a run of three or more
+    printable bytes can decode as text without naming anything (v,O#4, z]A). A
+    name has at least three letters, a vowel, no digits, and none of the
+    code-like symbols that binary runs pick up.
     """
+    name = clean_party_name(text)
+    if not 3 <= len(name) <= 60:
+        return False
+    if NAME_SYMBOL.search(name) or any(c.isdigit() for c in name):
+        return False
+    if len(LETTER.findall(name)) < 3:
+        return False
+    return re.search(r'[aeiouy\u00e0-\u00e6\u00e8-\u00ef\u00f2-\u00f6\u00f9-\u00fc]', name, re.I) is not None
+
+
+def party_names(runs: list[str]) -> list[str]:
+    """Party names: printable runs that look like names, de-duplicated in order."""
     seen: dict[str, str] = {}
     for text in runs:
-        name = text.strip()
-        if len(name) < 3 or NON_NAME.fullmatch(name):
+        if not plausible_party_name(text):
             continue
+        name = clean_party_name(text)
         key = name.casefold()
         seen.setdefault(key, name)
     return list(seen.values())
+
+
+def filter_stats(data: bytes) -> dict:
+    """Scraped runs kept and rejected as names; for the CLI summary, never the seed."""
+    runs = printable_runs(data)
+    kept = party_names(runs)
+    return {'runs': len(runs), 'kept': len(kept), 'rejected': len(runs) - len(kept)}
 
 
 MONEY = re.compile(r'-?[\d,]*\.?\d+')
@@ -437,6 +468,11 @@ def build(backup: Path, balances_csv: Path | None = None,
                       else [{'name': n} for n in party_names(printable_runs(customers))]),
         'vendors': (parties_from_csv(vendors_csv) if vendors_csv
                     else [{'name': n} for n in party_names(printable_runs(vendors))]),
+        # CLI summary only: how many scraped runs the name filter threw away.
+        'filter': {} if (customers_csv and vendors_csv) else {
+            'customers': filter_stats(customers),
+            'vendors': filter_stats(vendors),
+        },
         'employees': employees_from_csv(employees_csv) if employees_csv else [],
         'items': items_from_csv(items_csv) if items_csv else [],
         'entries': entries_from_csv(journal_csv) if journal_csv else [],
@@ -467,6 +503,11 @@ def main() -> None:
     seed = build(args.backup, args.balances_csv, args.customers_csv, args.vendors_csv,
                  args.employees_csv, args.items_csv, args.journal_csv)
     args.out.parent.mkdir(parents=True, exist_ok=True)
+    stats = seed.pop('filter', {})
+    for kind, counts in stats.items():
+        print(f'{kind}: {counts["kept"]} names kept, {counts["rejected"]} scraped runs rejected')
+    if not (args.vendors_csv and args.customers_csv):
+        print('party names scraped from raw pages; pass --vendors-csv/--customers-csv for ids and balances')
     args.out.write_text(json.dumps(seed, ensure_ascii=False, indent=1) + '\n')
     # Counts only: the values themselves must not reach a log or a commit message.
     priced = sum(1 for a in seed['accounts'] if 'balance' in a)
