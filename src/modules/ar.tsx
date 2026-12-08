@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import {
   ACCOUNTS, CUSTOMER_DETAILS, CUSTOMERS, SEEDED, VENDOR_DETAILS, VENDORS,
-  customerLedgerCsv, customerLedgerRows, download, fmtDate, liveChart, vendorLedgerCsv, vendorLedgerRows,
+  customerLedgerCsv, customerLedgerRows, deleteRecord, download, fmtDate, liveChart, referencesTo, renameReferences, vendorLedgerCsv, vendorLedgerRows,
 } from '../demo';
 import type { DemoCompany, DemoUser, Party, Period, SalesPurchDocs } from '../demo';
 import { FindBox } from '../ui/common';
@@ -210,9 +210,34 @@ function PartyWorkspace({ kind }: { kind: 'Customer' | 'Vendor' }) {
   const [rows, setRows] = useState<Party[]>(() => [...seed, ...Object.values(drafts).map(d => d.base).filter(p => !seed.some(s => s.id === p.id))]);
   // Selection is kept with the drafts so returning to the module reopens the same record.
   const [sel, setSel] = useSessionState<string | null>(`party.sel.${kind}`, seed[0]?.id ?? null, false);
+  const [notice, setNotice] = useState('');
   const row = rows.find(p => p.id === sel) ?? rows[0];
   // The only place a vendor or customer record is created: every New button and Save & New lands here.
   const addNew = () => { const p: Party = { id: nextId(kind, rows), name: '', phone: '', balance: 0 }; setRows(ls => [...ls, p]); setSel(p.id); };
+  const kindKey = kind.toLowerCase() as 'customer' | 'vendor';
+  const changeId = (from: string, to: string): string => {
+    const next = to.trim();
+    if (!next) return 'The new ID cannot be blank or spaces only. Nothing changed.';
+    if (next.length > 20) return 'The new ID is limited to 20 characters in this demo. Nothing changed.';
+    if (next !== from && rows.some(p => p.id === next)) return `${next} already exists. Nothing changed.`;
+    if (next === from) return '';
+    renameReferences(kindKey, from, next);
+    setRows(ls => ls.map(p => (p.id === from ? { ...p, id: next } : p)));
+    setDrafts(ds => { const { [from]: moved, ...rest } = ds; return moved ? { ...rest, [next]: { ...moved, base: { ...moved.base, id: next } } } : rest; });
+    setSel(next);
+    setNotice(`Renamed ${from} to ${next}. Every invoice, bill, ledger and report now shows ${next}.`);
+    return '';
+  };
+  const deleteParty = (id: string): string => {
+    const uses = referencesTo(kindKey, id);
+    if (uses.length) return `${id} cannot be deleted: used by ${uses.map(u => `${u.count} ${u.where}`).join(', ')}. Mark it Inactive instead.`;
+    deleteRecord(kindKey, id);
+    setRows(ls => ls.filter(p => p.id !== id));
+    setDraft(id, null);
+    setSel(rows.find(p => p.id !== id)?.id ?? null);
+    setNotice(`Deleted ${id}.`);
+    return '';
+  };
   const setDraft = (id: string, d: PartyDraft | null) => setDrafts(ds => {
     if (!d && !(id in ds)) return ds;
     const next = { ...ds };
@@ -230,8 +255,10 @@ function PartyWorkspace({ kind }: { kind: 'Customer' | 'Vendor' }) {
   return (
     <div>
       <ListWindow kind={kind} rows={rows} sel={row.id} onOpen={setSel} onNew={addNew} />
+      {notice && <p className="muted" role="status">{notice}</p>}
       <MaintainTabs kind={kind.toLowerCase() as 'customer' | 'vendor'} key={row.id} base={row} detail={det}
-        onSave={save} onNew={addNew} draft={drafts[row.id]} onDraft={d => setDraft(row.id, d)} />
+        onSave={save} onNew={addNew} draft={drafts[row.id]} onDraft={d => setDraft(row.id, d)}
+        onChangeId={changeId} onDelete={deleteParty} />
     </div>
   );
 }
@@ -275,10 +302,15 @@ const VENDOR_TYPES = ['', 'Supplier', 'Subcontractor', 'Service'];
 const PERIOD_LABELS = ['Dec 31, 2026', 'Nov 30, 2026', 'Oct 31, 2026', 'Sep 30, 2026', 'Aug 31, 2026', 'Jul 31, 2026',
   'Jun 30, 2026', 'May 31, 2026', 'Apr 30, 2026', 'Mar 31, 2026', 'Feb 28, 2026', 'Jan 31, 2026'];
 
-export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft }: {
+export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft, onChangeId, onDelete }: {
   kind: 'customer' | 'vendor'; base: Party; detail: PartyDetail | undefined;
   onSave: (p: Party) => void; onNew: () => void; draft?: PartyDraft; onDraft: (d: PartyDraft | null) => void;
+  onChangeId?: (from: string, to: string) => string; onDelete?: (id: string) => string;
 }) {
+  const [idDialog, setIdDialog] = useState<string | null>(null);
+  const [idError, setIdError] = useState('');
+  const [actionMsg, setActionMsg] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const tabs = kind === 'customer' ? CUSTOMER_TABS : VENDOR_TABS;
   const [companyDefaults] = useCompanyDefaults();
   const blankParty = !base.name;
@@ -761,13 +793,50 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
         <TBtn icon="▤" label="List" onClick={() => setTab('General')} title="The list window sits above this record in this preview" />
         <TBtn icon="💾" label="Save" onClick={() => save()} />
         <TBtn icon="💾" label="Save & New" onClick={() => save(true)} />
-        <TBtn icon="✕" label="Delete" disabled title="Preview: the synthetic party list is fixed; deleting a record is not wired" />
-        <TBtn icon="⇄" label="Change ID" disabled title="Change ID is disabled until the record is saved to a database, as captured" />
+        <TBtn icon="✕" label="Delete" onClick={() => { setActionMsg(''); setConfirmDelete(true); }} title={`Delete this ${kind} if nothing refers to it`} />
+        <TBtn icon="⇄" label="Change ID" onClick={() => { setActionMsg(''); setIdError(''); setIdDialog(base.id); }} title={`Rename this ${kind} ID and every record that uses it`} />
         <TBtn icon="▤" label="Reports" caret disabled title="Preview: open Reports &amp; Forms from the menu for party reports" />
       </>}
-      foot={saved || 'Edits stay in this session only. Balances, terms, statement dates and custom-field values are synthetic; conversion, deletion and posting rules are not in scope.'}
+      foot={saved || 'Edits stay in this session only. Balances, terms, statement dates and custom-field values are synthetic; conversion and posting rules are not in scope.'}
     >
+      {idDialog !== null && (
+        <div className="overlay" role="dialog" aria-modal="true" aria-label={`Change ${idLabel} ID`}>
+          <div className="dialog">
+            <div className="dialog-title"><span>Change {idLabel} ID</span><button className="x" onClick={() => setIdDialog(null)} aria-label={`Close Change ${idLabel} ID`}>✕</button></div>
+            <p>Every record that refers to {base.id} follows the new ID.</p>
+            <div className="form">
+              <label className="fld"><span>New {idLabel} ID</span><input value={idDialog} maxLength={20} onChange={e => setIdDialog(e.target.value)} aria-label={`New ${idLabel} ID`} /></label>
+              {idError && <p className="alert" role="alert">{idError}</p>}
+            </div>
+            <div className="row-end">
+              <button className="btn" onClick={() => setIdDialog(null)}>Cancel</button>
+              <button className="btn primary" onClick={() => {
+                const err = onChangeId?.(base.id, idDialog) ?? '';
+                if (err) { setIdError(err); return; }
+                setIdDialog(null);
+              }}>OK</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {confirmDelete && (
+        <div className="overlay" role="dialog" aria-modal="true" aria-label={`Delete ${idLabel}`}>
+          <div className="dialog">
+            <div className="dialog-title"><span>Delete {idLabel}</span></div>
+            <p>Delete {base.id}{base.name ? ` ${base.name}` : ''}?</p>
+            <div className="row-end">
+              <button className="btn" onClick={() => setConfirmDelete(false)}>Cancel</button>
+              <button className="btn primary" onClick={() => {
+                const err = onDelete?.(base.id) ?? '';
+                setConfirmDelete(false);
+                setActionMsg(err);
+              }}>Delete</button>
+            </div>
+          </div>
+        </div>
+      )}
       <div style={S.body}>
+        {actionMsg && <p role="alert" style={{ margin: '0 0 8px', color: '#8a1f11', fontWeight: 600 }}>{actionMsg}</p>}
         <div style={{ ...S.card, paddingBottom: 8 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '112px 1fr 1fr', columnGap: 8, rowGap: 4, alignItems: 'center' }}>
             <L>*{idLabel === 'Customer' ? 'Customer ID' : 'Vendor ID'}:</L>

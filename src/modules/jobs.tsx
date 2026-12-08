@@ -2,6 +2,7 @@ import { Fragment, useMemo, useState } from 'react';
 import {
   ACCOUNTS, ASSEMBLY_COMPONENTS, BANK_TXNS, COMPANY_INFO, COST_CODES, CUSTOMER_DETAILS, CUSTOMERS, DEMO_USERS, EMPLOYEES,
   GOODS_RECEIPTS, INVOICES, ITEM_CLASSES, ITEMS, JOB_PHASES, JOBS, PAYROLL_TAX_ROWS, PAY_CHECKS, PERIODS, PURCHASE_ORDERS, QUOTES,
+  deleteRecord, referencesTo, renameReferences,
   RECEIPTS, REPORT_GROUPS, SALES_ORDERS, TIME_TICKETS, USER_ROLES, VENDOR_BILLS, VENDOR_DETAILS, VENDOR_PAYMENTS, VENDORS,
   addDays, agedPayables, agedReceivables, agingCsv, adjustmentCsv, balances, bankTxnCsv, billBalance, billListCsv, buildCsv, buildDemoBackup, cashDisbursementsCsv, cashReceiptsCsv, chartCsv,
   costCodeCsv, customerLedgerCsv, customerLedgerRows, depositSlipCsv, docSource, docTotal, download, employeeCsv, fmtCell, fmtDate,
@@ -15,6 +16,7 @@ import type { AssemblyBuild, BankTxn, CostCode, DemoBackup, DemoCompany, DemoRol
 
 import { FindBox } from '../ui/common';
 import { useCompanyDefaults } from '../defaults';
+import { isPersisting } from '../session';
 
 /* Captured window chrome. Placement follows p-43 Maintain Jobs and p-42 Time Tickets;
    labels, tab order and toolbar order mirror the captures. Values and storage stay
@@ -94,6 +96,24 @@ export function JobWorkspace({ initialTab }: { initialTab?: string } = {}) {
   const [sel, setSel] = useState(JOBS[0]?.id ?? '');
   const [find, setFind] = useState('');
   const shown = jobs.filter(j => !find || `${j.id} ${j.desc} ${j.customer}`.toLowerCase().includes(find.toLowerCase()));
+  // Job IDs change only here: phases, tickets and the job list all follow the new ID.
+  function renameJob(from: string, to: string): string {
+    if (isPersisting()) return 'Jobs are not saved with a company yet, so Change ID would be lost on reload. Nothing changed.';
+    if (to !== from && jobs.some(j => j.id === to)) return 'That Job ID already exists. Nothing changed.';
+    renameReferences('job', from, to);
+    setJobs(ls => ls.map(j => (j.id === from ? { ...j, id: to } : j)));
+    setSel(to);
+    return '';
+  }
+  function deleteJob(id: string): string {
+    if (isPersisting()) return 'Jobs are not saved with a company yet, so a delete would be lost on reload. Nothing changed.';
+    const uses = referencesTo('job', id);
+    if (uses.length) return `${id} cannot be deleted: used by ${uses.map(u => `${u.count} ${u.where}`).join(', ')}. Mark it Closed instead.`;
+    deleteRecord('job', id);
+    setJobs(ls => ls.filter(j => j.id !== id));
+    setSel(jobs.find(j => j.id !== id)?.id ?? '');
+    return '';
+  }
   const job = jobs.find(j => j.id === sel) ?? jobs[0];
   const draftJob: Job = job ?? { id: 'J001', desc: '', customer: '', status: 'Open', estimate: 0, actual: 0 };
   return (
@@ -119,7 +139,7 @@ export function JobWorkspace({ initialTab }: { initialTab?: string } = {}) {
               {shown.length === 0 && <tr><td colSpan={7}>No jobs match. Clear the Find box.</td></tr>}
             </tbody>
           </table>
-          <JobMaintain key={draftJob.id} job={draftJob} jobIds={jobs.map(j => j.id)} onPick={setSel}
+          <JobMaintain key={draftJob.id} job={draftJob} jobIds={jobs.map(j => j.id)} onPick={setSel} onRename={renameJob} onDelete={deleteJob}
             onSave={p => { setJobs(ls => (ls.some(x => x.id === p.id) ? ls.map(x => (x.id === p.id ? p : x)) : [...ls, p])); }} />
         </div>
       )}
@@ -326,9 +346,14 @@ function JobCostPane({ jobs }: { jobs: Job[] }) {
   );
 }
 
-export function JobMaintain({ job, onSave, jobIds, onPick }: {
+export function JobMaintain({ job, onSave, jobIds, onPick, onRename, onDelete }: {
   job: Job; onSave: (j: Job) => void; jobIds?: string[]; onPick?: (id: string) => void;
+  onRename?: (from: string, to: string) => string; onDelete?: (id: string) => string;
 }) {
+  const [idOpen, setIdOpen] = useState(false);
+  const [idNew, setIdNew] = useState(job.id);
+  const [idErr, setIdErr] = useState('');
+  const [actionMsg, setActionMsg] = useState('');
   const ids = jobIds ?? [];
   const [companyDefaults] = useCompanyDefaults();
   const jobCustom = JOB_CUSTOM.map(([key, fallback], i) => ({
@@ -394,8 +419,8 @@ export function JobMaintain({ job, onSave, jobIds, onPick }: {
         <TBtn icon="▤" label="List" onClick={() => document.getElementById('job-list')?.scrollIntoView({ block: 'start' })} title="Scroll to the job list above" />
         <TBtn icon="💾" label="Save" onClick={() => save()} />
         <TBtn icon="💾" label="Save & New" onClick={() => save(true)} title="Save this job, then start a blank one" />
-        <TBtn icon="✕" label="Delete" disabled title="Preview: deletion is not wired; jobs come from the session fixture list" />
-        <TBtn icon="⇄" label="Change ID" disabled title="Change ID is disabled until the record is saved to a database, as captured" />
+        <TBtn icon="✕" label="Delete" onClick={() => { setActionMsg(''); const e = onDelete?.(job.id) ?? ''; setActionMsg(e); }} title="Delete this job if no phase or ticket refers to it" />
+        <TBtn icon="⇄" label="Change ID" onClick={() => { setActionMsg(''); setIdErr(''); setIdNew(job.id); setIdOpen(true); }} title="Rename this job ID and every phase and ticket that uses it" />
         <ReportsMenu items={[
           { label: 'Job cost (CSV)', csv: () => download(`job-${job.id}-cost.csv`, jobCostCsv([costs])) },
           { label: 'Phases (CSV)', csv: () => download(`job-${job.id}-phases.csv`, phaseCsv(phases)) },
@@ -403,6 +428,30 @@ export function JobMaintain({ job, onSave, jobIds, onPick }: {
         ]} />
         <TBtn icon="?" label="Help" disabled title="Preview: no help file ships with this demo" />
       </>}>
+      {idOpen && (
+        <div className="overlay" role="dialog" aria-modal="true" aria-label="Change Job ID">
+          <div className="dialog">
+            <div className="dialog-title"><span>Change Job ID</span><button className="x" onClick={() => setIdOpen(false)} aria-label="Close Change Job ID">✕</button></div>
+            <p>Every phase and time ticket for {job.id} follows the new ID.</p>
+            <div className="form">
+              <label className="fld"><span>New Job ID</span><input value={idNew} maxLength={20} onChange={e => setIdNew(e.target.value)} aria-label="New Job ID" /></label>
+              {idErr && <p className="alert" role="alert">{idErr}</p>}
+            </div>
+            <div className="row-end">
+              <button className="btn" onClick={() => setIdOpen(false)}>Cancel</button>
+              <button className="btn primary" onClick={() => {
+                const next = idNew.trim();
+                if (!next) { setIdErr('The new ID cannot be blank or spaces only. Nothing changed.'); return; }
+                if (next.length > 20) { setIdErr('Job ID is limited to 20 characters in this demo.'); return; }
+                const e = onRename?.(job.id, next) ?? '';
+                if (e) { setIdErr(e); return; }
+                setIdOpen(false);
+              }}>OK</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {actionMsg && <p role="alert" style={{ margin: '0 0 8px', color: '#8a1f11', fontWeight: 600 }}>{actionMsg}</p>}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 24, rowGap: 8, padding: '10px 12px' }}>
         <div style={{ display: 'grid', rowGap: 8, alignContent: 'start' }}>
         <div className="fld"><span>*Job ID:</span>

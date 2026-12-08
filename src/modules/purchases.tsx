@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
-import { ACCOUNTS, CREDIT_MEMOS, GOODS_RECEIPTS, JOBS, PURCHASE_ORDERS, VENDOR_BILLS, VENDOR_DETAILS, VENDOR_PAYMENTS, VENDOR_CREDIT_MEMOS, VENDORS, ITEMS, addDays, billBalance, billListCsv, creditApplyAmount, creditMemoApplied, docTotal, documentEntryFor, nextDocNo, download, fmtDate, goodsReceiptListCsv, paymentListCsv, poListCsv, vendorCreditMemoListCsv, vendorCreditMemoTotal } from '../demo';
+import { ACCOUNTS, CREDIT_MEMOS, GOODS_RECEIPTS, JOBS, PURCHASE_ORDERS, VENDOR_BILLS, VENDOR_DETAILS, VENDOR_PAYMENTS, VENDOR_CREDIT_MEMOS, VENDORS, ITEMS, addDays, referencesTo, deleteRecord, billBalance, billListCsv, creditApplyAmount, creditMemoApplied, docTotal, documentEntryFor, nextDocNo, download, fmtDate, goodsReceiptListCsv, paymentListCsv, poListCsv, vendorCreditMemoListCsv, vendorCreditMemoTotal } from '../demo';
 import type { DocLine, GoodsReceipt, JEntry, PostResult, PurchaseOrder, SalesPurchDocs, VendorBill, VendorCreditMemo, VendorPayment } from '../demo';
 import { VendorLedgerView } from './ar';
 import { LineDraft, LineEditor, blankDocLine, docLinesOf, postText } from './sales';
@@ -31,6 +31,21 @@ export function PurchaseWorkspace({ initialTab, onPost, entries, onOpenEntry, on
     setPostMsg(postText(onPost?.('bill', doc)));
     if (po.lines.every(l => receivedFor(po.id, l.item) >= l.qty)) setPos(ls => ls.map(x => (x.id === po.id ? { ...x, status: 'Received' } : x)));
     setTab('Vendor Bills');
+  }
+  // Saved purchase orders and receipts are deleted only when no bill, receipt or journal entry names them.
+  function deletePo(id: string) {
+    const uses = referencesTo('po', id, entries ?? []);
+    if (uses.length) { setPostMsg(`${id} cannot be deleted: used by ${uses.map(u => `${u.count} ${u.where}`).join(', ')}.`); return; }
+    deleteRecord('po', id);
+    setPos(ls => ls.filter(p => p.id !== id));
+    setPostMsg(`Deleted purchase order ${id}.`);
+  }
+  function deleteGr(id: string) {
+    const uses = referencesTo('receipt', id, entries ?? []);
+    if (uses.length) { setPostMsg(`${id} cannot be deleted: used by ${uses.map(u => `${u.count} ${u.where}`).join(', ')}.`); return; }
+    deleteRecord('receipt', id);
+    setGrs(ls => ls.filter(g => g.id !== id));
+    setPostMsg(`Deleted receipt ${id}.`);
   }
   // A vendor credit reduces the bill it names; anything left stays unapplied.
   // Post first: a credit the chart cannot post is not saved and leaves the bill alone.
@@ -69,8 +84,8 @@ export function PurchaseWorkspace({ initialTab, onPost, entries, onOpenEntry, on
       </div>)}
     </div>
     <p className="muted" aria-live="polite">Current task: <strong>{tab}</strong></p>
-    {tab === 'Purchase Orders' && <PurchaseOrderList pos={pos} grs={grs} bills={bills} entries={entries ?? []} onOpenEntry={onOpenEntry} onReports={onReports} onAdd={p => setPos(ls => [...ls, p])} onToBill={convertPo} />}
-    {tab === 'Receive Inventory' && <ReceiveGoodsList grs={grs} pos={pos} entries={entries ?? []} onOpenEntry={onOpenEntry} onReports={onReports} onAdd={g => setGrs(ls => [...ls, g])} onToBill={convertPo} />}
+    {tab === 'Purchase Orders' && <PurchaseOrderList pos={pos} grs={grs} bills={bills} entries={entries ?? []} onOpenEntry={onOpenEntry} onReports={onReports} onAdd={p => setPos(ls => [...ls, p])} onToBill={convertPo} onDelete={deletePo} />}
+    {tab === 'Receive Inventory' && <ReceiveGoodsList grs={grs} pos={pos} entries={entries ?? []} onOpenEntry={onOpenEntry} onReports={onReports} onAdd={g => setGrs(ls => [...ls, g])} onToBill={convertPo} onDelete={deleteGr} />}
     {postMsg && <p className="ok" role="status">{postMsg}</p>}
     {tab === 'Vendor Bills' && <VendorBillList bills={bills} payments={payments} onAdd={b => { setBills(ls => [...ls, b]); setPostMsg(postText(onPost?.('bill', b), '')); }} />}
     {tab === 'Pay Bills' && <PayBillList payments={payments} bills={bills} onAdd={p => { setPayments(ls => [...ls, p]); setPostMsg(postText(onPost?.('payment', p), '')); }} />}
@@ -80,10 +95,10 @@ export function PurchaseWorkspace({ initialTab, onPost, entries, onOpenEntry, on
   </div>;
 }
 
-function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, onAdd, onToBill }: {
+function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, onAdd, onToBill, onDelete }: {
   pos: PurchaseOrder[]; grs: GoodsReceipt[]; bills: VendorBill[]; entries: JEntry[];
   onOpenEntry?: (ref: string) => void; onReports?: () => void;
-  onAdd: (p: PurchaseOrder) => void; onToBill: (p: PurchaseOrder) => void;
+  onAdd: (p: PurchaseOrder) => void; onToBill: (p: PurchaseOrder) => void; onDelete: (id: string) => void;
 }) {
   const [find, setFind] = useState(''); const [listOpen, setListOpen] = useState(true); const [closed, setClosed] = useState(false);
   const [vendor, setVendor] = useState(VENDORS[0]?.id ?? ''); const [number, setNumber] = useState('');
@@ -159,7 +174,7 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
         <TBtn icon="▦" label="List" onClick={() => setListOpen(o => !o)} caret title={listOpen ? 'Hide the saved order list below the window' : 'Show the saved order list below the window'} />
         <TBtn icon="▣" label="Save" onClick={save} title="Record this purchase order in the session" />
         <TBtn icon="🖨" label="Print" onClick={() => window.print()} title="Print: opens the browser print dialog for this purchase order window" />
-        <TBtn icon="🗑" label="Delete" disabled title="Delete: no saved purchase order can be selected in this preview; saved orders are read-only" />
+        <TBtn icon="🗑" label="Delete" disabled title="Delete a saved order with its Delete button in the list below" />
         <TBtn icon="✓" label="Row" onClick={() => setLines(ls => [...ls, blankRcv()])} title="Add a line to the order grid" />
         <TBtn icon="⇄" label="AutoFill" disabled title="AutoFill: filling the grid from another order is not in scope in this preview" />
         <TBtn icon="⚖" label="Journal" disabled={!posted} onClick={() => posted && onOpenEntry?.(billRef)} title={posted ? `Journal: show the posted entry for bill ${billRef}` : 'This document has no journal entry'} />
@@ -283,7 +298,7 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
     {listOpen && <div>
       <div className="rtoolbar"><FindBox find={find} onFind={setFind} /><span className="spacer" /><button className="btn" onClick={() => download('purchase-orders.csv', poListCsv(shown))}>Export CSV</button></div>
       <table className="grid"><thead><tr><th>PO</th><th>Vendor ID</th><th>Date</th><th>Status</th><th className="num">Amount</th><th>Actions</th></tr></thead><tbody>
-        {shown.map(p => <tr key={p.id}><td>{p.id}</td><td>{p.vendor}</td><td>{fmtDate(p.date)}</td><td>{p.status}</td><td className="num">{docTotal(p.lines).toFixed(2)}</td><td><button className="btn sm" onClick={() => onToBill(p)} disabled={billedFor(p.id)} title={billedFor(p.id) ? 'A bill already references this PO' : undefined} aria-label={`Convert ${p.id} to bill`}>To bill</button></td></tr>)}
+        {shown.map(p => <tr key={p.id}><td>{p.id}</td><td>{p.vendor}</td><td>{fmtDate(p.date)}</td><td>{p.status}</td><td className="num">{docTotal(p.lines).toFixed(2)}</td><td><button className="btn sm" onClick={() => onToBill(p)} disabled={billedFor(p.id)} title={billedFor(p.id) ? 'A bill already references this PO' : undefined} aria-label={`Convert ${p.id} to bill`}>To bill</button> <button className="btn sm" onClick={() => onDelete(p.id)} aria-label={`Delete ${p.id}`} title={`Delete ${p.id} if no bill or receipt refers to it`}>Delete</button></td></tr>)}
         {!shown.length && <tr><td colSpan={6}>No purchase orders match. Add one above or clear the Find box.</td></tr>}
       </tbody></table>
     </div>}
@@ -330,10 +345,10 @@ const blankRcv = (): RcvLine => ({ qty: '', item: '', desc: '', gl: '', price: '
 const SHIP_VIA = ['Airborne', 'FedEx', 'UPS', 'US Mail', 'Pickup'];
 const TERMS = ['Net 30', 'Net 15', '2% 10 Net 30', 'Due on receipt'];
 
-function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, onToBill }: {
+function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, onToBill, onDelete }: {
   grs: GoodsReceipt[]; pos: PurchaseOrder[]; entries: JEntry[];
   onOpenEntry?: (ref: string) => void; onReports?: () => void;
-  onAdd: (g: GoodsReceipt) => void; onToBill: (p: PurchaseOrder) => void;
+  onAdd: (g: GoodsReceipt) => void; onToBill: (p: PurchaseOrder) => void; onDelete: (id: string) => void;
 }) {
   const [find, setFind] = useState(''); const [listOpen, setListOpen] = useState(true); const [closed, setClosed] = useState(false);
   const [vendor, setVendor] = useState(VENDORS[0]?.id ?? ''); const [invoiceNo, setInvoiceNo] = useState('');
@@ -423,7 +438,7 @@ function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, on
         <TBtn icon="▤" label="New" onClick={() => { setInvoiceNo(''); setSoNo(''); setCustInvNo(''); setLines([blankRcv()]); setPaid('0'); setErrs([]); setWarn(''); }} title="Blank purchase form for the selected vendor" />
         <TBtn icon="▦" label="List" onClick={() => setListOpen(o => !o)} title={listOpen ? 'Hide the session receipt list below the window' : 'Show the session receipt list below the window'} />
         <TBtn icon="▣" label="Save" onClick={save} title="Record this receipt in the session" />
-        <TBtn icon="🗑" label="Delete" disabled title="Delete: no saved purchase record can be selected in this preview; saved receipts are read-only" />
+        <TBtn icon="🗑" label="Delete" disabled title="Delete a saved receipt with its Delete button in the list below" />
         <TBtn icon="⊞" label="Row" onClick={() => setLines(ls => [...ls, blankRcv()])} caret title="Add a line to the purchase grid" />
         <TBtn icon="#" label="Serial No" disabled title="Serial No: serial numbers are not recorded for received lines in this preview" />
         <TBtn icon="⚖" label="Journal" disabled={!documentEntryFor(entries, invoiceNo.trim())} onClick={() => documentEntryFor(entries, invoiceNo.trim()) && onOpenEntry?.(invoiceNo.trim())} title={documentEntryFor(entries, invoiceNo.trim()) ? `Journal: show the posted entry for ${invoiceNo.trim()}` : 'This document has no journal entry'} />
@@ -536,7 +551,7 @@ function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, on
     {listOpen && <div>
       <div className="rtoolbar"><FindBox find={find} onFind={setFind} /><span className="spacer" /><button className="btn" onClick={() => download('goods-receipts.csv', goodsReceiptListCsv(shown))}>Export CSV</button></div>
       <table className="grid"><thead><tr><th>Receipt</th><th>PO</th><th>Date</th><th>Received</th><th className="num">Amount</th></tr></thead><tbody>
-        {shown.map(g => <tr key={g.id}><td>{g.id}</td><td>{g.po || '—'}</td><td>{fmtDate(g.date)}</td><td>{g.lines.map(l => `${l.item}×${l.qty}`).join(', ')}</td><td className="num">{docTotal(g.lines).toFixed(2)}</td></tr>)}{!shown.length && <tr><td colSpan={5}>No receipts match. Record one above or clear the Find box.</td></tr>}
+        {shown.map(g => <tr key={g.id}><td>{g.id}</td><td>{g.po || '—'}</td><td>{fmtDate(g.date)}</td><td>{g.lines.map(l => `${l.item}×${l.qty}`).join(', ')}</td><td className="num">{docTotal(g.lines).toFixed(2)}</td><td><button className="btn sm" onClick={() => onDelete(g.id)} aria-label={`Delete ${g.id}`} title={`Delete receipt ${g.id} if its journal entry does not exist`}>Delete</button></td></tr>)}{!shown.length && <tr><td colSpan={5}>No receipts match. Record one above or clear the Find box.</td></tr>}
       </tbody></table>
     </div>}
   </div>;

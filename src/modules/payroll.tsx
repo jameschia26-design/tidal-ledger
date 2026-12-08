@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { ACCOUNTS, EMPLOYEES, PAY_CHECKS, PAYROLL_TAXES, SEEDED, documentEntry, download, employeeCsv, fmtDate, isSalesRep, normCheckNo, payCheckCsv, repUsage, setEmployeeRecords } from '../demo';
+import { ACCOUNTS, EMPLOYEES, PAY_CHECKS, PAYROLL_TAXES, SEEDED, deleteRecord, documentEntry, download, employeeCsv, fmtDate, isSalesRep, normCheckNo, payCheckCsv, referencesTo, renameReferences, repUsage, setEmployeeRecords } from '../demo';
 import type { Employee, JEntry, PayCheck, PayrollTax } from '../demo';
-import { useSessionState } from '../session';
+import { isPersisting, useSessionState } from '../session';
 import { calculateCPF, calculateSDL, calculateSHG } from '../payroll-sg';
 import { FindBox } from '../ui/common';
 import { useCompanyDefaults } from '../defaults';
@@ -31,6 +31,22 @@ export function EmployeeWorkspace({ initialTab, onReports, onJournal, onVoidChec
     setSel(p.id);
   }
   function addCheck(c: PayCheck) { setChecks(cs => [...cs, c]); }
+  // Employee IDs change only here: the helper rewrites every record that names the employee.
+  function renameEmp(from: string, to: string): string {
+    if (to !== from && EMPLOYEES.some(e => e.id === to)) return 'That Employee ID already exists. Nothing changed.';
+    renameReferences('employee', from, to);
+    setEmployees([...EMPLOYEES]);
+    setSel(to);
+    return '';
+  }
+  function deleteEmp(id: string): string {
+    const uses = referencesTo('employee', id);
+    if (uses.length) return `${id} cannot be deleted: used by ${uses.map(u => `${u.count} ${u.where}`).join(', ')}. Mark it Inactive instead.`;
+    deleteRecord('employee', id);
+    setEmployees([...EMPLOYEES]);
+    setSel(EMPLOYEES[0]?.id ?? '');
+    return '';
+  }
   // The void date is the day the void takes effect. The check and its original journal
   // row stay as they were; the void is a reversal dated on that day.
   function toggleVoid(i: number, date: string): string {
@@ -118,8 +134,8 @@ export function EmployeeWorkspace({ initialTab, onReports, onJournal, onVoidChec
       {pane === 'home' && <p className="muted">{SEEDED
         ? 'Imported employee names, ids and pay methods only; rates, taxes, direct deposit and payroll forms are not imported, so pay entry cannot run for this company yet.'
         : 'Preview: synthetic staff, session-only. Payroll setup covers the tax table; 1099s, direct deposit and payroll forms are not modelled.'}</p>}
-      {pane === 'Employees' && <EmployeeList employees={employees} sel={sel} onSelect={setSel} onSave={saveEmp} onReport={openReport} />}
-      {pane === 'Sales Reps' && <EmployeeList filter="Sales Reps" employees={employees} sel={sel} onSelect={setSel} onSave={saveEmp} onReport={openReport} />}
+      {pane === 'Employees' && <EmployeeList employees={employees} sel={sel} onSelect={setSel} onSave={saveEmp} onReport={openReport} onRename={renameEmp} onDelete={deleteEmp} />}
+      {pane === 'Sales Reps' && <EmployeeList filter="Sales Reps" employees={employees} sel={sel} onSelect={setSel} onSave={saveEmp} onReport={openReport} onRename={renameEmp} onDelete={deleteEmp} />}
       {pane === 'Pay Employees' && <PayEntry checks={checks} onAdd={addCheck} onPost={onJournal} />}
       {pane === 'Payroll Setup' && <PayrollTaxTables />}
       {pane === 'Check Register' && <CheckRegister checks={checks} onToggleVoid={toggleVoid} />}
@@ -128,7 +144,7 @@ export function EmployeeWorkspace({ initialTab, onReports, onJournal, onVoidChec
   );
 }
 
-export function EmployeeList({ employees, sel, onSelect, onSave, onReport, filter = 'Employees' }: { employees: Employee[]; sel: string; onSelect: (id: string) => void; onSave: (p: Employee, isNew: boolean) => void; onReport?: (name: string) => void; filter?: 'Employees' | 'Sales Reps' }) {
+export function EmployeeList({ employees, sel, onSelect, onSave, onReport, filter = 'Employees', onRename, onDelete }: { employees: Employee[]; sel: string; onSelect: (id: string) => void; onSave: (p: Employee, isNew: boolean) => void; onReport?: (name: string) => void; filter?: 'Employees' | 'Sales Reps'; onRename?: (from: string, to: string) => string; onDelete?: (id: string) => string }) {
   const [find, setFind] = useState('');
   const [companyDefaults] = useCompanyDefaults();
   const [draft, setDraft] = useState(false);
@@ -164,7 +180,7 @@ export function EmployeeList({ employees, sel, onSelect, onSave, onReport, filte
       <p className="muted">Double-click a row to open it, as in the reference list. Records stay on this screen only.</p>
       <h2 className="h2">{draft ? (reps ? 'New Sales Rep' : 'New Employee') : `${reps ? 'Sales Rep' : 'Employee'}: ${emp?.id ?? '—'}`}</h2>
       {emp || draft ? <EmployeeMaintain key={draft ? 'new' : emp.id} emp={draft ? { id: '', name: '', payMethod: companyDefaults.employees.payMethod || 'Hourly', frequency: companyDefaults.employees.payFrequency || 'Weekly', rate: 0, phone: '', kind: reps ? 'Sales Rep' : 'Employee' } : emp} isNew={draft} existingIds={employees.map(e => e.id)} onSave={(p, isNew) => { onSave(p, isNew); setDraft(false); }}
-        onNew={() => setDraft(true)} onReport={onReport}
+        onNew={() => setDraft(true)} onReport={onReport} onRename={onRename} onDelete={onDelete}
         onPrev={!draft && idx > 0 ? () => onSelect(pool[idx - 1].id) : undefined}
         onNext={!draft && idx >= 0 && idx < pool.length - 1 ? () => onSelect(pool[idx + 1].id) : undefined} /> : <p className="muted">No employee records in this demo.</p>}
     </div>
@@ -246,10 +262,15 @@ function joinName(first: string, mi: string, last: string, suffix: string) {
   return [first, mi, last, suffix].map(s => s.trim()).filter(Boolean).join(' ');
 }
 
-export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPrev, onNext, onReport }: {
+export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPrev, onNext, onReport, onRename, onDelete }: {
   emp: Employee; isNew: boolean; existingIds: string[]; onSave: (p: Employee, isNew: boolean) => void;
   onNew?: () => void; onPrev?: () => void; onNext?: () => void; onReport?: (name: string) => void;
+  onRename?: (from: string, to: string) => string; onDelete?: (id: string) => string;
 }) {
+  const [idOpen, setIdOpen] = useState(false);
+  const [idNew, setIdNew] = useState(emp.id);
+  const [idErr, setIdErr] = useState('');
+  const [actionMsg, setActionMsg] = useState('');
   const seed = splitName(emp.name);
   const [tab, setTab] = useState<EsTab>('General');
   const [reportsOpen, setReportsOpen] = useState(false);
@@ -483,8 +504,8 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
         <TBtn icon="☰" label="List" onClick={() => document.getElementById('employee-list')?.scrollIntoView({ block: 'start' })} title="Jump to the employee list above; this record stays open" />
         <TBtn icon="▣" label="Save" onClick={() => save()} />
         <TBtn icon="▣" label="Save & New" onClick={() => save(true)} disabled={!onNew} title={onNew ? 'Save this record, then open a blank one' : 'Save & New needs the employee list above to add the next record'} />
-        <TBtn icon="✗" label="Delete" disabled title="Preview: the synthetic employee list is fixed; deleting a record is not wired" />
-        <TBtn icon="⇄" label="Change ID" disabled title="Change ID is disabled in this capture; employee IDs stay fixed once saved" />
+        <TBtn icon="✗" label="Delete" onClick={() => { setActionMsg(''); if (isNew) { reset(); return; } const e = onDelete?.(emp.id) ?? ''; setActionMsg(e); }} title="Delete this employee if nothing refers to it" />
+        <TBtn icon="⇄" label="Change ID" onClick={() => { setActionMsg(''); setIdErr(''); setIdNew(emp.id); setIdOpen(true); }} disabled={isNew} title="Rename this employee ID and every record that uses it" />
         <div className="menu-wrap" style={{ marginLeft: 4 }}>
           <TBtn icon="▤" label="Reports" caret onClick={() => setReportsOpen(o => !o)} />
           {reportsOpen && (
@@ -497,6 +518,30 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
       </>}
       foot={saved || 'Edits stay on this screen only; leaving the screen or reloading loses them. Statutory rates are used as published; filings are not in scope.'}
     >
+      {idOpen && (
+        <div className="overlay" role="dialog" aria-modal="true" aria-label="Change Employee ID">
+          <div className="dialog">
+            <div className="dialog-title"><span>Change Employee ID</span><button className="x" onClick={() => setIdOpen(false)} aria-label="Close Change Employee ID">✕</button></div>
+            <p>Every record that refers to {emp.id} follows the new ID.</p>
+            <div className="form">
+              <label className="fld"><span>New Employee ID</span><input value={idNew} maxLength={20} onChange={e => setIdNew(e.target.value)} aria-label="New Employee ID" /></label>
+              {idErr && <p className="alert" role="alert">{idErr}</p>}
+            </div>
+            <div className="row-end">
+              <button className="btn" onClick={() => setIdOpen(false)}>Cancel</button>
+              <button className="btn primary" onClick={() => {
+                const next = idNew.trim();
+                if (!next) { setIdErr('The new ID cannot be blank or spaces only. Nothing changed.'); return; }
+                if (next.length > 20) { setIdErr('Employee ID is limited to 20 characters in this demo.'); return; }
+                const e = onRename?.(emp.id, next) ?? '';
+                if (e) { setIdErr(e); return; }
+                setIdOpen(false);
+              }}>OK</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {actionMsg && <p role="alert" style={{ margin: '0 0 8px', color: '#8a1f11', fontWeight: 600 }}>{actionMsg}</p>}
       <div style={ES.head}>
         <L>*Employee ID:</L>
         <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>

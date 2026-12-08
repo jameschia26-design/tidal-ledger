@@ -302,6 +302,9 @@ type RecordsDoc struct {
 	FixedAssets       *[]FixedAsset              `json:"fixedAssets"`
 	PayrollTaxes      *[]PayrollTax              `json:"payrollTaxes"`
 	PayChecks         *[]PayCheck                `json:"payChecks"`
+	Customers         *[]Party                   `json:"customers"`
+	Vendors           *[]Party                   `json:"vendors"`
+	Items             *[]Item                    `json:"items"`
 }
 
 func applyRecords(doc *Doc, in RecordsDoc) {
@@ -337,6 +340,17 @@ func applyRecords(doc *Doc, in RecordsDoc) {
 	}
 	if in.PayChecks != nil {
 		doc.PayChecks = *in.PayChecks
+	}
+	// Renaming or deleting a customer, vendor or item is a records edit, not part
+	// of the chart, so these lists travel with the other record sections.
+	if in.Customers != nil {
+		doc.Customers = *in.Customers
+	}
+	if in.Vendors != nil {
+		doc.Vendors = *in.Vendors
+	}
+	if in.Items != nil {
+		doc.Items = *in.Items
 	}
 	if len(in.Records) > 0 && doc.Records == nil {
 		doc.Records = map[string]json.RawMessage{}
