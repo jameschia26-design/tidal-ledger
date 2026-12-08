@@ -5,7 +5,7 @@ import Inspector from './Inspector';
 import SignIn from './SignIn';
 import * as auth from './auth';
 import { sessionChecks } from './session-check';
-import { ACCOUNTS, CUSTOMERS, EMPLOYEES, ITEMS, PERIODS, VENDORS, REPORT_GROUPS, SALES_TAXES, SEEDED, TAX_AGENCIES, applyPayVoid, applySeed, balances, createBlankCompany, documentEntry, migrateLegacyPayVoids, restoreSyntheticCompany, seedEntries, setCompanyInfo } from './demo';
+import { ACCOUNTS, CUSTOMERS, EMPLOYEES, ITEMS, PERIODS, VENDORS, REPORT_GROUPS, SALES_TAXES, SEEDED, TAX_AGENCIES, applyPayVoid, applySeed, balances, createBlankCompany, documentEntry, migrateLegacyPayVoids, onJournalRefRename, restoreSyntheticCompany, seedEntries, setCompanyInfo } from './demo';
 import type { JEntry, JLine, LocalSeed, PayCheck, PostResult, ReportDef, ReportPreset } from './demo';
 import {
   AboutPanel, ChartList, CompanyWorkspace, CustomerDefaultsDialog, CustomerWorkspace, EmployeeWorkspace,
@@ -244,11 +244,18 @@ function App() {
   }, [identity, companyId]);
   // The journal is app state, not session state, so it reports its own edits.
   // Loading a company sets the journal too; that is not an edit and must not write.
+  // A mirror in the session store lets a record screen see a manual row by ref,
+  // and lets a PO or receipt rename rewrite that row's ref.
   const entriesLoaded = useRef(true);
   useEffect(() => {
+    setSessionValue('journal.entries', entries);
     if (entriesLoaded.current) { entriesLoaded.current = false; return; }
     notifyRecordsChanged();
   }, [entries]);
+  useEffect(() => {
+    onJournalRefRename((from, to) => setEntries(es => es.map(e => (e.ref === from ? { ...e, ref: to } : e))));
+    return () => onJournalRefRename(undefined);
+  }, []);
   const binding = typeof identity === 'object' ? identity.sessionBinding : undefined;
   // Device-local settings are keyed by account email; the demo identity has none.
   const accountEmail = typeof identity === 'object' ? identity.email : '';
