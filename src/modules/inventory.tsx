@@ -102,7 +102,6 @@ export function ItemWorkspace({ initialTab }: { initialTab?: string } = {}) {
   }
   /** Refuses a blank, duplicate or used-elsewhere ID. Returns a reason, or '' when renamed. */
   function renameItem(from: string, to: string): string {
-    if (isPersisting()) return 'Change ID is not saved to a company record yet, so nothing changed.';
     if (to !== from && items.some(i => i.id === to)) return `That Item ID already exists. Nothing changed.`;
     renameReferences('item', from, to);
     setItems(ls => ls.map(i => (i.id === from ? { ...i, id: to } : i)));
@@ -110,7 +109,6 @@ export function ItemWorkspace({ initialTab }: { initialTab?: string } = {}) {
     return '';
   }
   function deleteItem(id: string): string {
-    if (isPersisting()) return 'Delete is not saved to a company record yet, so nothing changed.';
     const uses = referencesTo('item', id);
     if (uses.length) return `${id} cannot be deleted: used by ${uses.map(u => `${u.count} ${u.where}`).join(', ')}. Mark it Inactive instead.`;
     deleteRecord('item', id);

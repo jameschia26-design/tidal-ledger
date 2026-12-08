@@ -5,7 +5,7 @@ import Inspector from './Inspector';
 import SignIn from './SignIn';
 import * as auth from './auth';
 import { sessionChecks } from './session-check';
-import { ACCOUNTS, EMPLOYEES, PERIODS, REPORT_GROUPS, SALES_TAXES, SEEDED, TAX_AGENCIES, applyPayVoid, applySeed, balances, createBlankCompany, documentEntry, migrateLegacyPayVoids, restoreSyntheticCompany, seedEntries, setCompanyInfo } from './demo';
+import { ACCOUNTS, CUSTOMERS, EMPLOYEES, ITEMS, PERIODS, VENDORS, REPORT_GROUPS, SALES_TAXES, SEEDED, TAX_AGENCIES, applyPayVoid, applySeed, balances, createBlankCompany, documentEntry, migrateLegacyPayVoids, restoreSyntheticCompany, seedEntries, setCompanyInfo } from './demo';
 import type { JEntry, JLine, LocalSeed, PayCheck, PostResult, ReportDef, ReportPreset } from './demo';
 import {
   AboutPanel, ChartList, CompanyWorkspace, CustomerDefaultsDialog, CustomerWorkspace, EmployeeWorkspace,
@@ -214,6 +214,9 @@ function App() {
       fixedAssets: (snap['fixedAssets'] ?? []) as CompanyFixedAsset[],
       payrollTaxes: (snap['payrollTaxes'] ?? []) as CompanyPayrollTax[],
       payChecks: (snap['payChecks'] ?? []) as CompanyPayCheck[],
+      customers: CUSTOMERS.map(p => ({ id: p.id, name: p.name, phone: p.phone, balance: p.balance })),
+      vendors: VENDORS.map(p => ({ id: p.id, name: p.name, phone: p.phone, balance: p.balance })),
+      items: ITEMS.map(i => ({ id: i.id, desc: i.desc, cls: i.cls, price: i.price, cost: i.cost, onHand: i.onHand, reorder: i.reorder, inactive: i.inactive })),
     }).then(() => { if (saveTarget.current === target) { setImportErr(false); setImportMsg(m => (m.startsWith('Changes could not be saved') ? '' : m)); } })
       .catch(err => { setImportErr(true); setImportMsg(`Changes could not be saved: ${err instanceof Error ? err.message : 'unknown error'}. They are still on screen; the next edit tries again.`); });
   };

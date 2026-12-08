@@ -33,7 +33,6 @@ export function EmployeeWorkspace({ initialTab, onReports, onJournal, onVoidChec
   function addCheck(c: PayCheck) { setChecks(cs => [...cs, c]); }
   // Employee IDs change only here: the helper rewrites every record that names the employee.
   function renameEmp(from: string, to: string): string {
-    if (isPersisting()) return 'Change ID is not saved to a company record yet, so nothing changed.';
     if (to !== from && EMPLOYEES.some(e => e.id === to)) return 'That Employee ID already exists. Nothing changed.';
     renameReferences('employee', from, to);
     setEmployees([...EMPLOYEES]);
@@ -41,7 +40,6 @@ export function EmployeeWorkspace({ initialTab, onReports, onJournal, onVoidChec
     return '';
   }
   function deleteEmp(id: string): string {
-    if (isPersisting()) return 'Delete is not saved to a company record yet, so nothing changed.';
     const uses = referencesTo('employee', id);
     if (uses.length) return `${id} cannot be deleted: used by ${uses.map(u => `${u.count} ${u.where}`).join(', ')}. Mark it Inactive instead.`;
     deleteRecord('employee', id);

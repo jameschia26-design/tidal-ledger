@@ -214,13 +214,9 @@ function PartyWorkspace({ kind }: { kind: 'Customer' | 'Vendor' }) {
   const row = rows.find(p => p.id === sel) ?? rows[0];
   // The only place a vendor or customer record is created: every New button and Save & New lands here.
   const addNew = () => { const p: Party = { id: nextId(kind, rows), name: '', phone: '', balance: 0 }; setRows(ls => [...ls, p]); setSel(p.id); };
-  // Party records do not save to the company yet, so Delete and Change ID refuse on a saved company.
-  const savedCompany = isPersisting();
-  const refused = (what: string) => `${what} is not saved to a company record yet, so nothing changed.`;
   const kindKey = kind.toLowerCase() as 'customer' | 'vendor';
   const changeId = (from: string, to: string): string => {
     const next = to.trim();
-    if (savedCompany) return refused('Change ID');
     if (!next) return 'The new ID cannot be blank or spaces only. Nothing changed.';
     if (next.length > 20) return 'The new ID is limited to 20 characters in this demo. Nothing changed.';
     if (next !== from && rows.some(p => p.id === next)) return `${next} already exists. Nothing changed.`;
@@ -233,7 +229,6 @@ function PartyWorkspace({ kind }: { kind: 'Customer' | 'Vendor' }) {
     return '';
   };
   const deleteParty = (id: string): string => {
-    if (savedCompany) return refused('Delete');
     const uses = referencesTo(kindKey, id);
     if (uses.length) return `${id} cannot be deleted: used by ${uses.map(u => `${u.count} ${u.where}`).join(', ')}. Mark it Inactive instead.`;
     deleteRecord(kindKey, id);

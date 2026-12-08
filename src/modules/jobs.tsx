@@ -98,7 +98,7 @@ export function JobWorkspace({ initialTab }: { initialTab?: string } = {}) {
   const shown = jobs.filter(j => !find || `${j.id} ${j.desc} ${j.customer}`.toLowerCase().includes(find.toLowerCase()));
   // Job IDs change only here: phases, tickets and the job list all follow the new ID.
   function renameJob(from: string, to: string): string {
-    if (isPersisting()) return 'Change ID is not saved to a company record yet, so nothing changed.';
+    if (isPersisting()) return 'Jobs are not saved with a company yet, so Change ID would be lost on reload. Nothing changed.';
     if (to !== from && jobs.some(j => j.id === to)) return 'That Job ID already exists. Nothing changed.';
     renameReferences('job', from, to);
     setJobs(ls => ls.map(j => (j.id === from ? { ...j, id: to } : j)));
@@ -106,7 +106,7 @@ export function JobWorkspace({ initialTab }: { initialTab?: string } = {}) {
     return '';
   }
   function deleteJob(id: string): string {
-    if (isPersisting()) return 'Delete is not saved to a company record yet, so nothing changed.';
+    if (isPersisting()) return 'Jobs are not saved with a company yet, so a delete would be lost on reload. Nothing changed.';
     const uses = referencesTo('job', id);
     if (uses.length) return `${id} cannot be deleted: used by ${uses.map(u => `${u.count} ${u.where}`).join(', ')}. Mark it Closed instead.`;
     deleteRecord('job', id);
