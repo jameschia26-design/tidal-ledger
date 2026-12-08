@@ -21,7 +21,7 @@ import { openHelp } from '../ui/help';
 
 /* Captured window chrome. Placement follows p-43 Maintain Jobs and p-42 Time Tickets;
    labels, tab order and toolbar order mirror the captures. Values and storage stay
-   synthetic: nothing posts to job cost, invoicing or payroll. */
+   synthetic: nothing is written to job cost, invoicing or payroll. */
 
 const HINT = { color: '#7a7666', fontSize: 11, lineHeight: '15px' } as const;
 const SESSION = 'Job details are kept on this screen until you leave it and are not saved with the company. Only job ID, description, customer, inactive flag and estimate are kept in the job list.';
@@ -72,7 +72,7 @@ function Win({ title, bar, caption, onClose, children }: {
           title={onClose ? 'Close: collapse this window on screen; nothing is stored' : 'Use the toolbar Close or the module tabs'}>✕</button>
       </div>
       <div style={JW.menu} aria-hidden="true">
-        {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} title="In-window menus are shown for placement only; the app menu bar above carries the working commands">{m}</span>)}
+        {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} title="In-window menus are not available; use the menu bar above">{m}</span>)}
       </div>
       <div role="toolbar" aria-label={`${title} toolbar`} style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap', padding: '4px 8px', borderBottom: '1px solid #b9b3a0' }}>{bar}</div>
       {caption && <div style={JW.caption}>{caption}</div>}

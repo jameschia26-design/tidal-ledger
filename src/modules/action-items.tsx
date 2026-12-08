@@ -60,7 +60,7 @@ function TBtn({ icon, label, onClick, disabled, title }: {
   return (
     <button type="button" style={{ ...S.tool, opacity: disabled ? 0.45 : 1, cursor: disabled ? 'default' : 'pointer' }}
       onClick={onClick} disabled={disabled}
-      title={title ?? (disabled ? `${label}: not available in this preview` : label)}>
+      title={title ?? (disabled ? `${label}: not available yet` : label)}>
       <span style={S.glyph} aria-hidden="true">{icon}</span>
       <span>{label}</span>
     </button>
@@ -91,10 +91,10 @@ export function ActionItems() {
       <div role="toolbar" aria-label="Action Items toolbar"
         style={{ display: 'flex', gap: 2, alignItems: 'flex-start', padding: '3px 6px', borderBottom: '1px solid #b9b3a0', flexWrap: 'wrap' }}>
         <TBtn icon="✖" label="Close" onClick={() => setClosed(true)} title="Close: collapse this window on screen; nothing is stored" />
-        <TBtn icon="🖨" label="Print" disabled title="Print: action items are not printable in this preview; no printer is connected" />
+        <TBtn icon="🖨" label="Print" disabled title="Print: action items are not printable; no printer is connected" />
         <TBtn icon="🗑" label="Delete" disabled title="Delete: every row here is synthetic and read-only, so there is nothing to delete" />
-        <TBtn icon="⚙" label="Options" disabled title="Options: action item and event log options are not modelled in this preview" />
-        <TBtn icon="🔔" label="Alert" disabled title="Alert: new alerts are not stored in this preview" />
+        <TBtn icon="⚙" label="Options" disabled title="Options: action item and event log options are not available yet" />
+        <TBtn icon="🔔" label="Alert" disabled title="Alert: new alerts are not stored" />
         <TBtn icon="?" label="Help" onClick={() => openHelp('action-items')} title="Help: how this window works" />
       </div>
       {closed ? (
@@ -144,7 +144,7 @@ export function ActionItems() {
               {!rows.length && <tr><td style={S.td} colSpan={3}>No synthetic rows match the selected filter.</td></tr>}
             </tbody>
           </table>
-          <p style={{ ...S.foot, border: 0, padding: '10px 0 0' }}>Rows above are synthetic and shown for workflow placement only. Nothing on this window is saved or sent.</p>
+          <p style={{ ...S.foot, border: 0, padding: '10px 0 0' }}>Rows above are synthetic and are not saved. Nothing on this window is sent.</p>
         </div>
       )}
     </section>

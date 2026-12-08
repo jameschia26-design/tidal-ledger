@@ -482,7 +482,7 @@ function ReceiveMoneyPane({ receipts, invoices, entries, onOpenEntry, onAdd, cas
           </table>
         )}
         <div className="row-end wrap">
-          <span aria-live="polite"><strong>Total {total.toFixed(2)}</strong> (preview: each line caps at its invoice due; check/reference numbers are not stored)</span>
+          <span aria-live="polite"><strong>Total {total.toFixed(2)}</strong> (each line caps at its invoice due; check and reference numbers are not stored)</span>
           <span className="spacer" />
           <button className="btn" disabled={!posted} onClick={() => newest && onOpenEntry?.(newest.id)} title={posted ? `Journal: show the posted entry for receipt ${newest?.id}` : 'This document has no journal entry'}>Journal</button>
           <button className="btn primary" onClick={save} disabled={open.length === 0}>Record receipt</button>
@@ -729,8 +729,8 @@ function CreditMemoPane({ credits, invoices, receipts, entries, onOpenEntry, onA
             </select>
           </label>
           <label className="fld"><span>Sales tax amount</span><input className="num" readOnly value={tax.toFixed(2)} aria-label="Sales tax amount" /></label>
-          <label className="fld"><span>Freight</span><input className="num" readOnly value="0.00" title="Freight is shown for layout parity; this preview does not add a freight line to the credit" /></label>
-          <label className="fld"><span>Other applied receipts</span><input className="num" readOnly value="0.00" title="Other receipts already applied are not tracked in this preview" /></label>
+          <label className="fld"><span>Freight</span><input className="num" readOnly value="0.00" title="Freight is shown for layout parity; no freight line is added to the credit" /></label>
+          <label className="fld"><span>Other applied receipts</span><input className="num" readOnly value="0.00" title="Other receipts already applied are not tracked" /></label>
         </div>
         <div className="strip" style={{ display: 'grid', gap: 6, padding: 8 }}>
           <div role="radiogroup" aria-label="Apply credit to" style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -761,7 +761,7 @@ function CreditMemoPane({ credits, invoices, receipts, entries, onOpenEntry, onA
           <button className="btn" disabled={!posted} onClick={() => newest && onOpenEntry?.(newest.id)} title={posted ? `Journal: show the posted entry for credit memo ${newest?.id}` : 'This document has no journal entry'}>Journal</button>
           <button className="btn primary" onClick={save}>Save credit memo</button>
         </div>
-        <p className="muted">Save credits A/R and debits income plus the sales tax at its agency accounts. Apply to Invoice caps the credit at the invoice's open balance; any excess stays unapplied. Freight and other applied receipts are layout-only in this preview.</p>
+        <p className="muted">Save credits A/R and debits income plus the sales tax at its agency accounts. Apply to Invoice caps the credit at the invoice's open balance; any excess stays unapplied. Freight and other applied receipts are layout-only.</p>
       </div>
       <table className="grid">
         <thead><tr><th scope="col">Credit No.</th><th scope="col">Customer</th><th scope="col">Name</th><th scope="col">Date</th><th scope="col" className="num">Total</th><th scope="col" className="num">Applied</th><th scope="col" className="num">Unapplied</th><th scope="col">Applied to</th><th scope="col">Apply</th><th scope="col"><span className="vh">Print</span></th></tr></thead>

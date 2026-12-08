@@ -29,7 +29,7 @@ const TASK_INTRO: Record<TaskTab, string> = {
   'Company Information': 'Fig Tree keeps this on Maintain ▸ Company Information. Accounting method and fiscal year are fixed; posting method is changeable in Fig Tree.',
   'Accounting Periods': 'Fig Tree opens this from Tasks ▸ System ▸ Change Accounting Period. At most two fiscal years stay open at once.',
   'Users & Roles': 'Fig Tree opens this from Maintain ▸ Users ▸ Set Up Security. Users get roles; roles carry access levels.',
-  'Back Up / Restore': 'Fig Tree uses File ▸ Back Up and File ▸ Restore with .ptb files. This preview only writes a labelled demo JSON snapshot.',
+  'Back Up / Restore': 'Fig Tree uses File ▸ Back Up and File ▸ Restore with .ptb files. Back Up writes a labelled demo JSON snapshot.',
   'Year-End Wizard': 'Fig Tree runs the Year-End Wizard from Tasks ▸ System. Close the fiscal year, then open the next one.',
   'Purge Wizard': 'Fig Tree runs the Purge Wizard from Tasks ▸ System. It removes old transactions and inactive records, and never the current period.',
 };
@@ -98,7 +98,7 @@ function CompanyManagement({ onTab }: { onTab: (t: TaskTab) => void }) {
   return (
     <div className="entry-card">
       <h2 className="h2">Company Management</h2>
-      <p className="muted">The company setup screens this preview keeps. Company Information saves to the company on your account; the other screens change this session only.</p>
+      <p className="muted">Company setup screens. Company Information saves to the company on your account; the other screens are not saved.</p>
       <table className="grid">
         <thead><tr><th scope="col">Screen</th><th scope="col">What it holds</th><th scope="col"><span className="vh">Open</span></th></tr></thead>
         <tbody>
@@ -114,7 +114,7 @@ function CompanyManagement({ onTab }: { onTab: (t: TaskTab) => void }) {
 function CompanyHome({ company, current, onTab, onOpen }: {
   company: DemoCompany; current: Period; onTab: (t: TaskTab) => void; onOpen?: (name: string) => void;
 }) {
-  const off = 'Report output is not modelled in this preview; shown for placement only.';
+  const off = 'Report output is not available yet.';
   const go = (t: { tab?: TaskTab; report?: string; label?: string; title?: string }) => () => {
     if (t.tab) onTab(t.tab); else if (onOpen) onOpen(t.report ?? t.label ?? t.title ?? '');
   };
@@ -210,7 +210,7 @@ function CompanyHome({ company, current, onTab, onOpen }: {
             ].map(([k, v]) => (
               <div key={k} style={infoRow}><span style={{ textAlign: 'right' }}>{k}</span><span className="muted" style={{ color: '#333', overflowWrap: 'anywhere' }}>{v}</span></div>
             ))}
-            <p className="muted" style={{ margin: '8px 0 0' }}>{company.details ? 'Identifiers and form of business are the ones saved with this company.' : 'Synthetic identifiers. Fig Tree shows the real company here; this preview shows placeholders until the form is saved.'} Current period: {current.n} ({fmtDate(current.start)}–{fmtDate(current.end)}).</p>
+            <p className="muted" style={{ margin: '8px 0 0' }}>{company.details ? 'Identifiers and form of business are the ones saved with this company.' : 'Synthetic identifiers. Fig Tree shows the real company here; placeholders show until the form is saved.'} Current period: {current.n} ({fmtDate(current.start)}–{fmtDate(current.end)}).</p>
           </div>
         </div>
       </div>
@@ -257,7 +257,7 @@ export function CompanyWorkspace({ session, entries, onOpenReport, initialTab, s
       </div>
       <div className="modbanner">
         <button className="btn sm" onClick={() => setHidden(h => !h)}>{hidden ? 'Show' : 'Hide'}</button>
-        <button className="modbanner-btn" disabled style={{ background: 'none', border: 0, font: 'inherit', padding: 0, cursor: 'default' }} title="Refresh is not wired in this preview: there is no server data to reload, every figure is synthetic.">← Refresh</button>
+        <button className="modbanner-btn" disabled style={{ background: 'none', border: 0, font: 'inherit', padding: 0, cursor: 'default' }} title="Refresh is not available yet: there is no server data to reload, every figure is synthetic.">← Refresh</button>
         <span>System Date: 12/05/26</span>
         <span>Period {current.n} — {fmtDate(current.start)}–{fmtDate(current.end)}</span>
         <span className="muted">{savedId ? 'ⓘ Company Information is saved with your company; other setup screens are temporary.' : 'ⓘ Sample company changes are not saved.'}</span>
@@ -280,7 +280,7 @@ export function CompanyWorkspace({ session, entries, onOpenReport, initialTab, s
             <strong>{tab}</strong>
             <span className="spacer" />
           </div>
-          <p className="muted">{tab === 'Company Management' ? 'Company setup screens this preview keeps; open one below.' : TASK_INTRO[tab]}</p>
+          <p className="muted">{tab === 'Company Management' ? 'Company setup screens; open one below.' : TASK_INTRO[tab]}</p>
           {tab === 'Company Management' && <CompanyManagement onTab={setTab} />}
           {tab === 'Company Information' && <CompanyGeneral company={s.company} onSave={s.updateCompany} onClose={() => setTab(null)}
             savedId={savedId} binding={binding} onInfoSaved={onInfoSaved} />}
@@ -443,7 +443,7 @@ export function CompanyGeneral({ company, onSave, onClose, savedId, binding, onI
       <div className="ph-stack" style={{ ...FORM_GRID, gridTemplateColumns: '1fr 1fr', marginTop: 10 }}>
         <CField label="Posting Method">
           <select style={{ ...IN, flex: '0 0 170px' }} value={form.posting} disabled
-            title="Posting method is fixed in this preview. Saving keeps the other details on this company.">
+            title="Posting method is fixed. Saving keeps the other details on this company.">
             {POSTING_METHODS.map(m => <option key={m}>{m}</option>)}
           </select>
         </CField>
@@ -454,7 +454,7 @@ export function CompanyGeneral({ company, onSave, onClose, savedId, binding, onI
         <div style={wide}>
           <CField label="Direct Deposit">
             <select style={{ ...IN, flex: '0 0 170px' }} value={form.directDeposit} disabled
-              title="Direct deposit is not modelled in this preview; shown for placement only.">
+              title="Direct deposit is not available yet.">
               {PAYROLL_OPTIONS.map(o => <option key={o}>{o}</option>)}
             </select>
           </CField>
@@ -462,7 +462,7 @@ export function CompanyGeneral({ company, onSave, onClose, savedId, binding, onI
         <div style={wide}>
           <CField label="Fig Tree Managed Payroll">
             <select style={{ ...IN, flex: '0 0 170px' }} value={form.managedPayroll} disabled
-              title="Payroll service is not modelled in this preview; shown for placement only.">
+              title="Payroll service is not available yet.">
               {PAYROLL_OPTIONS.map(o => <option key={o}>{o}</option>)}
             </select>
           </CField>
@@ -484,7 +484,7 @@ export function CompanyPeriods({ api }: { api: { list: Period[]; setCurrent: (n:
   const closedCount = api.list.filter(p => p.status === 'Closed').length;
   return (
     <div className="entry-card">
-      <p><strong>Change Accounting Period.</strong> Current period: {current.n} ({fmtDate(current.start)}–{fmtDate(current.end)}). Periods 1–{closedCount} are Closed; only Open periods can be made current. Fig Tree also requires network users to exit and batches to be posted; this preview changes the screen only.</p>
+      <p><strong>Change Accounting Period.</strong> Current period: {current.n} ({fmtDate(current.start)}–{fmtDate(current.end)}). Periods 1–{closedCount} are Closed; only Open periods can be made current. Fig Tree also requires network users to exit and batches to be posted; here the period changes on screen only.</p>
       <div className="rtoolbar">
         <FindBox find={find} onFind={setFind} />
         <span className="spacer" />
@@ -574,7 +574,7 @@ export function CompanyUsers({ api, memberships }: { api: { list: DemoUser[]; se
         <thead><tr><th scope="col">Role</th><th scope="col">Access level</th><th scope="col">Notes</th></tr></thead>
         <tbody>
           {USER_ROLES.map(r => (
-            <tr key={r}><td>{r}</td><td>{ROLE_RIGHTS[r].split(' — ')[0]}</td><td className="muted">{ROLE_RIGHTS[r].split(' — ')[1]} (preview mapping)</td></tr>
+            <tr key={r}><td>{r}</td><td>{ROLE_RIGHTS[r].split(' — ')[0]}</td><td className="muted">{ROLE_RIGHTS[r].split(' — ')[1]}</td></tr>
           ))}
         </tbody>
       </table>
@@ -598,7 +598,7 @@ export function BackupPane({ company, periods, users, entries }: { company: Demo
       {ok && <p className="ok" role="status">{ok}</p>}
       <div className="entry-card">
         <h2 className="h2">Back Up Company Data</h2>
-        <p>Fig Tree writes a <code>.ptb</code> backup and can include customized forms. This preview writes a labelled demo JSON snapshot instead.</p>
+        <p>Fig Tree writes a <code>.ptb</code> backup and can include customized forms. Back Up writes a labelled demo JSON snapshot instead.</p>
         <div className="form">
           <label className="fld"><span>File name</span><input value="figtree-demo-backup.json" readOnly /></label>
           <label className="fld"><span>Save in</span><input value="Browser downloads" readOnly /></label>
@@ -631,7 +631,7 @@ function Wizard({ title, intro, steps }: { title: string; intro: string; steps: 
         <button className="btn" disabled={step === 0} onClick={() => setStep(s => s - 1)}>Back</button>
         <button className="btn" onClick={() => setStep(0)}>Cancel</button>
         {last
-          ? <button className="btn primary" disabled title="Not available in this preview">Finish</button>
+          ? <button className="btn primary" disabled title="Not available">Finish</button>
           : <button className="btn primary" onClick={() => setStep(s => s + 1)}>Next</button>}
       </div>
     </div>
@@ -665,12 +665,12 @@ export function YearEndStub({ periods = PERIODS }: { periods?: Period[] } = {}) 
       <div style={YEW.title}><span>Year-End Wizard - Close the Year</span>
         <button type="button" style={YEW.close} aria-label="Close" onClick={() => setClosed(true)}>✕</button></div>
       <div style={{ padding: 14 }}>
-        <p><strong>Closing a year is not performed in this preview.</strong></p>
+        <p><strong>Closing a year is not performed.</strong></p>
         <p className="muted">Fig Tree would back up the company, print the year-end reports, move balances into the new year and open the next one. Nothing here is backed up, printed, closed or posted.</p>
       </div>
       <div style={YEW.foot}>
         <button className="btn" onClick={() => setPage(0)}>Back</button>
-        <button className="btn" disabled title="Not available: this preview never closes a year">Next</button>
+        <button className="btn" disabled title="Not available: closing a year is not supported yet">Next</button>
         <button className="btn" onClick={() => setClosed(true)}>Cancel</button>
         <button className="btn" onClick={() => openHelp('year-end')} title="Help: how this window works">Help</button>
       </div>
@@ -714,11 +714,11 @@ export function YearEndStub({ periods = PERIODS }: { periods?: Period[] } = {}) 
 export function PurgeStub() {
   return (
     <Wizard title="Purge Wizard" intro="Fig Tree purges old transactions and inactive records; open periods, the current period and unposted entries are never purged." steps={[
-      { label: 'Introduction', body: <p className="muted">Fig Tree recommends a current backup and warns that a purge cannot be undone. This preview deletes nothing.</p> },
+      { label: 'Introduction', body: <p className="muted">Fig Tree recommends a current backup and warns that a purge cannot be undone. Nothing is deleted.</p> },
       { label: 'Back Up Company Data', body: <p className="muted">Fig Tree runs a backup before purging. Nothing is backed up or purged here.</p> },
       { label: 'Old Transactions', body: <p className="muted">Criteria pick closed periods on or before a cutoff date, per area — receivables, payables, payroll, inventory, jobs, tickets, general journals. All controls stay disabled.</p> },
-      { label: 'Inactive Maintenance Records', body: <p className="muted">Fig Tree can remove inactive customers, vendors, employees, items, jobs and accounts. Not in this preview.</p> },
-      { label: 'Account Reconciliation', body: <p className="muted">Fig Tree offers to clear reconciled bank transactions. Not in this preview.</p> },
+      { label: 'Inactive Maintenance Records', body: <p className="muted">Fig Tree can remove inactive customers, vendors, employees, items, jobs and accounts. Not.</p> },
+      { label: 'Account Reconciliation', body: <p className="muted">Fig Tree offers to clear reconciled bank transactions. Not.</p> },
       { label: 'Summary of Options', body: <p className="muted">Fig Tree lists what will be purged and writes a purge log. Nothing is deleted here; the Purge button is disabled.</p> },
     ]} />
   );

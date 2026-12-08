@@ -65,15 +65,15 @@ export function EmployeeWorkspace({ initialTab, onReports, onJournal, onVoidChec
     { label: '', row: 2, blank: true },
     { label: '', row: 3, blank: true },
     { label: 'Employees', row: 0, go: 'Employees' },
-    { label: 'Users', row: 0, off: 'Company users are not modelled in this preview; payroll keeps no user list. Shown for placement only.' },
-    { label: '1099s', row: 0, off: '1099 vendor maintenance is not modelled in this preview; no 1099 records are kept.' },
+    { label: 'Users', row: 0, off: 'Company users are not available yet; payroll keeps no user list.' },
+    { label: '1099s', row: 0, off: '1099 vendor maintenance is not available yet; no 1099 records are kept.' },
     { label: 'Payroll Setup', row: 0, go: 'Payroll Setup' },
-    { label: 'Time and Expense Tickets', row: 1, off: 'Time and expense tickets are not modelled in this preview.' },
+    { label: 'Time and Expense Tickets', row: 1, off: 'Time and expense tickets are not available yet.' },
     { label: 'Pay Employees', row: 2, go: 'Pay Employees' },
-    { label: 'Direct Deposit', row: 2, off: 'Direct deposit is not modelled: no prenotes, bank files or transmission in this preview.' },
+    { label: 'Direct Deposit', row: 2, off: 'Direct deposit is not available yet: no prenotes, bank files or transmission.' },
     { label: 'Print Payroll Checks', row: 2, go: 'Check Register' },
-    { label: 'Reports', row: 3, off: 'Employee report output is not modelled in this preview. Shown for placement only.' },
-    { label: 'Forms', row: 3, off: 'Payroll form output is not modelled in this preview. Shown for placement only.' },
+    { label: 'Reports', row: 3, off: 'Employee report output is not available yet.' },
+    { label: 'Forms', row: 3, off: 'Payroll form output is not available yet.' },
     { label: 'Void Checks', row: 3, go: 'Check Register' },
   ];
   const map = new Map<number, typeof rows>();
@@ -115,7 +115,7 @@ export function EmployeeWorkspace({ initialTab, onReports, onJournal, onVoidChec
             <div className="side-panel">
               <div className="side-head">1099 Vendors <span className="muted">View Detailed List</span></div>
               <table className="grid compact"><thead><tr><th scope="col">1099 Vendor ID</th><th scope="col">1099 Vendor Name</th><th scope="col">Telephone 1</th><th scope="col">Last Payment Amt</th></tr></thead>
-                <tbody><tr><td colSpan={4} className="muted">No 1099 vendors are kept in this preview.</td></tr></tbody></table>
+                <tbody><tr><td colSpan={4} className="muted">No 1099 vendors are kept.</td></tr></tbody></table>
             </div>
             <div className="side-panel">
               <div className="side-head">Recently Used Employee Reports</div>
@@ -125,7 +125,7 @@ export function EmployeeWorkspace({ initialTab, onReports, onJournal, onVoidChec
               <div className="side-head">Fig Tree Solutions</div>
               <ul className="side-list">
                 {['Full-Service Payroll', 'In-House Payroll', 'Checks & Forms', 'Product Feedback'].map(item => (
-                  <li key={item}><button className="link" disabled title="This opens the vendor's online service; the preview keeps the placement only.">{item}</button></li>
+                  <li key={item}><button className="link" disabled title="Opens the vendor's online service; not available here.">{item}</button></li>
                 ))}
               </ul>
             </div>
@@ -217,7 +217,7 @@ function TBtn({ icon, label, onClick, disabled, caret, title }: {
 }) {
   return (
     <button type="button" style={{ ...ES.tbtn, opacity: disabled ? 0.45 : 1, cursor: disabled ? 'default' : 'pointer' }} onClick={onClick} disabled={disabled}
-      title={title ?? (onClick ? label : `${label}: shown for placement only in this preview`)}>
+      title={title ?? (onClick ? label : `${label}: not available yet`)}>
       {icon && <span style={ES.tglyph} aria-hidden="true">{icon}</span>}
       <span>{label}{caret ? ' ▾' : ''}</span>
     </button>
@@ -237,7 +237,7 @@ function Win({ title, caption, bar, foot, children }: {
         <button data-window="close" style={ES.tbBtn} aria-label="Close" >✕</button>
       </div>
       <div style={ES.menu} aria-hidden="true">
-        {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} title="In-window menus are shown for placement only; the app menu bar above carries the working commands">{m}</span>)}
+        {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} title="In-window menus are not available; use the menu bar above">{m}</span>)}
       </div>
       <div style={ES.bar} role="toolbar" aria-label={`${title} toolbar`}>{bar}</div>
       {caption && <div style={ES.caption}>{caption}</div>}
@@ -404,10 +404,10 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
           </select>
           <span />
           <button type="button" style={{ ...ES.link, justifySelf: 'start', border: '1px solid #8b94a1', background: 'linear-gradient(#fff,#e0ddd2)', padding: '3px 8px', textDecoration: 'none', color: '#1c2733' }}
-            disabled title="Employee beginning balances (pay, withholding, vacation/sick) are not modelled or stored in this preview.">Employee Beginning Balances</button>
+            disabled title="Employee beginning balances (pay, withholding, vacation/sick) are not available yet or stored.">Employee Beginning Balances</button>
         </div>
         <div style={{ border: '1px dashed #8b94a1', background: '#e3e0d4', height: 150, display: 'grid', placeItems: 'center' }}>
-          <button type="button" style={{ ...ES.link, color: '#7a7666', textDecoration: 'none' }} disabled title="Employee photos are not stored in this preview.">Add Photo</button>
+          <button type="button" style={{ ...ES.link, color: '#7a7666', textDecoration: 'none' }} disabled title="Employee photos are not stored.">Add Photo</button>
         </div>
       </div>
       <div style={ES.grp}>
@@ -417,7 +417,7 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
             {[0, 1, 2].map(i => (
               <span key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
                 <span style={{ width: 14, textAlign: 'right' }}>{i + 1}.</span>
-                <input style={{ ...ES.inp, width: 140 }} value={custom[i]} onChange={e => setCustom(cs => cs.map((c, j) => (j === i ? e.target.value : c)))} aria-label={`Customizable field ${i + 1}`} title="Custom field values are not stored in this preview." />
+                <input style={{ ...ES.inp, width: 140 }} value={custom[i]} onChange={e => setCustom(cs => cs.map((c, j) => (j === i ? e.target.value : c)))} aria-label={`Customizable field ${i + 1}`} title="Custom field values are not stored." />
               </span>
             ))}
           </div>
@@ -425,7 +425,7 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
             {[3, 4].map(i => (
               <span key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
                 <span style={{ width: 14, textAlign: 'right' }}>{i + 1}.</span>
-                <input style={{ ...ES.inp, width: 140 }} value={custom[i]} onChange={e => setCustom(cs => cs.map((c, j) => (j === i ? e.target.value : c)))} aria-label={`Customizable field ${i + 1}`} title="Custom field values are not stored in this preview." />
+                <input style={{ ...ES.inp, width: 140 }} value={custom[i]} onChange={e => setCustom(cs => cs.map((c, j) => (j === i ? e.target.value : c)))} aria-label={`Customizable field ${i + 1}`} title="Custom field values are not stored." />
               </span>
             ))}
             <button type="button" style={ES.link} disabled title="Custom field labels are not stored; the Employee Fields tab says what is modelled.">Customize these fields for your business</button>
@@ -460,7 +460,7 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
         <label className="fld"><span>SHG override</span><select value={shgOverride} onChange={e => setShgOverride(e.target.value)}><option>Auto</option><option>None</option><option>CDAC</option><option>SINDA</option><option>ECF</option><option>MBMF</option></select></label>
         <label className="fld"><span>PR full CPF</span><label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={prFullCpf} onChange={e => setPrFullCpf(e.target.checked)} /> Opt in to full rates</label></label>
       </div>
-      <p className="muted">CPF uses the 2024–2026 effective-dated table for monthly ordinary wages only. Additional wages and annual ceilings are not modelled.</p>
+      <p className="muted">CPF uses the 2024–2026 effective-dated table for monthly ordinary wages only. Additional wages and annual ceilings are not available yet.</p>
     </div>
   );
 
@@ -477,21 +477,21 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
   const leave = (
     <div>
       <p style={{ ...ES.hint, marginTop: 0 }}>The Vacation/Sick Time tab was not captured.</p>
-      <p className="muted">Leave accrual, carry-over and per-employee overrides of the company defaults are not in this preview. Applied leave hours are entered as a Sick or Vacation earning on the Pay Employees grid.</p>
+      <p className="muted">Leave accrual, carry-over and per-employee overrides of the company defaults are not. Applied leave hours are entered as a Sick or Vacation earning on the Pay Employees grid.</p>
     </div>
   );
 
   const employeeFields = (
     <div>
       <p style={{ ...ES.hint, marginTop: 0 }}>The Employee Fields tab was not captured.</p>
-      <p className="muted">Custom employee labels come from Employee Defaults in the reference. This preview keeps no custom fields and shows no saved label values.</p>
+      <p className="muted">Custom employee labels come from Employee Defaults in the reference. No custom fields are kept for this company.</p>
     </div>
   );
 
   const companyFields = (
     <div>
       <p style={{ ...ES.hint, marginTop: 0 }}>The Company Fields tab was not captured.</p>
-      <p className="muted">No company field labels, defaults or values are modelled in this preview, so nothing is shown or saved for this tab.</p>
+      <p className="muted">No company field labels, defaults or values are modelled, so nothing is shown or saved for this tab.</p>
     </div>
   );
 
@@ -716,7 +716,7 @@ export function PayEntry({ checks, onAdd, onPost }: { checks: PayCheck[]; onAdd:
       if (!(Number(r.amount) >= 0)) er.push(`Deduction row ${i + 1}: amount must be zero or more.`);
     });
     if (manualNo !== '' && !/^\d{1,10}$/.test(manualNo)) er.push('Manual check number must be digits only.');
-    else if (manualNo !== '' && checks.some(c => normCheckNo(c.checkNo) === normCheckNo(manualNo))) er.push(`Check ${manualNo} is already in the register. The reference marks a reused number Duplicate; this preview refuses it.`);
+    else if (manualNo !== '' && checks.some(c => normCheckNo(c.checkNo) === normCheckNo(manualNo))) er.push(`Check ${manualNo} is already in the register. The reference marks a reused number Duplicate; this screen refuses it.`);
     if (gross <= 0) er.push('Gross pay must be more than zero.');
     if (net < 0) er.push('Net pay cannot be negative.');
     setErrs(er);
@@ -806,7 +806,7 @@ export function PayEntry({ checks, onAdd, onPost }: { checks: PayCheck[]; onAdd:
       </div>
       {preview && (
         <div className="entry-card" role="status" aria-live="polite">
-          <h3 className="h2">Check preview — demo amounts, not a real check</h3>
+          <h3 className="h2">Check details — demo amounts, not a real check</h3>
           <p><strong>Pay to:</strong> {preview.name} ({preview.id}) · <strong>Check {preview.checkNo}</strong> · {fmtDate(preview.date)}</p>
           <p>Pay period end {fmtDate(preview.payEnd ?? preview.date)} · Cash {preview.cash}</p>
           <table className="grid">
@@ -879,7 +879,7 @@ export function PayrollTaxTables() {
       </table>
       <div className="row-end"><button className="btn sm" onClick={add}>Add tax</button></div>
       {note && <p className="muted" role="status" aria-live="polite">{note}</p>}
-      <p className="muted">No filing, CPF submission, IR8A or bank file is produced. Additional wages, annual ceilings and leave accrual are outside this preview.</p>
+      <p className="muted">No filing, CPF submission, IR8A or bank file is produced. Additional wages, annual ceilings and leave accrual are not supported yet.</p>
     </div>
   );
 }

@@ -35,7 +35,7 @@ const S: Record<string, CSSProperties> = {
 
 const CELL: CSSProperties = { padding: '2px 4px', borderBottom: '1px solid #e4e0d2' };
 
-const LOOKUP_TITLE = 'Lookup: the captured company has no customer or account list to look up in this preview';
+const LOOKUP_TITLE = 'Lookup: the captured company has no customer or account list to look up';
 
 function TitleBar({ title, onClose, closed }: { title: string; onClose?: () => void; closed: boolean }) {
   return (
@@ -82,10 +82,10 @@ export function FinanceChargeDialog({ onClose }: { onClose?: () => void } = {}) 
       <div style={S.body}>
         <div style={S.layout}>
           <div style={S.left}>
-            <button type="button" style={S.btn} onClick={ok} title="OK: validate the range; nothing is calculated or posted in this preview">OK</button>
-            <button type="button" style={S.btn} title="Cancel: finance charges are not computed or posted in this preview, so there is nothing to cancel">Cancel</button>
+            <button type="button" style={S.btn} onClick={ok} title="OK: validate the range; nothing is calculated or posted">OK</button>
+            <button type="button" style={S.btn} title="Cancel: finance charges are not computed or posted, so there is nothing to cancel">Cancel</button>
             <button type="button" style={S.btn} onClick={() => openHelp('finance-charge')} title="Help: how this window works">Help</button>
-            <button type="button" style={{ ...S.btn, marginTop: 12, padding: '0 4px', whiteSpace: 'nowrap' }} title="Starting Customer Only: selecting a single customer is not modelled in this preview">Starting Customer Only</button>
+            <button type="button" style={{ ...S.btn, marginTop: 12, padding: '0 4px', whiteSpace: 'nowrap' }} title="Starting Customer Only: selecting a single customer is not available yet">Starting Customer Only</button>
           </div>
           <div style={{ flex: 1 }}>
             <div style={S.fieldRow}>
@@ -109,7 +109,7 @@ export function FinanceChargeDialog({ onClose }: { onClose?: () => void } = {}) 
               <input id="fc-date" type="date" style={S.inp} value={date} onChange={e => setDate(e.target.value)} aria-label="Date" />
             </div>
             {error && <p style={S.msg} role="alert">{error}</p>}
-            {done && <p style={S.note}>Finance charges are not computed or posted in this preview; nothing is stored.</p>}
+            {done && <p style={S.note}>Finance charges are not computed or posted; nothing is stored.</p>}
           </div>
         </div>
       </div>

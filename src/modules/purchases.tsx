@@ -198,7 +198,7 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
         <button style={S.tbBtn} onClick={() => setClosed(c => !c)} aria-label={closed ? 'Restore' : 'Close'} title={closed ? 'Reopen the purchase order window' : 'Close the purchase order window; saved orders stay listed below'}>{closed ? '▣' : '✕'}</button>
       </div>
       <div style={S.menus} aria-label="Purchase order menus">
-        {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} style={S.menu} title="In-window menus are shown for placement only; the app menu bar above carries the working commands">{m}</span>)}
+        {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} style={S.menu} title="In-window menus are not available; use the menu bar above">{m}</span>)}
       </div>
       <div style={S.bar} role="toolbar" aria-label="Purchase Orders toolbar">
         <TBtn icon="✖" label="Close" onClick={() => setClosed(true)} title="Close the purchase order window; saved orders stay listed below" />
@@ -208,7 +208,7 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
         <TBtn icon="🖨" label="Print" onClick={() => window.print()} title="Print: opens the browser print dialog for this purchase order window" />
         <TBtn icon="🗑" label="Delete" disabled title="Delete a saved order with its Delete button in the list below" />
         <TBtn icon="✓" label="Row" onClick={() => setLines(ls => [...ls, blankRcv()])} title="Add a line to the order grid" />
-        <TBtn icon="⇄" label="AutoFill" disabled title="AutoFill: filling the grid from another order is not in scope in this preview" />
+        <TBtn icon="⇄" label="AutoFill" disabled title="AutoFill: filling the grid from another order is not available yet" />
         <TBtn icon="⚖" label="Journal" disabled={!posted} onClick={() => posted && onOpenEntry?.(billRef)} title={posted ? `Journal: show the posted entry for bill ${billRef}` : 'This document has no journal entry'} />
         <TBtn icon="🖨" label="Reports" caret disabled={!onReports} onClick={onReports} title={onReports ? 'Reports: open Reports & Forms at the purchase reports' : 'Reports: only available when this window is opened from the workspace'} />
         <TBtn icon="?" label="Help" onClick={() => openHelp('purchase-orders')} title="Help: how this window works" />
@@ -231,7 +231,7 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
           <fieldset style={S.box}>
             <legend style={S.legend}>Remit to:</legend>
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 2 }}>
-              <select style={{ ...S.inp, width: 110, height: 18 }} value="mail" disabled title="Remit to always uses the vendor's mailing address in this preview; edit the vendor in Maintain Vendors">
+              <select style={{ ...S.inp, width: 110, height: 18 }} value="mail" disabled title="Remit to always uses the vendor's mailing address; edit the vendor in Maintain Vendors">
                 <option value="mail">Mail To</option>
               </select>
             </div>
@@ -385,7 +385,7 @@ function TBtn({ icon, label, onClick, disabled, caret, title }: {
   return (
     <button type="button" style={{ ...S.tool, opacity: disabled ? 0.45 : 1, cursor: disabled ? 'default' : 'pointer' }}
       onClick={onClick} disabled={disabled}
-      title={title ?? (disabled ? `${label}: not available in this preview` : label)}>
+      title={title ?? (disabled ? `${label}: not available yet` : label)}>
       <span style={S.glyph} aria-hidden="true">{icon}</span>
       <span>{label}{caret ? ' ▾' : ''}</span>
     </button>
@@ -485,7 +485,7 @@ function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, on
         <button style={S.tbBtn} onClick={() => setClosed(c => !c)} aria-label={closed ? 'Restore' : 'Close'} title={closed ? 'Reopen the purchase window' : 'Close the purchase window; saved receipts stay listed below'}>{closed ? '▣' : '✕'}</button>
       </div>
       <div style={S.menus} aria-label="Purchase window menus">
-        {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} style={S.menu} title="In-window menus are shown for placement only; the app menu bar above carries the working commands">{m}</span>)}
+        {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} style={S.menu} title="In-window menus are not available; use the menu bar above">{m}</span>)}
       </div>
       <div style={S.bar} role="toolbar" aria-label="Purchases/Receive Inventory toolbar">
         <TBtn icon="✖" label="Close" onClick={() => setClosed(true)} title="Close the purchase window; saved receipts stay listed below" />
@@ -494,7 +494,7 @@ function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, on
         <TBtn icon="▣" label="Save" onClick={save} title="Record this receipt in the session" />
         <TBtn icon="🗑" label="Delete" disabled title="Delete a saved receipt with its Delete button in the list below" />
         <TBtn icon="⊞" label="Row" onClick={() => setLines(ls => [...ls, blankRcv()])} caret title="Add a line to the purchase grid" />
-        <TBtn icon="#" label="Serial No" disabled title="Serial No: serial numbers are not recorded for received lines in this preview" />
+        <TBtn icon="#" label="Serial No" disabled title="Serial No: serial numbers are not recorded for received lines" />
         <TBtn icon="⚖" label="Journal" disabled={!documentEntryFor(entries, invoiceNo.trim())} onClick={() => documentEntryFor(entries, invoiceNo.trim()) && onOpenEntry?.(invoiceNo.trim())} title={documentEntryFor(entries, invoiceNo.trim()) ? `Journal: show the posted entry for ${invoiceNo.trim()}` : 'This document has no journal entry'} />
         <TBtn icon="🖨" label="Reports" caret disabled={!onReports} onClick={onReports} title={onReports ? 'Reports: open Reports & Forms at the purchase reports' : 'Reports: only available when this window is opened from the workspace'} />
         <TBtn icon="?" label="Help" onClick={() => openHelp('receive-inventory')} title="Help: how this window works" />
@@ -664,7 +664,7 @@ function VendorBillList({ bills, payments, onAdd }: { bills: VendorBill[]; payme
       <label className="fld"><span>Terms</span><input value={terms} onChange={e => setTerms(e.target.value)} /></label><label className="fld"><span>Ship via</span><input value={shipVia} onChange={e => setShipVia(e.target.value)} /></label>
       <label className="fld"><span>Discount</span><input className="num" type="number" min="0" step="0.01" value={discount} onChange={e => setDiscount(e.target.value)} /></label>
     </div><LineEditor lines={lines} onChange={setLines} />
-    <p className="muted">Line tax is not calculated. Shipping and discount are preview fields; the discount reduces the saved bill amount.</p>{memoMsg && <p className="ok" role="status">{memoMsg}</p>}<div className="row-end"><button className="btn" onClick={memorize} title="Save this form as a template; no document is created or posted">Memorize</button><button className="btn primary" onClick={save}>Save bill</button></div>
+    <p className="muted">Line tax is not calculated. Shipping and discount are layout fields; the discount reduces the saved bill amount.</p>{memoMsg && <p className="ok" role="status">{memoMsg}</p>}<div className="row-end"><button className="btn" onClick={memorize} title="Save this form as a template; no document is created or posted">Memorize</button><button className="btn primary" onClick={save}>Save bill</button></div>
     </div>
     <table className="grid"><thead><tr><th>Bill</th><th>Vendor ID</th><th>Vendor invoice</th><th>Date</th><th>Due date</th><th>From PO</th><th className="num">Amount</th><th className="num">Balance</th></tr></thead><tbody>
       {shown.map(b => <tr key={b.id}><td>{b.id}</td><td>{b.vendor}</td><td>{b.invoiceNo}</td><td>{fmtDate(b.date)}</td><td>{fmtDate(addDays(b.date, 30))}</td><td>{b.po || '—'}</td><td className="num">{b.amount.toFixed(2)}</td><td className="num">{billBalance(b, payments).toFixed(2)}</td></tr>)}{!shown.length && <tr><td colSpan={8}>No bills match. Convert a PO or add one above.</td></tr>}

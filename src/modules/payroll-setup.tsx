@@ -66,7 +66,7 @@ const NAV: { id: PageId; label: string; glyph: string; also?: PageId[] }[] = [
 ];
 
 const PLACEHOLDERS: Record<string, string> = {
-  'benefits': 'This page is a placeholder for the captured Benefits step. Vacation, sick, insurance, retirement and flexible spending setup are not modelled, payroll setup is not stored, and nothing is filed.',
+  'benefits': 'This page is a placeholder for the captured Benefits step. Vacation, sick, insurance, retirement and flexible spending setup are not available yet, payroll setup is not stored, and nothing is filed.',
   'taxes': 'This page is a placeholder for the captured Taxes step. Tax accounts and local taxes are not collected, payroll setup is not stored, and nothing is filed.',
   'complete': 'This page is a placeholder for the captured Setup Complete step. Payroll setup is not stored and nothing is filed.',
 };
@@ -78,7 +78,7 @@ function TBtn({ label, onClick, disabled, title, primary }: {
 }) {
   return (
     <button type="button" className={primary ? 'btn sm primary' : 'btn sm'} style={{ whiteSpace: 'nowrap' }} onClick={onClick} disabled={disabled}
-      title={title ?? (disabled ? `${label}: not available in this preview` : label)}>
+      title={title ?? (disabled ? `${label}: not available yet` : label)}>
       {label}
     </button>
   );
@@ -112,7 +112,7 @@ function OrderNow({ service }: { service: string }) {
   return (
     <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 4 }}>
       <span aria-hidden="true">✦</span>
-      <Link title={`Order ${service} online now: external service, not wired into this preview`}>Order online now</Link>
+      <Link title={`Order ${service} online now: external service, not available yet`}>Order online now</Link>
     </span>
   );
 }
@@ -134,7 +134,7 @@ function Choice({ name, label, checked, onChange, order, learn, children }: {
     <div style={S.choice}>
       <div style={S.choiceHead}>
         <input type="radio" name={name} aria-label={label} checked={checked} onChange={onChange}
-          title={`${label}: local to this preview; nothing is stored or filed`} />
+          title={`${label}: entered on this screen only; nothing is stored or filed`} />
         <strong>{label}</strong>
         {order && <OrderNow service={order} />}
         <span style={{ flex: 1 }} />
@@ -193,11 +193,11 @@ export function PayrollSetupWizard({ onClose }: { onClose?: () => void } = {}) {
                 return (
                   <div key={n.label}>
                     <button type="button" style={{ ...S.step, fontWeight: active ? 700 : 400, background: active ? '#e3ebf7' : 'transparent', color: active ? '#1f3325' : '#9a9384' }}
-                      onClick={() => setStep(PAGES.findIndex(p => p.id === n.id))} title={`Go to ${n.label}; this preview stores no payroll setup`}>
+                      onClick={() => setStep(PAGES.findIndex(p => p.id === n.id))} title={`Go to ${n.label}; no payroll setup is stored`}>
                       <span aria-hidden="true">{n.glyph}</span><span>{n.label}</span>
                     </button>
                     {active && n.id === 'company' && (
-                      <span style={S.subStep} title="Pay Types: pay types are not captured in this preview">
+                      <span style={S.subStep} title="Pay Types: pay types are not captured">
                         <span aria-hidden="true">▸</span><span>Pay Types</span>
                       </span>
                     )}
@@ -260,7 +260,7 @@ export function PayrollSetupWizard({ onClose }: { onClose?: () => void } = {}) {
                     </ul>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '0 0 12px' }}>
                       <label style={{ display: 'flex', alignItems: 'flex-start', gap: 6 }}>
-                        <input type="checkbox" style={{ marginTop: 2 }} title="I have already ordered Fig Tree Select Payroll or Fig Tree Simple Payroll: nothing is ordered or stored in this preview" />
+                        <input type="checkbox" style={{ marginTop: 2 }} title="I have already ordered Fig Tree Select Payroll or Fig Tree Simple Payroll: nothing is ordered or stored" />
                         <span>I have already ordered Fig Tree Select Payroll or Fig Tree Simple Payroll</span>
                       </label>
                     </div>
@@ -287,7 +287,7 @@ export function PayrollSetupWizard({ onClose }: { onClose?: () => void } = {}) {
                   <p style={S.para}>You can add direct deposit to any in-house solution to make paying your employees even easier. Our direct deposit solution seamlessly integrates with Fig Tree.</p>
                   <p style={S.para}>
                     <span aria-hidden="true">✦ </span>
-                    <Link title="Order Direct Deposit online now: external service, not wired into this preview">Order Direct Deposit online now</Link>
+                    <Link title="Order Direct Deposit online now: external service, not available yet">Order Direct Deposit online now</Link>
                   </p>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, margin: '0 0 10px' }}>
                     <h3 style={{ ...S.h3, margin: 0 }}>E-filing (available only as a part of Fig Tree Select Payroll)</h3>
@@ -298,9 +298,9 @@ export function PayrollSetupWizard({ onClose }: { onClose?: () => void } = {}) {
                   <p style={{ ...S.para, display: 'flex', gap: 24, flexWrap: 'wrap' }}>
                     <span>
                       <span aria-hidden="true">✦ </span>
-                      <Link title="Order Fig Tree Select Payroll online now: external service, not wired into this preview">Order Fig Tree Select Payroll online now</Link>
+                      <Link title="Order Fig Tree Select Payroll online now: external service, not available yet">Order Fig Tree Select Payroll online now</Link>
                     </span>
-                    <Link title="How do I register?: external service, not wired into this preview">How do I register?</Link>
+                    <Link title="How do I register?: external service, not available yet">How do I register?</Link>
                   </p>
                 </>
               ) : page.id === 'company' ? (
@@ -312,17 +312,17 @@ export function PayrollSetupWizard({ onClose }: { onClose?: () => void } = {}) {
                   <div style={S.row}>
                     <span style={S.rowLabel}>Federal Employer ID:</span>
                     <input style={S.input} value={fedId} onChange={e => setFedId(e.target.value)}
-                      title="Federal Employer ID: local to this preview; nothing is stored or filed" />
+                      title="Federal Employer ID: entered on this screen only; nothing is stored or filed" />
                   </div>
                   <div style={S.row}>
                     <span style={S.rowLabel}>State Employer ID:</span>
                     <input style={S.input} value={stateId} onChange={e => setStateId(e.target.value)}
-                      title="State Employer ID: local to this preview; nothing is stored or filed" />
+                      title="State Employer ID: entered on this screen only; nothing is stored or filed" />
                   </div>
                   <div style={S.row}>
                     <span style={S.rowLabel}><span style={{ color: '#b03030' }}>*</span> State:</span>
                     <select style={S.input} value={state} onChange={e => setState(e.target.value)} required
-                      title="State: required. Local to this preview; nothing is stored or filed">
+                      title="State: required. Entered on this screen only; nothing is stored or filed">
                       <option value="">— Select —</option>
                       {US_STATES.map(s => <option key={s} value={s}>{s}</option>)}
                     </select>
@@ -331,14 +331,14 @@ export function PayrollSetupWizard({ onClose }: { onClose?: () => void } = {}) {
                     <span style={S.rowLabel}>State Unemployment ID:</span>
                     <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <input style={S.input} value={suiId} onChange={e => setSuiId(e.target.value)}
-                        title="State Unemployment ID: local to this preview; nothing is stored or filed" />
+                        title="State Unemployment ID: entered on this screen only; nothing is stored or filed" />
                       <Link help title="What is this?: opens the Payroll Setup Wizard help">What is this?</Link>
                     </span>
                   </div>
                   <div style={S.row}>
                     <span style={S.rowLabel}>State Unemployment Rate:</span>
                     <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={S.readonly} title="State Unemployment Rate: read-only in this preview; nothing is stored or filed">0.00000 %</span>
+                      <span style={S.readonly} title="State Unemployment Rate: read-only; nothing is stored or filed">0.00000 %</span>
                       <Link help title="What is this?: opens the Payroll Setup Wizard help">What is this?</Link>
                     </span>
                   </div>
@@ -346,11 +346,11 @@ export function PayrollSetupWizard({ onClose }: { onClose?: () => void } = {}) {
                     <span>Do you want to record employee meals and tips?</span>
                     <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                       <input type="radio" name="meals-tips" checked={mealsTips === 'yes'} onChange={() => setMealsTips('yes')}
-                        title="Yes: local to this preview; nothing is stored or filed" /> Yes
+                        title="Yes: entered on this screen only; nothing is stored or filed" /> Yes
                     </label>
                     <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                       <input type="radio" name="meals-tips" checked={mealsTips === 'no'} onChange={() => setMealsTips('no')}
-                        title="No: local to this preview; nothing is stored or filed" /> No
+                        title="No: entered on this screen only; nothing is stored or filed" /> No
                     </label>
                     <Link help title="What is this?: opens the Payroll Setup Wizard help">What is this?</Link>
                   </div>

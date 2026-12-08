@@ -554,7 +554,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
         <textarea rows={2} aria-label="Long item description" defaultValue="" style={{ ...S.inp, width: '100%', height: 32, resize: 'vertical', padding: 3 }} />
       </div>
       <div style={{ margin: '4px 0 8px' }}>
-        <span style={S.grp} title="Collapsible For Sales section header; shown for placement only">For Sales</span>
+        <span style={S.grp} title="Collapsible For Sales section header">For Sales</span>
       </div>
       <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '260px 1fr', columnGap: 20 }}>
         <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '100px 1fr', columnGap: 6, rowGap: 4, alignItems: 'center' }}>

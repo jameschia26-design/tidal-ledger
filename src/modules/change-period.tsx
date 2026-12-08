@@ -84,7 +84,7 @@ export function ChangeAccountingPeriod({ onClose, onApply }: { onClose?: () => v
             <Glyph icon="✖" color="#b3271e" /><span>Cancel</span>
           </button>
           <button type="button" style={S.tool} onClick={ok}
-            title={`OK: set the current period to ${selected.label} for this session only; no company file is written`}>
+            title={`OK: set the current period to ${selected.label} until you leave this screen; the company file is not changed`}>
             <Glyph icon="✔" color="#2c7a2c" /><span>OK</span>
           </button>
           <button type="button" style={S.tool} onClick={() => openHelp('change-period')}
