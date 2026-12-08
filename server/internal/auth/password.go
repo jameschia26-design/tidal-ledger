@@ -73,6 +73,24 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Dev-only staging bypass: one step, no emailed code, and only for an explicitly listed
+	// account. LoadConfig refuses to start with this on a production origin, so this branch is
+	// unreachable in the shipped production app.
+	if s.cfg.DevPasswordOnly && s.cfg.DevAccounts[email] {
+		sess, tok, err := s.startSession(w, u.ID)
+		if err != nil || s.d.Store.CreateSession(ctx, sess) != nil {
+			s.fail(w, errUnavailable)
+			return
+		}
+		if err := s.revokePresented(r); err != nil {
+			s.fail(w, errUnavailable)
+			return
+		}
+		s.issueCookie(w, tok, SessionTTL)
+		writeJSON(w, 200, map[string]string{"status": "signed_in"})
+		return
+	}
+
 	// Issuance limits apply only after a correct password, so they cannot be used as an oracle.
 	for _, c := range []struct {
 		n, k string

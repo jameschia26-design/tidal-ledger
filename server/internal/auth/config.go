@@ -49,6 +49,12 @@ type Config struct {
 	// Empty keeps the previous behaviour (admission is controlled by membership/invitations).
 	AllowedEmails map[string]bool
 
+	// DevPasswordOnly skips the emailed code for the accounts in DevAccounts: one step, password
+	// only. It exists for a staging deploy that a test harness drives, and LoadConfig refuses it on
+	// any production origin, so it can never be switched on in the shipped production app.
+	DevPasswordOnly bool
+	DevAccounts     map[string]bool
+
 	// ponytail: ceilings below are the design's initial values; per-IP verify and global issuance
 	// numbers are placeholders until load-tested.
 	LoginAcct    Limit // 10 per 15m, per (account, IP)
@@ -102,8 +108,38 @@ func (c Config) Validate() error {
 	if (c.GoogleClientID == "") != (c.GoogleClientSecret == "") {
 		return errors.New("google client id and secret must be set together")
 	}
+	if c.DevPasswordOnly {
+		if len(c.DevAccounts) == 0 {
+			return errors.New("SAGE_DEV_PASSWORD_ONLY needs SAGE_DEV_ACCOUNTS")
+		}
+		u, err := url.Parse(c.Origin)
+		if err != nil {
+			return errors.New("SAGE_ORIGIN must be a URL")
+		}
+		if isProductionOrigin(u.Hostname()) {
+			return errors.New("SAGE_DEV_PASSWORD_ONLY is refused on a production origin")
+		}
+	}
 	return nil
 }
+
+// productionHosts are the origins that serve real companies. Dev password-only sign-in is refused
+// there outright, so a copied environment file cannot weaken the live app.
+var productionHosts = []string{"fig-tree.goodsoil.cc", "tidal-ledger.goodsoil.cc"}
+
+func isProductionOrigin(host string) bool {
+	h := strings.ToLower(strings.TrimSpace(host))
+	for _, p := range productionHosts {
+		if h == p || strings.HasSuffix(h, "."+p) {
+			return true
+		}
+	}
+	return false
+}
+
+// IsProductionOrigin reports whether a URL host is one of the live origins. Exported for the
+// startup log and for tests that prove the dev switch cannot reach production.
+func IsProductionOrigin(host string) bool { return isProductionOrigin(host) }
 
 // LoadConfig reads configuration from environment variables only. It has no defaults for secrets.
 //
@@ -125,6 +161,23 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 				return Config{}, errors.New("SAGE_ALLOWED_EMAILS has an invalid address")
 			}
 			c.AllowedEmails[n] = true
+		}
+	}
+	switch v := getenv("SAGE_DEV_PASSWORD_ONLY"); v {
+	case "", "false":
+	case "true":
+		c.DevPasswordOnly = true
+	default:
+		return Config{}, errors.New("SAGE_DEV_PASSWORD_ONLY must be true or false")
+	}
+	if v := getenv("SAGE_DEV_ACCOUNTS"); strings.TrimSpace(v) != "" {
+		c.DevAccounts = map[string]bool{}
+		for _, e := range strings.Split(v, ",") {
+			n, ok := NormalizeEmail(e)
+			if !ok {
+				return Config{}, errors.New("SAGE_DEV_ACCOUNTS has an invalid address")
+			}
+			c.DevAccounts[n] = true
 		}
 	}
 	switch v := getenv("SAGE_PASSWORD_LOGIN"); v {

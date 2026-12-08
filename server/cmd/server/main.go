@@ -103,6 +103,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 	if cmd == "password-remove" {
 		return passwordRemove(ctx, store, args, stdout)
 	}
+	if cfg.DevPasswordOnly {
+		log.Warn("SAGE_DEV_PASSWORD_ONLY is on: listed accounts sign in without the emailed code. This is staging only; production refuses to start with it.")
+	}
 	if cfg.PasswordLogin && mailer == nil {
 		log.Warn("SAGE_PASSWORD_LOGIN is true but no mail transport is configured: password sign-in stays disabled")
 	}
