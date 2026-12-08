@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import {
-  ACCOUNTS, CUSTOMER_DETAILS, CUSTOMERS, SEEDED, VENDOR_DETAILS, VENDORS,
+  ACCOUNTS, CUSTOMER_DETAILS, CUSTOMERS, SEEDED, VENDOR_DETAILS, VENDORS, setParties,
   customerLedgerCsv, customerLedgerRows, deleteRecord, download, fmtDate, liveChart, referencesTo, renameReferences, vendorLedgerCsv, vendorLedgerRows,
 } from '../demo';
 import type { DemoCompany, DemoUser, Party, Period, SalesPurchDocs } from '../demo';
@@ -214,6 +214,8 @@ function PartyWorkspace({ kind }: { kind: 'Customer' | 'Vendor' }) {
   const row = rows.find(p => p.id === sel) ?? rows[0];
   // The only place a vendor or customer record is created: every New button and Save & New lands here.
   const addNew = () => { const p: Party = { id: nextId(kind, rows), name: '', phone: '', balance: 0 }; setRows(ls => [...ls, p]); setSel(p.id); };
+  // Mirror the on-screen list into the company document array so an autosave carries it.
+  useEffect(() => { setParties(kind === 'Customer' ? 'customer' : 'vendor', rows); }, [rows, kind]);
   const kindKey = kind.toLowerCase() as 'customer' | 'vendor';
   const changeId = (from: string, to: string): string => {
     const next = to.trim();

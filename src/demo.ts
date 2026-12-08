@@ -1663,6 +1663,19 @@ let journalRefRename: ((from: string, to: string) => void) | undefined;
 export function onJournalRefRename(fn: ((from: string, to: string) => void) | undefined): void { journalRefRename = fn; }
 
 /** Removes a record. Callers must check referencesTo first: this does not rewrite other records. */
+// The party screens keep their own list state; the company save reads the module arrays, so a
+// record added, renamed or edited on screen must be written back here before the next autosave.
+export function setItemRecords(rows: Item[]): void {
+  ITEMS = rows.map(i => ({ ...i }));
+  notifyRecordsChanged();
+}
+
+export function setParties(kind: 'customer' | 'vendor', rows: Party[]): void {
+  const copy = rows.map(p => ({ ...p }));
+  if (kind === 'customer') CUSTOMERS = copy; else VENDORS = copy;
+  notifyRecordsChanged();
+}
+
 export function deleteRecord(kind: RefKind, id: string): void {
   const drop = <T extends { id: string }>(rows: T[]): T[] => rows.filter(r => r.id !== id);
   switch (kind) {

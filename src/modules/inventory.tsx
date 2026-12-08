@@ -2,10 +2,10 @@
    Look, feel, placement and navigation only (capture p-14-maintain-item). Every value is
    synthetic preview data; nothing is costed, posted or stored beyond this screen session. */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ASSEMBLY_COMPONENTS, EMPLOYEES, ITEM_CLASSES, ITEMS, VENDORS, deleteRecord, liveChart, referencesTo, renameReferences,
-  adjustmentCsv, buildCsv, download, fmtDate, itemCsv, serialCsv,
+  adjustmentCsv, buildCsv, download, fmtDate, itemCsv, serialCsv, setItemRecords,
 } from '../demo';
 import type { AssemblyBuild, Item, SerialEntry, StockAdjustment } from '../demo';
 import { FindBox } from '../ui/common';
@@ -79,6 +79,9 @@ export function ItemWorkspace({ initialTab }: { initialTab?: string } = {}) {
   const [companyDefaults] = useCompanyDefaults();
   const [tab, setTab] = useState(initialTab ?? 'Item List');
   const [items, setItems] = useState<Item[]>(ITEMS);
+  // Keep the company document array in step with the screen so a save carries new rows.
+  // Keep the company document array in step with the screen so a save carries new rows.
+  useEffect(() => { setItemRecords(items); }, [items]);
   const [adjustments, setAdjustments] = useState<StockAdjustment[]>([]);
   const [builds, setBuilds] = useState<AssemblyBuild[]>([]);
   const [serials, setSerials] = useState<SerialEntry[]>([]);
