@@ -4,12 +4,13 @@
 
 import { useMemo, useState } from 'react';
 import {
-  ASSEMBLY_COMPONENTS, EMPLOYEES, ITEM_CLASSES, ITEMS, VENDORS, liveChart,
+  ASSEMBLY_COMPONENTS, EMPLOYEES, ITEM_CLASSES, ITEMS, VENDORS, deleteRecord, liveChart, referencesTo, renameReferences,
   adjustmentCsv, buildCsv, download, fmtDate, itemCsv, serialCsv,
 } from '../demo';
 import type { AssemblyBuild, Item, SerialEntry, StockAdjustment } from '../demo';
 import { FindBox } from '../ui/common';
 import { missingAccountNote, usableAccount, useCompanyDefaults } from '../defaults';
+import { isPersisting } from '../session';
 
 /* ---------- captured chrome (inline: this file owns no stylesheet) ---------- */
 
@@ -99,6 +100,25 @@ export function ItemWorkspace({ initialTab }: { initialTab?: string } = {}) {
     setItems(ls => (isNew ? [...ls, patch] : ls.map(i => (i.id === prior ? patch : i))));
     setSel(patch.id); setDraft(false);
   }
+  /** Refuses a blank, duplicate or used-elsewhere ID. Returns a reason, or '' when renamed. */
+  function renameItem(from: string, to: string): string {
+    if (isPersisting()) return 'Change ID is not saved to a company record yet, so nothing changed.';
+    if (to !== from && items.some(i => i.id === to)) return `That Item ID already exists. Nothing changed.`;
+    renameReferences('item', from, to);
+    setItems(ls => ls.map(i => (i.id === from ? { ...i, id: to } : i)));
+    setSel(to);
+    return '';
+  }
+  function deleteItem(id: string): string {
+    if (isPersisting()) return 'Delete is not saved to a company record yet, so nothing changed.';
+    const uses = referencesTo('item', id);
+    if (uses.length) return `${id} cannot be deleted: used by ${uses.map(u => `${u.count} ${u.where}`).join(', ')}. Mark it Inactive instead.`;
+    deleteRecord('item', id);
+    setItems(ls => ls.filter(i => i.id !== id));
+    setSel(items.find(i => i.id !== id)?.id ?? '');
+    setDraft(false);
+    return '';
+  }
   return (
     <div>
       <div className="page-heading"><div className="eyebrow">INVENTORY &amp; SERVICES</div><h1>Item List</h1><p>Synthetic items, stock adjustments, assembly builds and serials. Session-only preview; nothing posts.</p></div>
@@ -122,7 +142,7 @@ export function ItemWorkspace({ initialTab }: { initialTab?: string } = {}) {
           </table>
           {(draft || item) ? <ItemMaintain key={draft ? 'new' : item!.id} item={draft ? { id: '', desc: '', cls: companyDefaults.items.defaultClass || 'Stock', price: 0, cost: 0, onHand: 0, reorder: 0, inactive: false } : item!}
             defaults={companyDefaults}
-            isNew={draft} existingIds={items.map(i => i.id)} onSave={save}
+            isNew={draft} existingIds={items.map(i => i.id)} onSave={save} onRename={renameItem} onDelete={deleteItem}
             onNew={() => setDraft(true)}
             onPrev={idx > 0 ? () => { setSel(items[idx - 1].id); setDraft(false); } : undefined}
             onNext={idx >= 0 && idx < items.length - 1 ? () => { setSel(items[idx + 1].id); setDraft(false); } : undefined} /> : <p className="muted">No inventory items in this company yet. Use New Item to add the first one.</p>}
@@ -442,10 +462,13 @@ function Qty({ label, value }: { label: string; value: string }) {
 }
 
 
-export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext, onNew, defaults }: {
+export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext, onNew, defaults, onRename, onDelete }: {
   item: Item; isNew: boolean; existingIds: string[]; onSave: (p: Item, isNew: boolean, previousId?: string) => void; defaults?: import('../company').CompanyDefaults;
   onPrev?: () => void; onNext?: () => void; onNew?: () => void;
+  onRename?: (from: string, to: string) => string; onDelete?: (id: string) => string;
 }) {
+  const [delMsg, setDelMsg] = useState('');
+  const [confirmDel, setConfirmDel] = useState(false);
   const [tab, setTab] = useState('General');
   const [id, setId] = useState(item.id);
   const [changingId, setChangingId] = useState(false);
@@ -630,15 +653,27 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
         <TBtn icon="✕" label="Close" onClick={reset} title="Discard unsaved edits on this form" />
         <TBtn icon="☰" label="List" onClick={() => later('the List window')} />
         <TBtn icon="▣" label="Save" onClick={save} />
-        <TBtn icon="✗" label="Delete" onClick={() => later('deleting an item')} />
+        <TBtn icon="✗" label="Delete" onClick={() => { setDelMsg(''); if (isNew) { reset(); return; } setConfirmDel(true); }} title="Delete this item if nothing refers to it" />
         <TBtn icon="⇄" label="Change ID" onClick={() => { setNewId(id); setIdErr(''); setChangingId(true); }} title="Give this item a new ID" />
         <TBtn icon="✚" label="New" onClick={onNew ?? (() => later('creating a new item from here'))} />
         <TBtn icon="⌕" label="Detail" onClick={() => later('the detail drill-down')} />
         <TBtn icon="▤" label="Reports" caret onClick={() => later('item reports')} />
         <TBtn icon="?" label="Help" onClick={() => later('context help')} />
       </>}
-      foot={msg || 'Preview only: synthetic values, session-only. Cost methods, G/L accounts, lookups and beginning balances are shown for placement and are not stored or posted.'}
+      foot={delMsg || msg || 'Preview only: synthetic values, session-only. Cost methods, G/L accounts, lookups and beginning balances are shown for placement and are not stored or posted.'}
     >
+      {confirmDel && (
+        <div className="overlay" role="dialog" aria-modal="true" aria-label="Delete Item">
+          <div className="dialog">
+            <div className="dialog-title"><span>Delete Item</span></div>
+            <p>Delete {item.id}{item.desc ? ` ${item.desc}` : ''}?</p>
+            <div className="row-end">
+              <button className="btn" onClick={() => setConfirmDel(false)}>Cancel</button>
+              <button className="btn primary" onClick={() => { setConfirmDel(false); setDelMsg(onDelete?.(item.id) ?? ''); }}>Delete</button>
+            </div>
+          </div>
+        </div>
+      )}
       {changingId && (
         <div className="overlay" role="dialog" aria-modal="true" aria-label="Change Item ID">
           <div className="dialog">
@@ -656,12 +691,15 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
                 if (next.length > 20) { setIdErr('Item ID is limited to 20 characters in this demo.'); return; }
                 if (/[*?+]/.test(next)) { setIdErr('Item ID cannot contain * ? or +.'); return; }
                 if (next !== item.id && existingIds.includes(next)) { setIdErr('That Item ID already exists.'); return; }
-                setId(next); setChangingId(false); setMsg(`Renamed ${item.id} to ${next} for this preview screen only.`);
+                const e = onRename?.(item.id, next) ?? '';
+                if (e) { setIdErr(e); return; }
+                setId(next); setChangingId(false); setMsg(`Renamed ${item.id} to ${next}. Every record that uses it follows the new ID.`);
               }}>OK</button>
             </div>
           </div>
         </div>
       )}
+      {delMsg && <p role="alert" style={{ margin: '0 0 8px', color: '#8a1f11', fontWeight: 600 }}>{delMsg}</p>}
       <div style={S.head}>
         <L>Item ID:</L>
         <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>

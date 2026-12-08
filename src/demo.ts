@@ -1,7 +1,7 @@
 // Synthetic demo fixtures, report catalog, and CSV builders for the Fig Tree preview.
 // Everything here is invented demo data. No real company values.
 import type { CompanyFixedAsset, CompanyInfo, CompanyMemorized, CompanyPayrollTax } from './company';
-import { notifyRecordsChanged, sessionValue } from './session';
+import { notifyRecordsChanged, sessionValue, setSessionValue } from './session';
 export type Account = { id: string; desc: string; type: string; typeCode: string; inactive?: boolean };
 
 // Heading hints mirror seed_import.py. Used only when an import carries no type;
@@ -1505,4 +1505,158 @@ export function restoreSyntheticCompany(): void {
   COMPANY_INFO = structuredClone(SYNTHETIC.COMPANY_INFO);
   OPENING_BALANCES = new Map();
   SEEDED = false;
+}
+
+// ---- Record references (card 258). One place says what uses a record, and one
+// place renames or removes it, so a Change ID never leaves a stale ID behind.
+export type RefKind = 'customer' | 'vendor' | 'item' | 'employee' | 'job' | 'po' | 'receipt';
+export type RefUse = { where: string; count: number };
+type MemoBody = { customer?: string; vendor?: string; rep?: string; lines?: DocLine[] };
+const memoBody = (m: Memorized): MemoBody => (m.body && typeof m.body === 'object' ? m.body : {}) as MemoBody;
+const usesItem = (lines: DocLine[] | undefined, id: string) => (lines ?? []).some(l => l.item === id);
+
+/** Every place this record id is used, as the session currently holds it. An empty
+ *  result means nothing refers to the record, so Delete is allowed. */
+export function referencesTo(kind: RefKind, id: string, entries: JEntry[] = []): RefUse[] {
+  const L = <T>(key: string, fallback: T[]): T[] => sessionValue<T[]>(key, fallback);
+  const invoices = L<Invoice>('sales.invoices', INVOICES), quotes = L<Quote>('sales.quotes', QUOTES);
+  const orders = L<SalesOrder>('sales.orders', SALES_ORDERS), receipts = L<Receipt>('sales.receipts', RECEIPTS);
+  const credits = L<CreditMemo>('sales.credits', CREDIT_MEMOS), bills = L<VendorBill>('purchase.bills', VENDOR_BILLS);
+  const pos = L<PurchaseOrder>('purchase.orders', PURCHASE_ORDERS), grs = L<GoodsReceipt>('purchase.receipts', GOODS_RECEIPTS);
+  const payments = L<VendorPayment>('purchase.payments', VENDOR_PAYMENTS), vcredits = L<VendorCreditMemo>('purchase.vendorCredits', VENDOR_CREDIT_MEMOS);
+  const memos = L<Memorized>('memorized', MEMORIZED), checks = L<PayCheck>('payChecks', PAY_CHECKS);
+  const assets = L<FixedAsset>('fixedAssets', FIXED_ASSETS);
+  const lined = [...invoices, ...quotes, ...orders, ...bills, ...pos, ...grs, ...credits, ...vcredits];
+  const uses: [string, number][] = [];
+  switch (kind) {
+    case 'customer':
+      uses.push(['sales invoices', invoices.filter(d => d.customer === id).length], ['quotes', quotes.filter(d => d.customer === id).length],
+        ['sales orders', orders.filter(d => d.customer === id).length], ['receipts', receipts.filter(d => d.customer === id).length],
+        ['credit memos', credits.filter(d => d.customer === id).length], ['jobs', JOBS.filter(j => j.customer === id).length],
+        ['memorized templates', memos.filter(m => memoBody(m).customer === id).length]);
+      break;
+    case 'vendor':
+      uses.push(['vendor bills', bills.filter(d => d.vendor === id).length], ['purchase orders', pos.filter(d => d.vendor === id).length],
+        ['payments', payments.filter(d => d.vendor === id).length], ['vendor credit memos', vcredits.filter(d => d.vendor === id).length],
+        ['memorized templates', memos.filter(m => memoBody(m).vendor === id).length], ['sales tax agencies', TAX_AGENCIES.filter(a => a.vendor === id).length]);
+      break;
+    case 'item':
+      uses.push(['documents and credit lines', lined.filter(d => usesItem(d.lines, id)).length],
+        ['memorized templates', memos.filter(m => usesItem(memoBody(m).lines, id)).length],
+        ['assembly bill of materials', Object.keys(ASSEMBLY_COMPONENTS).includes(id) ? 1 : 0],
+        ['bill of materials components', Object.values(ASSEMBLY_COMPONENTS).filter(c => c.some(x => x.item === id)).length]);
+      break;
+    case 'employee':
+      uses.push(['time tickets', TIME_TICKETS.filter(t => t.employee === id).length], ['pay checks', checks.filter(c => c.id === id).length],
+        ['sales documents as rep', [...invoices, ...quotes, ...orders].filter(d => (d as { rep?: string }).rep === id).length],
+        ['memorized templates', memos.filter(m => memoBody(m).rep === id).length]);
+      break;
+    case 'job':
+      uses.push(['phases', JOB_PHASES.filter(p => p.job === id).length], ['time tickets', TIME_TICKETS.filter(t => t.job === id).length]);
+      break;
+    case 'po':
+      uses.push(['vendor bills', bills.filter(b => b.po === id).length], ['goods receipts', grs.filter(g => g.po === id).length]);
+      break;
+    case 'receipt':
+      break;
+  }
+  uses.push(['journal entries', entries.filter(e => e.ref === id).length]);
+  uses.push(['fixed assets', assets.filter(a => Object.values(a).some(v => v === id)).length]);
+  return uses.filter(([, n]) => n > 0).map(([where, count]) => ({ where, count }));
+}
+
+// Store-backed document list: the session value when a screen has written one,
+// otherwise the module fixture. Both are rewritten so reports and screens agree.
+function editList<T>(key: string, get: () => T[], put: (v: T[]) => void, fn: (rows: T[]) => T[]): void {
+  // The session copy wins once a screen has written one; the module fixture is
+  // updated too so a report built from the fixture stays in step.
+  const live = sessionValue<T[] | undefined>(key, undefined);
+  if (live !== undefined) setSessionValue(key, fn(live));
+  put(fn(get()));
+}
+
+/** Renames a record id and rewrites every reference to it in one step. The caller checks the new id is free. */
+export function renameReferences(kind: RefKind, from: string, to: string): void {
+  const swap = <T extends object>(rows: T[], field: keyof T): T[] =>
+    rows.map(r => (r[field] === (from as unknown) ? ({ ...r, [field]: to }) as T : r));
+  // Only documents that carry item lines (receipts and payments do not) are rewritten.
+  const relines = <T extends { lines?: DocLine[] }>(rows: T[]): T[] =>
+    rows.map(r => (r.lines ? { ...r, lines: r.lines.map(l => (l.item === from ? { ...l, item: to } : l)) } : r));
+  const memo = (fn: (b: MemoBody) => MemoBody) => (list: Memorized[]): Memorized[] => list.map(m => ({ ...m, body: fn(memoBody(m)) }));
+  // Each document list, with the field that names the party or item on it.
+  const docs = (field: string) => (fn: (rows: any[]) => any[]) => {
+    const lists: [string, () => any[], (v: any[]) => void, string[]][] = [
+      ['sales.invoices', () => INVOICES, v => { INVOICES = v; }, ['customer', 'rep']],
+      ['sales.quotes', () => QUOTES, v => { QUOTES = v; }, ['customer', 'rep']],
+      ['sales.orders', () => SALES_ORDERS, v => { SALES_ORDERS = v; }, ['customer', 'rep']],
+      ['sales.receipts', () => RECEIPTS, v => { RECEIPTS = v; }, ['customer']],
+      ['sales.credits', () => CREDIT_MEMOS, v => { CREDIT_MEMOS = v; }, ['customer']],
+      ['purchase.bills', () => VENDOR_BILLS, v => { VENDOR_BILLS = v; }, ['vendor']],
+      ['purchase.orders', () => PURCHASE_ORDERS, v => { PURCHASE_ORDERS = v; }, ['vendor']],
+      ['purchase.receipts', () => GOODS_RECEIPTS, v => { GOODS_RECEIPTS = v; }, []],
+      ['purchase.payments', () => VENDOR_PAYMENTS, v => { VENDOR_PAYMENTS = v; }, ['vendor']],
+      ['purchase.vendorCredits', () => VENDOR_CREDIT_MEMOS, v => { VENDOR_CREDIT_MEMOS = v; }, ['vendor']],
+    ];
+    for (const [key, get, put, fields] of lists) if (fields.includes(field) || field === '*') editList(key, get, put, fn);
+  };
+  const memos = (fn: (list: Memorized[]) => Memorized[]) => editList('memorized', () => MEMORIZED, v => { MEMORIZED = v; }, fn);
+  switch (kind) {
+    case 'customer':
+      docs('customer')(rows => swap(rows, 'customer'));
+      memos(memo(b => (b.customer === from ? { ...b, customer: to } : b)));
+      JOBS = swap(JOBS, 'customer');
+      CUSTOMERS = swap(CUSTOMERS, 'id');
+      CUSTOMER_DETAILS = swap(CUSTOMER_DETAILS, 'id');
+      break;
+    case 'vendor':
+      docs('vendor')(rows => swap(rows, 'vendor'));
+      memos(memo(b => (b.vendor === from ? { ...b, vendor: to } : b)));
+      TAX_AGENCIES = swap(TAX_AGENCIES, 'vendor');
+      VENDORS = swap(VENDORS, 'id');
+      VENDOR_DETAILS = swap(VENDOR_DETAILS, 'id');
+      break;
+    case 'item':
+      docs('*')(rows => relines(rows));
+      memos(memo(b => ({ ...b, lines: b.lines ? b.lines.map(l => (l.item === from ? { ...l, item: to } : l)) : b.lines })));
+      ASSEMBLY_COMPONENTS = Object.fromEntries(Object.entries(ASSEMBLY_COMPONENTS).map(([k, c]) =>
+        [k === from ? to : k, c.map(x => (x.item === from ? { ...x, item: to } : x))]));
+      ITEMS = swap(ITEMS, 'id');
+      break;
+    case 'employee':
+      docs('rep')(rows => swap(rows, 'rep'));
+      memos(memo(b => (b.rep === from ? { ...b, rep: to } : b)));
+      TIME_TICKETS = swap(TIME_TICKETS, 'employee');
+      editList('payChecks', () => PAY_CHECKS, v => { PAY_CHECKS = v; }, rows => swap(rows, 'id'));
+      EMPLOYEES = swap(EMPLOYEES, 'id');
+      break;
+    case 'job':
+      JOB_PHASES = swap(JOB_PHASES, 'job');
+      TIME_TICKETS = swap(TIME_TICKETS, 'job');
+      JOBS = swap(JOBS, 'id');
+      break;
+    case 'po':
+      editList('purchase.receipts', () => GOODS_RECEIPTS, v => { GOODS_RECEIPTS = v; }, rows => swap(rows, 'po'));
+      VENDOR_BILLS = swap(VENDOR_BILLS, 'po');
+      PURCHASE_ORDERS = swap(PURCHASE_ORDERS, 'id');
+      break;
+    case 'receipt':
+      GOODS_RECEIPTS = swap(GOODS_RECEIPTS, 'id');
+      break;
+  }
+  notifyRecordsChanged();
+}
+
+/** Removes a record. Callers must check referencesTo first: this does not rewrite other records. */
+export function deleteRecord(kind: RefKind, id: string): void {
+  const drop = <T extends { id: string }>(rows: T[]): T[] => rows.filter(r => r.id !== id);
+  switch (kind) {
+    case 'customer': CUSTOMERS = drop(CUSTOMERS); CUSTOMER_DETAILS = drop(CUSTOMER_DETAILS); break;
+    case 'vendor': VENDORS = drop(VENDORS); VENDOR_DETAILS = drop(VENDOR_DETAILS); break;
+    case 'item': ITEMS = drop(ITEMS); break;
+    case 'employee': EMPLOYEES = drop(EMPLOYEES); break;
+    case 'job': JOBS = drop(JOBS); break;
+    case 'po': editList('purchase.orders', () => PURCHASE_ORDERS, v => { PURCHASE_ORDERS = v; }, drop); break;
+    case 'receipt': editList('purchase.receipts', () => GOODS_RECEIPTS, v => { GOODS_RECEIPTS = v; }, drop); break;
+  }
+  notifyRecordsChanged();
 }
