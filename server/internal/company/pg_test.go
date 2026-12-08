@@ -342,3 +342,40 @@ func TestPGSaveRecordsRoundTrip(t *testing.T) {
 		t.Fatal("unknown record list accepted")
 	}
 }
+
+// Card 250: a hard delete removes the row for its owner only, a repeat or another
+// owner's delete is ErrNotFound, and a late save cannot recreate the deleted row.
+func TestPGCompanyDelete(t *testing.T) {
+	s := testPG(t)
+	ctx := context.Background()
+	sum, err := s.Create(ctx, "owner-a", Doc{Company: "Synthetic Del Co", Accounts: []Account{{ID: "1000"}}, Entries: []Entry{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete(ctx, "owner-b", sum.ID); !errors.Is(err, auth.ErrNotFound) {
+		t.Fatalf("other owner delete: %v, want ErrNotFound", err)
+	}
+	if _, err := s.Get(ctx, "owner-a", sum.ID); err != nil {
+		t.Fatalf("company gone after other owner's delete: %v", err)
+	}
+	if err := s.Delete(ctx, "owner-a", sum.ID); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	if _, err := s.Get(ctx, "owner-a", sum.ID); !errors.Is(err, auth.ErrNotFound) {
+		t.Fatalf("get after delete: %v, want ErrNotFound", err)
+	}
+	if err := s.Delete(ctx, "owner-a", sum.ID); !errors.Is(err, auth.ErrNotFound) {
+		t.Fatalf("repeat delete: %v, want ErrNotFound", err)
+	}
+	// A pending autosave that arrives after the delete must not resurrect the row.
+	if _, err := s.SaveRecords(ctx, "owner-a", sum.ID, RecordsDoc{Entries: &[]Entry{}}); !errors.Is(err, auth.ErrNotFound) {
+		t.Fatalf("late autosave after delete: %v, want ErrNotFound", err)
+	}
+	if _, err := s.Update(ctx, "owner-a", sum.ID, Doc{Company: "Ghost"}); !errors.Is(err, auth.ErrNotFound) {
+		t.Fatalf("late rename after delete: %v, want ErrNotFound", err)
+	}
+	list, err := s.List(ctx, "owner-a")
+	if err != nil || len(list) != 0 {
+		t.Fatalf("list after delete: %+v err=%v", list, err)
+	}
+}

@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiPut } from './auth';
+import { AuthError, apiDelete, apiGet, apiPost, apiPut } from './auth';
 
 export type CompanyLine = { account: string; desc: string; debit: number; credit: number };
 export type CompanyEntry = { key?: string; date: string; ref: string; memo: string; posted: boolean; void?: boolean; lines: CompanyLine[] };
@@ -177,4 +177,24 @@ export async function updateCompany(binding: string, id: string, edit: { company
   const saved = await apiPut<SavedCompany>(`/companies/${encodeURIComponent(id)}`, edit, binding);
   if (typeof saved?.id !== 'string' || !saved.id) throw new Error('The company details could not be saved.');
   return saved;
+}
+
+// Permanently deletes one saved company and its document. The server answers 404 for
+// a company that is not the caller's or was already deleted, which surfaces as an error.
+export async function deleteCompany(binding: string, id: string): Promise<void> {
+  let result: { deleted?: unknown };
+  try {
+    result = await apiDelete<{ deleted?: unknown }>(`/companies/${encodeURIComponent(id)}`, binding);
+  } catch (err) {
+    // The shared helper words every refusal as a sign-in problem; say what happened to this company.
+    if (err instanceof AuthError && err.status === 404) throw new Error('That company was already deleted or is not in this account. Nothing was deleted.');
+    if (err instanceof AuthError && (err.status === 403 || err.status === 401)) throw new Error('The delete was refused because the session changed. Nothing was deleted; recheck the session and try again.');
+    throw err;
+  }
+  if (result?.deleted !== true) throw new Error('The company could not be deleted.');
+}
+
+// The exact sentence the delete confirmation shows. The counts come from the saved summary.
+export function deleteWarning(c: SavedCompany): string {
+  return `This permanently deletes ${c.name} and all its entries (${c.accounts} accounts, ${c.entries} entries). Type the company name to confirm.`;
 }
