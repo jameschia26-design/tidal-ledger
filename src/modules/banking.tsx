@@ -1,4 +1,6 @@
 import { Fragment, useMemo, useState } from 'react';
+import { checkPage, formContext, showForm } from './forms';
+import { useSessionState } from '../session';
 import {
   ACCOUNTS, ASSEMBLY_COMPONENTS, BANK_TXNS, COMPANY_INFO, COST_CODES, CUSTOMER_DETAILS, CUSTOMERS, DEMO_USERS, EMPLOYEES,
   GOODS_RECEIPTS, INVOICES, ITEM_CLASSES, ITEMS, JOB_PHASES, JOBS, PAYROLL_TAX_ROWS, PAY_CHECKS, PERIODS, PURCHASE_ORDERS, QUOTES,
@@ -21,7 +23,8 @@ const CHARGE_ACCOUNTS = ['6200 — Synthetic Bank Charges', '3100 — Synthetic 
 
 export function ReconcileWorkspace({ initialTab, onReceiveMoney }: { initialTab?: string; onReceiveMoney?: () => void } = {}) {
   const [tab, setTab] = useState(initialTab ?? 'Banking Tasks');
-  const [rows, setRows] = useState<BankTxn[]>(BANK_TXNS);
+  // Session store, not autosaved: a void or payee set here must still print from the Forms window after navigating away.
+  const [rows, setRows] = useSessionState<BankTxn[]>('bank.rows', BANK_TXNS, false);
   const [deposits, setDeposits] = useState<DepositSlip[]>([]);
   function addTxn(t: BankTxn) { setRows(rs => [...rs, t]); }
   function addDeposit(d: DepositSlip) {
@@ -465,6 +468,7 @@ export function WriteChecks({ rows, onAdd }: { rows: BankTxn[]; onAdd: (t: BankT
   const [expense, setExpense] = useState(EXPENSE_ACCOUNTS[0]);
   const [errs, setErrs] = useState<string[]>([]);
   const [saved, setSaved] = useState('');
+  const [lastRef, setLastRef] = useState('');
   const nums = rows.map(r => Number(r.ref.replace(/[^0-9]/g, ''))).filter(Number.isFinite);
   const next = String((nums.length ? Math.max(...nums) : 102) + 1);
   const cashBal = rows.filter(r => !r.void).reduce((a, r) => a + r.deposit - r.payment, 0);
@@ -476,7 +480,8 @@ export function WriteChecks({ rows, onAdd }: { rows: BankTxn[]; onAdd: (t: BankT
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.');
     setErrs(e);
     if (e.length) { setSaved(''); return; }
-    onAdd({ date, ref: next, desc: `${payee.trim()}${memo ? ` — ${memo}` : ''}${lineDesc ? ` (${lineDesc})` : ''}`, payment: a, deposit: 0, cleared: false, account: '1000' });
+    onAdd({ date, ref: next, desc: `${payee.trim()}${memo ? ` — ${memo}` : ''}${lineDesc ? ` (${lineDesc})` : ''}`, payment: a, deposit: 0, cleared: false, account: '1000', payee: payee.trim() });
+    setLastRef(next);
     setPayee(''); setVendor(''); setAmount(''); setMemo(''); setLineDesc(''); setErrs([]);
     setSaved(`Check ${next} for ${payee.trim()} added to the Account Register this session (uncleared). Nothing posts.`);
   }
@@ -497,9 +502,10 @@ export function WriteChecks({ rows, onAdd }: { rows: BankTxn[]; onAdd: (t: BankT
         <label className="fld"><span>Description</span><input value={lineDesc} onChange={e => setLineDesc(e.target.value)} placeholder="Synthetic expense" /></label>
       </div>
       <div className="row-end wrap">
-        <span className="muted">Synthetic preview. The check appears in the Account Register for this session only; nothing posts, nothing prints.</span>
+        <span className="muted">Synthetic preview. The check appears in the Account Register for this session only; nothing posts. Print opens a preview.</span>
         <span className="spacer" />
-        <button className="btn" disabled title="Printing is not in scope in this preview">Print</button>
+        <button className="btn" disabled={!lastRef} title={lastRef ? `Print check ${lastRef}: opens a print preview` : 'Save a check first, then print it'}
+          onClick={() => { const r = rows.find(x => x.ref === lastRef && x.payment > 0); if (!r) { setSaved('That check is not in the register this session.'); return; } const p = checkPage(r, formContext({ checks: rows })); if ('error' in p) setSaved(p.error); else showForm(p); }}>Print</button>
         <button className="btn" onClick={() => setSaved(rows.length ? `${rows.length} register rows this session. Use the Account Register task to view checks.` : 'No checks in this session.')}>List</button>
         <button className="btn primary" onClick={save}>Save</button>
       </div>
