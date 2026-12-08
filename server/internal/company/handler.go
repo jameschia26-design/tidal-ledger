@@ -16,6 +16,7 @@ type Store interface {
 	Update(ctx context.Context, owner, id string, doc Doc) (Summary, error)
 	SaveRecords(ctx context.Context, owner, id string, in RecordsDoc) (Summary, error)
 	Merge(ctx context.Context, owner, id string, doc Doc) (Doc, MergeStats, error)
+	Delete(ctx context.Context, owner, id string) error
 }
 
 type Authenticator interface {
@@ -41,6 +42,7 @@ func NewHandler(store Store, a Authenticator) http.Handler {
 	mux.HandleFunc("PUT /api/v1/companies/{id}", h.update)
 	mux.HandleFunc("PUT /api/v1/companies/{id}/records", h.saveRecords)
 	mux.HandleFunc("POST /api/v1/companies/{id}/import", h.merge)
+	mux.HandleFunc("DELETE /api/v1/companies/{id}", h.remove)
 	return mux
 }
 
@@ -228,4 +230,33 @@ func (h *Handler) merge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	write(w, http.StatusOK, map[string]any{"company": merged, "stats": stats})
+}
+
+// remove permanently deletes one company and its document. Same guards as update:
+// origin + CSRF, a bound session, and the company must belong to the caller. A
+// second delete, or a company that is not the caller's, answers 404.
+func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {
+	if err := h.auth.Guard(r); err != nil {
+		fail(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	if len(id) < 16 || len(id) > 64 {
+		fail(w, http.StatusNotFound, "not_found")
+		return
+	}
+	err := h.store.Delete(r.Context(), p.User.ID, id)
+	if errors.Is(err, auth.ErrNotFound) {
+		fail(w, http.StatusNotFound, "not_found")
+		return
+	}
+	if err != nil {
+		fail(w, http.StatusServiceUnavailable, "unavailable")
+		return
+	}
+	write(w, http.StatusOK, map[string]bool{"deleted": true})
 }

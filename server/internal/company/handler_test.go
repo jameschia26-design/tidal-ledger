@@ -90,6 +90,16 @@ func (f *fakeStore) Merge(_ context.Context, owner, id string, incoming Doc) (Do
 	return doc, stats, nil
 }
 
+func (f *fakeStore) Delete(_ context.Context, owner, id string) error {
+	f.lastUser = owner
+	if _, ok := f.docs[id]; !ok || f.owners[id] != owner {
+		return auth.ErrNotFound
+	}
+	delete(f.docs, id)
+	delete(f.owners, id)
+	return nil
+}
+
 type fakeAuth struct {
 	principal auth.Principal
 	authErr   error
@@ -446,4 +456,95 @@ func TestHandlerMemorizedTemplateRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(m.Body, &tmplBody); err != nil || tmplBody.Customer != "C001" || tmplBody.TaxCode != "TAX001" {
 		t.Fatalf("template body lost: %s (%v)", m.Body, err)
 	}
+}
+
+// Card 250: deleting a company is owner-scoped, CSRF-guarded, bound to the session,
+// and a repeat delete is 404. Other owners' companies survive every attempt.
+func TestHandlerDeleteCompany(t *testing.T) {
+	path := "/api/v1/companies/" + testID
+	other := "fedcba9876543210fedcba9876543210"
+	newStore := func() *fakeStore {
+		s := newFakeStore()
+		s.docs[testID] = Doc{Company: "Mine"}
+		s.owners[testID] = "owner-a"
+		s.docs[other] = Doc{Company: "Theirs"}
+		s.owners[other] = "owner-b"
+		return s
+	}
+
+	t.Run("owner isolation", func(t *testing.T) {
+		store := newStore()
+		h := NewHandler(store, &fakeAuth{principal: owner("owner-b")})
+		if w := do(t, h, http.MethodDelete, path, "", nil); w.Code != http.StatusNotFound {
+			t.Fatalf("other owner delete: %d, want 404", w.Code)
+		}
+		if _, ok := store.docs[testID]; !ok {
+			t.Fatal("other owner deleted owner-a's company")
+		}
+	})
+
+	t.Run("repeat delete is 404", func(t *testing.T) {
+		store := newStore()
+		h := NewHandler(store, &fakeAuth{principal: owner("owner-a")})
+		if w := do(t, h, http.MethodDelete, path, "", nil); w.Code != http.StatusOK {
+			t.Fatalf("first delete: %d body=%s", w.Code, w.Body.String())
+		}
+		if w := do(t, h, http.MethodDelete, path, "", nil); w.Code != http.StatusNotFound {
+			t.Fatalf("repeat delete: %d, want 404", w.Code)
+		}
+	})
+
+	t.Run("csrf missing is 403 and keeps the company", func(t *testing.T) {
+		store := newStore()
+		h := NewHandler(store, &fakeAuth{principal: owner("owner-a"), guardErr: errors.New("no csrf")})
+		if w := do(t, h, http.MethodDelete, path, "", nil); w.Code != http.StatusForbidden {
+			t.Fatalf("no csrf delete: %d, want 403", w.Code)
+		}
+		if _, ok := store.docs[testID]; !ok {
+			t.Fatal("unguarded delete removed the company")
+		}
+	})
+
+	t.Run("bound session is required", func(t *testing.T) {
+		store := newStore()
+		h := NewHandler(store, &boundAuth{fakeAuth{principal: owner("owner-a")}})
+		if w := do(t, h, http.MethodDelete, path, "", nil); w.Code != http.StatusUnauthorized {
+			t.Fatalf("unbound delete: %d, want 401", w.Code)
+		}
+		if _, ok := store.docs[testID]; !ok {
+			t.Fatal("unbound delete removed the company")
+		}
+	})
+
+	t.Run("unknown and short ids are 404", func(t *testing.T) {
+		store := newStore()
+		h := NewHandler(store, &fakeAuth{principal: owner("owner-a")})
+		for _, p := range []string{"/api/v1/companies/ffffffffffffffffffffffffffffffff", "/api/v1/companies/short"} {
+			if w := do(t, h, http.MethodDelete, p, "", nil); w.Code != http.StatusNotFound {
+				t.Fatalf("%s: %d, want 404", p, w.Code)
+			}
+		}
+	})
+
+	t.Run("success removes it from the list", func(t *testing.T) {
+		store := newStore()
+		h := NewHandler(store, &fakeAuth{principal: owner("owner-a")})
+		if w := do(t, h, http.MethodDelete, path, "", nil); w.Code != http.StatusOK {
+			t.Fatalf("delete: %d", w.Code)
+		}
+		w := do(t, h, http.MethodGet, "/api/v1/companies", "", nil)
+		var list struct {
+			Companies []Summary `json:"companies"`
+		}
+		decodeBody(t, w, &list)
+		if len(list.Companies) != 0 {
+			t.Fatalf("list after delete: %+v", list.Companies)
+		}
+		if w := do(t, h, http.MethodGet, path, "", nil); w.Code != http.StatusNotFound {
+			t.Fatalf("get after delete: %d, want 404", w.Code)
+		}
+		if _, ok := store.docs[other]; !ok {
+			t.Fatal("deleting owner-a's company removed owner-b's company")
+		}
+	})
 }

@@ -26,6 +26,7 @@ import { FixedAssets, withAssetKeys, reattributeDepKeys, holdSharedHistory } fro
 import { VendorDefaultsDialog, EmployeeDefaultsDialog, InventoryDefaultsDialog, JobDefaultsDialog, StatementDefaultsDialog, GLDefaultsDialog } from './modules/defaults';
 import { DEFAULTS_KEY, demoDefaults, emptyDefaults, mergeDefaults } from './defaults';
 import { NewCompanyDialog } from './NewCompany';
+import { DeleteCompanyDialog } from './DeleteCompany';
 import { ImportCompanyDialog } from './ImportCompany';
 import { createCompany as saveCompany, getCompany, listCompanies, saveRecords } from './company';
 import type { CompanyDefaults, CompanyDoc, CompanyFixedAsset, CompanyInfo, CompanyMemorized, CompanyPayCheck, CompanyPayrollTax } from './company';
@@ -139,6 +140,7 @@ function App() {
   const [companyId, setCompanyId] = useState<string | null>(null);
   const [openDlg, setOpenDlg] = useState(false);
   const [newCompany, setNewCompany] = useState(false);
+  const [deleteDlg, setDeleteDlg] = useState(false);
   const [importMsg, setImportMsg] = useState('');
   // Success reads as information; only failures use the error palette (card 217).
   const [importErr, setImportErr] = useState(false);
@@ -370,6 +372,15 @@ function App() {
       setImportErr(true); setImportMsg(err instanceof Error ? err.message : 'Saved companies could not be loaded.');
     }
   };
+  const companyDeleted = (id: string, name: string) => {
+    setDeleteDlg(false);
+    if (companyId === id) {
+      if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
+      saveTarget.current = null;
+      clearSessionState(); setCompany(null); setCompanyId(null); setSeed(null); setEntries(seedEntries()); go({ name: 'business' });
+    }
+    setImportErr(false); setImportMsg(`Company “${name}” and its entries were deleted.`);
+  };
   const changeIdentity = (next: typeof identity) => {
     const prev = identityRef.current;
     const key = (v: typeof identity) => typeof v === 'object' ? `user:${v.sessionBinding}` : v;
@@ -443,7 +454,9 @@ function App() {
         { label: 'Restore…', go: () => { backupMode.current = 'restore'; backupInput.current?.click(); } },
         { label: 'Select Period…', go: () => go({ name: 'company' }) },
         { label: 'Close Company', go: () => { flushSave(); setCompany(null); setCompanyId(null); go({ name: 'business' }); } },
-        { label: 'Delete Company…', hint: 'Not in scope in this preview' },
+        binding
+          ? { label: 'Delete Company…', go: () => setDeleteDlg(true) }
+          : { label: 'Delete Company…', hint: 'Sign in to manage saved companies' },
         { label: 'Save Deposit Ticket', hint: 'Preview keeps deposits in this session only' },
         { label: 'Print…', go: () => window.print() },
         { label: 'Exit', go: () => { flushSave(); setCompany(null); setCompanyId(null); go({ name: 'business' }); } },
@@ -907,6 +920,7 @@ function App() {
         {openDlg && <OpenDialog binding={binding} onPickSaved={id => void openSavedCompany(id)} onClose={() => setOpenDlg(false)} onPick={name => { clearSessionState(); restoreSyntheticCompany(); setSessionValue(DEFAULTS_KEY, demoDefaults()); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
         {importMsg && <div className={importErr ? 'alert' : 'notice'} role={importErr ? 'alert' : 'status'} style={{ margin: '10px 16px' }}>{importMsg}</div>}
         {newCompany && <NewCompanyDialog onClose={() => setNewCompany(false)} onCreate={createCompany} />}
+        {deleteDlg && binding && <DeleteCompanyDialog binding={binding} onClose={() => setDeleteDlg(false)} onDeleted={companyDeleted} />}
         {pendingImport && <ImportCompanyDialog doc={pendingImport.doc} suggestedName={pendingImport.suggestedName} title={pendingImport.title} binding={binding} onClose={() => setPendingImport(null)} onDone={(doc, message, id) => { setPendingImport(null); applyCompanyDoc(doc, message, id); }} />}
         {backupField}
       </div>
@@ -1008,6 +1022,7 @@ function App() {
       )}
       {openDlg && <OpenDialog binding={binding} onPickSaved={id => void openSavedCompany(id)} onClose={() => setOpenDlg(false)} onPick={name => { clearSessionState(); restoreSyntheticCompany(); setSessionValue(DEFAULTS_KEY, demoDefaults()); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
       {newCompany && <NewCompanyDialog onClose={() => setNewCompany(false)} onCreate={createCompany} />}
+      {deleteDlg && binding && <DeleteCompanyDialog binding={binding} onClose={() => setDeleteDlg(false)} onDeleted={companyDeleted} />}
       {pendingImport && <ImportCompanyDialog doc={pendingImport.doc} suggestedName={pendingImport.suggestedName} title={pendingImport.title} binding={binding} onClose={() => setPendingImport(null)} onDone={(doc, message, id) => { setPendingImport(null); applyCompanyDoc(doc, message, id); }} />}
       {backupField}
       <div className="statusbar" role="contentinfo">
