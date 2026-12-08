@@ -76,3 +76,21 @@ binding, and the returned session is re-read rather than assumed, because accept
 rotates it. No live backend has exercised that path yet, so the run remains unproven
 until the deployment checks in "Verification" pass. The server-side session-binding
 check (`server/internal/auth/invites.go`) stays the authoritative guard.
+
+## Dev password-only mode (staging only)
+
+`SAGE_DEV_PASSWORD_ONLY=true` with `SAGE_DEV_ACCOUNTS=<addresses>` lets those accounts sign in with
+the password alone, skipping the emailed code. It exists so a verification harness can drive a
+staging deploy without reading a mailbox.
+
+Guards, all enforced in `LoadConfig`:
+
+- The account list is explicit; empty list refuses to start.
+- `SAGE_ORIGIN` must not be a production origin. `fig-tree.goodsoil.cc` and
+  `tidal-ledger.goodsoil.cc` (and their subdomains) are hard-coded refusals, so a copied
+  environment file cannot weaken the live app.
+- Startup logs a warning while it is on.
+- With the switch off, a listed account still needs the emailed code (test:
+  `TestDevAccountStillNeedsCodeWhenSwitchOff`).
+
+Never enable it on the production deploy. Never point a staging instance at the production database.
