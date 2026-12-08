@@ -100,8 +100,9 @@ def sweep_menus(page, label, menus):
             el = items.nth(i)
             name = el.inner_text().strip()
             hint = (el.get_attribute('title') or '').strip()
-            if el.is_disabled() and not hint:
-                dead.append(name)
+            # A disabled entry must say why on screen; a hover tooltip alone is not a visible reason.
+            if el.is_disabled() and (not hint or hint not in name):
+                dead.append(f'{name.splitlines()[0]} [{hint or "no reason"}]')
             # The card removes "not in scope" hints; any entry still carrying one is a dead end.
             if 'not in scope' in hint.lower() and name in ('Open Previous Company', 'Restore…', 'Start with Last Opened Company'):
                 dead.append(f'{name} [{hint}]')

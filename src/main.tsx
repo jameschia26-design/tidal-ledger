@@ -906,7 +906,7 @@ function App() {
                 <ul className="menu" role="menu">
                   {m.items.map(it => (
                     <li key={it.label} role="none">
-                      <button role="menuitem" className="menu-item" disabled={!it.go} title={it.hint} onClick={it.go}>{it.label}</button>
+                      <button role="menuitem" className="menu-item" disabled={!it.go} title={it.hint} onClick={it.go}>{it.label}{!it.go && it.hint ? <span className="menu-hint">{it.hint}</span> : null}</button>
                     </li>
                   ))}
                 </ul>
@@ -942,12 +942,12 @@ function App() {
                   <Fragment key={it.label}>
                   {it.sep && <li role="separator" className="menu-sep" />}
                   <li role="none" className={it.sub ? 'menu-has-sub' : undefined}>
-                    <button role="menuitem" className="menu-item" aria-haspopup={it.sub ? 'menu' : undefined} disabled={!it.go && !it.sub} title={it.hint} onClick={it.go}>{it.label}{it.sub ? ' ▸' : ''}</button>
+                    <button role="menuitem" className="menu-item" aria-haspopup={it.sub ? 'menu' : undefined} disabled={!it.go && !it.sub} title={it.hint} onClick={it.go}>{it.label}{it.sub ? ' ▸' : ''}{!it.go && it.hint ? <span className="menu-hint">{it.hint}</span> : null}</button>
                     {it.sub && (
                       <ul className="menu submenu" role="menu">
                         {it.sub.map(sub => (
                           <li key={sub.label} role="none">
-                            <button role="menuitem" className="menu-item" disabled={!sub.go} title={sub.hint} onClick={sub.go}>{sub.label}</button>
+                            <button role="menuitem" className="menu-item" disabled={!sub.go} title={sub.hint} onClick={sub.go}>{sub.label}{!sub.go && sub.hint ? <span className="menu-hint">{sub.hint}</span> : null}</button>
                           </li>
                         ))}
                       </ul>
