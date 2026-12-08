@@ -260,7 +260,7 @@ export function CompanyWorkspace({ session, entries, onOpenReport, initialTab, s
         <button className="modbanner-btn" disabled style={{ background: 'none', border: 0, font: 'inherit', padding: 0, cursor: 'default' }} title="Refresh is not wired in this preview: there is no server data to reload, every figure is synthetic.">← Refresh</button>
         <span>System Date: 12/05/26</span>
         <span>Period {current.n} — {fmtDate(current.start)}–{fmtDate(current.end)}</span>
-        <span className="muted">{savedId ? 'ⓘ Company Information saves to this company; the other setup screens change this session only.' : 'ⓘ Sample company; every edit here is session-only.'}</span>
+        <span className="muted">{savedId ? 'ⓘ Company Information is saved with your company; other setup screens are temporary.' : 'ⓘ Sample company changes are not saved.'}</span>
       </div>
       {tab === null ? (
         <>
@@ -268,7 +268,7 @@ export function CompanyWorkspace({ session, entries, onOpenReport, initialTab, s
           {hidden && <div className="tabs" role="tablist" aria-label="Company tasks">
             {TASKS.map(t => <button key={t.tab} role="tab" aria-selected={false} className="tab" onClick={() => setTab(t.tab)}>{t.tab}</button>)}
           </div>}
-          <p className="muted">Synthetic company home: task list, recent statements and company information mirror Fig Tree placement. Report output, updates and web sync are not modelled in this preview.</p>
+          <p className="muted">Company tasks, statements and company information.</p>
         </>
       ) : (
         <>

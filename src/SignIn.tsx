@@ -18,7 +18,7 @@ export default function SignIn({ onEnter, onDemo, onRecheck, onOperation, messag
   return <main className="auth-page"><section className="auth-card" aria-labelledby="auth-title">
     <div className="startup-brand"><BrandMark /><Wordmark /></div>
     <h1 id="auth-title">{step === 'password' ? 'Sign in' : 'Enter verification code'}</h1>
-    <p className="auth-notice">Sign-in checks your identity with the server. Saved companies belong to the signed-in account. The workspace and local backup inspector remain previews; demo mode is not saved.</p>
+    <p className="auth-notice">Signed-in companies are saved to the server. Demo workspace data stays in your browser; the sample company is not saved.</p>
     {step === 'password' ? <>
       <form className="auth-form" onSubmit={e => { e.preventDefault(); void run(async () => { try { const user = await auth.login(email, password); if (user) onEnter(user); else setStep('code'); } finally { setPassword(''); } }); }}>
         <label className="fld"><span>Email</span><input type="email" required maxLength={254} autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} /></label>
@@ -38,7 +38,7 @@ export default function SignIn({ onEnter, onDemo, onRecheck, onOperation, messag
     {(message || externalMessage) && <p className="alert" role="alert">{message || externalMessage}</p>}
     <button className="link" type="button" disabled={busy} onClick={() => { setMessage(''); onRecheck(); }}>Recheck session</button>
     <p className="auth-invite">Accounts and invitations require separate setup. Sign-in does not accept an invitation.</p>
-    <div className="auth-divider">Preview without sign-in</div>
+    <div className="auth-divider">Explore without sign-in</div>
     <p>Demo only: synthetic data, no sign-in required. An existing server session is not signed out. Do not enter real data.</p>
     <button className="btn" type="button" disabled={busy} onClick={onDemo}>Enter demo only</button>
   </section></main>;

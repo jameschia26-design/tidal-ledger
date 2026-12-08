@@ -44,17 +44,17 @@ export function ReconcileWorkspace({ initialTab, onReceiveMoney }: { initialTab?
   }
   return (
     <div>
-      <div className="page-heading"><div className="eyebrow">TASKS</div><h1>Banking</h1><p>Register, deposits, checks and reconciliation. Synthetic bank data only; session-only, nothing posts.</p></div>
+      <div className="page-heading"><div className="eyebrow">TASKS</div><h1>Banking</h1><p>Register, deposits, checks and reconciliation.</p></div>
       <div className="tabs" role="tablist" aria-label="Banking views">
         {['Banking Tasks', 'Account Register', 'Select for Deposit', 'Write Checks', 'Account Reconciliation'].map(t => <button key={t} role="tab" aria-selected={t === tab} className={t === tab ? 'tab active' : 'tab'} onClick={() => setTab(t)}>{t}</button>)}
       </div>
       {tab === 'Banking Tasks' && <div className="entry-card">
         <h2 className="h2">Banking Tasks</h2>
-        <p className="muted">Synthetic preview. Changes stay in this session and are lost on reload; nothing posts or saves reconciliation records.</p>
+        <p className="muted">Banking changes are lost on reload. Checks and deposits here do not post to the journal; reconciliations are not saved.</p>
         <div className="tiles">
           {[['Write Checks', 'Quick expense check'], ['Account Register', 'Cash account activity'], ['Select for Deposit', 'Group receipts into a ticket'], ['Receive Money', 'Record a customer receipt'], ['Account Reconciliation', 'Clear statement items']].map(([label, sub]) => <button key={label} className="tile" onClick={() => label === 'Receive Money' && onReceiveMoney ? onReceiveMoney() : setTab(label)}><span className="tile-label">{label}</span><span className="tile-sub">{sub}</span><span className="tile-arrow" aria-hidden="true">▾</span></button>)}
         </div>
-        <p className="muted">Reports for this module are under Reports &amp; Forms; recurring transactions, budgets and online banking are not in scope in this preview.</p>
+        <p className="muted">Find reports under Reports &amp; Forms. Online banking is unavailable.</p>
       </div>}
       {tab === 'Account Register' && <BankRegister rows={rows} onToggleClear={toggleClear} onToggleVoid={toggleVoid} />}
       {tab === 'Select for Deposit' && <DepositList deposits={deposits} onAdd={addDeposit} />}

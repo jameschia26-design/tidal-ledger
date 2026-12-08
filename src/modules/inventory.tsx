@@ -123,7 +123,7 @@ export function ItemWorkspace({ initialTab }: { initialTab?: string } = {}) {
   }
   return (
     <div>
-      <div className="page-heading"><div className="eyebrow">INVENTORY &amp; SERVICES</div><h1>Item List</h1><p>Synthetic items, stock adjustments, assembly builds and serials. Session-only preview; nothing posts.</p></div>
+      <div className="page-heading"><div className="eyebrow">INVENTORY &amp; SERVICES</div><h1>Item List</h1><p>Items, stock adjustments, assembly builds and serial numbers.</p></div>
       <div className="tabs" role="tablist" aria-label="Inventory views">
         {['Item List', 'Adjustments', 'Build Assemblies', 'Serial Numbers'].map(t => <button key={t} role="tab" aria-selected={t === tab} className={t === tab ? 'tab active' : 'tab'} onClick={() => setTab(t)}>{t}</button>)}
       </div>

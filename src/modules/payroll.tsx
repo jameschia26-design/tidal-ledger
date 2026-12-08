@@ -134,7 +134,7 @@ export function EmployeeWorkspace({ initialTab, onReports, onJournal, onVoidChec
       )}
       {pane === 'home' && <p className="muted">{SEEDED
         ? 'Imported employee names, ids and pay methods only; rates, taxes, direct deposit and payroll forms are not imported, so pay entry cannot run for this company yet.'
-        : 'Preview: synthetic staff, session-only. Payroll setup covers the tax table; 1099s, direct deposit and payroll forms are not modelled.'}</p>}
+        : 'Payroll setup covers the tax table. 1099s, direct deposit and payroll forms are unavailable.'}</p>}
       {pane === 'Employees' && <EmployeeList employees={employees} sel={sel} onSelect={setSel} onSave={saveEmp} onReport={openReport} onRename={renameEmp} onDelete={deleteEmp} />}
       {pane === 'Sales Reps' && <EmployeeList filter="Sales Reps" employees={employees} sel={sel} onSelect={setSel} onSave={saveEmp} onReport={openReport} onRename={renameEmp} onDelete={deleteEmp} />}
       {pane === 'Pay Employees' && <PayEntry checks={checks} onAdd={addCheck} onPost={onJournal} />}

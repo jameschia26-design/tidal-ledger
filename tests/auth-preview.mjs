@@ -9,6 +9,6 @@ const result = await build({
 const module = { exports: {} };
 new Function('module', 'exports', 'require', result.outputFiles[0].text)(module, module.exports, (await import('node:module')).createRequire(import.meta.url));
 const html = module.exports.default;
-for (const text of ['Sign in', 'Email', 'Password', 'Continue with Google', 'Demo only', 'Recheck session', 'Saved companies belong to the signed-in account']) assert.ok(html.includes(text), text);
+for (const text of ['Sign in', 'Email', 'Password', 'Continue with Google', 'Demo only', 'Recheck session', 'Signed-in companies are saved to the server']) assert.ok(html.includes(text), text);
 assert.ok(!html.includes('action='));
 console.log('Auth preview renders offline.');

@@ -1864,24 +1864,13 @@ export function Placeholder({ title, desc }: { title: string; desc: string }) {
 }
 
 export function AboutPanel() {
-  return (
-    <div>
-      <div className="page-heading"><div className="eyebrow">HELP</div><h1>About this preview</h1><p>Workflow parity preview: placement and navigation mirror the reference; calculations are demo-only.</p></div>
-      <div className="entry-card">
-        <p><strong>Screen map (evidence kept privately with the reference installation; the captures themselves are not shipped):</strong></p>
-        <ul>
-          <li>Startup buttons → c1.png; open dialog → c2.png; module navigation pane and task map → cw2.png (Customers &amp; Sales pane: module tabs, task tiles, shortcuts column).</li>
-          <li>Inventory Items (list + General / Beginning Balances / Serials / History tabs), Employees &amp; Payroll (list + pay entry), Account Reconciliation (statement balance, clear, difference), Customers/Vendors maintain tabs, Jobs, Company periods: layout mirrors the Fig Tree maintain/task panes; all values synthetic.</li>
-          <li>Reports &amp; Forms menu → rf1.png; selector Reports/Forms tabs, category list with icons, report list and toolbar order → rf2.png (AR), rf3.png (GL).</li>
-          <li>Report options dialog → rf4.png (columns dialog with OK/Cancel/Apply/Filters; this preview covers its Filters control as date/reference/posted/sort options).</li>
-          <li>Report viewer with toolbar order, criteria line and underlined drill links on account IDs → rf5.png (trial balance grid with debit/credit columns and totals).</li>
-        </ul>
-        <p><strong>Covered reports</strong> (synthetic data only): Chart of Accounts, General Journal / JV, General Ledger / GL, Trial Balance / TB, Transaction Detail, Customer / Vendor lists, Sales Journal, Cash Receipts Journal, Purchase Journal, Cash Disbursements Journal, Invoice / Quote Registers, Customer / Vendor Ledgers, Aged Receivables / Aged Payables (net-30, buckets current/1–30/31–60/61+), Payroll Employee List / Payroll Journal (stub amounts) / Earnings Register / Tax Liability. All other listed reports show descriptions only.</p>
-        <p><strong>Journal fields</strong> follow the help-documented entry shape: date, reference, account, debit or credit, description, optional posting — see docs/GENERAL_LEDGER_HELP_INVENTORY.md.</p>
-        <p className="muted">No real company data anywhere in this preview. Keyboard: Tab moves, Enter activates, Escape closes dialogs and menus.</p>
-      </div>
+  return <div>
+    <div className="page-heading"><div className="eyebrow">HELP</div><h1>About Fig Tree</h1><p>Accounting tools for your company.</p></div>
+    <div className="entry-card">
+      <p>Signed-in companies are saved to the server. Demo workspace data stays in your browser; the sample company is not saved.</p>
+      <p>Use Tab to move, Enter to activate, and Escape to close dialogs and menus.</p>
     </div>
-  );
+  </div>;
 }
 
 /* ---------- inventory: list + maintain (i1/i2 layout: list left, form tabs right) ---------- */

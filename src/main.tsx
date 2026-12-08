@@ -786,7 +786,7 @@ function App() {
             <div className="status-card"><span>Journal entries</span><strong>{entries.length}</strong></div>
             <div className="status-card"><span>Reports covered</span><strong>6</strong></div>
           </div>
-          <div className="entry-card"><p><strong>Welcome to the Fig Tree workflow preview.</strong> Open the sample company, then work the panes the way the reference lays them out: left navigation, task tiles, then reports. <button className="link" onClick={() => go({ name: 'about' })}>What maps to what</button></p></div>
+          <div className="entry-card"><p><strong>Welcome to Fig Tree.</strong> Use the navigation, task tiles and reports to work with your company. <button className="link" onClick={() => go({ name: 'about' })}>About Fig Tree</button></p></div>
         </div>
       );
     }
@@ -938,7 +938,7 @@ function App() {
         </div>
         <div className="session-bar"><span className="user-chip">{sessionLabel}</span><button className="link" onClick={() => go({ name: 'settings' })}>Settings</button><button className="link" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}</div>
         <StartupScreen onOpen={() => setOpenDlg(true)} onCreate={() => setNewCompany(true)} onSample={() => { clearSessionState(); restoreSyntheticCompany(); setSessionValue(DEFAULTS_KEY, demoDefaults()); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany('Synthetic Demo Co. — Dec 2026 (synthetic data only)'); }} />
-        <div className="statusbar" role="contentinfo"><span>No company open</span><span className="spacer" /><span>Synthetic data only in this preview</span></div>
+        <div className="statusbar" role="contentinfo"><span>No company open</span><span className="spacer" /><span>Open or create a company</span></div>
         {openDlg && <OpenDialog binding={binding} onPickSaved={id => void openSavedCompany(id)} onClose={() => setOpenDlg(false)} onPick={name => { clearSessionState(); restoreSyntheticCompany(); setSessionValue(DEFAULTS_KEY, demoDefaults()); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
         {importMsg && <div className={importErr ? 'alert' : 'notice'} role={importErr ? 'alert' : 'status'} style={{ margin: '10px 16px' }}>{importMsg}</div>}
         {newCompany && <NewCompanyDialog onClose={() => setNewCompany(false)} onCreate={createCompany} />}
