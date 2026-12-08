@@ -31,33 +31,49 @@ export function withAssetKeys(assets: FixedAsset[]): FixedAsset[] {
 }
 // The entry key for one row in one month.
 export const depKey = (a: FixedAsset, month: string) => `dep-${keyOf(a)}-${month}`;
-const DEP_KEY = /^dep-(.*)-(\d{4}-\d{2})$/;
+// Tolerates stray spaces and any ID text: old journals wrote "dep- F1 -2026-12" from a raw ID.
+const DEP_KEY = /^\s*dep-\s*(.*?)\s*-\s*(\d{4}-\d{2})\s*$/;
 // A month is posted for a row when an entry carries its key. Older entries hold a raw
 // ID, so the ID part is compared canonically rather than as a literal string.
 export function depPosted(entries: { key?: string }[], a: FixedAsset, month: string): boolean {
   const want = keyOf(a);
   return entries.some(e => { const m = DEP_KEY.exec(e.key ?? ''); return !!m && m[2] === month && canonId(m[1]) === want; });
 }
-// A journal written before rows had keys uses the ID, and two legacy rows can share it.
-// Line those entries up with the rows in register order and give each its own key.
-// Running it again changes nothing: an entry already naming its row is left as it was.
+// A journal entry written from a raw ID cannot say which of two rows sharing that ID posted it.
+// Such a month is held on every row that shares the ID, and stays held after a rename, so the
+// old entry and amount are kept and neither row can post that month again. Nothing is handed
+// to a row by register order. Running it again changes nothing.
+export function holdSharedHistory(assets: FixedAsset[], entries: { key?: string }[]): FixedAsset[] {
+  const shared = duplicateIds(assets);
+  const held = new Map<string, Set<string>>();
+  for (const e of entries) {
+    const m = DEP_KEY.exec(e.key ?? '');
+    if (!m || !shared.has(canonId(m[1]))) continue;
+    const id = canonId(m[1]);
+    held.set(id, new Set([...(held.get(id) ?? []), m[2]]));
+  }
+  if (!held.size) return assets;
+  return assets.map(a => {
+    const months = held.get(canonId(a.id));
+    if (!months) return a;
+    const merged = [...new Set([...(a.heldMonths ?? []), ...months])].sort();
+    return merged.length === (a.heldMonths ?? []).length ? a : { ...a, heldMonths: merged };
+  });
+}
+// A journal written before rows had keys uses the raw ID. A single row with that ID owns the entry,
+// so its key is rewritten to the canonical form; the amount is kept. An ID shared by two rows is
+// left alone (see holdSharedHistory). Running it again changes nothing.
 export function reattributeDepKeys<T extends { key?: string }>(assets: FixedAsset[], entries: T[]): T[] {
   const groups = new Map<string, FixedAsset[]>();
   for (const a of assets) { const id = canonId(a.id); groups.set(id, [...(groups.get(id) ?? []), a]); }
-  const next = new Map<string, number>();
   return entries.map(e => {
     const m = DEP_KEY.exec(e.key ?? '');
     if (!m) return e;
     const id = canonId(m[1]);
     const rows = groups.get(id);
-    if (!rows || rows.length < 2) return e;
-    const slot = `${id}-${m[2]}`;
-    const i = next.get(slot) ?? 0;
-    next.set(slot, i + 1);
-    // More entries than rows can only be an orphan from an older register; keep its key.
-    if (i >= rows.length) return e;
-    const key = keyOf(rows[i]);
-    return key === id ? e : { ...e, key: `dep-${key}-${m[2]}` };
+    if (!rows || rows.length !== 1 || keyOf(rows[0]) !== id) return e;
+    const key = `dep-${id}-${m[2]}`;
+    return e.key === key ? e : { ...e, key };
   });
 }
 // Canonical IDs used by more than one row. Legacy data may hold them; the rows stay visible.
@@ -71,9 +87,10 @@ const depFor = (a: FixedAsset) => {
   return Math.max(0, Math.min(monthly, a.cost - a.salvage - a.accumulated));
 };
 
-// Save one row. target is the row's position, never its ID: legacy data can hold two rows with one ID.
+// Save one row. target is the row's stable key (assetKey), never its position or ID: legacy data can
+// hold two rows with one ID, and a register can be reordered while the editor is open.
 // The stored accumulated figure is kept from the live row, so a run made while the editor was open is not overwritten.
-export function saveAsset(assets: FixedAsset[], _entries: { key?: string }[], target: number | 'new', draft: FixedAsset):
+export function saveAsset(assets: FixedAsset[], _entries: { key?: string }[], target: string | 'new', draft: FixedAsset):
   { ok: true; assets: FixedAsset[]; id: string } | { ok: false; reason: string } {
   const fail = (reason: string) => ({ ok: false as const, reason });
   const rows = withAssetKeys(assets);
@@ -81,16 +98,17 @@ export function saveAsset(assets: FixedAsset[], _entries: { key?: string }[], ta
   if (!id || !draft.description.trim()) return fail('Asset ID and description are required.');
   if (draft.cost < 0 || draft.salvage < 0 || draft.lifeMonths <= 0) return fail('Cost and salvage must be non-negative; life must be more than zero months.');
   if (draft.salvage > draft.cost) return fail('Salvage cannot exceed cost.');
-  const original = target === 'new' ? undefined : rows[target];
+  const original = target === 'new' ? undefined : rows.find(a => a.assetKey === target);
   if (target !== 'new' && !original) return fail('That asset is no longer in the register, so nothing was saved.');
   // A new asset is an ID change too: it must not reuse an ID already in the register.
   const idChanged = !original || canonId(original.id) !== canonId(id);
-  if (idChanged && rows.some((a, i) => i !== target && canonId(a.id) === canonId(id))) return fail(`Asset ID ${id} is already used by another asset. Choose a different ID.`);
+  if (idChanged && rows.some(a => a !== original && canonId(a.id) === canonId(id))) return fail(`Asset ID ${id} is already used by another asset. Choose a different ID.`);
   // An existing row keeps its key through an ID change, so posted months stay posted.
   let assetKey = original ? keyOf(original) : canonId(id);
   if (!original) { let n = 1; while (rows.some(a => keyOf(a) === assetKey)) assetKey = `${canonId(id)}#${++n}`; }
-  const kept: FixedAsset = { ...draft, id, assetKey, accumulated: original?.accumulated ?? 0 };
-  return { ok: true, assets: target === 'new' ? [...rows, kept] : rows.map((a, i) => (i === target ? kept : a)), id };
+  // Held months belong to the row's history, so an edit keeps them.
+  const kept: FixedAsset = { ...draft, id, assetKey, accumulated: original?.accumulated ?? 0, ...(original?.heldMonths ? { heldMonths: original.heldMonths } : {}) };
+  return { ok: true, assets: target === 'new' ? [...rows, kept] : rows.map(a => (a === original ? kept : a)), id };
 }
 
 // Decide what a run posts. Re-running a month is a no-op: a posted month is never reposted or re-amounted.
@@ -105,6 +123,8 @@ export function planRun(assetsIn: FixedAsset[], entries: { key?: string }[], mon
     if (!a.dateAcquired) { skipped.push(`${a.id}: no acquisition date, so not depreciated`); return; }
     const acquired = a.dateAcquired.slice(0, 7);
     if (acquired > month) { skipped.push(`${a.id}: acquired ${acquired}, not depreciated for ${month}`); return; }
+    // A held month is checked first: its entry may belong to either row that shares the ID, so neither reports it as posted.
+    if (a.heldMonths?.includes(month)) { skipped.push(`${a.id}: ${month} held, its journal history is shared with another row with the same ID`); return; }
     if (depPosted(entries, a, month)) { skipped.push(`${a.id}: ${month} already posted`); return; }
     const amount = Math.round(depFor(a) * 100) / 100;
     if (amount <= 0.004) { skipped.push(`${a.id}: fully depreciated`); return; }
@@ -120,10 +140,11 @@ export function planRun(assetsIn: FixedAsset[], entries: { key?: string }[], mon
 export function FixedAssets({ entries, onJournal, onClose }: {
   entries: JEntry[]; onJournal: (e: { key?: string; date: string; ref: string; memo: string; posted: boolean; lines: JLine[] }) => void; onClose?: () => void;
 }) {
-  const [assets, setAssets] = useSessionState<FixedAsset[]>('fixedAssets', FIXED_ASSETS);
+  // Every row carries its stable key from the start, including the sample register, which never loads through a saved company.
+  const [assets, setAssets] = useSessionState<FixedAsset[]>('fixedAssets', withAssetKeys(FIXED_ASSETS));
   const [month, setMonth] = useState('2026-12');
-  // Editing holds a row position, not an ID, so the second of two legacy duplicates opens its own row.
-  const [editing, setEditing] = useState<number | 'new' | null>(null);
+  // Editing holds the row's stable key, never a position or an ID, so the second of two legacy duplicates opens its own row.
+  const [editing, setEditing] = useState<string | 'new' | null>(null);
   const [draft, setDraft] = useState<FixedAsset | null>(null);
   const [msg, setMsg] = useState('');
   const [bad, setBad] = useState(false);
@@ -131,7 +152,7 @@ export function FixedAssets({ entries, onJournal, onClose }: {
   const accumAccounts = ACCOUNTS.filter(a => a.type === 'Accumulated Depreciation');
   const expenseAccounts = ACCOUNTS.filter(a => a.type === 'Expense');
   const dups = duplicateIds(assets);
-  const editingRow = typeof editing === 'number' ? assets[editing] : undefined;
+  const editingRow = editing === null || editing === 'new' ? undefined : assets.find(a => a.assetKey === editing);
 
   function startNew() {
     setEditing('new');
@@ -141,7 +162,7 @@ export function FixedAssets({ entries, onJournal, onClose }: {
     setDraft({ id: `FA${String(n).padStart(3, '0')}`, description: '', cls: '', dateAcquired: '2026-12-01', cost: 0, salvage: 0, lifeMonths: 60, method: 'Straight-line', assetAccount: assetAccounts[0]?.id ?? '', accumDepAccount: accumAccounts[0]?.id ?? '', expenseAccount: expenseAccounts[0]?.id ?? '', accumulated: 0 });
     setMsg(''); setBad(false);
   }
-  function edit(index: number) { setEditing(index); setDraft(structuredClone(assets[index])); setMsg(''); setBad(false); }
+  function edit(a: FixedAsset) { setEditing(a.assetKey ?? ''); setDraft(structuredClone(a)); setMsg(''); setBad(false); }
   function save() {
     if (!draft || editing === null) return;
     const result = saveAsset(assets, entries, editing, draft);
@@ -173,8 +194,9 @@ export function FixedAssets({ entries, onJournal, onClose }: {
       ] });
       posted.push(`${a.id.trim()} ${money(amount)}`);
     }
-    const updates = new Map(posts.map(p => [p.index, p.amount]));
-    setAssets(ls => withAssetKeys(ls).map((a, i) => updates.has(i) ? { ...a, accumulated: Math.round((a.accumulated + updates.get(i)!) * 100) / 100 } : a));
+    // Applied by row key, not position: the register can change between planning and saving.
+    const updates = new Map(posts.map(p => [p.asset.assetKey, p.amount]));
+    setAssets(ls => withAssetKeys(ls).map(a => updates.has(a.assetKey) ? { ...a, accumulated: Math.round((a.accumulated + updates.get(a.assetKey)!) * 100) / 100 } : a));
     setBad(false);
     setMsg([`Posted depreciation for ${posted.join(', ')}.`, skipped.length ? `Skipped: ${skipped.join('; ')}.` : ''].filter(Boolean).join(' '));
   }
@@ -192,10 +214,10 @@ export function FixedAssets({ entries, onJournal, onClose }: {
     {msg && <p className={bad ? 'alert' : 'ok'} role={bad ? 'alert' : 'status'}>{msg}</p>}
     <table className="grid">
       <thead><tr><th scope="col">Asset ID</th><th scope="col">Description</th><th scope="col">Account</th><th scope="col">Acquired</th><th scope="col" className="num">Cost</th><th scope="col" className="num">Accumulated</th><th scope="col" className="num">Net book value</th><th scope="col">Status</th><th scope="col">Maintain</th></tr></thead>
-      <tbody>{assets.map((a, i) => <tr key={i}>
+      <tbody>{assets.map((a, i) => <tr key={a.assetKey ?? i}>
         <td>{a.id}{dups.has(canonId(a.id)) && <span className="muted"> (duplicate ID)</span>}</td><td>{a.description}</td><td>{a.assetAccount} {ACCOUNTS.find(x => x.id === a.assetAccount)?.desc ?? ''}</td><td>{fmtDate(a.dateAcquired)}</td>
         <td className="num">{money(a.cost)}</td><td className="num">{money(a.accumulated)}</td><td className="num">{money(nbv(a))}</td>
-        <td>{a.disposed ? 'Disposed' : a.inactive ? 'Inactive' : 'Active'}</td><td><button className="btn sm" aria-label={`Edit ${a.id} row ${i + 1}`} onClick={() => edit(i)}>Edit</button></td>
+        <td>{a.disposed ? 'Disposed' : a.inactive ? 'Inactive' : 'Active'}</td><td><button className="btn sm" aria-label={`Edit ${a.id} row ${i + 1}`} onClick={() => edit(a)}>Edit</button></td>
       </tr>)}{assets.length === 0 && <tr><td colSpan={9}>No fixed assets in this company yet. Use New asset.</td></tr>}</tbody>
     </table>
 
@@ -223,9 +245,9 @@ export function FixedAssets({ entries, onJournal, onClose }: {
     <h2 className="h2">Fixed Asset Register</h2>
     <table className="grid">
       <thead><tr><th scope="col">Asset ID</th><th scope="col">Description</th><th scope="col">Class</th><th className="num" scope="col">Cost</th><th className="num" scope="col">Accumulated depreciation</th><th className="num" scope="col">Net book value</th></tr></thead>
-      <tbody>{assets.map((a, i) => <tr key={i}><td>{a.id}{dups.has(canonId(a.id)) && <span className="muted"> (duplicate ID)</span>}</td><td>{a.description}</td><td>{a.cls || '—'}</td><td className="num">{money(a.cost)}</td><td className="num">{money(a.accumulated)}</td><td className="num">{money(nbv(a))}</td></tr>)}
+      <tbody>{assets.map((a, i) => <tr key={a.assetKey ?? i}><td>{a.id}{dups.has(canonId(a.id)) && <span className="muted"> (duplicate ID)</span>}</td><td>{a.description}</td><td>{a.cls || '—'}</td><td className="num">{money(a.cost)}</td><td className="num">{money(a.accumulated)}</td><td className="num">{money(nbv(a))}</td></tr>)}
         {assets.length === 0 && <tr><td colSpan={6}>No assets to report.</td></tr>}</tbody>
     </table>
-    <p className="muted">A full month is charged in the acquisition month, so an asset is never depreciated for a month before it was acquired. Re-running a month is a no-op because the entry key is <code>dep-&lt;asset&gt;-&lt;yyyy-mm&gt;</code> on a key each asset keeps for life, so an edit to cost or ID never posts a second row for a posted month; a posted month keeps its amount. Assets sharing an ID are flagged and not depreciated until one is renamed; renaming one leaves the other's history alone. A month before the current period is closed: Fig Tree asks before posting one.</p>
+    <p className="muted">A full month is charged in the acquisition month, so an asset is never depreciated for a month before it was acquired. Re-running a month is a no-op because the entry key is <code>dep-&lt;asset&gt;-&lt;yyyy-mm&gt;</code> on a key each asset keeps for life, so an edit to cost or ID never posts a second row for a posted month; a posted month keeps its amount. Assets sharing an ID are flagged and not depreciated until one is renamed. A month whose old journal entry could belong to either of two rows sharing an ID is held on both rows and is never posted for them, so renaming cannot post it again. A month before the current period is closed: Fig Tree asks before posting one.</p>
   </div>;
 }

@@ -87,6 +87,12 @@ def scenario_spaced_id_and_duplicate_refusal(browser):
     expect(page.get_by_role('status').filter(has_text='SPC100: 2026-12 already posted')).to_be_visible()
     # The sample asset FA001 was posted by the first run; the second run posts nothing new.
     expect(page.get_by_role('status').filter(has_text='Nothing posted')).to_be_visible()
+    # The sample asset FA001 comes from the demo register, not a saved company: it must edit too.
+    edit_row(page, 0)
+    page.get_by_label('Description').fill('Synthetic delivery van, edited')
+    page.get_by_role('button', name='Save asset').click()
+    expect(page.get_by_role('status').filter(has_text='Saved FA001')).to_be_visible()
+    expect(register_rows(page).nth(0)).to_contain_text('Synthetic delivery van, edited')
     # Scenario 3: a second asset whose ID differs only by case/space is refused.
     new_asset(page, ' spc100 ', 'Synthetic duplicate attempt')
     expect(page.get_by_role('alert')).to_contain_text('already used by another asset')
@@ -346,8 +352,9 @@ def scenario_legacy_duplicates_depreciated(browser):
     # they already posted is not posted again for either row.
     page.get_by_label('Depreciation month').fill('2026-11')
     page.get_by_role('button', name='Run depreciation').click()
-    expect(page.get_by_role('status').filter(has_text='LEG1: 2026-11 already posted')).to_be_visible()
-    expect(page.get_by_role('status').filter(has_text='LEG2: 2026-11 already posted')).to_be_visible()
+    # The shared 2026-11 entry may belong to either duplicate, so both rows are held and neither posts it.
+    expect(page.get_by_role('status').filter(has_text='LEG1: 2026-11 held')).to_be_visible()
+    expect(page.get_by_role('status').filter(has_text='LEG2: 2026-11 held')).to_be_visible()
     # The next month posts once for each row.
     page.get_by_label('Depreciation month').fill('2026-12')
     page.get_by_role('button', name='Run depreciation').click()
@@ -361,7 +368,11 @@ def scenario_legacy_duplicates_depreciated(browser):
     assert [a['assetKey'] for a in assets] == ['LEG1', 'LEG1#2'], assets
     assert [a['accumulated'] for a in assets] == [400, 200], assets
     keys = [e.get('key') for e in saved[-1]['entries']]
-    for k in ('dep-LEG1-2026-11', 'dep-LEG1#2-2026-11', 'dep-LEG1-2026-12', 'dep-LEG1#2-2026-12'):
+    # The two legacy 2026-11 entries are kept exactly as they were (neither is handed to a row by order),
+    # and each row posts 2026-12 once under its own key.
+    assert keys.count('dep-LEG1-2026-11') == 2, keys
+    assert 'dep-LEG1#2-2026-11' not in keys, keys
+    for k in ('dep-LEG1-2026-12', 'dep-LEG1#2-2026-12'):
         assert keys.count(k) == 1, (k, keys)
     # Report totals match the register: 3,600 cost, 600 accumulated.
     open_report(page, 'General Ledger…', 'Fixed Asset Register')
