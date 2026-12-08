@@ -274,7 +274,7 @@ function TicketPane({ onClose }: { onClose?: () => void } = {}) {
           <label className="fld"><span>Job</span><select aria-label="Job" value={job} onChange={e => { setJob(e.target.value); setCustomer(JOBS.find(j => j.id === e.target.value)?.customer ?? ''); }}>{JOBS.map(j => <option key={j.id} value={j.id}>{j.id} — {j.desc}</option>)}</select></label>
         </div>
       </fieldset>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 16, alignItems: 'start' }}>
+      <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 16, alignItems: 'start' }}>
       <fieldset style={{ border: '1px solid #9aa59a', padding: '10px 12px', margin: '10px 0 0' }}>
         <legend style={{ fontSize: 12, fontWeight: 700, padding: '0 4px' }}>Time Details</legend>
         <div className="form">
@@ -452,7 +452,7 @@ export function JobMaintain({ job, onSave, jobIds, onPick, onRename, onDelete }:
         </div>
       )}
       {actionMsg && <p role="alert" style={{ margin: '0 0 8px', color: '#8a1f11', fontWeight: 600 }}>{actionMsg}</p>}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 24, rowGap: 8, padding: '10px 12px' }}>
+      <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 24, rowGap: 8, padding: '10px 12px' }}>
         <div style={{ display: 'grid', rowGap: 8, alignContent: 'start' }}>
         <div className="fld"><span>*Job ID:</span>
           <div style={{ display: 'flex', gap: 4 }}>
@@ -505,7 +505,7 @@ export function JobMaintain({ job, onSave, jobIds, onPick, onRename, onDelete }:
         </div>
         <section className="entry-card" aria-label="Customizable Fields" style={{ margin: '12px 0 0', background: '#fbf9f3' }}>
           <h3 style={{ margin: '0 0 8px', fontSize: 13 }}>Customizable Fields</h3>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 24, rowGap: 8 }}>
+          <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 24, rowGap: 8 }}>
             {[jobCustom.slice(0, 3), jobCustom.slice(3)].map((col, i) => (
               <div key={i} style={{ display: 'grid', rowGap: 8, alignContent: 'start' }}>
                 {col.map(({ key, label, enabled }) => (

@@ -365,8 +365,8 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
 
   const general = (
     <div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(300px,1fr) 240px 170px', columnGap: 20, alignItems: 'start' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '84px 1fr', columnGap: 6, rowGap: 6, alignItems: 'center' }}>
+      <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: 'minmax(300px,1fr) 240px 170px', columnGap: 20, alignItems: 'start' }}>
+        <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '84px 1fr', columnGap: 6, rowGap: 6, alignItems: 'center' }}>
           <L>Address:</L>
           <F v={address} set={setAddress} label="Address" />
           <L>City, ST, Zip:</L>
@@ -388,7 +388,7 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
             <input style={{ ...ES.inp, width: 200 }} value={email2} onChange={e => setEmail2(e.target.value)} aria-label="E-mail 2" title="E-mail is kept on this form only; the synthetic employee record has no e-mail field." />
           </div>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '112px 1fr', columnGap: 6, rowGap: 6, alignItems: 'center' }}>
+        <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '112px 1fr', columnGap: 6, rowGap: 6, alignItems: 'center' }}>
           <L>Home phone:</L>
           <input style={ES.inp} value={homePhone} onChange={e => setHomePhone(e.target.value)} aria-label="Home phone" title="Home phone stays on this form only; the synthetic employee record keeps one phone, the Work phone." />
           <L>Work phone:</L>
@@ -542,7 +542,7 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
         </div>
       )}
       {actionMsg && <p role="alert" style={{ margin: '0 0 8px', color: '#8a1f11', fontWeight: 600 }}>{actionMsg}</p>}
-      <div style={ES.head}>
+      <div className="ph-head" style={ES.head}>
         <L>*Employee ID:</L>
         <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
           <input style={{ ...ES.inp, width: 210, background: isNew ? '#fff' : '#e3dfd0' }} value={id} readOnly={!isNew} onChange={e => setId(e.target.value)} aria-label="Employee ID" title={isNew ? undefined : 'Employee IDs stay fixed once saved; open another record from the list.'} />

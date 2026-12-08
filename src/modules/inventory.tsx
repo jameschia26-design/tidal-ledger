@@ -323,7 +323,7 @@ function BuildPane({ builds, onAdd, items = ITEMS }: {
             <span style={S.hint}>Quantity figures use base on hand; stock adjustments are not applied.</span>
           </div>
           <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', marginTop: 6 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '78px 1fr', columnGap: 6, rowGap: 5, alignItems: 'center', flex: '1 1 320px' }}>
+            <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '78px 1fr', columnGap: 6, rowGap: 5, alignItems: 'center', flex: '1 1 320px' }}>
               <L>Item ID:</L>
               <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
                 <select style={{ ...S.inp, width: 132 }} value={assembly} onChange={e => setAssembly(e.target.value)} aria-label="Item ID" title="Item lookup: only items with a bill of materials can be built in this preview">
@@ -548,15 +548,15 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
   const general = (
     <>
       {missingDefaults.map(id => <div key={id} role="note" style={S.hint}>{missingAccountNote(id)}</div>)}
-      <div style={{ display: 'grid', gridTemplateColumns: '92px 1fr', columnGap: 8, alignItems: 'start' }}>
+      <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '92px 1fr', columnGap: 8, alignItems: 'start' }}>
         <L>Description:</L>
         <textarea rows={2} aria-label="Long item description" defaultValue="" style={{ ...S.inp, width: '100%', height: 32, resize: 'vertical', padding: 3 }} />
       </div>
       <div style={{ margin: '4px 0 8px' }}>
         <span style={S.grp} title="Collapsible For Sales section header; shown for placement only">For Sales</span>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '260px 1fr', columnGap: 20 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '100px 1fr', columnGap: 6, rowGap: 4, alignItems: 'center' }}>
+      <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '260px 1fr', columnGap: 20 }}>
+        <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '100px 1fr', columnGap: 6, rowGap: 4, alignItems: 'center' }}>
           <L>Price Level:</L>
           <div style={{ display: 'flex', gap: 3 }}>
             <select style={{ ...S.inp, width: 96 }} value={level} onChange={e => setLevel(e.target.value)} aria-label="Price level">{PRICE_LEVELS.map(p => <option key={p}>{p}</option>)}</select>
@@ -582,7 +582,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
           <input style={{ ...S.inp, textAlign: 'right' }} defaultValue="0.00" aria-label="Weight" />
         </div>
         <div>
-          <div style={{ display: 'grid', gridTemplateColumns: '140px auto 1fr', columnGap: 6, rowGap: 5, alignItems: 'center' }}>
+          <div className="ph-lbl3" style={{ display: 'grid', gridTemplateColumns: '140px auto 1fr', columnGap: 6, rowGap: 5, alignItems: 'center' }}>
             {account(glSales, setGlSales, 'GL Sales Acct:')}
             {account(glInv, setGlInv, 'GL Inventory Acct:')}
             {account(glCogs, setGlCogs, 'GL Cost of Sales Acct:')}
@@ -593,7 +593,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
             <span />
           </div>
           <div style={{ borderTop: '1px solid #b9b3a0', margin: '8px 0 6px' }} />
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 116px', columnGap: 12, rowGap: 6, alignItems: 'start' }}>
+          <div className="ph-qty" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 116px', columnGap: 12, rowGap: 6, alignItems: 'start' }}>
             <Qty label="Qty on Hand:" value={item.onHand.toFixed(4)} />
             <Qty label="Qty Available:" value={item.onHand.toFixed(4)} />
             <div style={{ textAlign: 'right' }}>
@@ -607,7 +607,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
               <input style={{ ...S.inp, width: '100%', textAlign: 'right' }} value={reorder} onChange={e => setReorder(e.target.value)} aria-label="Reorder quantity" />
             </div>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 6, rowGap: 4, alignItems: 'center', marginTop: 10 }}>
+          <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 6, rowGap: 4, alignItems: 'center', marginTop: 10 }}>
             <L>Preferred Vendor ID:</L>
             <select style={S.inp} value={vendor} onChange={e => setVendor(e.target.value)} aria-label="Preferred vendor">
               <option value=""> </option>
@@ -701,7 +701,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
         </div>
       )}
       {delMsg && <p role="alert" style={{ margin: '0 0 8px', color: '#8a1f11', fontWeight: 600 }}>{delMsg}</p>}
-      <div style={S.head}>
+      <div className="ph-head" style={S.head}>
         <L>Item ID:</L>
         <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
           <input style={{ ...S.inp, width: 140, background: isNew ? '#fff' : '#e3dfd0' }} value={id} readOnly={!isNew} onChange={e => setId(e.target.value)} aria-label="Item ID" title={isNew ? undefined : 'Item IDs stay fixed once saved in this preview'} />

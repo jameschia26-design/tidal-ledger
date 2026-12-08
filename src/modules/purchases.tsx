@@ -245,7 +245,7 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
               <span style={{ ...S.cellLabel, paddingRight: 0 }}>St</span><input style={S.inp} value="" readOnly title="Remit to comes from the vendor record; read-only here" aria-label="Remit to State" />
               <span style={{ ...S.cellLabel, paddingRight: 0 }}>Zip</span><input style={S.inp} value="" readOnly title="Remit to comes from the vendor record; read-only here" aria-label="Remit to Zip" />
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '74px 1fr', gap: 4, alignItems: 'center' }}>
+            <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '74px 1fr', gap: 4, alignItems: 'center' }}>
               <span style={S.cellLabel}>Country</span><input style={S.inp} value="United States" readOnly title="Remit to comes from the vendor record; read-only here" aria-label="Remit to Country" />
             </div>
           </fieldset>
@@ -269,7 +269,7 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
               <span style={{ ...S.cellLabel, paddingRight: 0 }}>St</span><input style={S.inp} value={ship.state} aria-label="Ship to State" onChange={e => setShip(s => ({ ...s, state: e.target.value }))} />
               <span style={{ ...S.cellLabel, paddingRight: 0 }}>Zip</span><input style={S.inp} value={ship.zip} aria-label="Ship to Zip" onChange={e => setShip(s => ({ ...s, zip: e.target.value }))} />
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '74px 1fr', gap: 4, alignItems: 'center' }}>
+            <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '74px 1fr', gap: 4, alignItems: 'center' }}>
               <span style={S.cellLabel}>Country</span><input style={S.inp} value={ship.country} aria-label="Ship to Country" onChange={e => setShip(s => ({ ...s, country: e.target.value }))} />
             </div>
           </fieldset>
@@ -277,13 +277,13 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
           <div style={{ display: 'grid', gap: 6 }}>
             <label style={{ display: 'grid', gridTemplateColumns: '56px 1fr 20px', gap: 4, alignItems: 'center' }}><span style={S.cellLabel}>Date:</span><input style={S.inp} type="date" value={date} onChange={e => setDate(e.target.value)} aria-label="Date" /><span aria-hidden="true" title="Use the native date picker">📅</span></label>
             <label style={{ display: 'grid', gridTemplateColumns: '56px 1fr 20px', gap: 4, alignItems: 'center' }}><span style={S.cellLabel}>Good thru:</span><input style={S.inp} type="date" value={goodThru} onChange={e => setGoodThru(e.target.value)} aria-label="Good thru" /><span aria-hidden="true" title="Use the native date picker">📅</span></label>
-            <label style={{ display: 'grid', gridTemplateColumns: '56px 1fr', gap: 4, alignItems: 'center' }}><span style={S.cellLabel}>PO No.:</span><input style={S.inp} value={number} onChange={e => setNumber(e.target.value)} aria-label="PO No." /></label>
+            <label className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '56px 1fr', gap: 4, alignItems: 'center' }}><span style={S.cellLabel}>PO No.:</span><input style={S.inp} value={number} onChange={e => setNumber(e.target.value)} aria-label="PO No." /></label>
             <label style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 }}><input type="checkbox" checked={closePo} onChange={e => setClosePo(e.target.checked)} />Close PO</label>
             <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={dropShip} onChange={e => setDropShip(e.target.checked)} />Drop ship</label>
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 0.8fr 0.9fr 1fr 1.1fr', gap: 8, marginTop: 8 }}>
+        <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 0.8fr 0.9fr 1fr 1.1fr', gap: 8, marginTop: 8 }}>
           <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Customer SO No.</span><input style={S.inp} value={soNo} onChange={e => setSoNo(e.target.value)} aria-label="Customer SO No." /></label>
           <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Customer invoice No.</span><input style={S.inp} value={custInvNo} onChange={e => setCustInvNo(e.target.value)} aria-label="Customer Invoice No." /></label>
           <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Discount amount</span><input className="num" style={S.inp} value={discount} onChange={e => setDiscount(e.target.value)} aria-label="Discount amount" /></label>
@@ -541,20 +541,20 @@ function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, on
               <span style={{ ...S.cellLabel, paddingRight: 0 }}>St</span><input style={S.inp} value={ship.state} aria-label="Ship to State" onChange={e => setShip(s => ({ ...s, state: e.target.value }))} />
               <span style={{ ...S.cellLabel, paddingRight: 0 }}>Zip</span><input style={S.inp} value={ship.zip} aria-label="Ship to Zip" onChange={e => setShip(s => ({ ...s, zip: e.target.value }))} />
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '74px 1fr', gap: 4, alignItems: 'center' }}>
+            <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '74px 1fr', gap: 4, alignItems: 'center' }}>
               <span style={S.cellLabel}>Country</span><input style={S.inp} value={ship.country} aria-label="Ship to Country" onChange={e => setShip(s => ({ ...s, country: e.target.value }))} />
             </div>
           </fieldset>
 
           <div style={{ display: 'grid', gap: 6 }}>
             <label style={{ display: 'grid', gridTemplateColumns: '56px 1fr 20px', gap: 4, alignItems: 'center' }}><span style={S.cellLabel}>Date:</span><input style={S.inp} type="date" value={date} onChange={e => setDate(e.target.value)} aria-label="Date" /><span aria-hidden="true" title="Use the native date picker">📅</span></label>
-            <label style={{ display: 'grid', gridTemplateColumns: '70px 1fr', gap: 4, alignItems: 'center' }}><span style={S.cellLabel}>Invoice No.</span><input style={S.inp} value={invoiceNo} onChange={e => setInvoiceNo(e.target.value)} placeholder="Vendor invoice" aria-label="Invoice No." /></label>
+            <label className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '70px 1fr', gap: 4, alignItems: 'center' }}><span style={S.cellLabel}>Invoice No.</span><input style={S.inp} value={invoiceNo} onChange={e => setInvoiceNo(e.target.value)} placeholder="Vendor invoice" aria-label="Invoice No." /></label>
             <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={dropShip} onChange={e => setDropShip(e.target.checked)} />Drop ship</label>
             <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={waiting} onChange={e => setWaiting(e.target.checked)} />Waiting on bill</label>
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1.1fr 1.2fr', gap: 8, marginTop: 8 }}>
+        <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1.1fr 1.2fr', gap: 8, marginTop: 8 }}>
           <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Customer SO No.</span><input style={S.inp} value={soNo} onChange={e => setSoNo(e.target.value)} /></label>
           <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Customer Invoice No.</span><input style={S.inp} value={custInvNo} onChange={e => setCustInvNo(e.target.value)} /></label>
           <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Terms</span><select style={S.inp} value={terms} onChange={e => setTerms(e.target.value)} aria-label="Terms">{[...new Set([terms, ...TERMS])].map(t => <option key={t}>{t}</option>)}</select></label>

@@ -292,7 +292,7 @@ export function ChartList({ entries, onClose }: { entries: JEntry[]; onClose?: (
         <TBtn icon="⇩" label="Export CSV" onClick={() => download('chart-of-accounts.csv', chartCsv(bals))}
           title="Writes a CSV file that Excel opens" />
       </div>
-      <div style={S.search}>
+      <div className="ph-wrap" style={S.search}>
         <span>Search for:</span>
         <input style={{ ...S.inp, width: 150 }} value={q} onChange={e => setQ(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter') setApplied(q); }} placeholder="Enter Search Text" aria-label="Search accounts" />
@@ -305,8 +305,8 @@ export function ChartList({ entries, onClose }: { entries: JEntry[]; onClose?: (
         <span style={{ flex: 1 }} />
         <strong style={{ fontSize: 15 }}>Account List</strong>
       </div>
-      <div style={S.panel}>
-        <div style={S.tasks}>
+      <div className="ph-stack" style={S.panel}>
+        <div className="ph-tasks" style={S.tasks}>
           <strong>Tasks</strong>
           <ul style={{ listStyle: 'none', margin: '4px 0 10px', padding: 0, lineHeight: '16px' }}>
             {ACCOUNT_TASKS.map(t => <li key={t}><span style={{ color: '#2c4632', fontSize: 11 }} title="Shortcut for placement only in this preview">{t}</span></li>)}
@@ -485,7 +485,7 @@ function JournalList({ entries, onNew, onOpen, onClose, initialRef }: {
         <TBtn icon="⇩" label="Export CSV" onClick={() => download('general-journal.csv', journalCsv(entries))}
           title="Writes a CSV file that Excel opens" />
       </div>
-      <div style={S.search}>
+      <div className="ph-wrap" style={S.search}>
         <span>Date Range:</span>
         <select style={{ ...S.inp, width: 130 }} value={range} onChange={e => setRange(e.target.value as DateRange)} aria-label="Date range">
           {DATE_RANGES.map(r => <option key={r}>{r}</option>)}
@@ -494,7 +494,7 @@ function JournalList({ entries, onNew, onOpen, onClose, initialRef }: {
         <span style={{ flex: 1 }} />
         <strong style={{ fontSize: 15 }}>General Journal List</strong>
       </div>
-      <div style={S.search}>
+      <div className="ph-wrap" style={S.search}>
         <span>Search for:</span>
         <input style={{ ...S.inp, width: 150 }} value={q} onChange={e => setQ(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter') setApplied(q); }} placeholder="Enter Search Text" aria-label="Search journal entries" />
@@ -505,8 +505,8 @@ function JournalList({ entries, onNew, onOpen, onClose, initialRef }: {
         <button className="btn sm" onClick={() => setApplied(q)} disabled={!q} title={q ? 'Filter the grid' : 'Type text to search'}>Search</button>
         <button className="btn sm" onClick={() => { setQ(''); setApplied(''); }}>Clear Search</button>
       </div>
-      <div style={S.panel}>
-        <div style={S.tasks}>
+      <div className="ph-stack" style={S.panel}>
+        <div className="ph-tasks" style={S.tasks}>
           <strong>Tasks</strong>
           <ul style={{ listStyle: 'none', margin: '4px 0 10px', padding: 0, lineHeight: '16px' }}>
             {JOURNAL_TASKS.map(t => <li key={t}><span style={{ color: '#2c4632', fontSize: 11 }} title="Shortcut for placement only in this preview">{t}</span></li>)}

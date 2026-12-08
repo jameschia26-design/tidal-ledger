@@ -94,7 +94,7 @@ export function ChangeAccountingPeriod({ onClose, onApply }: { onClose?: () => v
 
         <p style={S.para}>To change your current accounting period, from the list select the period you want to operate in. Moving forward, you should do this at the beginning of each new accounting period. If a "lock" icon appears next to periods listed in the box, security has been turned on. This restricts certain Fig Tree users from working with transactions that fall in periods prior to the currently open one.</p>
 
-        <div style={S.cols}>
+        <div className="ph-stack" style={S.cols}>
           <div>
             <p style={S.label} id="open-periods-label">Open Accounting Periods:</p>
             <div style={S.list} role="listbox" aria-labelledby="open-periods-label">

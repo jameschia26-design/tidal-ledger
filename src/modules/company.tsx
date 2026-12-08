@@ -333,7 +333,7 @@ function companyForm(c: DemoCompany): CompanyInfoForm {
 
 function CField({ label, nowrap, children }: { label: string; nowrap?: boolean; children: React.ReactNode }) {
   return (
-    <div role="group" aria-label={label} style={{ display: 'grid', gridTemplateColumns: '172px 1fr', alignItems: 'center', columnGap: 8 }}>
+    <div role="group" aria-label={label} className="ph-field" style={{ display: 'grid', gridTemplateColumns: '172px 1fr', alignItems: 'center', columnGap: 8 }}>
       <span style={{ textAlign: 'right', fontSize: 13, fontWeight: 600 }}>{label}</span>
       <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: nowrap ? 'nowrap' : 'wrap', minWidth: 0 }}>{children}</span>
     </div>
@@ -421,7 +421,7 @@ export function CompanyGeneral({ company, onSave, onClose, savedId, binding, onI
         </CField>
         <CField label="Country"><input style={{ ...IN, flex: '0 1 240px' }} value={form.country} onChange={set('country')} /></CField>
       </div>
-      <div style={{ ...FORM_GRID, gridTemplateColumns: '1fr 1fr', marginTop: 10 }}>
+      <div className="ph-stack" style={{ ...FORM_GRID, gridTemplateColumns: '1fr 1fr', marginTop: 10 }}>
         <CField label="Telephone"><input style={IN} value={form.phone} onChange={set('phone')} /></CField>
         <CField label="Web Site" nowrap>
           <input style={IN} value={form.website} onChange={set('website')} />
@@ -439,7 +439,7 @@ export function CompanyGeneral({ company, onSave, onClose, savedId, binding, onI
           </select>
         </CField>
       </div>
-      <div style={{ ...FORM_GRID, gridTemplateColumns: '1fr 1fr', marginTop: 10 }}>
+      <div className="ph-stack" style={{ ...FORM_GRID, gridTemplateColumns: '1fr 1fr', marginTop: 10 }}>
         <CField label="Posting Method">
           <select style={{ ...IN, flex: '0 0 170px' }} value={form.posting} disabled
             title="Posting method is fixed in this preview. Saving keeps the other details on this company.">
