@@ -37,7 +37,7 @@ export function ImportCompanyDialog({ doc, suggestedName, title = 'Import Compan
     if (!ready) return;
     setError('');
     if (!binding) {
-      onDone({ ...doc, company: name.trim() || suggestedName }, 'Opened in this session only. Sign in to save companies to PostgreSQL.');
+      onDone({ ...doc, company: name.trim() || suggestedName }, 'Opened in this browser. Sign in to save companies to your account.');
       return;
     }
     setBusy(true);
@@ -72,7 +72,7 @@ export function ImportCompanyDialog({ doc, suggestedName, title = 'Import Compan
         <div className="entry-card">
           <p>Backup contains <strong>{count(doc.accounts.length, 'account')}</strong>, <strong>{count(doc.customers.length, 'customer')}</strong>, <strong>{count(doc.vendors.length, 'vendor')}</strong> and <strong>{count(doc.entries.length, 'journal entry', 'journal entries')}</strong>.</p>
         </div>
-        {!binding && <p role="status">You are in the sample workspace. This import can be opened for this session only; sign in to save it to PostgreSQL. <button type="button" className="link" onClick={onClose}>Cancel</button></p>}
+        {!binding && <p role="status">You are in the demo workspace. This import can be opened in this browser; sign in to save it to your account. <button type="button" className="link" onClick={onClose}>Cancel</button></p>}
         {binding && <>
           <fieldset className="fld">
             <legend>Save as</legend>

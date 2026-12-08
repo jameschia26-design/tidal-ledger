@@ -11,7 +11,7 @@ import { openHelp } from '../ui/help';
    types are synthetic here. Payroll taxes come from the editable company table. */
 const PAY_LEVELS = ['Regular', 'Overtime', 'Double Time', 'Sick', 'Vacation', 'Bonus'];
 
-const PREVIEW_NOTE = 'Preview only. Synthetic staff and hours; every edit, check and void lives in this browser session and is lost on reload. A recorded check posts to the general journal; nothing is filed.';
+const PREVIEW_NOTE = 'Recorded checks post to the general journal; nothing is filed.';
 
 type EarnRow = { level: string; hours: string; rate: string };
 type DedRow = { desc: string; amount: string };
@@ -342,7 +342,7 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
     setErrs(e);
     if (e.length) return;
     onSave({ id: nid, name, payMethod: method, frequency: freq, rate: r, phone: workPhone, address: fullAddress(), taxStatus, allowances: a, ddBank: bank, ddAccount: ddAcct, kind, commission: kind !== 'Employee' && Number.isFinite(c) && c >= 0 ? c : 0, inactive, dob, citizenship, race, religion, prFullCpf, shgOverride }, isNew);
-    setSaved(`Saved ${nid} for this preview screen only — lost on leaving the screen or reload. Nothing posts.`);
+    setSaved(`Updated ${nid}.`);
     if (thenNew) onNew?.();
   }
 
@@ -517,7 +517,7 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
         </div>
         <TBtn icon="?" label="Help" onClick={() => openHelp('employees')} title="Help: how this window works" />
       </>}
-      foot={saved || 'Edits stay on this screen only; leaving the screen or reloading loses them. Statutory rates are used as published; filings are not in scope.'}
+      foot={saved || 'Save changes to update this employee. Statutory rates are used as published; filings are not available.'}
     >
       {idOpen && (
         <div className="overlay" role="dialog" aria-modal="true" aria-label="Change Employee ID">
@@ -609,7 +609,7 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
           {tab === 'Employee Fields' && employeeFields}
           {tab === 'Company Fields' && companyFields}
         </div>
-        <p style={{ ...ES.hint, margin: '6px 0 0' }}>Preview only: synthetic employee values, session-only. Photos, e-mail, home/mobile phones, SSN, employee type, custom fields, reports and attachments are shown for placement and are not stored or sent.</p>
+        <p style={{ ...ES.hint, margin: '6px 0 0' }}>Photos, e-mail, home/mobile phones, SSN, employee type, custom fields, reports and attachments are not stored or sent.</p>
       </div>
     </Win>
   );
@@ -659,7 +659,7 @@ export function CheckRegister({ checks, onToggleVoid }: { checks: PayCheck[]; on
         <label className="fld"><span>Void date</span><input type="date" value={voidDate} min="2026-01-01" max="2026-12-31" onChange={e => setVoidDate(e.target.value)} aria-label="Void date" /></label>
       </div>
       {voidMsg && <div className="alert" role="alert">{voidMsg}</div>}
-      <p className="muted" aria-live="polite">Void keeps the check listed and out of the totals. It posts a reversal dated on the void date, so balances before that date are unchanged. The check itself is not edited. This session only.</p>
+      <p className="muted" aria-live="polite">Void keeps the check listed and out of the totals. It posts a reversal dated on the void date, so balances before that date are unchanged. The check itself is not edited.</p>
     </div>
   );
 }

@@ -101,7 +101,7 @@ export function PurchaseWorkspace({ initialTab, onPost, entries, onOpenEntry, on
     setPostMsg(`Applied ${applied.toFixed(2)} of vendor credit ${id} to ${billId}.${left > 0.004 ? ` ${left.toFixed(2)} stays unapplied.` : ''}`);
   }
   return <div>
-    <div className="page-heading"><div className="eyebrow">TASKS</div><h1>Vendors &amp; Purchases</h1><p>Preview with synthetic data. The sample company is session-only and lost on reload; a signed-in company saves every change. Bills and payments post to the general journal.</p></div>
+    <div className="page-heading"><div className="eyebrow">TASKS</div><h1>Vendors &amp; Purchases</h1><p>The sample company resets on reload. Bills and payments post to the general journal.</p></div>
     <div className="taskmap" aria-label="Vendors and purchases tasks">
       {[
         [['Purchase Orders', 'Enter a purchase order']],
@@ -184,7 +184,7 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
     setErrs(e); if (e.length) { setWarn(''); return; }
     onAdd({ id, vendor, date, status: 'Open', lines: out });
     setNumber(''); setLines([blankRcv()]); setDiscount('0.00'); setErrs([]);
-    setWarn(`Purchase order ${id} saved to this session. Nothing posts and inventory does not change.`);
+    setWarn(`Purchase order ${id} recorded. Inventory does not change.`);
   }
 
   return <div>
@@ -322,7 +322,7 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
       </div>}
       <div style={S.foot}>
         <div style={{ display: 'flex', gap: 6 }}>
-          <button className="btn primary sm" onClick={save} title="Session preview only. Saving records this order in this session; nothing posts, reserves inventory or moves a vendor balance. Addresses, terms, ship via and the A/P account are display fields.">Save PO</button>
+          <button className="btn primary sm" onClick={save} title="Saving records this order without reserving inventory or changing a vendor balance. Addresses, terms, ship via and the A/P account are display fields.">Save PO</button>
         </div>
       </div>
     </section>
@@ -467,7 +467,7 @@ function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, on
     if (!out.length && !e.length) e.push('Enter a quantity on at least one line.');
     setErrs(e); if (e.length) { setWarn(''); return; }
     onAdd({ id: nextDocNo('GR', grs), po, date, lines: out });
-    setWarn(`Receipt recorded${over ? ' within 10% of the remaining quantity' : ''}. Session only; nothing posts and inventory does not change.`);
+    setWarn(`Receipt recorded${over ? ' within 10% of the remaining quantity' : ''}. Inventory does not change.`);
     setInvoiceNo(''); setLines(target ? [blankRcv()] : [blankRcv()]); setPaid('0');
   }
   const shown = grs.filter(g => !find || `${g.id} ${g.po}`.toLowerCase().includes(find.toLowerCase()));
@@ -594,7 +594,7 @@ function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, on
         </div>
       </div>}
       <div style={S.foot}>
-        Session preview only. Saving records this receipt in this session and nothing posts: no journal entry, no inventory movement, no vendor balance. Invoice No., addresses, terms, ship via, A/P account and jobs are display fields.
+        Saving records this receipt without a journal entry, inventory movement or vendor balance change. Invoice No., addresses, terms, ship via, A/P account and jobs are display fields.
         <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
           <button className="btn primary sm" onClick={save}>Record receipt</button>
           {target && <button className="btn sm" onClick={() => onToBill(target)}>Enter bill for this PO</button>}
@@ -698,12 +698,12 @@ function ApplyPaymentPane({ bills, payments, onAdd }: { bills: VendorBill[]; pay
   function save() { const e: string[] = []; if (!open.length) e.push('No open bills for this vendor in this session.'); if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.'); let sum = 0;
     open.forEach(b => { const a = amounts[b.id] === undefined || amounts[b.id] === '' ? 0 : Number(amounts[b.id]), due = billBalance(b, payments); if (!Number.isFinite(a) || a < 0) e.push(`Amount for ${b.id} must be zero or more.`); else if (a - due > .004) e.push(`Over-apply on ${b.id}: ${due.toFixed(2)} is due.`); else sum += a; });
     if (sum <= 0) e.push('Enter an amount against at least one bill.'); setErrs(e); if (e.length) { setSaved(''); return; } const applyId = nextDocNo('PA', payments);
-    open.forEach(b => { const a = Number(amounts[b.id] || 0); if (a > .004) onAdd({ id: `${applyId}-${b.id}`, vendor, bill: b.id, date, amount: a, applyId }); }); setAmounts({}); setErrs([]); setSaved(`Applied ${sum.toFixed(2)} as ${applyId}. Session only; nothing posts.`);
+    open.forEach(b => { const a = Number(amounts[b.id] || 0); if (a > .004) onAdd({ id: `${applyId}-${b.id}`, vendor, bill: b.id, date, amount: a, applyId }); }); setAmounts({}); setErrs([]); setSaved(`Applied ${sum.toFixed(2)} as ${applyId}.`);
   }
   return <div>{errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}{saved && <p className="ok" role="status">{saved}</p>}
     <div className="entry-card"><h2 className="h2">Apply Payment to Invoices</h2><div className="form"><label className="fld"><span>Vendor ID</span><select value={vendor} onChange={e => { setVendor(e.target.value); setAmounts({}); }}>{VENDORS.map(v => <option key={v.id} value={v.id}>{v.id} — {v.name}</option>)}</select></label><label className="fld"><span>Payment date</span><input type="date" value={date} onChange={e => setDate(e.target.value)} /></label></div>
       {open.length ? <table className="grid"><thead><tr><th>Bill</th><th>Vendor invoice</th><th>Date</th><th>Due date</th><th className="num">Amount due</th><th className="num">Apply</th></tr></thead><tbody>{open.map(b => <tr key={b.id}><td>{b.id}</td><td>{b.invoiceNo}</td><td>{fmtDate(b.date)}</td><td>{fmtDate(addDays(b.date, 30))}</td><td className="num">{billBalance(b, payments).toFixed(2)}</td><td><input className="num" type="number" min="0" step="0.01" max={billBalance(b, payments).toFixed(2)} placeholder={billBalance(b, payments).toFixed(2)} value={amounts[b.id] ?? ''} onChange={e => setAmounts(m => ({ ...m, [b.id]: e.target.value }))} aria-label={`Apply amount for ${b.id}`} /></td></tr>)}</tbody></table> : <p className="muted">No open bills for {vendor}. Enter or convert a bill first.</p>}
-      <div className="row-end wrap"><span aria-live="polite"><strong>Total {total.toFixed(2)}</strong> (session preview)</span><span className="spacer" /><button className="btn sm" onClick={applyAll}>Apply to all open bills</button><button className="btn primary" onClick={save} disabled={!open.length}>Record applied payment</button></div>
+      <div className="row-end wrap"><span aria-live="polite"><strong>Total {total.toFixed(2)}</strong> </span><span className="spacer" /><button className="btn sm" onClick={applyAll}>Apply to all open bills</button><button className="btn primary" onClick={save} disabled={!open.length}>Record applied payment</button></div>
     </div>
   </div>;
 }

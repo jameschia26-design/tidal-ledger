@@ -363,7 +363,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
   function save(andNew = false) {
     if (!v.name.trim()) { setSaved('Enter a name before saving. Nothing was changed.'); return; }
     onSave({ ...base, name: v.name.trim(), phone: v.phone1 });
-    setSaved(`Saved ${base.id} for this preview screen only — lost on leaving the screen or reload.`);
+    setSaved(`Updated ${base.id}.`);
     if (andNew) onNew();
   }
   function reset() { setV(seedV()); setB(seedB()); setSaved(''); }
@@ -800,7 +800,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
         <TBtn icon="⇄" label="Change ID" onClick={() => { setActionMsg(''); setIdError(''); setIdDialog(base.id); }} title={`Rename this ${kind} ID and every record that uses it`} />
         <TBtn icon="▤" label="Reports" caret disabled title="Preview: open Reports &amp; Forms from the menu for party reports" />
       </>}
-      foot={saved || 'Edits stay in this session only. Balances, terms, statement dates and custom-field values are synthetic; conversion and posting rules are not in scope.'}
+      foot={saved || 'Save changes to update this record. Some fields are not available yet.'}
     >
       {idDialog !== null && (
         <div className="overlay" role="dialog" aria-modal="true" aria-label={`Change ${idLabel} ID`}>

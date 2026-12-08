@@ -149,7 +149,7 @@ export function SalesTaxWizard({ onClose, initialAction }: { onClose?: () => voi
     commit([...taxes, created], [...agencies, ...built]);
     setSelected(created.id); setPage('view'); setEditor(null);
     resetNew();
-    setNote(`Sales tax ${created.name} ${isPersisting() ? 'saved to this company.' : 'kept for this session only; the sample company is not saved.'}`);
+    setNote(`Sales tax ${created.name} ${isPersisting() ? 'saved to this company.' : 'kept in this browser; not saved to an account.'}`);
   }
 
   /* ---- edit / delete ---- */
@@ -177,7 +177,7 @@ export function SalesTaxWizard({ onClose, initialAction }: { onClose?: () => voi
       const next = taxes.map(t => t.id === editor.id ? { ...t, id, name: editor.name.trim(), freight: editor.freight, inactive: editor.inactive || undefined } : t);
       commit(next, agencies);
       if (selected === editor.id) setSelected(id);
-      setEditor(null); setNote(`Sales tax ${editor.name.trim()} updated${isPersisting() ? ' and saved' : ' for this session only'}.`);
+      setEditor(null); setNote(`Sales tax ${editor.name.trim()} updated${isPersisting() ? ' and saved' : ' in this browser'}.`);
       return;
     }
     const r = Number(editor.rate);
@@ -199,7 +199,7 @@ export function SalesTaxWizard({ onClose, initialAction }: { onClose?: () => voi
       return { ...t, agencies: ids, rate: Math.round(sum * 1000) / 1000 };
     });
     commit(nextTaxes, nextAgencies);
-    setEditor(null); setNote(`Sales tax agency ${editor.name.trim()} updated${isPersisting() ? ' and saved' : ' for this session only'}.`);
+    setEditor(null); setNote(`Sales tax agency ${editor.name.trim()} updated${isPersisting() ? ' and saved' : ' in this browser'}.`);
   }
 
   function deleteTax() {
@@ -214,7 +214,7 @@ export function SalesTaxWizard({ onClose, initialAction }: { onClose?: () => voi
     const nextAgencies = agencies.filter(a => !orphans.includes(a.id));
     commit(nextTaxes, nextAgencies);
     setSelected(nextTaxes[0]?.id ?? '');
-    setEditor(null); setErrs([]); setNote(`Sales tax ${tax.name} deleted${isPersisting() ? ' and saved' : ' for this session only'}.`);
+    setEditor(null); setErrs([]); setNote(`Sales tax ${tax.name} deleted${isPersisting() ? ' and saved' : ' in this browser'}.`);
   }
 
   function deleteAgency(agency: TaxAgency) {
@@ -234,7 +234,7 @@ export function SalesTaxWizard({ onClose, initialAction }: { onClose?: () => voi
       : t);
     commit(nextTaxes, nextAgencies);
     if (selectedAgency === agency.id) setSelectedAgency('');
-    setEditor(null); setErrs([]); setNote(`Sales tax agency ${agency.name} deleted${isPersisting() ? ' and saved' : ' for this session only'}.`);
+    setEditor(null); setErrs([]); setNote(`Sales tax agency ${agency.name} deleted${isPersisting() ? ' and saved' : ' in this browser'}.`);
   }
 
   /* ---- shared chrome ---- */

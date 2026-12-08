@@ -140,7 +140,7 @@ export function BankRegister({ rows, onToggleClear, onToggleVoid, account = '100
   }
   function newEntry() {
     setEntry(BLANK_ENTRY);
-    setNote('New: cleared the entry row on this screen. Nothing is stored until Save, and Save does not post in this preview.');
+    setNote('New: cleared the entry row. Register entry saving is not available yet.');
   }
 
   return (
@@ -154,22 +154,22 @@ export function BankRegister({ rows, onToggleClear, onToggleVoid, account = '100
           <button style={BR.titleBtn} onClick={() => setClosed(true)} aria-label="Close">✕</button>
         </div>
         <div style={BR.menu}>
-          {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} title="Menu shown for placement only in this preview">{m}</span>)}
+          {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} title="Not available yet.">{m}</span>)}
         </div>
         <div style={BR.bar} role="toolbar" aria-label="Account Register toolbar">
           <BankToolBtn icon="✕" label="Close" onClick={() => setClosed(true)} title="Close: hide this window on screen. Reopen it from the window body; nothing is stored." />
           <BankToolBtn icon="▤" label="New" onClick={newEntry} title="New: clear the register entry row on this screen. Nothing is stored until Save." />
           <BankToolBtn icon="📂" label="Select" disabled title="Select: selecting receipts for deposit is on the Select for Deposit tab." />
-          <BankToolBtn icon="🔖" label="Memorize" disabled title="Memorize: memorized transactions are not in this preview." />
+          <BankToolBtn icon="🔖" label="Memorize" disabled title="Not available yet." />
           <BankToolBtn icon="⟳" label="Refresh" onClick={refresh} title="Refresh: redraw the session register rows and reset the combos. Nothing is reloaded from disk." />
           <span style={{ position: 'relative', display: 'inline-block' }}>
-            <BankToolBtn icon="🖨" label="Print" chevron onClick={() => setPrintOpen(o => !o)} title="Print: opens the print menu. No printer is wired in this preview; Export Register (CSV) downloads the session rows." />
+            <BankToolBtn icon="🖨" label="Print" chevron onClick={() => setPrintOpen(o => !o)} title="Print: opens the print menu. Export Register (CSV) downloads the register rows." />
             {printOpen && <span style={BR.printMenu} role="menu" aria-label="Print menu">
-              <button type="button" role="menuitem" disabled style={{ ...BR.printItem, opacity: 0.5, cursor: 'default' }} title="Print Register: no printer is wired in this preview.">Print Register</button>
+              <button type="button" role="menuitem" disabled style={{ ...BR.printItem, opacity: 0.5, cursor: 'default' }} title="Not available yet.">Print Register</button>
               <button type="button" role="menuitem" style={BR.printItem} onClick={() => { download('bank-register.csv', bankTxnCsv(rows)); setPrintOpen(false); setNote('Export Register: wrote the session rows to CSV. Nothing was printed or posted.'); }} title="Export the session register rows to CSV.">Export Register (CSV)</button>
             </span>}
           </span>
-          <BankToolBtn icon="🗑" label="Delete" disabled title="Delete: deleting register rows is not wired in this preview; rows come from the session fixtures." />
+          <BankToolBtn icon="🗑" label="Delete" disabled title="Not available yet." />
           <BankToolBtn icon="⇄" label="Reconcile" disabled title="Reconcile: open the Account Reconciliation tab to clear this account's items." />
           <BankToolBtn icon="?" label="Help" onClick={() => openHelp('account-register')} title="Help: how this window works" />
         </div>
@@ -210,8 +210,8 @@ export function BankRegister({ rows, onToggleClear, onToggleVoid, account = '100
                     {/* Edit/entry row: the capture's first row carries the edit-state icons and Save. */}
                     <tr>
                       <td style={BR.td}>
-                        <button type="button" style={{ ...BR.icon, cursor: 'default' }} disabled title="Row accepted: the entry row is read-only in this preview; nothing posts." aria-label="Entry row accepted">✔</button>
-                        <button type="button" style={{ ...BR.icon, marginLeft: 2, cursor: 'default' }} disabled title="Edit row: register entry editing is not wired in this preview." aria-label="Edit entry row">✎</button>
+                        <button type="button" style={{ ...BR.icon, cursor: 'default' }} disabled title="The entry row is read-only." aria-label="Entry row accepted">✔</button>
+                        <button type="button" style={{ ...BR.icon, marginLeft: 2, cursor: 'default' }} disabled title="Not available yet." aria-label="Edit entry row">✎</button>
                       </td>
                       <td style={BR.td}><input style={BR.cell} value={entry.date} onChange={setField('date')} aria-label="Entry Date" /></td>
                       <td style={BR.td}><select style={BR.cell} value={entry.type} onChange={setField('type')} aria-label="Entry Type"><option>Payment</option><option>Receipt</option><option>Journal Entry</option></select></td>
@@ -223,17 +223,17 @@ export function BankRegister({ rows, onToggleClear, onToggleVoid, account = '100
                       <td style={BR.td}><input style={{ ...BR.cell, textAlign: 'right' }} value={entry.receipt} onChange={setField('receipt')} placeholder="Receipt" aria-label="Entry Receipt" /></td>
                       <td style={BR.td} />
                       <td style={{ ...BR.td, textAlign: 'right' }}>
-                        <button type="button" style={{ ...BR.btn20, width: 'auto', padding: '0 5px', cursor: 'default' }} disabled title="Save: posting from the register is not wired in this read-only synthetic preview. Add checks from Write Checks instead.">💾 Save</button>
+                        <button type="button" style={{ ...BR.btn20, width: 'auto', padding: '0 5px', cursor: 'default' }} disabled title="Not available yet. Add checks from Write Checks instead.">💾 Save</button>
                       </td>
                     </tr>
                     {listed.map(({ r, i }, k) => (
                       <tr key={i}>
                         <td style={BR.td}>
                           <button type="button" style={{ ...BR.icon, cursor: r.void ? 'default' : 'pointer' }} disabled={r.void} onClick={() => onToggleClear(i)}
-                            title={r.void ? 'Cleared: a void row cannot be cleared.' : r.cleared ? 'Cleared: click to mark outstanding. Session only; nothing posts.' : 'Outstanding: click to mark cleared. Session only; nothing posts.'}
+                            title={r.void ? 'Cleared: a void row cannot be cleared.' : r.cleared ? 'Cleared: click to mark outstanding. Kept until you leave the screen.' : 'Outstanding: click to mark cleared. Kept until you leave the screen.'}
                             aria-label={`${r.cleared ? 'Unclear' : 'Clear'} ${r.ref}`}>{r.cleared ? '✔' : '○'}</button>
                           <button type="button" style={{ ...BR.icon, marginLeft: 2 }} onClick={() => onToggleVoid(i)}
-                            title={r.void ? 'Void: click to restore this row for this session. Nothing posts.' : 'Void: strike this row for this session only. Nothing posts.'}
+                            title={r.void ? 'Void: click to restore this row. Kept until you leave the screen.' : 'Void: strike this row. Kept until you leave the screen.'}
                             aria-label={`${r.void ? 'Unvoid' : 'Void'} ${r.ref}`}>{r.void ? '↺' : '⚑'}</button>
                         </td>
                         <td style={r.void ? { ...BR.td, color: '#7a7666' } : BR.td}>{fmtDate(r.date)}</td>
@@ -265,7 +265,7 @@ export function BankRegister({ rows, onToggleClear, onToggleVoid, account = '100
           </>
         )}
       </section>
-      <p className="muted">Synthetic preview. Clearing, voiding and the entry row stay in this browser session and are lost on reload; nothing posts.</p>
+      <p className="muted">Clearing, voiding and the entry row are kept until you leave the screen.</p>
       <div role="status" aria-live="polite" className="muted">{note}</div>
     </>
   );
@@ -336,7 +336,7 @@ export function DepositList({ deposits, onAdd }: { deposits: DepositSlip[]; onAd
     if (e.length) return;
     onAdd({ id: ticket.trim(), date, account: account.trim(), receipts: sel, total, memo: 'Synthetic deposit ticket' });
     setSel([]); setErrs([]); setTicket(nextTicket());
-    setNote(`Deposit ticket ${ticket.trim()} saved for this session. Nothing posts.`);
+    setNote(`Deposit ticket ${ticket.trim()} recorded. Kept until you leave the screen.`);
   }
   function newTicket() {
     setSel([]); setErrs([]); setTicket(nextTicket());
@@ -352,14 +352,14 @@ export function DepositList({ deposits, onAdd }: { deposits: DepositSlip[]; onAd
           <button style={DP.titleBtn} onClick={() => setClosed(true)} aria-label="Close">✕</button>
         </div>
         <div style={DP.menu}>
-          {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} title="Menu shown for placement only in this preview">{m}</span>)}
+          {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} title="Not available yet.">{m}</span>)}
         </div>
         <div style={DP.bar} role="toolbar" aria-label="Select for Deposit toolbar">
           <DepToolBtn icon="✕" label="Close" onClick={() => setClosed(true)} title="Close: hide this window on screen. Switch tabs to reopen; nothing is stored." />
           <DepToolBtn icon="▤" label="New" onClick={newTicket} title="New: clear the receipt selection and start the next ticket on this screen." />
           <DepToolBtn icon="📂" label="Open" onClick={() => setNote(`${deposits.length} saved deposit ticket(s) this session are listed under the window. Nothing is loaded or changed.`)} title="Open: saved tickets this session are listed under the window." />
-          <DepToolBtn icon="💾" label="Save" onClick={save} title="Save: add this ticket to the session register. Nothing posts." />
-          <DepToolBtn icon="🖨" label="Print ▾" disabled title="Print: no printer is wired in this preview. Use Print/Export Tickets under the window for CSV." />
+          <DepToolBtn icon="💾" label="Save" onClick={save} title="Add this ticket to the register. Kept until you leave the screen." />
+          <DepToolBtn icon="🖨" label="Print ▾" disabled title="Not available yet. Use Print/Export Tickets under the window for CSV." />
           <DepToolBtn icon="🗑" label="Delete" onClick={() => { setSel([]); setNote('Delete: cleared the receipt selection on this screen; saved tickets are unchanged.'); }} disabled={sel.length === 0} title={sel.length ? 'Delete: clear the selected receipts from this ticket on screen only.' : 'Delete: select receipts in the Deposit column first.'} />
           <DepToolBtn icon="☑" label="All" disabled title="All: disabled in the p-31 capture; select receipts in the Deposit column." />
           <DepToolBtn icon="☑" label="All" disabled title="All: disabled in the p-31 capture; select receipts in the Deposit column." />
@@ -439,7 +439,7 @@ export function DepositList({ deposits, onAdd }: { deposits: DepositSlip[]; onAd
           </div>
         )}
         <div style={DP.foot}>
-          <div>Synthetic preview. Tickets, selections and dates stay in this browser session and are lost on reload; nothing posts.</div>
+          <div>Tickets, selections and dates are kept until you leave the screen.</div>
           <div role="status" aria-live="polite">{note}</div>
         </div>
       </section>
@@ -484,7 +484,7 @@ export function WriteChecks({ rows, onAdd }: { rows: BankTxn[]; onAdd: (t: BankT
     onAdd({ date, ref: next, desc: `${payee.trim()}${memo ? ` — ${memo}` : ''}${lineDesc ? ` (${lineDesc})` : ''}`, payment: a, deposit: 0, cleared: false, account: '1000', payee: payee.trim() });
     setLastRef(next);
     setPayee(''); setVendor(''); setAmount(''); setMemo(''); setLineDesc(''); setErrs([]);
-    setSaved(`Check ${next} for ${payee.trim()} added to the Account Register this session (uncleared). Nothing posts.`);
+    setSaved(`Check ${next} for ${payee.trim()} added to the Account Register (uncleared). Kept until you leave the screen.`);
   }
   return (
     <div className="entry-card">
@@ -503,7 +503,7 @@ export function WriteChecks({ rows, onAdd }: { rows: BankTxn[]; onAdd: (t: BankT
         <label className="fld"><span>Description</span><input value={lineDesc} onChange={e => setLineDesc(e.target.value)} placeholder="Synthetic expense" /></label>
       </div>
       <div className="row-end wrap">
-        <span className="muted">Synthetic preview. The check appears in the Account Register for this session only; nothing posts. Print opens a preview.</span>
+        <span className="muted">The check appears in the Account Register and is kept until you leave the screen. Print opens a print preview.</span>
         <span className="spacer" />
         <button className="btn" disabled={!lastRef} title={lastRef ? `Print check ${lastRef}: opens a print preview` : 'Save a check first, then print it'}
           onClick={() => { const r = rows.find(x => x.ref === lastRef && x.payment > 0); if (!r) { setSaved('That check is not in the register this session.'); return; } const p = checkPage(r, formContext({ checks: rows })); if ('error' in p) setSaved(p.error); else showForm(p); }}>Print</button>
@@ -598,12 +598,12 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
     if (charge.trim() !== '' && cv > 0) { onAdjust({ date: chargeDate, ref: 'FEE', desc: `Synthetic service charge — ${chargeAcct}`, payment: cv, deposit: 0, cleared: true }); bits.push(`service charges ${cv.toFixed(2)}`); }
     if (!bits.length) { setNote('Adjust: enter an Interest Income or Service Charges amount first. Nothing was added.'); return; }
     setInterest(''); setCharge('');
-    setNote(`Adjust: added preview ${bits.join(' and ')} as cleared items in this session's register. No journal entry is created and nothing posts.`);
+    setNote(`Adjust: added ${bits.join(' and ')} as cleared items in the register. No journal entry is created. Kept until you leave the screen.`);
   }
   function ok() {
     setNote(balanced
-      ? 'OK: this reconciliation is a preview. No reconciliation record is stored and nothing posts; cleared marks stay in this browser session only and are lost on reload.'
-      : `OK: the Unreconciled Difference is still ${Number.isFinite(diff) ? diff.toFixed(2) : '—'}. This reconciliation is a preview; no record is stored and nothing posts.`);
+      ? 'OK: no reconciliation record is stored. Cleared marks are kept until you leave the screen.'
+      : `OK: the Unreconciled Difference is still ${Number.isFinite(diff) ? diff.toFixed(2) : '—'}. No reconciliation record is stored.`);
   }
   function cancel() {
     setFind(''); setRangeOpen(false); setFindOpen(false); setInterest(''); setCharge(''); setNote('');
@@ -622,21 +622,21 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
         <button data-window="close" style={RC.titleBtn} aria-label="Close">✕</button>
       </div>
       <div style={RC.menu}>
-        {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} title="Menu shown for placement only in this preview">{m}</span>)}
+        {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} title="Not available yet.">{m}</span>)}
       </div>
       <div style={RC.caption}>Account Reconciliation</div>
       <div style={RC.bar} role="toolbar" aria-label="Account Reconciliation toolbar">
         <RecToolBtn icon="✕" label="Cancel" onClick={cancel} title="Cancel: discard this window's unsaved choices. Nothing was stored." />
         <RecToolBtn icon="✔" label="OK" onClick={ok} title="OK: finish on this screen. No reconciliation record is stored." />
         <RecToolBtn icon="↔" label="Range" onClick={() => setRangeOpen(o => !o)} title="Range: clear checks and deposits by number on this screen only." />
-        <RecToolBtn icon="⎙" label="Print" disabled title="Print: no printer is wired in this preview." />
+        <RecToolBtn icon="⎙" label="Print" disabled title="Not available yet." />
         <RecToolBtn icon="🔍" label="Find" onClick={() => setFindOpen(o => !o)} title="Find: filter the listed transactions by reference or description." />
-        <RecToolBtn icon="▤" label="Row" disabled title="Row: row settings are not available in this preview." />
+        <RecToolBtn icon="▤" label="Row" disabled title="Not available yet." />
         <RecToolBtn icon="🏦" label="Banking" disabled title="Banking: banking tasks are already in the tabs above this window." />
-        <RecToolBtn icon="⇩" label="Import" disabled title="Import: statement import is not in this preview; nothing is downloaded." />
-        <RecToolBtn icon="▦" label="Detail" disabled title="Detail: transaction detail is read-only in this preview." />
-        <RecToolBtn icon="✎" label="Adjust" onClick={adjust} title="Adjust: add the entered interest and service charges as cleared preview items." />
-        <RecToolBtn icon="📄" label="Reports" disabled title="Reports: reconciliation reports are not written in this preview." />
+        <RecToolBtn icon="⇩" label="Import" disabled title="Not available yet." />
+        <RecToolBtn icon="▦" label="Detail" disabled title="Transaction detail is read-only." />
+        <RecToolBtn icon="✎" label="Adjust" onClick={adjust} title="Add the entered interest and service charges as cleared items." />
+        <RecToolBtn icon="📄" label="Reports" disabled title="Not available yet." />
         <RecToolBtn icon="?" label="Help" onClick={() => openHelp('reconciliation')} title="Help: how this window works" />
       </div>
       <div style={RC.body}>
@@ -739,13 +739,13 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
             <div style={RC.row}><span style={{ flex: 1 }}>- GL (System) Balance</span><span style={{ width: 92, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{num(bookBal)}</span></div>
             <div style={RC.row}><span style={{ flex: 1 }}>= Unreconciled Difference</span><span aria-live="polite" style={{ width: 92, textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: balanced ? undefined : '#a11', fontWeight: balanced ? undefined : 700 }}>{Number.isFinite(diff) ? diff.toFixed(2) : '—'}</span></div>
             <div style={{ marginTop: 6 }}>
-              <button type="button" className="btn sm" disabled title="Beginning Transactions: prior-period reconciliation history is not in this preview.">Beginning Transactions</button>
+              <button type="button" className="btn sm" disabled title="Not available yet.">Beginning Transactions</button>
             </div>
           </div>
         </div>
       </div>
       <div style={RC.foot}>
-        <div>Synthetic preview. Cleared marks, interest and service charges stay in this session; no reconciliation record is stored and nothing posts.</div>
+        <div>Cleared marks, interest and service charges are kept until you leave the screen. No reconciliation record is stored.</div>
         <div role="status" aria-live="polite">{note}</div>
       </div>
     </section>
