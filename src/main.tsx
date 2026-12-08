@@ -486,7 +486,7 @@ function App() {
         binding
           ? { label: 'Delete Company…', go: () => setDeleteDlg(true) }
           : { label: 'Delete Company…', hint: 'Sign in to manage saved companies' },
-        { label: 'Save Deposit Ticket', hint: 'Preview keeps deposits in this session only' },
+        { label: 'Save Deposit Ticket', hint: 'Deposits are kept on this screen until you leave it' },
         { label: 'Print…', go: () => window.print() },
         { label: 'Exit', go: () => { flushSave(); setCompany(null); setCompanyId(null); go({ name: 'business' }); } },
       ],
@@ -557,10 +557,10 @@ function App() {
         { label: 'Fixed Assets', go: () => go({ name: 'fixed-assets' }) },
         { label: 'Company Information…', go: () => go({ name: 'company', tab: 'Company Information' }) },
         { label: 'Memorized Transactions', sub: [
-          { label: 'Quotes…', hint: 'Memorized quotes are not modelled; use Sales Invoices, General Journal or a bill template instead.' },
+          { label: 'Quotes…', hint: 'Memorized quotes are not available yet; use a sales invoice, general journal or a bill template instead.' },
           { label: 'Sales Invoices…', go: () => go({ name: 'memorized' }) },
-          { label: 'Purchase Orders…', hint: 'Memorized purchase orders are not modelled; use a vendor bill template instead.' },
-          { label: 'Payments…', hint: 'Memorized payments are not modelled; memorized documents post through their invoice, bill or journal template.' },
+          { label: 'Purchase Orders…', hint: 'Memorized purchase orders are not available yet; use a vendor bill template instead.' },
+          { label: 'Payments…', hint: 'Memorized payments are not available yet; memorized documents post through their invoice, bill or journal template.' },
           { label: 'General Journal Entries…', go: () => go({ name: 'memorized' }) },
         ] },
         { label: 'Default Information', sub: [
@@ -631,7 +631,7 @@ function App() {
     },
     {
       label: 'Options', items: [
-        { label: 'Global…', hint: 'Global options are not modelled in this preview' },
+        { label: 'Global…', hint: 'Global options are not available yet' },
         { label: `${startLast ? '✓ ' : ''}Start with Last Opened Company`, hint: accountEmail ? undefined : 'Sign in to choose this', go: accountEmail ? () => { writeStartWithLast(accountEmail, !startLast); setMenu(null); } : undefined },
         { label: 'Settings', go: () => go({ name: 'settings' }) },
       ],
@@ -912,7 +912,7 @@ function App() {
   if (view.name === 'settings') return <div className="app-shell" key={`${seedVersion}-${periodVersion}`}>
     <div className="topmenu"><button type="button" className="topmenu-app" onClick={() => go({ name: 'business' })} title="Go to the main page"><BrandMark size={20} />Fig Tree</button><span className="spacer" /><span className="user-chip">{sessionLabel}</span><button className="menu-btn" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}</div>
     <main className="content settings-page"><div className="page-heading"><div className="eyebrow">SETTINGS</div><h1>Authentication</h1></div>
-      <div className="entry-card"><p><strong>{identity === 'demo' ? 'Demo only — identity not checked for this preview' : authMessage ? 'Session status uncertain' : 'Server session confirmed'}</strong>.</p><p>Sign-in protects saved companies and invitations. Company data is stored per signed-in account; the sample workspace is not saved.</p><button className="btn" onClick={() => go({ name: 'business' })}>Back to workspace</button></div>
+      <div className="entry-card"><p><strong>{identity === 'demo' ? 'Demo only — you are not signed in' : authMessage ? 'Session status uncertain' : 'Server session confirmed'}</strong>.</p><p>Sign-in protects saved companies and invitations. Company data is stored per signed-in account; the sample workspace is not saved.</p><button className="btn" onClick={() => go({ name: 'business' })}>Back to workspace</button></div>
       {typeof identity === 'object' && <InvitationsCard user={identity} onRotated={changeIdentity} />}
     </main></div>;
 
