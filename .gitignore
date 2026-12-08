@@ -42,3 +42,6 @@ tests/company-name.local
 # Vendor-derived material and local briefs stay out even if a pattern above would match.
 docs/REPORT_TOPIC_METADATA.md
 docs/HANDOVER_VERIFICATION.md
+
+# Local Fig Tree staging (separate DB, TLS cert and synthetic credentials)
+.staging/
