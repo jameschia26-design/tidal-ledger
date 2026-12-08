@@ -52,7 +52,7 @@ export function PurchaseWorkspace({ initialTab, onPost, entries, onOpenEntry, on
     const id = to.trim();
     if (!id) return { err: 'The new ID cannot be blank or spaces only. Nothing changed.' };
     if (id.length > 20) return { err: 'The new ID is limited to 20 characters in this demo. Nothing changed.' };
-    if (id !== from && rows.some(r => r.id === id)) return { err: `${id} already exists. Nothing changed.` };
+    if (id !== from && rows.some(r => r.id.toUpperCase() === id.toUpperCase())) return { err: `${id} already exists (IDs are not case-sensitive). Nothing changed.` };
     return { id };
   }
   // A PO number is named by its bills, its goods receipts and any journal row, so all follow.
@@ -167,7 +167,7 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
   }
   function save() {
     const e: string[] = []; const id = number.trim() || nextDocNo('PO', pos);
-    if (pos.some(p => p.id === id)) e.push(`Purchase order ${id} already exists.`);
+    if (pos.some(p => p.id.toUpperCase() === id.toUpperCase())) e.push(`Purchase order ${id} already exists (IDs are not case-sensitive).`);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(goodThru)) e.push('Good thru must be YYYY-MM-DD.');
     if (!Number.isFinite(Number(discount)) || Number(discount) < 0) e.push('Discount must be zero or more.');
@@ -339,7 +339,7 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
           <div className="dialog-title"><span>Change PO ID</span><button className="x" onClick={() => setRenaming(null)} aria-label="Close Change PO ID">✕</button></div>
           <p>Bills, goods receipts and journal entries that name {renaming} follow the new ID.</p>
           <div className="form">
-            <label className="fld"><span>New PO ID</span><input value={newId} maxLength={20} onChange={e => setNewId(e.target.value)} aria-label="New PO ID" /></label>
+            <label className="fld"><span>New PO ID</span><input value={newId} onChange={e => setNewId(e.target.value)} aria-label="New PO ID" /></label>
             {idErr && <p className="alert" role="alert">{idErr}</p>}
           </div>
           <div className="row-end">
@@ -613,7 +613,7 @@ function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, on
           <div className="dialog-title"><span>Change Receipt ID</span><button className="x" onClick={() => setRenaming(null)} aria-label="Close Change Receipt ID">✕</button></div>
           <p>Every journal entry that names {renaming} follows the new ID.</p>
           <div className="form">
-            <label className="fld"><span>New Receipt ID</span><input value={newId} maxLength={20} onChange={e => setNewId(e.target.value)} aria-label="New Receipt ID" /></label>
+            <label className="fld"><span>New Receipt ID</span><input value={newId} onChange={e => setNewId(e.target.value)} aria-label="New Receipt ID" /></label>
             {idErr && <p className="alert" role="alert">{idErr}</p>}
           </div>
           <div className="row-end">

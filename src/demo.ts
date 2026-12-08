@@ -235,11 +235,11 @@ export type BankTxn = { date: string; ref: string; desc: string; payment: number
 
 export let BANK_TXNS: BankTxn[] = [
   { date: '2026-12-01', ref: 'DEP-101', desc: 'Synthetic receipt batch', payment: 0, deposit: 500, cleared: true },
-  { date: '2026-12-03', ref: '101', desc: 'Synthetic vendor payment', payment: 200, deposit: 0, cleared: true },
+  { date: '2026-12-03', ref: '101', desc: 'Synthetic vendor payment', payment: 200, deposit: 0, cleared: true, payee: 'Synthetic Vendor A' },
   { date: '2026-12-05', ref: 'JE-1', desc: 'Synthetic funding', payment: 0, deposit: 1250, cleared: false },
-  { date: '2026-12-10', ref: '102', desc: 'Synthetic expense check', payment: 150, deposit: 0, cleared: false },
+  { date: '2026-12-10', ref: '102', desc: 'Synthetic expense check', payment: 150, deposit: 0, cleared: false, payee: 'Synthetic Vendor B' },
   { date: '2026-12-15', ref: 'DEP-102', desc: 'Synthetic receipt in transit', payment: 0, deposit: 300, cleared: false },
-  { date: '2026-11-28', ref: '99', desc: 'Synthetic prior outstanding', payment: 75, deposit: 0, cleared: false },
+  { date: '2026-11-28', ref: '99', desc: 'Synthetic prior outstanding', payment: 75, deposit: 0, cleared: false, payee: 'Synthetic Vendor C' },
 ];
 
 export type CustomerDetail = {

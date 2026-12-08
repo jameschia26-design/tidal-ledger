@@ -221,7 +221,7 @@ function PartyWorkspace({ kind }: { kind: 'Customer' | 'Vendor' }) {
     const next = to.trim();
     if (!next) return 'The new ID cannot be blank or spaces only. Nothing changed.';
     if (next.length > 20) return 'The new ID is limited to 20 characters in this demo. Nothing changed.';
-    if (next !== from && rows.some(p => p.id === next)) return `${next} already exists. Nothing changed.`;
+    if (next !== from && rows.some(p => p.id.toUpperCase() === next.toUpperCase())) return `${next} already exists (IDs are not case-sensitive). Nothing changed.`;
     if (next === from) return '';
     renameReferences(kindKey, from, next);
     setRows(ls => ls.map(p => (p.id === from ? { ...p, id: next } : p)));
@@ -807,7 +807,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
             <div className="dialog-title"><span>Change {idLabel} ID</span><button className="x" onClick={() => setIdDialog(null)} aria-label={`Close Change ${idLabel} ID`}>✕</button></div>
             <p>Every record that refers to {base.id} follows the new ID.</p>
             <div className="form">
-              <label className="fld"><span>New {idLabel} ID</span><input value={idDialog} maxLength={20} onChange={e => setIdDialog(e.target.value)} aria-label={`New ${idLabel} ID`} /></label>
+              <label className="fld"><span>New {idLabel} ID</span><input value={idDialog} onChange={e => setIdDialog(e.target.value)} aria-label={`New ${idLabel} ID`} /></label>
               {idError && <p className="alert" role="alert">{idError}</p>}
             </div>
             <div className="row-end">

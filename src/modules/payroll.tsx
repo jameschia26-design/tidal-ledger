@@ -33,7 +33,7 @@ export function EmployeeWorkspace({ initialTab, onReports, onJournal, onVoidChec
   function addCheck(c: PayCheck) { setChecks(cs => [...cs, c]); }
   // Employee IDs change only here: the helper rewrites every record that names the employee.
   function renameEmp(from: string, to: string): string {
-    if (to !== from && EMPLOYEES.some(e => e.id === to)) return 'That Employee ID already exists. Nothing changed.';
+    if (to !== from && EMPLOYEES.some(e => e.id.toUpperCase() === to.toUpperCase())) return 'That Employee ID already exists (IDs are not case-sensitive). Nothing changed.';
     renameReferences('employee', from, to);
     setEmployees([...EMPLOYEES]);
     setSel(to);
@@ -327,7 +327,7 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
     const name = joinName(first, mi, last, suffix);
     if (!nid) e.push('Employee ID is required.');
     else if (nid.length > 20) e.push('Employee ID is limited to 20 characters in this demo.');
-    else if (isNew && existingIds.includes(nid)) e.push('That Employee ID already exists.');
+    else if (isNew && existingIds.some(x => x.toUpperCase() === nid.toUpperCase())) e.push('That Employee ID already exists (IDs are not case-sensitive).');
     if (!name) e.push('Name is required.');
     const r = Number(rate), a = Number(allow), c = Number(commission);
     if (!Number.isFinite(r) || r < 0) e.push('Rate must be zero or more.');
@@ -524,7 +524,7 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
             <div className="dialog-title"><span>Change Employee ID</span><button className="x" onClick={() => setIdOpen(false)} aria-label="Close Change Employee ID">✕</button></div>
             <p>Every record that refers to {emp.id} follows the new ID.</p>
             <div className="form">
-              <label className="fld"><span>New Employee ID</span><input value={idNew} maxLength={20} onChange={e => setIdNew(e.target.value)} aria-label="New Employee ID" /></label>
+              <label className="fld"><span>New Employee ID</span><input value={idNew} onChange={e => setIdNew(e.target.value)} aria-label="New Employee ID" /></label>
               {idErr && <p className="alert" role="alert">{idErr}</p>}
             </div>
             <div className="row-end">
@@ -545,7 +545,7 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
       <div style={ES.head}>
         <L>*Employee ID:</L>
         <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
-          <input style={{ ...ES.inp, width: 210, background: isNew ? '#fff' : '#e3dfd0' }} value={id} readOnly={!isNew} maxLength={20} onChange={e => setId(e.target.value)} aria-label="Employee ID" title={isNew ? undefined : 'Employee IDs stay fixed once saved; open another record from the list.'} />
+          <input style={{ ...ES.inp, width: 210, background: isNew ? '#fff' : '#e3dfd0' }} value={id} readOnly={!isNew} onChange={e => setId(e.target.value)} aria-label="Employee ID" title={isNew ? undefined : 'Employee IDs stay fixed once saved; open another record from the list.'} />
         </div>
         <div style={{ display: 'flex', gap: 3 }}>
           <button type="button" style={ES.arrow} onClick={onPrev} disabled={!onPrev} title={onPrev ? 'Previous employee in the list' : 'Start of the list'} aria-label="Previous employee">◄</button>

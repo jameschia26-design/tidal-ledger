@@ -105,7 +105,7 @@ export function ItemWorkspace({ initialTab }: { initialTab?: string } = {}) {
   }
   /** Refuses a blank, duplicate or used-elsewhere ID. Returns a reason, or '' when renamed. */
   function renameItem(from: string, to: string): string {
-    if (to !== from && items.some(i => i.id === to)) return `That Item ID already exists. Nothing changed.`;
+    if (to !== from && items.some(i => i.id.toUpperCase() === to.toUpperCase())) return `That Item ID already exists (IDs are not case-sensitive). Nothing changed.`;
     renameReferences('item', from, to);
     setItems(ls => ls.map(i => (i.id === from ? { ...i, id: to } : i)));
     setSel(to);
@@ -515,7 +515,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
     if (!nid) e.push('Item ID is required.');
     else if (nid.length > 20) e.push('Item ID is limited to 20 characters in this demo.');
     else if (/[*?+]/.test(nid)) e.push('Item ID cannot contain * ? or +.');
-    else if (isNew && existingIds.includes(nid)) e.push('That Item ID already exists.');
+    else if (isNew && existingIds.some(x => x.toUpperCase() === nid.toUpperCase())) e.push('That Item ID already exists (IDs are not case-sensitive).');
     if (!desc.trim()) e.push('Description is required.');
     const p = Number(price), c = Number(cost), r = Number(reorder);
     if (![p, c, r].every(Number.isFinite) || p < 0 || c < 0 || r < 0) e.push('Price, last unit cost and reorder quantity must be zero or more.');
@@ -681,7 +681,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
             <div className="dialog-title"><span>Change Item ID</span><button className="x" onClick={() => setChangingId(false)} aria-label="Close Change Item ID">✕</button></div>
             <p>Every record that refers to {item.id} follows the new ID in this preview session.</p>
             <div className="form">
-              <label className="fld"><span>New Item ID</span><input value={newId} maxLength={20} onChange={e => setNewId(e.target.value)} aria-label="New Item ID" /></label>
+              <label className="fld"><span>New Item ID</span><input value={newId} onChange={e => setNewId(e.target.value)} aria-label="New Item ID" /></label>
               {idErr && <p className="alert" role="alert">{idErr}</p>}
             </div>
             <div className="row-end">
@@ -691,7 +691,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
                 if (!next) { setIdErr('Item ID is required.'); return; }
                 if (next.length > 20) { setIdErr('Item ID is limited to 20 characters in this demo.'); return; }
                 if (/[*?+]/.test(next)) { setIdErr('Item ID cannot contain * ? or +.'); return; }
-                if (next !== item.id && existingIds.includes(next)) { setIdErr('That Item ID already exists.'); return; }
+                if (next !== item.id && existingIds.some(x => x.toUpperCase() === next.toUpperCase())) { setIdErr('That Item ID already exists (IDs are not case-sensitive).'); return; }
                 const e = onRename?.(item.id, next) ?? '';
                 if (e) { setIdErr(e); return; }
                 setId(next); setChangingId(false); setMsg(`Renamed ${item.id} to ${next}. Every record that uses it follows the new ID.`);
@@ -704,7 +704,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
       <div style={S.head}>
         <L>Item ID:</L>
         <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
-          <input style={{ ...S.inp, width: 140, background: isNew ? '#fff' : '#e3dfd0' }} value={id} readOnly={!isNew} maxLength={20} onChange={e => setId(e.target.value)} aria-label="Item ID" title={isNew ? undefined : 'Item IDs stay fixed once saved in this preview'} />
+          <input style={{ ...S.inp, width: 140, background: isNew ? '#fff' : '#e3dfd0' }} value={id} readOnly={!isNew} onChange={e => setId(e.target.value)} aria-label="Item ID" title={isNew ? undefined : 'Item IDs stay fixed once saved in this preview'} />
         </div>
         <div style={{ display: 'flex', gap: 3 }}>
           <button type="button" style={S.arrow} onClick={onPrev} disabled={!onPrev} title={onPrev ? 'Previous item in the list' : 'Start of the list'} aria-label="Previous item">◄</button>

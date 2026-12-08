@@ -222,13 +222,19 @@ function PrintSheet({ page, onClose }: { page: FormPage; onClose: () => void }) 
     return () => document.body.classList.remove('form-preview');
   }, []);
   useEffect(() => {
+    // The CSP allows no inline <style>, so set the page size through CSSOM on our own stylesheet.
+    const sheet = Array.from(document.styleSheets).find(sh => { try { return !!sh.cssRules; } catch { return false; } });
+    if (!sheet) return;
+    const index = sheet.insertRule(`@page { size: ${paper === 'a4' ? 'A4' : 'letter'}; }`, sheet.cssRules.length);
+    return () => { try { sheet.deleteRule(index); } catch { /* sheet replaced */ } };
+  }, [paper]);
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
     <div className="print-overlay" role="dialog" aria-modal="true" aria-label={`Print preview: ${page.title} ${page.docNo}`}>
-      <style>{`@page { size: ${paper === 'a4' ? 'A4' : 'letter'}; }`}</style>
       <div className="print-toolbar">
         <label>Paper <select value={paper} onChange={e => setPaper(e.target.value as 'letter' | 'a4')} aria-label="Paper size">
           <option value="letter">Letter</option><option value="a4">A4</option>

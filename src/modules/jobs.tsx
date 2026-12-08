@@ -99,7 +99,7 @@ export function JobWorkspace({ initialTab }: { initialTab?: string } = {}) {
   // Job IDs change only here: phases, tickets and the job list all follow the new ID.
   function renameJob(from: string, to: string): string {
     if (isPersisting()) return 'Jobs are not saved with a company yet, so Change ID would be lost on reload. Nothing changed.';
-    if (to !== from && jobs.some(j => j.id === to)) return 'That Job ID already exists. Nothing changed.';
+    if (to !== from && jobs.some(j => j.id.toUpperCase() === to.toUpperCase())) return 'That Job ID already exists (IDs are not case-sensitive). Nothing changed.';
     renameReferences('job', from, to);
     setJobs(ls => ls.map(j => (j.id === from ? { ...j, id: to } : j)));
     setSel(to);
@@ -434,7 +434,7 @@ export function JobMaintain({ job, onSave, jobIds, onPick, onRename, onDelete }:
             <div className="dialog-title"><span>Change Job ID</span><button className="x" onClick={() => setIdOpen(false)} aria-label="Close Change Job ID">✕</button></div>
             <p>Every phase and time ticket for {job.id} follows the new ID.</p>
             <div className="form">
-              <label className="fld"><span>New Job ID</span><input value={idNew} maxLength={20} onChange={e => setIdNew(e.target.value)} aria-label="New Job ID" /></label>
+              <label className="fld"><span>New Job ID</span><input value={idNew} onChange={e => setIdNew(e.target.value)} aria-label="New Job ID" /></label>
               {idErr && <p className="alert" role="alert">{idErr}</p>}
             </div>
             <div className="row-end">
