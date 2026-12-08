@@ -2,35 +2,28 @@ import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import { ACCOUNTS, budgetCsv, download } from '../demo';
 import { openHelp } from '../ui/help';
+import { WIN } from '../ui/win-theme';
 
 /* Captured layout from p-72-maintain-budgets.png and p-73-budgets-file-menu.png.
    The titlebar, in-window menu row, toolbar order, filter group and the budget
    grid follow the captures. Nothing is written to a company file. */
 
 const S: Record<string, CSSProperties> = {
-  win: { width: 980, maxWidth: '100%', border: '1px solid #6b7d68', borderRadius: '6px 6px 0 0', margin: '12px 0 18px', background: '#f4f1e6', font: '12px Tahoma, Verdana, sans-serif', color: '#1c2733', overflow: 'visible' },
-  title: { display: 'flex', alignItems: 'center', gap: 8, background: 'linear-gradient(#3c5c44,#2c4632)', color: '#fff', padding: '4px 8px', fontWeight: 700 },
-  tbBtn: { marginLeft: 4, border: '1px solid #dfeade', background: '#dceadb', color: '#1f3325', width: 16, height: 14, lineHeight: '11px', fontSize: 9, cursor: 'pointer', padding: 0 },
-  menus: { display: 'flex', gap: 10, padding: '2px 8px', borderBottom: '1px solid #b9b3a0', background: '#ece7d6', fontSize: 11, alignItems: 'center' },
-  menu: { font: 'inherit', border: 0, background: 'none', padding: '1px 3px', cursor: 'default', color: '#1c2733', fontSize: 11 },
-  menuBtn: { font: 'inherit', border: '1px solid transparent', background: 'none', padding: '1px 4px', cursor: 'pointer', color: '#1c2733', fontSize: 11 },
+  ...WIN,
+  win: { ...WIN.win, width: 980, maxWidth: '100%', overflow: 'visible' },
+  menu: { font: 'inherit', border: 0, background: 'none', padding: '2px 5px', cursor: 'default', color: 'var(--ink-soft)', fontSize: 12 },
+  menuBtn: { font: 'inherit', border: '1px solid transparent', background: 'none', padding: '2px 7px', borderRadius: 6, cursor: 'pointer', color: 'var(--ink)', fontSize: 12 },
   menuWrap: { position: 'relative' },
-  drop: { position: 'absolute', top: '100%', left: 0, zIndex: 20, listStyle: 'none', margin: 0, padding: '2px 0', minWidth: 168, background: '#fff', border: '1px solid #7f8c9b', boxShadow: '2px 2px 4px rgba(0,0,0,.25)' },
-  dropItem: { display: 'block', width: '100%', textAlign: 'left', border: 0, background: 'none', padding: '3px 12px', font: '11px Tahoma, Verdana, sans-serif', color: '#1c2733', cursor: 'pointer', whiteSpace: 'nowrap' },
-  bar: { display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'flex-start', padding: '3px 6px', borderBottom: '1px solid #b9b3a0', background: '#e9e4d2' },
-  tool: { display: 'inline-flex', flexDirection: 'column', alignItems: 'center', minWidth: 40, border: '1px solid transparent', background: 'none', padding: '1px 3px', font: 'inherit', fontSize: 10, lineHeight: '12px', color: '#1c2733', cursor: 'pointer' },
-  glyph: { fontSize: 14, lineHeight: '15px' },
-  body: { padding: '10px 12px 12px' },
-  h1: { margin: '0 0 8px', fontSize: 15, fontWeight: 400, textAlign: 'right', color: '#3b3a33' },
-  label: { fontSize: 11 },
-  inp: { border: '1px solid #7f8c9b', background: '#fff', padding: '1px 3px', height: 20, boxSizing: 'border-box', font: '11px Tahoma, Verdana, sans-serif', color: '#1c2733' },
-  box: { border: '1px solid #9aa59a', background: '#e9e4d2', padding: '6px 8px', margin: '4px 0 8px', fontSize: 11 },
-  legend: { padding: '0 4px', fontSize: 11 },
-  table: { width: 1530, tableLayout: 'fixed', borderCollapse: 'collapse', background: '#fff', font: '11px Tahoma, Verdana, sans-serif' },
-  th: { border: '1px solid #9aa59a', background: '#dcd6c4', padding: '2px 4px', fontWeight: 400, textAlign: 'left', whiteSpace: 'nowrap', overflow: 'hidden' },
-  td: { border: '1px solid #c7c1ae', padding: '1px 3px', height: 21, boxSizing: 'border-box', overflow: 'hidden' },
-  cellInp: { width: '100%', boxSizing: 'border-box', border: '1px solid #c7c1ae', background: 'transparent', padding: '0 2px', height: 17, font: '11px Tahoma, Verdana, sans-serif', textAlign: 'right' },
-  note: { margin: '0 12px 8px', padding: '4px 8px', border: '1px solid #b9b3a0', background: '#fbf8ec', fontSize: 11, color: '#3b3a33' },
+  drop: { position: 'absolute', top: '100%', left: 0, zIndex: 20, listStyle: 'none', margin: 0, padding: 4, minWidth: 176, background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 9, boxShadow: 'var(--shadow-md)' },
+  dropItem: { display: 'block', width: '100%', textAlign: 'left', border: 0, background: 'none', padding: '5px 10px', borderRadius: 6, font: 'inherit', fontSize: 12, color: 'var(--ink)', cursor: 'pointer', whiteSpace: 'nowrap' },
+  tool: WIN.tbtn,
+  glyph: WIN.tglyph,
+  h1: { margin: '0 0 10px', fontSize: 16, fontWeight: 600, textAlign: 'right', color: 'var(--green)' },
+  box: { ...WIN.card, padding: '10px 12px', margin: '6px 0 12px', fontSize: 12 },
+  legend: { padding: '0 6px', fontSize: 12, fontWeight: 600, color: 'var(--green)' },
+  table: { width: 1530, tableLayout: 'fixed', borderCollapse: 'collapse', background: '#fff', font: 'inherit', fontSize: 12 },
+  cellInp: { width: '100%', boxSizing: 'border-box', border: '1px solid var(--line)', borderRadius: 4, background: 'transparent', padding: '2px 4px', height: 22, font: 'inherit', fontSize: 12, textAlign: 'right' },
+  note: { margin: '0 14px 10px', padding: '8px 12px', border: '1px solid var(--line)', borderRadius: 8, background: 'var(--surface-quiet)', fontSize: 12, color: 'var(--ink-soft)' },
 };
 
 // Captured month headers. Ten months are shown; the fiscal year runs Jan–Dec.

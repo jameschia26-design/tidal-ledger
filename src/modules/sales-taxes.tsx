@@ -4,6 +4,7 @@ import { ACCOUNTS, INVOICES, SALES_TAXES, TAX_AGENCIES, setTaxRecords } from '..
 import type { Invoice, SalesTax, TaxAgency } from '../demo';
 import { isPersisting, sessionValue } from '../session';
 import { openHelp } from '../ui/help';
+import { WIN } from '../ui/win-theme';
 
 /* Captured layouts: p-314 (the five choices), p-315 (total rate and agency
    count), p-316 (the cancel prompt) and the View All Sales Taxes page, which is
@@ -12,33 +13,28 @@ import { openHelp } from '../ui/help';
    a signed-in company; the sample company stays session-only. */
 
 const S: Record<string, CSSProperties> = {
-  win: { width: 690, maxWidth: '100%', border: '1px solid #6b7d68', borderRadius: '6px 6px 0 0', margin: '12px 0 18px', background: '#f4f1e6', font: '12px Tahoma, Verdana, sans-serif', color: '#1c2733', overflow: 'hidden' },
-  title: { display: 'flex', alignItems: 'center', gap: 8, background: 'linear-gradient(#3c5c44,#2c4632)', color: '#fff', padding: '4px 8px', fontWeight: 700 },
-  tbBtn: { marginLeft: 4, border: '1px solid #dfeade', background: '#dceadb', color: '#1f3325', width: 16, height: 14, lineHeight: '11px', fontSize: 9, cursor: 'pointer', padding: 0 },
-  body: { padding: '14px 18px 10px', minHeight: 400 },
-  head: { display: 'flex', alignItems: 'center', gap: 10, margin: '0 0 12px' },
-  pct: { fontSize: 38, lineHeight: '40px', color: '#4d7a58', fontWeight: 700 },
-  h1: { margin: 0, fontSize: 19, fontWeight: 700, color: '#1c2733' },
-  para: { margin: '0 0 12px', fontSize: 11, lineHeight: '16px' },
-  question: { margin: '18px 0 10px 44px', fontSize: 11 },
-  radios: { margin: '0 0 0 84px', display: 'grid', gap: 9 },
-  radioRow: { display: 'flex', alignItems: 'center', gap: 7, fontSize: 11 },
-  note: { margin: '12px 0 0 84px', padding: '6px 8px', border: '1px solid #c2a75a', background: '#fbf3d8', fontSize: 11, color: '#4a4127' },
-  foot: { display: 'flex', alignItems: 'center', gap: 6, borderTop: '1px solid #b9b3a0', padding: '8px 10px', background: '#f4f1e6' },
-  btn: { border: '1px solid #7f8c9b', background: '#f7f6f1', padding: '2px 14px', height: 22, font: '11px Tahoma, Verdana, sans-serif', color: '#1c2733', cursor: 'pointer' },
+  ...WIN,
+  win: { ...WIN.win, width: 720, maxWidth: '100%' },
+  body: { padding: '18px 22px 14px', minHeight: 400, background: 'var(--surface)' },
+  head: { display: 'flex', alignItems: 'center', gap: 12, margin: '0 0 14px' },
+  pct: { fontSize: 36, lineHeight: '40px', color: 'var(--green-mid)', fontWeight: 700 },
+  h1: { margin: 0, fontSize: 20, fontWeight: 700, color: 'var(--green)' },
+  para: { margin: '0 0 12px', fontSize: 13, lineHeight: '19px', color: 'var(--ink-soft)' },
+  question: { margin: '18px 0 10px 44px', fontSize: 13, fontWeight: 600 },
+  radios: { margin: '0 0 0 84px', display: 'grid', gap: 10 },
+  radioRow: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 },
+  note: { margin: '14px 0 0 84px', padding: '10px 12px', border: '1px solid var(--warn-line)', borderRadius: 8, background: 'var(--warn-bg)', fontSize: 12, color: '#5c461d' },
+  foot: { ...WIN.foot, display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px' },
   srOnly: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' },
-  label: { display: 'flex', alignItems: 'center', gap: 6, margin: '0 0 8px', fontSize: 11 },
-  inp: { border: '1px solid #7f8c9b', background: '#fff', padding: '1px 3px', height: 20, boxSizing: 'border-box', font: '11px Tahoma, Verdana, sans-serif', color: '#1c2733' },
-  table: { width: '100%', borderCollapse: 'collapse', background: '#fff', font: '11px Tahoma, Verdana, sans-serif', tableLayout: 'fixed' },
-  th: { border: '1px solid #9aa59a', background: '#dcd6c4', padding: '2px 4px', fontWeight: 400, textAlign: 'left', whiteSpace: 'nowrap', overflow: 'hidden' },
-  td: { border: '1px solid #c7c1ae', padding: '1px 4px', height: 21, boxSizing: 'border-box', overflow: 'hidden', whiteSpace: 'nowrap' },
-  sub: { margin: '16px 0 4px', fontSize: 11, fontWeight: 700 },
-  actions: { display: 'flex', flexWrap: 'wrap', gap: 4, margin: '12px 0 0' },
-  card: { margin: '12px 0 0', padding: '8px 10px', border: '1px solid #b9b3a0', background: '#fbf8ec' },
-  alert: { margin: '10px 0 0', padding: '6px 8px', border: '1px solid #a34a3a', background: '#fbe9e5', color: '#5b2016', fontSize: 11 },
-  prompt: { margin: '18px auto', width: 360, border: '1px solid #1f3325', background: '#f4f1e6', boxShadow: '2px 2px 6px rgba(0,0,0,.35)' },
-  promptTitle: { background: 'linear-gradient(#3c5c44,#2c4632)', color: '#fff', padding: '3px 8px', fontWeight: 700, fontSize: 11 },
-  promptBody: { padding: '18px 16px 14px', fontSize: 11 },
+  label: { display: 'flex', alignItems: 'center', gap: 8, margin: '0 0 10px', fontSize: 12.5 },
+  table: { width: '100%', borderCollapse: 'collapse', background: '#fff', font: 'inherit', fontSize: 12, tableLayout: 'fixed' },
+  sub: { margin: '16px 0 6px', fontSize: 12.5, fontWeight: 700, color: 'var(--green)' },
+  actions: { display: 'flex', flexWrap: 'wrap', gap: 6, margin: '12px 0 0' },
+  card: { ...WIN.card, margin: '12px 0 0', padding: '12px 14px' },
+  alert: { margin: '12px 0 0', padding: '10px 12px', border: '1px solid #e7b6ae', borderRadius: 8, background: '#fdeeeb', color: '#7d2a24', fontSize: 12.5 },
+  prompt: { margin: '18px auto', width: 380, border: '1px solid var(--line)', borderRadius: 12, background: 'var(--surface)', boxShadow: 'var(--shadow-lg)', overflow: 'hidden' },
+  promptTitle: { ...WIN.title, fontSize: 12.5, padding: '8px 12px' },
+  promptBody: { padding: '18px 16px 14px', fontSize: 13 },
 };
 
 const CHOICES = [

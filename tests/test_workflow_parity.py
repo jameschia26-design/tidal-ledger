@@ -647,7 +647,7 @@ class WorkflowParity(unittest.TestCase):
         page.get_by_role('button', name='OK', exact=True).click()
         page.wait_for_timeout(400)
         status = page.locator('.statusbar').inner_text()
-        self.assertIn('Demo period 15', status)
+        self.assertIn('Accounting period 15', status)
         self.assertIn('2027-03-01 to 2027-03-31', status)
         self.open_change_period(page)
         self.assertEqual(page.get_by_label('Current Accounting Period').input_value(),
@@ -826,7 +826,7 @@ class WorkflowParity(unittest.TestCase):
         self.assertEqual(positions, sorted(positions), f'menu order drifted: {menu!r}')
         page.get_by_role('menuitem', name='Report Groups…', exact=True).click()
         page.wait_for_timeout(250)
-        self.assertIn('REPORTS & FORMS', page.locator('.workarea').inner_text())
+        self.assertIn('Reports & Forms', page.locator('.workarea').inner_text())
         page.close()
 
     def test_forms_invoices_match_p93(self):

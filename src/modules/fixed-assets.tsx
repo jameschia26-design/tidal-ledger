@@ -202,7 +202,7 @@ export function FixedAssets({ entries, onJournal, onClose }: {
   }
 
   return <div>
-    <div className="page-heading"><div className="eyebrow">MAINTAIN</div><h1>Fixed Assets</h1>
+    <div className="page-heading"><div className="eyebrow">Maintain</div><h1>Fixed Assets</h1>
       <p>Straight-line depreciation, one journal entry per asset per month. This is a Fig Tree addition; the reference greys the entry out in this edition.</p></div>
     <div className="rtoolbar">
       <label className="fld"><span>Depreciation month</span><input type="month" value={month} onChange={e => setMonth(e.target.value)} /></label>

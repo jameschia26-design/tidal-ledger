@@ -18,6 +18,7 @@ import { FindBox } from '../ui/common';
 import { useCompanyDefaults } from '../defaults';
 import { isPersisting } from '../session';
 import { openHelp } from '../ui/help';
+import { WIN } from '../ui/win-theme';
 
 /* Captured window chrome. Placement follows p-43 Maintain Jobs and p-42 Time Tickets;
    labels, tab order and toolbar order mirror the captures. Values and storage stay
@@ -51,11 +52,7 @@ function ReportsMenu({ label = 'Reports ▾', items }: { label?: string; items: 
 /* ---------- captured chrome for p-43 / p-42 (inline: this file owns no stylesheet) ---------- */
 
 const JW: Record<string, React.CSSProperties> = {
-  win: { border: '1px solid #6b7d68', borderRadius: '6px 6px 0 0', margin: '12px 0 18px', background: '#f4f1e6', font: '12px Tahoma, Verdana, sans-serif', color: '#1c2733', overflow: 'hidden' },
-  title: { display: 'flex', alignItems: 'center', gap: 8, background: 'linear-gradient(#3c5c44,#2c4632)', color: '#fff', padding: '4px 8px', fontWeight: 700 },
-  tbBtn: { marginLeft: 4, border: '1px solid #dfeade', background: '#dceadb', color: '#1f3325', width: 16, height: 14, lineHeight: '11px', fontSize: 9, cursor: 'default', padding: 0 },
-  caption: { background: '#e9e4d2', borderBottom: '1px solid #b9b3a0', textAlign: 'center', fontWeight: 700, fontSize: 13, padding: '2px 0', color: '#3b3a33' },
-  menu: { display: 'flex', gap: 14, padding: '2px 10px', borderBottom: '1px solid #b9b3a0', background: '#f4f1e6', fontSize: 12 },
+  ...WIN,
 };
 
 function Win({ title, bar, caption, onClose, children }: {
@@ -119,7 +116,7 @@ export function JobWorkspace({ initialTab }: { initialTab?: string } = {}) {
   const draftJob: Job = job ?? { id: 'J001', desc: '', customer: '', status: 'Open', estimate: 0, actual: 0 };
   return (
     <div>
-      <div className="page-heading"><div className="eyebrow">MAINTAIN</div><h1>Maintain Jobs</h1><p>Jobs, phases, time tickets and job cost. Job details are kept on this screen until you leave it and are not saved with the company.</p></div>
+      <div className="page-heading"><div className="eyebrow">Maintain</div><h1>Maintain Jobs</h1><p>Jobs, phases, time tickets and job cost. Job details are kept on this screen until you leave it and are not saved with the company.</p></div>
       <div className="rtoolbar" role="tablist" aria-label="Job sections">
         {(['Jobs', 'Phases', 'Tickets', 'Cost'] as const).map(t => (
           <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'btn primary' : 'btn'} onClick={() => setTab(t)}>{t}</button>

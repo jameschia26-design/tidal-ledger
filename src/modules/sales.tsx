@@ -194,7 +194,7 @@ export function SalesWorkspace({ initialTab, onPost, entries, onOpenEntry }: {
   const flow = ['Quotes', 'Sales Orders', 'Sales Invoices', 'Receive Money', 'Apply Receipts', 'Credit Memos', 'Customer Ledgers'];
   return (
     <div>
-      <div className="page-heading"><div className="eyebrow">TASKS</div><h1>Customers &amp; Sales</h1>
+      <div className="page-heading"><div className="eyebrow">Tasks</div><h1>Customers &amp; Sales</h1>
         <p>Reference task order: Quotes → Sales Orders → Sales Invoices → Receive Money, with Apply Receipts and Customer Ledgers alongside. The sample company resets on reload. Saved invoices and receipts post to the general journal.</p></div>
       {msg && <p className="ok" role="status">{msg}</p>}
       <div className="tabs" role="tablist" aria-label="Sales views">
@@ -421,7 +421,7 @@ function ReceiveMoneyPane({ receipts, invoices, entries, onOpenEntry, onAdd, cas
       const a = raw === undefined || raw === '' ? 0 : Number(raw);
       const due = invoiceBalance(i, receipts);
       if (!Number.isFinite(a) || a < 0) e.push(`Amount for ${i.id} must be zero or more.`);
-      else if (a - due > 0.004) e.push(`Overpayment on ${i.id}: ${due.toFixed(2)} is due. Preview keeps the overage unapplied.`);
+      else if (a - due > 0.004) e.push(`Overpayment on ${i.id}: ${due.toFixed(2)} is due. Any overage stays unapplied.`);
       else sum += a;
     }
     if (sum <= 0) e.push('Enter an amount against at least one invoice.');
@@ -521,7 +521,7 @@ function ApplyReceiptPane({ invoices, receipts, cash, onAdd }: { invoices: Invoi
       const a = amounts[i.id] === undefined || amounts[i.id] === '' ? 0 : Number(amounts[i.id]);
       const due = invoiceBalance(i, receipts);
       if (!Number.isFinite(a) || a < 0) e.push(`Amount for ${i.id} must be zero or more.`);
-      else if (a - due > 0.004) e.push(`Over-apply on ${i.id}: ${due.toFixed(2)} is due. Preview caps at due.`);
+      else if (a - due > 0.004) e.push(`Over-apply on ${i.id}: ${due.toFixed(2)} is due. Applied amount is capped at due.`);
       else sum += a;
     }
     if (sum <= 0) e.push('Enter an amount against at least one invoice.');

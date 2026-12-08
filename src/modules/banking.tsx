@@ -14,6 +14,7 @@ import {
 } from '../demo';
 import type { AssemblyBuild, BankTxn, CostCode, DemoBackup, DemoCompany, DemoRole, DemoUser, DepositSlip, DocLine, Employee, GoodsReceipt, Invoice, Item, JEntry, JLine, Job, JobPhase, LedgerRow, Party, PayCheck, PayrollTaxRow, Period, PurchaseOrder, Quote, Receipt, ReportDef, ReportPreset, SalesOrder, SalesPurchDocs, SerialEntry, StockAdjustment, TimeTicket, TrialRow, VendorBill, VendorPayment } from '../demo';
 import { openHelp } from '../ui/help';
+import { WIN } from '../ui/win-theme';
 
 
 
@@ -44,7 +45,7 @@ export function ReconcileWorkspace({ initialTab, onReceiveMoney }: { initialTab?
   }
   return (
     <div>
-      <div className="page-heading"><div className="eyebrow">TASKS</div><h1>Banking</h1><p>Register, deposits, checks and reconciliation.</p></div>
+      <div className="page-heading"><div className="eyebrow">Tasks</div><h1>Banking</h1><p>Register, deposits, checks and reconciliation.</p></div>
       <div className="tabs" role="tablist" aria-label="Banking views">
         {['Banking Tasks', 'Account Register', 'Select for Deposit', 'Write Checks', 'Account Reconciliation'].map(t => <button key={t} role="tab" aria-selected={t === tab} className={t === tab ? 'tab active' : 'tab'} onClick={() => setTab(t)}>{t}</button>)}
       </div>
@@ -68,26 +69,17 @@ export function ReconcileWorkspace({ initialTab, onReceiveMoney }: { initialTab?
 
 // Inline window chrome for the p-38 capture; local to BankRegister.
 const BR: Record<string, React.CSSProperties> = {
-  win: { border: '1px solid #6b7d68', margin: '12px 0 14px', background: '#e7e3d2', font: '12px Tahoma, Verdana, sans-serif', color: '#1c2733', overflow: 'hidden' },
-  title: { display: 'flex', alignItems: 'center', gap: 8, background: 'linear-gradient(#3c5c44,#2c4632)', color: '#fff', padding: '4px 8px', fontWeight: 700 },
-  titleBtn: { marginLeft: 2, border: '1px solid #dfeade', background: '#dceadb', color: '#1f3325', width: 16, height: 14, lineHeight: '11px', fontSize: 9, padding: 0 },
-  menu: { display: 'flex', gap: 14, padding: '2px 8px', borderBottom: '1px solid #b9b3a0' },
-  bar: { display: 'flex', gap: 2, alignItems: 'flex-start', padding: '3px 6px', borderBottom: '1px solid #b9b3a0', flexWrap: 'wrap' },
-  tbtn: { display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 0, border: '1px solid transparent', background: 'none', padding: '1px 5px', fontSize: 10, lineHeight: '11px', color: '#1c2733' },
-  glyph: { fontSize: 13, lineHeight: '14px' },
-  topbar: { display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap', margin: '0 0 5px' },
-  body: { padding: '6px 8px 8px', background: '#d9d4bf' },
-  inp: { border: '1px solid #7f8c9b', background: '#fff', padding: '1px 3px', fontSize: 11, height: 19, boxSizing: 'border-box', fontFamily: 'inherit', borderRadius: 0 },
-  cell: { border: '1px solid #b9c6b4', background: '#fff', padding: '0 3px', fontSize: 11, height: 18, boxSizing: 'border-box', fontFamily: 'inherit', width: '100%', borderRadius: 0 },
-  btn20: { border: '1px solid #7f8c9b', background: '#e9e4d2', width: 20, height: 19, padding: 0, fontSize: 10, lineHeight: '15px', color: '#1c2733' },
-  gridWrap: { background: '#fff', border: '1px solid #9aa59a', overflowX: 'auto' },
-  th: { background: '#d7d1bd', border: '1px solid #9aa59a', padding: '1px 4px', fontWeight: 400, fontSize: 11, textAlign: 'left', whiteSpace: 'nowrap' },
-  td: { border: '1px solid #d8d2bd', padding: '0 4px', fontSize: 11, height: 20, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
-  tdWrap: { border: '1px solid #d8d2bd', padding: '0 4px', fontSize: 11, minHeight: 20, whiteSpace: 'normal', lineHeight: '14px', wordBreak: 'break-word' },
-  icon: { border: '1px solid #7f8c9b', background: '#e9e4d2', width: 15, height: 14, padding: 0, fontSize: 9, lineHeight: '12px', color: '#1c2733' },
-  foot: { display: 'flex', alignItems: 'center', gap: 5, background: '#f4f1e6', borderTop: '1px solid #c9c2ab', padding: '4px 8px' },
-  printMenu: { position: 'absolute', top: '100%', left: 0, border: '1px solid #7f8c9b', background: '#f4f1e6', boxShadow: '1px 1px 3px rgba(0,0,0,.35)', padding: 2, zIndex: 5, whiteSpace: 'nowrap' },
-  printItem: { display: 'block', width: '100%', border: 0, background: 'none', textAlign: 'left', padding: '2px 10px', fontSize: 11, fontFamily: 'inherit', color: '#1c2733' },
+  ...WIN,
+  titleBtn: WIN.tbBtn,
+  glyph: WIN.tglyph,
+  topbar: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', margin: '0 0 10px' },
+  cell: { border: '1px solid var(--line-strong)', borderRadius: 5, background: '#fff', padding: '3px 6px', fontSize: 12, height: 26, boxSizing: 'border-box', fontFamily: 'inherit', width: '100%' },
+  gridWrap: { background: '#fff', border: '1px solid var(--line)', borderRadius: 10, overflowX: 'auto' },
+  tdWrap: { border: '1px solid var(--line)', padding: '5px 8px', fontSize: 12, minHeight: 24, whiteSpace: 'normal', lineHeight: '16px', wordBreak: 'break-word' },
+  icon: { border: '1px solid var(--line-strong)', borderRadius: 5, background: 'var(--surface-quiet)', width: 20, height: 20, padding: 0, fontSize: 10, lineHeight: '18px', color: 'var(--ink)' },
+  foot: { ...WIN.foot, display: 'flex', alignItems: 'center', gap: 8 },
+  printMenu: { position: 'absolute', top: '100%', left: 0, border: '1px solid var(--line)', borderRadius: 9, background: 'var(--surface)', boxShadow: 'var(--shadow-md)', padding: 4, zIndex: 5, whiteSpace: 'nowrap' },
+  printItem: { display: 'block', width: '100%', border: 0, background: 'none', textAlign: 'left', padding: '5px 10px', borderRadius: 6, fontSize: 12, fontFamily: 'inherit', color: 'var(--ink)', cursor: 'pointer' },
 };
 
 function BankToolBtn({ icon, label, onClick, disabled, title, chevron }: {
@@ -275,18 +267,10 @@ export function BankRegister({ rows, onToggleClear, onToggleVoid, account = '100
 
 // Inline window chrome for the p-31 capture; local to DepositList, same approach as the other frames.
 const DP: Record<string, React.CSSProperties> = {
-  win: { border: '1px solid #6b7d68', margin: '12px 0 14px', background: '#e7e3d2', font: '12px Tahoma, Verdana, sans-serif', color: '#1c2733', overflow: 'hidden' },
-  title: { display: 'flex', alignItems: 'center', gap: 8, background: 'linear-gradient(#3c5c44,#2c4632)', color: '#fff', padding: '4px 8px', fontWeight: 700 },
-  titleBtn: { marginLeft: 2, border: '1px solid #dfeade', background: '#dceadb', color: '#1f3325', width: 16, height: 14, lineHeight: '11px', fontSize: 9, cursor: 'pointer', padding: 0 },
-  menu: { display: 'flex', gap: 14, padding: '2px 8px', borderBottom: '1px solid #b9b3a0' },
-  bar: { display: 'flex', gap: 2, alignItems: 'flex-start', padding: '3px 6px', borderBottom: '1px solid #b9b3a0', flexWrap: 'wrap' },
-  tbtn: { display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 0, border: '1px solid transparent', background: 'none', padding: '1px 5px', fontSize: 10, lineHeight: '11px', cursor: 'pointer', color: '#1c2733' },
-  glyph: { fontSize: 13, lineHeight: '14px' },
-  body: { padding: '8px 14px 10px', background: '#e7e3d2' },
-  inp: { border: '1px solid #7f8c9b', background: '#fff', padding: '2px 4px', fontSize: 12, height: 20, boxSizing: 'border-box', fontFamily: 'inherit' },
-  btn20: { border: '1px solid #7f8c9b', background: '#e9e4d2', width: 20, height: 20, padding: 0, fontSize: 10, lineHeight: '16px', cursor: 'pointer', color: '#1c2733' },
-  row: { display: 'flex', gap: 4, alignItems: 'center' },
-  foot: { borderTop: '1px solid #c9c2ab', background: '#f4f1e6', padding: '4px 8px', color: '#7a7666', fontSize: 11 },
+  ...WIN,
+  titleBtn: WIN.tbBtn,
+  glyph: WIN.tglyph,
+  row: { display: 'flex', gap: 6, alignItems: 'center' },
 };
 
 function DepToolBtn({ icon, label, onClick, disabled, title }: {
@@ -519,20 +503,11 @@ export function WriteChecks({ rows, onAdd }: { rows: BankTxn[]; onAdd: (t: BankT
 // Inline window chrome: this file owns no stylesheet, same approach as the
 // customer/vendor windows in ar.tsx. Placement follows the capture.
 const RC: Record<string, React.CSSProperties> = {
-  win: { border: '1px solid #6b7d68', borderRadius: '6px 6px 0 0', margin: '12px 0 18px', background: '#f4f1e6', font: '12px Tahoma, Verdana, sans-serif', color: '#1c2733', overflow: 'hidden' },
-  title: { display: 'flex', alignItems: 'center', gap: 8, background: 'linear-gradient(#3c5c44,#2c4632)', color: '#fff', padding: '4px 8px', fontWeight: 700 },
-  titleBtn: { marginLeft: 2, border: '1px solid #dfeade', background: '#dceadb', color: '#1f3325', width: 16, height: 14, lineHeight: '11px', fontSize: 9, cursor: 'default', padding: 0 },
-  menu: { display: 'flex', gap: 14, padding: '2px 8px', borderBottom: '1px solid #b9b3a0' },
-  caption: { background: '#e9e4d2', borderBottom: '1px solid #b9b3a0', textAlign: 'center', fontWeight: 700, fontSize: 13, padding: '2px 0', color: '#3b3a33' },
-  bar: { display: 'flex', gap: 2, alignItems: 'flex-start', padding: '3px 6px', borderBottom: '1px solid #b9b3a0', flexWrap: 'wrap' },
-  tbtn: { display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 0, border: '1px solid transparent', background: 'none', padding: '1px 5px', fontSize: 10, lineHeight: '11px', cursor: 'pointer', color: '#1c2733' },
-  glyph: { fontSize: 13, lineHeight: '14px' },
-  body: { padding: '8px 10px 10px', background: '#e7e3d2' },
-  inp: { border: '1px solid #7f8c9b', background: '#fff', padding: '2px 4px', fontSize: 12, height: 20, boxSizing: 'border-box', fontFamily: 'inherit' },
-  btn20: { border: '1px solid #7f8c9b', background: '#e9e4d2', width: 20, height: 20, padding: 0, fontSize: 10, lineHeight: '16px', cursor: 'pointer', color: '#1c2733' },
-  row: { display: 'flex', gap: 4, alignItems: 'center' },
-  foot: { borderTop: '1px solid #c9c2ab', background: '#f4f1e6', padding: '4px 8px', color: '#7a7666', fontSize: 11 },
-  swatch: { display: 'inline-block', width: 11, height: 11, border: '1px solid #6b7d68', verticalAlign: '-1px' },
+  ...WIN,
+  titleBtn: WIN.tbBtn,
+  glyph: WIN.tglyph,
+  row: { display: 'flex', gap: 6, alignItems: 'center' },
+  swatch: { display: 'inline-block', width: 12, height: 12, borderRadius: 3, border: '1px solid var(--green-mid)', verticalAlign: '-2px' },
 };
 
 function RecToolBtn({ icon, label, onClick, disabled, title }: {

@@ -15,6 +15,7 @@ import type { Account, AssemblyBuild, BankTxn, CostCode, DemoBackup, DemoCompany
 
 
 import { FindBox, type PostFilter } from '../ui/common';
+import { WIN } from '../ui/win-theme';
 import { advanceDate, nextJournalRef, useMemorized } from './memorized';
 import { sessionValue } from '../session';
 import { openHelp } from '../ui/help';
@@ -370,20 +371,9 @@ export function ChartList({ entries, onClose }: { entries: JEntry[]; onClose?: (
 
 /* Captured window chrome, inline: this file owns no stylesheet. */
 const S: Record<string, React.CSSProperties> = {
-  win: { border: '1px solid #6b7d68', borderRadius: '6px 6px 0 0', margin: '12px 0 18px', background: '#f4f1e6', font: '12px Tahoma, Verdana, sans-serif', color: '#1c2733', overflow: 'hidden' },
-  title: { display: 'flex', alignItems: 'center', gap: '8px', background: 'linear-gradient(#3c5c44,#2c4632)', color: '#fff', padding: '4px 8px', fontWeight: 700 },
-  tbBtn: { marginLeft: 4, border: '1px solid #dfeade', background: '#dceadb', color: '#1f3325', width: 16, height: 14, lineHeight: '11px', fontSize: 9, cursor: 'default', padding: 0 },
-  bar: { display: 'flex', gap: 2, alignItems: 'center', padding: '3px 6px', borderBottom: '1px solid #b9b3a0', background: '#f4f1e6', flexWrap: 'wrap' },
-  tbtn: { display: 'inline-flex', flexDirection: 'column', alignItems: 'center', border: '1px solid transparent', background: 'none', padding: '1px 5px', fontSize: 10, lineHeight: '11px', cursor: 'pointer', color: '#1c2733' },
-  tglyph: { fontSize: 13, lineHeight: '14px' },
-  search: { display: 'flex', gap: 6, alignItems: 'center', padding: '6px 8px', borderBottom: '1px solid #b9b3a0', background: '#f4f1e6' },
-  inp: { border: '1px solid #7f8c9b', background: '#fff', padding: '2px 4px', fontSize: 12, height: 20, boxSizing: 'border-box', font: 'inherit' },
-  panel: { display: 'grid', gridTemplateColumns: '212px 1fr', background: '#fff' },
-  tasks: { borderRight: '1px solid #9aa59a', background: '#fff', padding: '8px 8px 10px', fontSize: 12 },
-  foot: { borderTop: '1px solid #c9c2ab', background: '#f4f1e6', padding: '4px 8px', color: '#7a7666', fontSize: 11 },
+  ...WIN,
   num: { textAlign: 'right' },
-  body: { padding: '10px 14px 12px', background: '#f4f1e6' },
-  dpBtn: { border: '1px solid #7f8c9b', borderLeft: 0, background: '#e8e2cd', color: '#1f3325', width: 18, height: 20, lineHeight: '16px', fontSize: 10, cursor: 'pointer', padding: 0 },
+  dpBtn: { ...WIN.btn20, borderLeft: 0, borderRadius: '0 7px 7px 0', width: 24 },
 };
 
 function TBtn({ icon, label, onClick, disabled, caret, title }: {
@@ -934,25 +924,25 @@ export function ReportSelector({ initialQuery, selGroup, onGroup, selReport, onR
   return (
     <div>
       {tab === 'Forms' ? (
-        <div style={{ border: '1px solid #2c4632', borderRadius: 4, overflow: 'hidden', background: '#fff', marginBottom: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '3px 4px 3px 8px', background: 'linear-gradient(180deg,#1f3325,#3c5c44)', color: '#fff' }}>
-            <strong style={{ fontSize: 12 }}>Select a Report or Form</strong>
+        <div style={{ border: '1px solid var(--line)', borderRadius: 14, overflow: 'hidden', background: 'var(--surface)', marginBottom: 14, boxShadow: 'var(--shadow-sm)' }}>
+          <div style={S.title}>
+            <strong style={{ fontSize: 13.5 }}>Select a Report or Form</strong>
             <span style={{ flex: 1 }} />
-            <button className="btn sm" disabled title="Use the workspace tab to minimise" aria-label="Minimise selector window" style={{ padding: '0 6px' }}>–</button>
-            <button className="btn sm" disabled title="Use the workspace tab to maximise" aria-label="Maximise selector window" style={{ padding: '0 6px' }}>□</button>
-            <button className="btn sm" disabled={!onClose} onClick={onClose} title={onClose ? 'Close the selector window' : 'This window has no parent to close back to'} aria-label="Close selector window" style={{ padding: '0 6px' }}>✕</button>
+            <button className="btn sm" disabled title="Use the workspace tab to minimise" aria-label="Minimise selector window" style={S.tbBtn}>–</button>
+            <button className="btn sm" disabled title="Use the workspace tab to maximise" aria-label="Maximise selector window" style={S.tbBtn}>□</button>
+            <button className="btn sm" disabled={!onClose} onClick={onClose} title={onClose ? 'Close the selector window' : 'This window has no parent to close back to'} aria-label="Close selector window" style={S.tbBtn}>✕</button>
           </div>
-          <div role="menubar" aria-label="Selector window menus" style={{ display: 'flex', gap: 2, padding: '2px 4px', borderBottom: '1px solid #b9c6b4', background: '#f4f1e6' }}>
+          <div role="menubar" aria-label="Selector window menus" style={S.menu}>
             {formMenus.map(([label, why]) => (
               <span key={label} role="menuitem" aria-disabled="true" title={why}
-                style={{ padding: '2px 8px', fontSize: 12, color: '#1c2733', cursor: 'default' }}>{label}</span>
+                style={{ padding: '2px 8px', fontSize: 12, color: 'var(--ink-soft)', cursor: 'default' }}>{label}</span>
             ))}
             <button type="button" role="menuitem" className="link" onClick={() => openHelp('forms-selector')} title="Help: how this window works"
-              style={{ padding: '2px 8px', fontSize: 12, color: '#1c2733' }}>Help</button>
+              style={{ padding: '2px 8px', fontSize: 12 }}>Help</button>
           </div>
         </div>
       ) : (
-        <div className="page-heading"><div className="eyebrow">REPORTS &amp; FORMS</div><h1>Select a Report or Form</h1><p>Reports on the left set the list; descriptions on the right. Only covered reports display bodies.</p></div>
+        <div className="page-heading"><div className="eyebrow">Reports &amp; Forms</div><h1>Select a Report or Form</h1><p>Choose a category on the left and a report on the right to view or export.</p></div>
       )}
       {tab === 'Forms' ? (
         <div className="rtoolbar" role="toolbar" aria-label="Form selector actions">
@@ -1524,34 +1514,34 @@ function DrillCell({ row, kind, onDrill }: { row: FlatRow; kind: string; onDrill
 
   return (
     <div>
-      <div className="rtoolbar report-window" style={{ display: 'block', margin: '0 0 12px', border: '1px solid #2c4632', borderRadius: 4, overflow: 'hidden', background: '#fff' }}
+      <div className="rtoolbar report-window" style={{ display: 'block', margin: '0 0 14px', border: '1px solid var(--line)', borderRadius: 14, overflow: 'hidden', background: 'var(--surface)', boxShadow: 'var(--shadow-sm)' }}
         onKeyDown={e => { if (e.key === 'Escape') setMenu(null); }} title={report.desc}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '3px 4px 3px 8px', background: 'linear-gradient(180deg,#1f3325,#3c5c44)', color: '#fff' }}>
-          <strong style={{ fontSize: 12 }}>{windowTitle}</strong>
+        <div style={S.title}>
+          <strong style={{ fontSize: 13.5 }}>{windowTitle}</strong>
           <span style={{ flex: 1 }} />
-          <button className="btn sm" disabled title="Use the workspace tab to minimise" aria-label="Minimise report window" style={{ padding: '0 6px' }}>–</button>
-          <button className="btn sm" disabled title="Use the workspace tab to maximise" aria-label="Maximise report window" style={{ padding: '0 6px' }}>□</button>
-          <button className="btn sm" onClick={onClose} title="Close this report window" aria-label="Close report window" style={{ padding: '0 6px' }}>✕</button>
+          <button className="btn sm" disabled title="Use the workspace tab to minimise" aria-label="Minimise report window" style={S.tbBtn}>–</button>
+          <button className="btn sm" disabled title="Use the workspace tab to maximise" aria-label="Maximise report window" style={S.tbBtn}>□</button>
+          <button className="btn sm" onClick={onClose} title="Close this report window" aria-label="Close report window" style={S.tbBtn}>✕</button>
         </div>
-        <div role="menubar" aria-label="Report window menus" style={{ display: 'flex', gap: 2, padding: '2px 4px', borderBottom: '1px solid #b9c6b4', background: '#f4f1e6' }}>
+        <div role="menubar" aria-label="Report window menus" style={{ display: 'flex', gap: 4, padding: '4px 10px', borderBottom: '1px solid var(--line)', background: 'var(--surface-quiet)' }}>
           {menus.map(m => (
             <div key={m.label} style={{ position: 'relative' }}>
               <button role="menuitem" aria-haspopup="menu" aria-expanded={menu === m.label} className="link"
-                style={{ padding: '2px 8px', background: menu === m.label ? '#e3ebf7' : 'transparent', border: 0, cursor: 'pointer', fontSize: 12 }}
+                style={{ padding: '3px 9px', borderRadius: 6, background: menu === m.label ? 'var(--green-soft)' : 'transparent', border: 0, cursor: 'pointer', fontSize: 12 }}
                 onClick={() => setMenu(menu === m.label ? null : m.label)}>{m.label}</button>
               {menu === m.label && (
-                <div role="menu" aria-label={`${m.label} menu`} style={{ position: 'absolute', top: '100%', left: 0, zIndex: 20, minWidth: 190, background: '#fff', border: '1px solid #8b94a1', boxShadow: '0 4px 10px #0002', padding: 4 }}>
+                <div role="menu" aria-label={`${m.label} menu`} style={{ position: 'absolute', top: '100%', left: 0, zIndex: 20, minWidth: 196, background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 9, boxShadow: 'var(--shadow-md)', padding: 4 }}>
                   {m.items.map(it => (
                     <button key={it.label} role="menuitem" className="link" disabled={!it.run} title={it.why ?? it.label}
                       onClick={() => { setMenu(null); it.run?.(); }}
-                      style={{ display: 'block', width: '100%', textAlign: 'left', padding: '4px 8px', border: 0, background: 'transparent', cursor: it.run ? 'pointer' : 'default', opacity: it.run ? 1 : 0.55, fontSize: 12 }}>{it.label}</button>
+                      style={{ display: 'block', width: '100%', textAlign: 'left', padding: '5px 9px', borderRadius: 6, border: 0, background: 'transparent', cursor: it.run ? 'pointer' : 'default', opacity: it.run ? 1 : 0.55, fontSize: 12 }}>{it.label}</button>
                   ))}
                 </div>
               )}
             </div>
           ))}
         </div>
-        <div className="rtoolbar" role="toolbar" aria-label="Report actions" style={{ margin: 0, padding: '4px 6px', gap: 4, borderBottom: '1px solid #b9c6b4', background: '#f4f1e6' }}>
+        <div className="rtoolbar" role="toolbar" aria-label="Report actions" style={{ margin: 0, padding: '8px 12px', gap: 6, borderBottom: '1px solid var(--line)', background: '#fcfaf4' }}>
           <button className="btn sm" onClick={onClose}>Close</button>
           <button className="btn sm" disabled title="Saving report layouts is not available yet.">Save</button>
           <button className="btn sm" disabled={finMode} onClick={() => window.print()} title={finMode ? 'Printing this window is not available yet.' : 'Opens the browser print dialog'}>Print</button>
@@ -1568,9 +1558,9 @@ function DrillCell({ row, kind, onDrill }: { row: FlatRow; kind: string; onDrill
           <button className="btn sm" onClick={() => openHelp('report-window')} title="Help: how this window works">Help</button>
         </div>
         {!finMode && (
-          <div aria-hidden="true" style={{ display: 'flex', background: '#f4f1e6', borderBottom: '1px solid #8b94a1', color: '#333', fontSize: 10, lineHeight: '18px' }}>
+          <div aria-hidden="true" style={{ display: 'flex', background: 'var(--surface-quiet)', borderBottom: '1px solid var(--line)', color: 'var(--muted)', fontSize: 10, lineHeight: '18px' }}>
             {Array.from({ length: 8 }, (_, i) => (
-              <div key={i} style={{ flex: 1, position: 'relative', borderLeft: '1px solid #8b94a1', paddingLeft: 4 }}>{i + 1}</div>
+              <div key={i} style={{ flex: 1, position: 'relative', borderLeft: '1px solid var(--line)', paddingLeft: 6 }}>{i + 1}</div>
             ))}
           </div>
         )}
@@ -1775,7 +1765,7 @@ function DrillCell({ row, kind, onDrill }: { row: FlatRow; kind: string; onDrill
           </tbody>
         </table>
       )}
-        <div style={{ marginTop: 12, borderTop: '1px solid #cfc9b2', padding: '6px 12px', fontSize: 11, color: '#555', display: 'flex', justifyContent: 'space-between', gap: 12, background: '#f4f1e6' }}>
+        <div style={{ marginTop: 12, borderTop: '1px solid var(--line)', padding: '8px 14px', fontSize: 11.5, color: 'var(--muted)', display: 'flex', justifyContent: 'space-between', gap: 12, background: 'var(--surface-quiet)' }}>
           <span>{SEEDED ? 'Local company loaded from a backup copy. Figures follow the supplied export.' : 'Demo data. No company records were read.'}</span>
           <span>{report.name} · Page 1</span>
         </div>
@@ -1857,7 +1847,7 @@ function DrillCell({ row, kind, onDrill }: { row: FlatRow; kind: string; onDrill
 export function Placeholder({ title, desc }: { title: string; desc: string }) {
   return (
     <div>
-      <div className="page-heading"><div className="eyebrow">MODULE</div><h1>{title}</h1><p>{desc}</p></div>
+      <div className="page-heading"><div className="eyebrow">Module</div><h1>{title}</h1><p>{desc}</p></div>
       <div className="placeholder"><p>This form is not available yet.</p></div>
     </div>
   );
@@ -1865,9 +1855,9 @@ export function Placeholder({ title, desc }: { title: string; desc: string }) {
 
 export function AboutPanel() {
   return <div>
-    <div className="page-heading"><div className="eyebrow">HELP</div><h1>About Fig Tree</h1><p>Accounting tools for your company.</p></div>
+    <div className="page-heading"><div className="eyebrow">Help</div><h1>About Fig Tree</h1><p>Accounting tools for your company.</p></div>
     <div className="entry-card">
-      <p>Signed-in companies are saved to the server. Demo workspace data stays in your browser; the sample company is not saved.</p>
+      <p>Signed-in companies are saved to your account. Sample mode keeps books locally in your browser without saving to the server.</p>
       <p>Use Tab to move, Enter to activate, and Escape to close dialogs and menus.</p>
     </div>
   </div>;

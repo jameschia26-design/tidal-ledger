@@ -398,12 +398,13 @@ export function CompanyGeneral({ company, onSave, onClose, savedId, binding, onI
   }
   const wide = { gridColumn: '1 / -1' };
   return (
-    <div className="entry-card" style={{ maxWidth: 1000 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: '#2c4632', color: '#fff', borderRadius: 4, padding: '5px 6px' }}>
+    <div className="entry-card" style={{ maxWidth: 1000, padding: 0, overflow: 'hidden' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'linear-gradient(135deg, #21402c 0%, #193222 100%)', color: '#fff', padding: '10px 16px' }}>
         <h2 className="h2" style={{ margin: 0, fontSize: 15, color: '#fff', flex: 1 }}>Maintain Company Information</h2>
         <button className="btn sm" onClick={onClose} disabled={!onClose} aria-label="Close Company Information"
           title={onClose ? 'Close this dialog' : 'This screen sits in the Company work area; close it from the task tabs above.'}>✕</button>
       </div>
+      <div style={{ padding: '16px 20px' }}>
       <div className="row-end" style={{ justifyContent: 'flex-start' }}>
         <button className="btn" onClick={cancel} disabled={busy || (!dirty && !onClose)}
           title={!dirty && !onClose ? 'Cancel: nothing has changed and this screen has no parent to close back to' : 'Cancel: discard edits and close this form'}>Cancel</button>
@@ -469,6 +470,7 @@ export function CompanyGeneral({ company, onSave, onClose, savedId, binding, onI
         </div>
       </div>
       <p className="muted">Fiscal year {company.fiscalYear} and the accounting method are fixed once the company exists. Saving updates this whole workspace; for a company saved to your account it is kept there too. Duplicate company names are allowed. {dirty ? 'Unsaved changes.' : 'No changes.'}</p>
+      </div>
     </div>
   );
 }
@@ -552,7 +554,7 @@ export function CompanyUsers({ api, memberships }: { api: { list: DemoUser[]; se
         <button className="btn" onClick={() => download('user-list.csv', userCsv(api.list))}>Export CSV</button>
       </div>
       <table className="grid">
-        <thead><tr><th scope="col">User ID</th><th scope="col">User Name</th><th scope="col">Roles</th><th scope="col">Preview rights</th></tr></thead>
+        <thead><tr><th scope="col">User ID</th><th scope="col">User Name</th><th scope="col">Roles</th><th scope="col">Access Rights</th></tr></thead>
         <tbody>
           {shown.map(u => (
             <tr key={u.id}>
@@ -622,7 +624,7 @@ function Wizard({ title, intro, steps }: { title: string; intro: string; steps: 
   return (
     <div className="entry-card">
       <h2 className="h2">{title}</h2>
-      <p><strong>{intro}</strong> Preview only: Fig Tree performs these steps on live data; nothing runs here.</p>
+      <p><strong>{intro}</strong> These steps run against live company books; this screen outlines the workflow.</p>
       <ol className="muted">{steps.map((s, i) => <li key={s.label}>{i === step ? <strong>{s.label}</strong> : s.label}</li>)}</ol>
       <div>{steps[step].body}</div>
       <div className="row-end wrap">

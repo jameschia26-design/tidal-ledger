@@ -2,28 +2,21 @@ import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import { EMPLOYEES } from '../demo';
 import { openHelp } from '../ui/help';
+import { WIN } from '../ui/win-theme';
 
 /* Captured layout from p-81-weekly-timesheet.png: title bar, inert in-window
    menus, toolbar, right-aligned caption, the two group boxes, the weekly grid
    and the footer info bar. Everything is synthetic and session-only. */
 
 const S: Record<string, CSSProperties> = {
-  win: { width: '100%', maxWidth: 860, border: '1px solid #2c4632', background: '#f4f1e6', margin: '12px 0', font: '12px Tahoma, Verdana, sans-serif', color: '#1c2733' },
-  title: { display: 'flex', alignItems: 'center', gap: 8, background: 'linear-gradient(#3c5c44,#2c4632)', color: '#fff', padding: '3px 8px', fontWeight: 700 },
-  tbBtn: { marginLeft: 3, border: '1px solid #dfeade', background: '#dceadb', color: '#1f3325', width: 16, height: 14, lineHeight: '11px', fontSize: 9, padding: 0 },
-  menus: { display: 'flex', gap: 2, padding: '1px 6px', borderBottom: '1px solid #b9b3a0' },
-  menu: { padding: '1px 9px', cursor: 'default' },
-  bar: { display: 'flex', gap: 2, alignItems: 'flex-start', padding: '3px 6px', borderBottom: '1px solid #b9b3a0', flexWrap: 'wrap' },
-  tool: { display: 'inline-flex', flexDirection: 'column', alignItems: 'center', border: '1px solid transparent', background: 'none', padding: '1px 5px', fontSize: 10, lineHeight: '11px', color: '#1c2733' },
-  glyph: { fontSize: 14, lineHeight: '15px' },
-  caption: { textAlign: 'right', fontWeight: 700, fontSize: 14, padding: '2px 12px', color: '#3b3a33', background: '#e9e4d2', borderBottom: '1px solid #b9b3a0' },
-  body: { padding: '8px 10px 10px' },
-  inp: { border: '1px solid #7f8c9b', background: '#fff', padding: '1px 4px', height: 20, boxSizing: 'border-box', font: 'inherit' },
-  box: { border: '1px solid #9aa59a', background: '#f7f5ea', padding: '6px 8px 8px', margin: 0, minWidth: 0 },
-  legend: { padding: '0 4px', fontSize: 12 },
-  link: { color: '#2c4632', textDecoration: 'underline', cursor: 'default' },
-  foot: { borderTop: '1px solid #b9b3a0', padding: '6px 8px', background: '#f4f1e6', color: '#7a7666', fontSize: 11 },
-  info: { display: 'flex', gap: 6, alignItems: 'flex-start', border: '1px solid #b9b3a0', background: '#fff', padding: '5px 7px', marginTop: 8, fontSize: 11, lineHeight: '15px' },
+  ...WIN,
+  win: { ...WIN.win, width: '100%', maxWidth: 920 },
+  tool: WIN.tbtn,
+  glyph: WIN.tglyph,
+  caption: { ...WIN.caption, textAlign: 'right', padding: '6px 14px', fontSize: 14 },
+  box: { ...WIN.card, margin: 0, minWidth: 0 },
+  legend: { padding: '0 6px', fontSize: 12, fontWeight: 600, color: 'var(--green)' },
+  info: { display: 'flex', gap: 8, alignItems: 'flex-start', border: '1px solid var(--line)', borderRadius: 9, background: 'var(--surface-quiet)', padding: '9px 12px', marginTop: 10, fontSize: 12, lineHeight: '17px', color: 'var(--ink-soft)' },
 };
 
 const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];

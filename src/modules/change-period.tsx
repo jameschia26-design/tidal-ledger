@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { PERIODS, setCurrentPeriod } from '../demo';
 import { openHelp } from '../ui/help';
+import { WIN } from '../ui/win-theme';
 
 /* Captured layout from p-58-change-accounting-period.png. The titlebar, button
    row, instructional paragraph and the three right-hand boxes follow the
@@ -9,21 +10,18 @@ import { openHelp } from '../ui/help';
    Nothing here writes to a company file. */
 
 const S: Record<string, React.CSSProperties> = {
-  win: { width: 465, border: '1px solid #6b7d68', borderRadius: '6px 6px 0 0', margin: '12px 0 18px', background: '#f4f1e6', font: '12px Tahoma, Verdana, sans-serif', color: '#1c2733', overflow: 'hidden' },
-  title: { display: 'flex', alignItems: 'center', gap: 8, background: 'linear-gradient(#3c5c44,#2c4632)', color: '#fff', padding: '4px 8px', fontWeight: 700 },
-  tbBtn: { marginLeft: 4, border: '1px solid #dfeade', background: '#dceadb', color: '#1f3325', width: 16, height: 14, lineHeight: '11px', fontSize: 9, cursor: 'default', padding: 0 },
-  body: { padding: '8px 10px 10px' },
-  toolRow: { display: 'flex', gap: 10, alignItems: 'flex-start', margin: '2px 0 10px' },
-  tool: { display: 'inline-flex', flexDirection: 'column', alignItems: 'center', border: '1px solid transparent', background: 'none', padding: 0, font: 'inherit', fontSize: 11, lineHeight: '13px', color: '#1c2733', cursor: 'pointer' },
-  glyph: { fontSize: 15, lineHeight: '17px' },
-  para: { margin: '0 0 10px', lineHeight: '16px', fontSize: 11 },
-  cols: { display: 'grid', gridTemplateColumns: '205px minmax(0,1fr)', gap: 26 },
-  label: { margin: '0 0 2px', fontSize: 11 },
-  list: { height: 360, overflowY: 'auto', border: '1px solid #7f8c9b', background: '#fff' },
-  row: { display: 'block', width: '100%', textAlign: 'left', border: 0, background: 'transparent', padding: '0 2px', height: 15, font: '11px Tahoma, Verdana, sans-serif', fontWeight: 400, color: '#1c2733', cursor: 'pointer', whiteSpace: 'nowrap' },
-  box: { border: '1px solid #9aa59a', background: '#fff', padding: '7px 8px', margin: '0 0 12px', fontSize: 11, lineHeight: '17px' },
-  field: { border: '1px solid #7f8c9b', background: '#fff', padding: '2px 4px', height: 20, boxSizing: 'border-box', font: 'inherit', width: '100%' },
-  foot: { borderTop: '1px solid #b9b3a0', padding: '6px 10px', marginTop: 10, fontSize: 11, color: '#3b3a33' },
+  ...WIN,
+  win: { ...WIN.win, width: 520, maxWidth: '100%' },
+  toolRow: { display: 'flex', gap: 12, alignItems: 'flex-start', margin: '2px 0 12px' },
+  tool: WIN.tbtn,
+  glyph: WIN.tglyph,
+  para: { margin: '0 0 12px', lineHeight: '17px', fontSize: 12.5, color: 'var(--ink-soft)' },
+  cols: { display: 'grid', gridTemplateColumns: '220px minmax(0,1fr)', gap: 24 },
+  label: { margin: '0 0 4px', fontSize: 12, fontWeight: 600, color: 'var(--ink-soft)' },
+  list: { height: 360, overflowY: 'auto', border: '1px solid var(--line-strong)', borderRadius: 8, background: '#fff', padding: 4 },
+  row: { display: 'block', width: '100%', textAlign: 'left', border: 0, background: 'transparent', padding: '4px 6px', borderRadius: 5, font: 'inherit', fontSize: 12, color: 'var(--ink)', cursor: 'pointer', whiteSpace: 'nowrap' },
+  box: { border: '1px solid var(--line)', borderRadius: 9, background: 'var(--surface-quiet)', padding: '10px 12px', margin: '0 0 14px', fontSize: 12, lineHeight: '18px' },
+  field: { ...WIN.inp, width: '100%' },
 };
 
 const monthFmt = new Intl.DateTimeFormat('en-US', { month: 'short' });

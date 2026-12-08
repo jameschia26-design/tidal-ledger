@@ -6,6 +6,7 @@ import { calculateCPF, calculateSDL, calculateSHG } from '../payroll-sg';
 import { FindBox } from '../ui/common';
 import { useCompanyDefaults } from '../defaults';
 import { openHelp } from '../ui/help';
+import { WIN } from '../ui/win-theme';
 
 /* Fig Tree default hourly pay levels are Regular and Overtime; additional named
    types are synthetic here. Payroll taxes come from the editable company table. */
@@ -191,25 +192,12 @@ export function EmployeeList({ employees, sel, onSelect, onSave, onReport, filte
 /* ---------- captured chrome for p-40 (inline: this file owns no stylesheet) ---------- */
 
 const ES: Record<string, React.CSSProperties> = {
-  win: { border: '1px solid #6b7d68', borderRadius: '6px 6px 0 0', margin: '12px 0 18px', background: '#eceae1', font: '12px Tahoma, Verdana, sans-serif', color: '#1c2733', overflow: 'hidden' },
-  title: { display: 'flex', alignItems: 'center', gap: 8, background: 'linear-gradient(#3c5c44,#2c4632)', color: '#fff', padding: '4px 8px', fontWeight: 700 },
-  tbBtn: { marginLeft: 4, border: '1px solid #dfeade', background: '#dceadb', color: '#1f3325', width: 16, height: 14, lineHeight: '11px', fontSize: 9, cursor: 'default', padding: 0 },
-  caption: { background: '#e9e4d2', borderBottom: '1px solid #b9b3a0', textAlign: 'center', fontWeight: 700, fontSize: 13, padding: '2px 0', color: '#3b3a33' },
-  menu: { display: 'flex', gap: 14, padding: '2px 10px', borderBottom: '1px solid #b9b3a0', background: '#eceae1', fontSize: 12 },
-  bar: { display: 'flex', gap: 2, alignItems: 'center', padding: '3px 8px', borderBottom: '1px solid #b9b3a0', background: 'linear-gradient(#fbfaf5,#e4e1d4)', flexWrap: 'wrap' },
-  tbtn: { display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 0, border: '1px solid transparent', background: 'none', padding: '1px 6px', fontSize: 10, lineHeight: '11px', cursor: 'pointer', color: '#1c2733' },
-  tglyph: { fontSize: 13, lineHeight: '14px' },
-  inp: { border: '1px solid #7f8c9b', background: '#fff', padding: '2px 4px', fontSize: 12, height: 20, boxSizing: 'border-box', font: 'inherit' },
-  label: { textAlign: 'right', fontSize: 12, paddingRight: 6, alignSelf: 'center' },
-  head: { display: 'grid', gridTemplateColumns: '100px auto auto 1fr', columnGap: 6, rowGap: 6, alignItems: 'center', padding: '8px 12px', borderBottom: '1px solid #b9b3a0' },
-  panel: { border: '1px solid #8b94a1', background: '#f7f5ea', padding: '8px 12px 12px', minHeight: 330 },
-  foot: { borderTop: '1px solid #b9b3a0', background: '#eceae1', padding: '4px 8px', color: '#7a7666', fontSize: 11 },
-  arrow: { border: '1px solid #8b94a1', background: 'linear-gradient(#fff,#e0ddd2)', width: 20, height: 20, padding: 0, fontSize: 10, lineHeight: 1, cursor: 'pointer' },
-  chk: { display: 'flex', gap: 5, alignItems: 'center', fontSize: 12 },
-  hint: { color: '#7a7666', fontSize: 11, lineHeight: '15px' },
-  grp: { position: 'relative', border: '1px solid #8b94a1', background: '#f7f5ea', padding: '12px 12px 10px', marginTop: 16 },
-  legend: { position: 'absolute', top: -8, left: 10, background: '#f7f5ea', padding: '0 4px', fontSize: 11 },
-  link: { border: 0, background: 'none', color: '#2c4632', textDecoration: 'underline', cursor: 'pointer', padding: 0, fontSize: 11 },
+  ...WIN,
+  head: { display: 'grid', gridTemplateColumns: '110px auto auto 1fr', columnGap: 8, rowGap: 8, alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid var(--line)', background: 'var(--surface-quiet)' },
+  panel: { border: '1px solid var(--line)', borderRadius: 10, background: 'var(--surface-quiet)', padding: '14px 16px', minHeight: 330 },
+  arrow: WIN.btn20,
+  chk: { display: 'flex', gap: 6, alignItems: 'center', fontSize: 12.5 },
+  grp: WIN.group,
 };
 
 function TBtn({ icon, label, onClick, disabled, caret, title }: {

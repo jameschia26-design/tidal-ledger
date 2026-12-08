@@ -8,6 +8,7 @@ import { FindBox } from '../ui/common';
 import { useSessionState } from '../session';
 import { advanceDate, useMemorized } from './memorized';
 import { openHelp } from '../ui/help';
+import { WIN } from '../ui/win-theme';
 
 type PostFn = (kind: 'bill' | 'payment' | 'vendorCredit', doc: VendorBill | VendorPayment | VendorCreditMemo) => PostResult;
 
@@ -101,7 +102,7 @@ export function PurchaseWorkspace({ initialTab, onPost, entries, onOpenEntry, on
     setPostMsg(`Applied ${applied.toFixed(2)} of vendor credit ${id} to ${billId}.${left > 0.004 ? ` ${left.toFixed(2)} stays unapplied.` : ''}`);
   }
   return <div>
-    <div className="page-heading"><div className="eyebrow">TASKS</div><h1>Vendors &amp; Purchases</h1><p>The sample company resets on reload. Bills and payments post to the general journal.</p></div>
+    <div className="page-heading"><div className="eyebrow">Tasks</div><h1>Vendors &amp; Purchases</h1><p>The sample company resets on reload. Bills and payments post to the general journal.</p></div>
     <div className="taskmap" aria-label="Vendors and purchases tasks">
       {[
         [['Purchase Orders', 'Enter a purchase order']],
@@ -360,23 +361,15 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
 /* ---------- p-33 window chrome (inline: this file owns no stylesheet) ---------- */
 
 const S: Record<string, CSSProperties> = {
-  win: { border: '1px solid #2c4632', background: '#f4f1e6', margin: '12px 0', font: '12px Tahoma, Verdana, sans-serif', color: '#1c2733' },
-  title: { display: 'flex', alignItems: 'center', gap: 8, background: 'linear-gradient(#3c5c44,#2c4632)', color: '#fff', padding: '3px 8px', fontWeight: 700 },
-  tbBtn: { marginLeft: 3, border: '1px solid #dfeade', background: '#dceadb', color: '#1f3325', width: 16, height: 14, lineHeight: '11px', fontSize: 9, padding: 0 },
-  menus: { display: 'flex', gap: 2, padding: '1px 6px', borderBottom: '1px solid #b9b3a0' },
-  menu: { padding: '1px 9px', cursor: 'default' },
-  bar: { display: 'flex', gap: 2, alignItems: 'flex-start', padding: '3px 6px', borderBottom: '1px solid #b9b3a0', flexWrap: 'wrap' },
-  tool: { display: 'inline-flex', flexDirection: 'column', alignItems: 'center', border: '1px solid transparent', background: 'none', padding: '1px 5px', fontSize: 10, lineHeight: '11px', color: '#1c2733' },
-  glyph: { fontSize: 14, lineHeight: '15px' },
-  caption: { textAlign: 'center', fontWeight: 700, fontSize: 13, padding: '2px 0', color: '#3b3a33', background: '#e9e4d2', borderBottom: '1px solid #b9b3a0' },
-  body: { padding: '8px 10px 10px' },
-  inp: { border: '1px solid #7f8c9b', background: '#fff', padding: '1px 4px', height: 20, boxSizing: 'border-box', font: 'inherit', width: '100%' },
-  box: { border: '1px solid #9aa59a', background: '#f7f5ea', padding: '6px 8px 8px', margin: 0, minWidth: 0 },
-  legend: { padding: '0 4px', fontSize: 12 },
-  cellLabel: { textAlign: 'right', paddingRight: 4, whiteSpace: 'nowrap' },
-  strip: { display: 'grid', gridTemplateColumns: '1fr 1fr', background: '#e9e4d2', borderTop: '1px solid #b9b3a0', borderBottom: '1px solid #b9b3a0' },
-  stripCap: { display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 12, padding: '3px 6px', color: '#3b3a33' },
-  foot: { borderTop: '1px solid #b9b3a0', padding: '6px 8px', background: '#f4f1e6', color: '#7a7666', fontSize: 11 },
+  ...WIN,
+  tool: WIN.tbtn,
+  glyph: WIN.tglyph,
+  inp: { ...WIN.inp, width: '100%' },
+  box: { ...WIN.card, margin: 0, minWidth: 0 },
+  legend: { padding: '0 6px', fontSize: 12, fontWeight: 600, color: 'var(--green)' },
+  cellLabel: { textAlign: 'right', paddingRight: 6, whiteSpace: 'nowrap', color: 'var(--ink-soft)' },
+  strip: { display: 'grid', gridTemplateColumns: '1fr 1fr', background: 'var(--surface-quiet)', borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)' },
+  stripCap: { display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center', fontWeight: 600, fontSize: 12.5, padding: '6px 8px', color: 'var(--green)' },
 };
 
 function TBtn({ icon, label, onClick, disabled, caret, title }: {

@@ -75,7 +75,7 @@ with tempfile.TemporaryDirectory() as profile, sync_playwright() as p:
         assert len(code) == 6 and code.isdigit()
         page.get_by_role('textbox', name='Verification code').fill(code)
         page.get_by_role('button', name='Verify and continue').click()
-        expect(page.get_by_text('browser@example.test · Preview workspace')).to_be_visible()
+        expect(page.get_by_text('browser@example.test · Active workspace')).to_be_visible()
         cookies = {c['name']: c for c in context.cookies(origin)}
         session = cookies['__Host-sage_session']
         assert session['secure'] and session['httpOnly'] and session['sameSite'] == 'Lax' and session['path'] == '/'
@@ -90,7 +90,7 @@ with tempfile.TemporaryDirectory() as profile, sync_playwright() as p:
         }""", pre_csrf)
         assert status == 403, status
         page.reload()
-        expect(page.get_by_text('browser@example.test · Preview workspace')).to_be_visible()
+        expect(page.get_by_text('browser@example.test · Active workspace')).to_be_visible()
         page.get_by_role('button', name='Sign out').click()
         expect(page.get_by_role('heading', name='Sign in')).to_be_visible()
         assert page.evaluate("async () => (await fetch('/api/v1/auth/me')).status") == 401
@@ -105,11 +105,11 @@ with tempfile.TemporaryDirectory() as profile, sync_playwright() as p:
                 assert page.evaluate("async () => (await fetch('/api/v1/auth/me')).status") == 401
                 assert 'error=' not in page.url
             else:
-                expect(page.get_by_text('google@example.test · Preview workspace')).to_be_visible()
+                expect(page.get_by_text('google@example.test · Active workspace')).to_be_visible()
                 session = {c['name']: c for c in context.cookies(origin)}['__Host-sage_session']
                 assert session['secure'] and session['httpOnly'] and session['sameSite'] == 'Lax'
                 page.reload()
-                expect(page.get_by_text('google@example.test · Preview workspace')).to_be_visible()
+                expect(page.get_by_text('google@example.test · Active workspace')).to_be_visible()
                 page.get_by_role('button', name='Sign out').click()
                 expect(page.get_by_role('heading', name='Sign in')).to_be_visible()
                 assert page.evaluate("async () => (await fetch('/api/v1/auth/me')).status") == 401

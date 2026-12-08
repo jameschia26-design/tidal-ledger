@@ -1,24 +1,18 @@
 import { useState } from 'react';
 import { openHelp } from '../ui/help';
+import { WIN } from '../ui/win-theme';
 
 /* Captured layout from p-34-action-items.png. The window chrome, toolbar order,
    date/filter row, status line, tabs and grid columns follow the capture. Every
    row below is synthetic: nothing is stored, scanned, mailed or printed. */
 
 const S: Record<string, React.CSSProperties> = {
-  win: { border: '1px solid #6b7d68', borderRadius: '6px 6px 0 0', margin: '12px 0 18px', background: '#f4f1e6', font: '12px Tahoma, Verdana, sans-serif', color: '#1c2733', overflow: 'hidden' },
-  title: { display: 'flex', alignItems: 'center', gap: 8, background: 'linear-gradient(#3c5c44,#2c4632)', color: '#fff', padding: '4px 8px', fontWeight: 700 },
-  tbBtn: { marginLeft: 4, border: '1px solid #dfeade', background: '#dceadb', color: '#1f3325', width: 16, height: 14, lineHeight: '11px', fontSize: 9, cursor: 'default', padding: 0 },
-  menu: { display: 'flex', gap: 14, padding: '2px 10px', borderBottom: '1px solid #b9b3a0', background: '#f4f1e6', fontSize: 12 },
-  tool: { display: 'inline-flex', flexDirection: 'column', alignItems: 'center', border: '1px solid transparent', background: 'none', padding: '1px 6px', fontSize: 10, lineHeight: '11px', color: '#1c2733' },
-  glyph: { fontSize: 14, lineHeight: '15px' },
-  body: { padding: '8px 10px 10px' },
-  inp: { border: '1px solid #7f8c9b', background: '#fff', padding: '1px 4px', height: 20, boxSizing: 'border-box', font: 'inherit' },
-  status: { fontSize: 11, color: '#3b3a33', margin: '4px 0 10px' },
-  caption: { background: '#e9e4d2', border: '1px solid #b9b3a0', borderBottom: 0, textAlign: 'center', fontWeight: 700, fontSize: 13, padding: '2px 0', color: '#3b3a33' },
-  th: { background: '#2c4632', color: '#fff', border: '1px solid #2c4632', padding: '2px 6px', textAlign: 'left', fontWeight: 700 },
-  td: { border: '1px solid #9aa59a', background: '#fff', padding: '2px 6px', height: 19 },
-  foot: { borderTop: '1px solid #b9b3a0', padding: '6px 8px', background: '#f4f1e6', color: '#7a7666', fontSize: 11 },
+  ...WIN,
+  tool: WIN.tbtn,
+  glyph: WIN.tglyph,
+  status: { fontSize: 12, color: 'var(--ink-soft)', margin: '6px 0 12px' },
+  th: { background: 'var(--green)', color: '#fff', border: '1px solid var(--green)', padding: '6px 10px', textAlign: 'left', fontWeight: 600, fontSize: 12 },
+  td: { border: '1px solid var(--line)', background: '#fff', padding: '6px 10px', fontSize: 12.5 },
 };
 
 const TABS = ['Alerts', 'To Do', 'Events'] as const;

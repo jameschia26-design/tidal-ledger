@@ -4,33 +4,29 @@ import { PAY_CHECKS, fmtDate } from '../demo';
 import type { PayCheck } from '../demo';
 import { useSessionState } from '../session';
 import { openHelp } from '../ui/help';
+import { WIN } from '../ui/win-theme';
 
 /* Captured layouts from p-78-calculate-finance-charges.png and
    p-79-void-existing-checks.png. Field placement, button order and the empty
    check grid follow the captures. Nothing is computed, posted or stored. */
 
 const S: Record<string, CSSProperties> = {
-  win: { width: 430, maxWidth: '100%', border: '1px solid #6b7d68', borderRadius: '6px 6px 0 0', margin: '12px 0 18px', background: '#f4f1e6', font: '12px Tahoma, Verdana, sans-serif', color: '#1c2733', overflow: 'hidden' },
-  wide: { width: 535 },
-  title: { display: 'flex', alignItems: 'center', gap: 8, background: 'linear-gradient(#3c5c44,#2c4632)', color: '#fff', padding: '4px 8px', fontWeight: 700 },
-  tbBtn: { marginLeft: 4, border: '1px solid #dfeade', background: '#dceadb', color: '#1f3325', width: 16, height: 14, lineHeight: '11px', fontSize: 9, cursor: 'pointer', padding: 0 },
-  body: { padding: '10px 12px 12px' },
-  layout: { display: 'flex', gap: 18, alignItems: 'flex-start' },
-  left: { display: 'flex', flexDirection: 'column', gap: 6, width: 130 },
-  btn: { border: '1px solid #7f8c9b', background: '#e4e0cf', color: '#1c2733', height: 22, padding: '0 14px', font: '11px Tahoma, Verdana, sans-serif', cursor: 'pointer' },
-  fieldRow: { display: 'grid', gridTemplateColumns: '100px 130px 20px', gap: 4, alignItems: 'center', marginBottom: 6 },
-  label: { fontSize: 11, textAlign: 'right' },
-  inp: { border: '1px solid #7f8c9b', background: '#fff', padding: '1px 3px', height: 20, boxSizing: 'border-box', font: '11px Tahoma, Verdana, sans-serif', color: '#1c2733', width: '100%' },
-  lookup: { border: '1px solid #7f8c9b', background: '#e4e0cf', color: '#1c2733', width: 20, height: 20, padding: 0, font: '11px Tahoma, Verdana, sans-serif', cursor: 'pointer' },
-  btnOff: { border: '1px solid #b9b3a0', background: '#eeeade', color: '#8f8a7a', height: 22, padding: '0 14px', font: '11px Tahoma, Verdana, sans-serif', cursor: 'default' },
-  msg: { margin: '8px 0 0', fontSize: 11, lineHeight: '15px', color: '#7a2e23' },
-  note: { margin: '8px 0 0', fontSize: 11, lineHeight: '15px', color: '#7a7666' },
-  top: { display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'center', marginBottom: 8 },
-  gridWrap: { border: '1px solid #7f8c9b', background: '#fff', minHeight: 120 },
-  table: { width: '100%', borderCollapse: 'collapse', background: '#fff', font: '11px Tahoma, Verdana, sans-serif' },
-  th: { border: '1px solid #9aa59a', background: '#dcd6c4', padding: '2px 4px', fontWeight: 400, textAlign: 'left', whiteSpace: 'nowrap' },
-  foot: { display: 'flex', justifyContent: 'flex-end', gap: 6, marginTop: 10 },
-  closed: { padding: '6px 10px', fontSize: 11, color: '#3b3a33' },
+  ...WIN,
+  win: { ...WIN.win, width: 460, maxWidth: '100%' },
+  wide: { width: 580 },
+  layout: { display: 'flex', gap: 20, alignItems: 'flex-start' },
+  left: { display: 'flex', flexDirection: 'column', gap: 8, width: 136 },
+  fieldRow: { display: 'grid', gridTemplateColumns: '106px 140px 26px', gap: 6, alignItems: 'center', marginBottom: 8 },
+  inp: { ...WIN.inp, width: '100%' },
+  lookup: WIN.btn20,
+  btnOff: { ...WIN.btn, opacity: 0.45, cursor: 'default' },
+  msg: { margin: '10px 0 0', fontSize: 12, lineHeight: '16px', color: 'var(--danger)' },
+  note: { margin: '10px 0 0', fontSize: 12, lineHeight: '16px', color: 'var(--muted)' },
+  top: { display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'center', marginBottom: 10 },
+  gridWrap: { border: '1px solid var(--line)', borderRadius: 10, background: '#fff', minHeight: 120, overflow: 'hidden' },
+  table: { width: '100%', borderCollapse: 'collapse', background: '#fff', font: 'inherit', fontSize: 12 },
+  foot: { display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 },
+  closed: { padding: '10px 14px', fontSize: 12.5, color: 'var(--ink-soft)' },
 };
 
 const CELL: CSSProperties = { padding: '2px 4px', borderBottom: '1px solid #e4e0d2' };

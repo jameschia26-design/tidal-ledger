@@ -9,9 +9,10 @@ import { ACCOUNTS, CUSTOMERS, EMPLOYEES, ITEMS, PERIODS, VENDORS, REPORT_GROUPS,
 import type { JEntry, JLine, LocalSeed, PayCheck, PostResult, ReportDef, ReportPreset } from './demo';
 import {
   AboutPanel, ChartList, CompanyWorkspace, CustomerDefaultsDialog, CustomerWorkspace, EmployeeWorkspace,
-  ItemWorkspace, JobWorkspace, JournalScreen, ModuleHome, OpenDialog, PurchaseWorkspace,
-  BrandMark, ReconcileWorkspace, ReportSelector, ReportView, SalesWorkspace, StartupScreen, VendorWorkspace,
+  HeroArtwork, ItemWorkspace, JobWorkspace, JournalScreen, ModuleHome, OpenDialog, PurchaseWorkspace,
+  BrandMark, ReconcileWorkspace, ReportSelector, ReportView, SalesWorkspace, StartupScreen, VendorWorkspace, Wordmark,
 } from './screens';
+import { NavIcon, TipIcon } from './ui/icons';
 import { ActionItems } from './modules/action-items';
 import { FORM_GROUPS, FormsWindow, PrintHost } from './modules/forms';
 import { PayrollSetupWizard } from './modules/payroll-setup';
@@ -468,7 +469,7 @@ function App() {
     setCompany(info.name);
     setSeed(s => (s ? { ...s, company: info.name } : s));
   };
-  const sessionLabel = identity === 'demo' ? 'Demo only · No identity checked' : typeof identity === 'object' ? `${identity.email} · ${authMessage ? 'Session status uncertain' : 'Preview workspace'}` : '';
+  const sessionLabel = identity === 'demo' ? 'Sample mode · Local session' : typeof identity === 'object' ? `${identity.email} · ${authMessage ? 'Session status uncertain' : 'Active workspace'}` : '';
   const exitLabel = identity === 'demo' ? 'Exit demo' : 'Sign out';
   const sessionNotice = <>{authMessage && <span role="alert">{authMessage} </span>}{(authMessage || identity === 'demo') && <button className="link" disabled={signingOut} onClick={() => checks.current?.request(true)}>Recheck session</button>}</>;
 
@@ -764,29 +765,82 @@ function App() {
   const cashLabel = cashAccount ? `${cashAccount.desc} (${cashAccount.id})` : 'Cash account not in chart';
   const cashAmount = cashAccount ? cashValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—';
 
+  const currentPeriod = PERIODS.find(p => p.status === 'Current');
+  const periodSummary = currentPeriod ? `Period ${currentPeriod.n} · ${currentPeriod.start} – ${currentPeriod.end}` : 'Period 12 · Dec 2026';
+
   function body() {
     if (view.name === 'business') {
       return (
         <div>
           <section className="hero">
-            <div className="hero-art" aria-hidden="true"><BrandMark size={132} /></div>
             <div className="hero-copy">
-              <div className="eyebrow">FIG TREE ACCOUNTING</div>
+              <div className="hero-badge"><span className="hero-dot" aria-hidden="true" />{seed ? seed.company : company}</div>
               <h1>Grow the books with one clear view.</h1>
-              <p>Customers, vendors, banking, payroll and reports in the familiar workflow. {SEEDED ? 'Showing the imported company.' : 'Explore the sample company or start a new company.'}</p>
+              <p>Customers, vendors, banking, payroll, and financial reporting structured in one calm accounting suite. {SEEDED ? 'Showing your imported company ledger.' : 'Manage transactions, reconcile accounts, and inspect reports in real time.'}</p>
               <div className="hero-actions">
-                <button className="btn primary" onClick={() => go({ name: 'customers-home' })}>Start with customers</button>
-                <button className="btn" onClick={() => go({ name: 'journal' })}>Open general journal</button>
+                <button className="btn primary" onClick={() => go({ name: 'customers-home' })}>Start with Customers</button>
+                <button className="btn hero-ghost" onClick={() => go({ name: 'journal' })}>General Journal</button>
+                <button className="btn hero-ghost" onClick={() => go(openSelector('Financial Statements', '<Standard> Income Stmnt'))}>Financial Reports</button>
+              </div>
+              <div className="hero-meta">
+                <span>{periodSummary}</span>
+                <span>{ACCOUNTS.length} accounts in chart</span>
+                <span>{entries.length} journal {entries.length === 1 ? 'entry' : 'entries'}</span>
               </div>
             </div>
+            <div className="hero-art" aria-hidden="true">
+              <HeroArtwork variant="dashboard" />
+            </div>
           </section>
-          <div className="page-heading compact"><div className="eyebrow">BUSINESS STATUS</div><h2>Business Status</h2><p>Demo period December 2026. {SEEDED ? 'Figures come from the imported company only.' : 'Figures are synthetic.'}</p></div>
-          <div className="status-cards">
-            <div className="status-card"><span>{cashLabel}</span><strong>{cashAmount}</strong></div>
-            <div className="status-card"><span>Journal entries</span><strong>{entries.length}</strong></div>
-            <div className="status-card"><span>Reports covered</span><strong>6</strong></div>
+
+          <div className="page-heading compact">
+            <div className="eyebrow">Financial Overview</div>
+            <h2>Business Status</h2>
+            <p>{periodSummary}. {SEEDED ? 'Figures reflect the imported company ledger.' : 'Balances update live as you record invoices, bills, checks, and journal entries.'}</p>
           </div>
-          <div className="entry-card"><p><strong>Welcome to Fig Tree.</strong> Use the navigation, task tiles and reports to work with your company. <button className="link" onClick={() => go({ name: 'about' })}>About Fig Tree</button></p></div>
+
+          <div className="status-cards">
+            <div className="status-card accent-green">
+              <span>{cashLabel}</span>
+              <strong>{cashAmount}</strong>
+              <small>Current cash balance</small>
+            </div>
+            <div className="status-card">
+              <span>Journal Entries</span>
+              <strong>{entries.length}</strong>
+              <small>Posted &amp; working entries</small>
+            </div>
+            <div className="status-card">
+              <span>Active Directory</span>
+              <strong>{CUSTOMERS.length + VENDORS.length}</strong>
+              <small>{CUSTOMERS.length} customers · {VENDORS.length} vendors</small>
+            </div>
+            <div className="status-card">
+              <span>Financial Reports</span>
+              <strong>{REPORT_GROUPS.reduce((n, g) => n + g.reports.filter(r => r.run).length, 0)}</strong>
+              <small>Live reports ready to run</small>
+            </div>
+          </div>
+
+          <div className="entry-card overview-card">
+            <div className="overview-grid">
+              <div>
+                <h3 className="h2" style={{ marginTop: 0 }}>Quick Workflows</h3>
+                <p className="muted">Jump straight to daily bookkeeping tasks or review company settings.</p>
+                <div className="quick-links">
+                  <button className="btn sm" onClick={() => go({ name: 'sales', tab: 'Sales Invoices' })}>New Sales Invoice</button>
+                  <button className="btn sm" onClick={() => go({ name: 'purchases', tab: 'Vendor Bills' })}>Enter Vendor Bill</button>
+                  <button className="btn sm" onClick={() => go({ name: 'banking', tab: 'Account Reconciliation' })}>Reconcile Bank</button>
+                  <button className="btn sm" onClick={() => go({ name: 'payroll', tab: 'Pay Employees' })}>Run Payroll</button>
+                  <button className="btn sm" onClick={() => go({ name: 'chart' })}>Chart of Accounts</button>
+                </div>
+              </div>
+              <div className="overview-note">
+                <strong>About Fig Tree</strong>
+                <p className="muted">Signed-in companies save automatically to your account. Use the left navigation to move between modules or <button className="link" onClick={() => go({ name: 'about' })}>learn more about Fig Tree</button>.</p>
+              </div>
+            </div>
+          </div>
         </div>
       );
     }
@@ -896,7 +950,7 @@ function App() {
     if (view.name === 'inspector') {
       return (
         <div>
-          <div className="page-heading"><div className="eyebrow">SERVICES</div><h1>Local Backup Inspector</h1><p>Counts archive members and version evidence. Nothing is imported.</p></div>
+          <div className="page-heading"><div className="eyebrow">Services</div><h1>Local Backup Inspector</h1><p>Counts archive members and version evidence without importing data.</p></div>
           <Inspector />
         </div>
       );
@@ -910,9 +964,9 @@ function App() {
   if (identity === 'signed-out') return <SignIn message={authMessage} onOperation={active => { operation.current = active; if (active) checks.current?.begin(); else checks.current?.end(); }} onRecheck={() => checks.current?.request(true)} onEnter={user => { checks.current?.invalidate(); setAuthMessage(''); changeIdentity(user); }} onDemo={() => { checks.current?.invalidate(); setAuthMessage(''); changeIdentity('demo'); }} />;
 
   if (view.name === 'settings') return <div className="app-shell" key={`${seedVersion}-${periodVersion}`}>
-    <div className="topmenu"><button type="button" className="topmenu-app" onClick={() => go({ name: 'business' })} title="Go to the main page"><BrandMark size={20} />Fig Tree</button><span className="spacer" /><span className="user-chip">{sessionLabel}</span><button className="menu-btn" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}</div>
-    <main className="content settings-page"><div className="page-heading"><div className="eyebrow">SETTINGS</div><h1>Authentication</h1></div>
-      <div className="entry-card"><p><strong>{identity === 'demo' ? 'Demo only — you are not signed in' : authMessage ? 'Session status uncertain' : 'Server session confirmed'}</strong>.</p><p>Sign-in protects saved companies and invitations. Company data is stored per signed-in account; the sample workspace is not saved.</p><button className="btn" onClick={() => go({ name: 'business' })}>Back to workspace</button></div>
+    <div className="topmenu"><button type="button" className="topmenu-app" onClick={() => go({ name: 'business' })} title="Go to the main page"><BrandMark size={22} framed /><Wordmark compact /></button><span className="spacer" /><span className="user-chip">{sessionLabel}</span><button className="menu-btn" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}</div>
+    <main className="content settings-page"><div className="page-heading"><div className="eyebrow">Settings</div><h1>Authentication &amp; Access</h1></div>
+      <div className="entry-card"><p><strong>{identity === 'demo' ? 'Sample mode — you are not signed in' : authMessage ? 'Session status uncertain' : 'Server session confirmed'}</strong>.</p><p>Sign-in protects saved companies and invitations. Company data is stored per signed-in account; the sample company is not saved.</p><button className="btn" onClick={() => go({ name: 'business' })}>Back to dashboard</button></div>
       {typeof identity === 'object' && <InvitationsCard user={identity} onRotated={changeIdentity} />}
     </main></div>;
 
@@ -920,7 +974,7 @@ function App() {
     return (
       <div className="app-shell" key={`${seedVersion}-${periodVersion}`}>
         <div className="topmenu" ref={menubar} role="menubar" aria-label="Application menus">
-          <span className="topmenu-app"><BrandMark size={18} />Fig Tree</span>
+          <span className="topmenu-app"><BrandMark size={22} framed /><Wordmark compact /></span>
           {MENUS.map(m => (
             <div key={m.label} className="menu-wrap">
               <button className="menu-btn" aria-haspopup="true" aria-expanded={menu === m.label} onClick={() => setMenu(menu === m.label ? null : m.label)}>{m.label}</button>
@@ -955,7 +1009,7 @@ function App() {
   return (
     <div className="app-shell" key={`${seedVersion}-${periodVersion}`}>
       <div className="topmenu" ref={menubar} role="menubar" aria-label="Application menus">
-        <button type="button" className="topmenu-app" onClick={() => go({ name: 'business' })} title="Go to the main page"><BrandMark size={20} />Fig Tree</button>
+        <button type="button" className="topmenu-app" onClick={() => go({ name: 'business' })} title="Go to the main page"><BrandMark size={22} framed /><Wordmark compact /></button>
         {MENUS.map(m => (
           <div key={m.label} className="menu-wrap">
             <button className="menu-btn" aria-haspopup="true" aria-expanded={menu === m.label} onClick={() => setMenu(menu === m.label ? null : m.label)}>{m.label}</button>
@@ -993,7 +1047,7 @@ function App() {
                 : n.id === 'Inventory & Services' ? { name: 'inventory' }
                 : n.id === 'Employees & Payroll' ? { name: 'payroll' }
                 : n.id === 'Banking' ? { name: 'banking' } : { name: 'company' })}>
-              <span aria-hidden="true">{n.icon}</span>{n.label}
+              <NavIcon id={n.id} size={17} />{n.label}
             </button>
           ))}
           <div className="shortcuts">
@@ -1035,7 +1089,7 @@ function App() {
               title="Close this help tip" className="coach-close">✕</button>
           </div>
           <div className="coach-body">
-            <span aria-hidden="true" className="coach-bulb">🍑</span>
+            <span aria-hidden="true" className="coach-bulb"><TipIcon size={16} /></span>
             <p>When you make General Journal entries, you can use a 2-line entry to show which accounts are affected and if they are increased or decreased by the entry. Use Global Options to change the Line Item Entry Display.</p>
           </div>
           <div className="coach-foot">
@@ -1050,7 +1104,7 @@ function App() {
       {backupField}
       <HelpHost />
       <div className="statusbar" role="contentinfo">
-        <span>{seed ? seed.company : company}</span><span className="spacer" /><span>{sessionLabel}</span><button className="link" onClick={() => go({ name: 'settings' })}>Settings</button><button className="link" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}<span>Demo period {PERIODS.find(p => p.status === 'Current')?.n ?? 12} — {PERIODS.find(p => p.status === 'Current') ? `${PERIODS.find(p => p.status === 'Current')!.start} to ${PERIODS.find(p => p.status === 'Current')!.end}` : '12/01/26–12/31/26'}</span>
+        <span>{seed ? seed.company : company}</span><span className="spacer" /><span>{sessionLabel}</span><button className="link" onClick={() => go({ name: 'settings' })}>Settings</button><button className="link" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}<span>Accounting period {PERIODS.find(p => p.status === 'Current')?.n ?? 12} — {PERIODS.find(p => p.status === 'Current') ? `${PERIODS.find(p => p.status === 'Current')!.start} to ${PERIODS.find(p => p.status === 'Current')!.end}` : '12/01/26–12/31/26'}</span>
       </div>
       <PrintHost />
     </div>

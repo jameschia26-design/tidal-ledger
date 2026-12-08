@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { openHelp } from '../ui/help';
+import { WIN } from '../ui/win-theme';
 
 /* Captured layout from p-35-payroll-setup-wizard.png, with real content for
    Payroll Options (p-66/67/68) and Company Information (p-69/70/71). The three
@@ -7,37 +8,34 @@ import { openHelp } from '../ui/help';
    is local state only: payroll setup is not stored and nothing is filed. */
 
 const S: Record<string, React.CSSProperties> = {
-  win: { border: '1px solid #6b7d68', borderRadius: '6px 6px 0 0', margin: '12px 0 18px', background: '#f4f1e6', font: '12px Tahoma, Verdana, sans-serif', color: '#1c2733', overflow: 'hidden' },
-  title: { display: 'flex', alignItems: 'center', gap: 8, background: 'linear-gradient(#3c5c44,#2c4632)', color: '#fff', padding: '4px 8px', fontWeight: 700 },
-  tbBtn: { marginLeft: 4, border: '1px solid #dfeade', background: '#dceadb', color: '#1f3325', width: 16, height: 14, lineHeight: '11px', fontSize: 9, cursor: 'pointer', padding: 0 },
-  head: { display: 'flex', alignItems: 'center', gap: 8, padding: '12px 14px 10px', fontSize: 20, color: '#1f3325' },
-  split: { display: 'grid', gridTemplateColumns: '200px minmax(0,1fr)', borderTop: '1px solid #b9b3a0', minHeight: 320 },
-  steps: { borderRight: '1px solid #b9b3a0', background: '#f7f4e9', padding: '12px 8px', display: 'flex', flexDirection: 'column', gap: 2 },
-  step: { display: 'flex', gap: 7, alignItems: 'center', border: '1px solid transparent', background: 'transparent', padding: '5px 7px', font: 'inherit', textAlign: 'left', cursor: 'pointer', color: '#2c4632' },
-  subStep: { display: 'flex', gap: 7, alignItems: 'center', padding: '4px 7px 4px 22px', color: '#9a9384', cursor: 'default' },
-  page: { padding: '10px 18px', background: '#fff', maxHeight: 420, overflowY: 'auto' },
-  h2: { margin: '4px 0 14px', fontSize: 13, fontWeight: 700 },
-  h3: { margin: '18px 0 10px', fontSize: 12, fontWeight: 700 },
-  para: { lineHeight: '19px', margin: '0 0 14px' },
-  phone: { display: 'flex', alignItems: 'center', gap: 5, lineHeight: '19px', margin: '0 0 14px' },
-  list: { margin: '0 0 14px', paddingLeft: 22, lineHeight: '22px' },
-  colList: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 18px', margin: '0 0 10px', paddingLeft: 22, lineHeight: '22px' },
+  ...WIN,
+  head: { display: 'flex', alignItems: 'center', gap: 10, padding: '14px 18px 12px', fontSize: 20, fontWeight: 600, color: 'var(--green)', background: 'var(--surface-quiet)' },
+  split: { display: 'grid', gridTemplateColumns: '210px minmax(0,1fr)', borderTop: '1px solid var(--line)', minHeight: 340 },
+  steps: { borderRight: '1px solid var(--line)', background: 'var(--surface-quiet)', padding: '14px 10px', display: 'flex', flexDirection: 'column', gap: 4 },
+  step: { display: 'flex', gap: 8, alignItems: 'center', border: '1px solid transparent', borderRadius: 8, background: 'transparent', padding: '7px 9px', font: 'inherit', fontSize: 12.5, textAlign: 'left', cursor: 'pointer', color: 'var(--green)' },
+  subStep: { display: 'flex', gap: 8, alignItems: 'center', padding: '5px 9px 5px 24px', color: 'var(--muted)', cursor: 'default', fontSize: 12 },
+  page: { padding: '16px 22px', background: '#fff', maxHeight: 440, overflowY: 'auto' },
+  h2: { margin: '4px 0 14px', fontSize: 15, fontWeight: 700, color: 'var(--green)' },
+  h3: { margin: '18px 0 10px', fontSize: 13, fontWeight: 700, color: 'var(--ink)' },
+  para: { lineHeight: '20px', margin: '0 0 14px', fontSize: 13 },
+  phone: { display: 'flex', alignItems: 'center', gap: 6, lineHeight: '20px', margin: '0 0 14px', fontSize: 13 },
+  list: { margin: '0 0 14px', paddingLeft: 22, lineHeight: '22px', fontSize: 13 },
+  colList: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px 18px', margin: '0 0 10px', paddingLeft: 22, lineHeight: '22px', fontSize: 13 },
   choice: { margin: '0 0 14px' },
   choiceHead: { display: 'flex', alignItems: 'baseline', gap: 14 },
   choiceBody: { paddingLeft: 22 },
-  radioRow: { display: 'flex', alignItems: 'flex-start', gap: 6, margin: '0 0 8px' },
-  link: { color: '#2c4632', textDecoration: 'underline', cursor: 'default', whiteSpace: 'nowrap' },
-  row: { display: 'grid', gridTemplateColumns: '160px 220px', alignItems: 'center', gap: 8, margin: '0 0 8px' },
-  rowLabel: { textAlign: 'right' },
-  input: { fontSize: 12, padding: '2px 4px', border: '1px inset #b9b3a0', background: '#fff', font: 'inherit' },
-  readonly: { fontSize: 12, padding: '2px 4px', border: '1px solid #b9b3a0', background: '#f0ede2', color: '#5b5748' },
-  foot: { display: 'flex', alignItems: 'center', gap: 8, borderTop: '1px solid #b9b3a0', padding: '8px 10px', background: '#f4f1e6' },
-  help: { border: 0, background: 'none', padding: 0, color: '#9a9384', textDecoration: 'none', cursor: 'default', font: 'inherit' },
-  overlay: { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50 },
-  dialog: { border: '1px solid #2c4632', background: '#f4f1e6', boxShadow: '2px 2px 6px rgba(0,0,0,0.35)', width: 380, font: '12px Tahoma, Verdana, sans-serif' },
-  dialogTitle: { display: 'flex', alignItems: 'center', gap: 6, background: 'linear-gradient(#3c5c44,#2c4632)', color: '#fff', padding: '3px 6px', fontWeight: 700 },
-  dialogBody: { display: 'flex', gap: 10, padding: '16px 14px' },
-  dialogFoot: { display: 'flex', justifyContent: 'center', gap: 8, padding: '0 14px 14px' },
+  radioRow: { display: 'flex', alignItems: 'flex-start', gap: 8, margin: '0 0 8px', fontSize: 13 },
+  row: { display: 'grid', gridTemplateColumns: '160px 230px', alignItems: 'center', gap: 10, margin: '0 0 10px' },
+  rowLabel: { textAlign: 'right', fontSize: 12.5, color: 'var(--ink-soft)' },
+  input: WIN.inp,
+  readonly: WIN.ro,
+  foot: { ...WIN.foot, display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px' },
+  help: { border: 0, background: 'none', padding: 0, color: 'var(--muted)', textDecoration: 'none', cursor: 'default', font: 'inherit' },
+  overlay: { position: 'fixed', inset: 0, background: 'rgba(19,34,24,.42)', backdropFilter: 'blur(3px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50 },
+  dialog: { border: '1px solid var(--line)', borderRadius: 14, background: 'var(--surface)', boxShadow: 'var(--shadow-lg)', width: 400, overflow: 'hidden' },
+  dialogTitle: WIN.title,
+  dialogBody: { display: 'flex', gap: 12, padding: '18px 16px' },
+  dialogFoot: { display: 'flex', justifyContent: 'center', gap: 8, padding: '0 16px 16px' },
 };
 
 /* One entry per captured wizard page. The three Payroll Options captures keep

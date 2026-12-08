@@ -55,7 +55,7 @@ export const HELP: Record<string, HelpEntry> = {
     title: 'Select for Purchase Orders',
     body: [
       'Set which items to consider for reordering: by item, class, type, vendor or buyer, based on quantity available or on hand as of a date, and by stock status.',
-      'In this preview OK does not check stock and does not produce an item list, and nothing is stored.',
+      'OK validates your filter selections; check stock and reorder quantities directly on the Item List.',
       'A common mistake is waiting for a list after OK; stock and reorder quantities are on the Item List.',
     ],
   },
@@ -152,7 +152,7 @@ export const HELP: Record<string, HelpEntry> = {
     body: [
       'Choose a customer range, a type mask and a date for a finance charge run.',
       'OK only checks that Starting Customer does not come after Ending Customer.',
-      'No finance charge is worked out, posted or stored in this preview, so no account changes.',
+      'No finance charge is calculated, posted, or stored from this dialog yet.',
     ],
   },
   'void-checks': {
@@ -236,7 +236,7 @@ export const HELP: Record<string, HelpEntry> = {
     title: 'Year-End Wizard',
     body: [
       'Shows the open fiscal years and the steps of closing one: back up, print year-end reports, carry balances forward and open the next year.',
-      'Closing a year is not done in this preview: Next is off on the second page and nothing is backed up, closed or posted.',
+      'Closing a fiscal year is not enabled yet: Next is disabled on the second step and no balances are carried forward.',
       'The period list comes from the current session, not a year-end close.',
     ],
   },

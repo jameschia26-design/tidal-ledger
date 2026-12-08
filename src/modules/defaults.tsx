@@ -4,32 +4,26 @@ import type { CompanyDefaults } from '../company';
 import { TYPES_1099, accountOptions, cloneDefaults, normalize1099, useCompanyDefaults } from '../defaults';
 import { isPersisting } from '../session';
 import { openHelp } from '../ui/help';
+import { WIN } from '../ui/win-theme';
 
 /* Maintain > Default Information. Tabs, labels and order follow captures p-197..200,
    p-279..284, p-287..289 and p-277/278. Values are per company; a blank company
    starts empty instead of borrowing the sample's numbers. */
 
 const S: Record<string, React.CSSProperties> = {
-  win: { border: '1px solid #6b7d68', borderRadius: '6px 6px 0 0', margin: '12px 0 18px', background: '#f4f1e6', font: '12px Tahoma, Verdana, sans-serif', color: '#1c2733', overflow: 'hidden' },
-  title: { display: 'flex', alignItems: 'center', gap: 8, background: 'linear-gradient(#3c5c44,#2c4632)', color: '#fff', padding: '4px 8px', fontWeight: 700 },
-  x: { marginLeft: 4, border: '1px solid #dfeade', background: '#dceadb', color: '#1f3325', width: 16, height: 14, lineHeight: '11px', fontSize: 9, padding: 0 },
-  body: { display: 'grid', gridTemplateColumns: '1fr 96px', background: '#fff' },
-  tabs: { display: 'flex', flexWrap: 'wrap', gap: 1, padding: '8px 10px 0', borderBottom: '1px solid #8b94a1', background: '#e9e4d2' },
-  tab: { border: '1px solid #8b94a1', borderBottom: 0, background: '#e9e4d2', padding: '3px 10px', fontSize: 11, cursor: 'pointer' },
-  tabOn: { border: '1px solid #8b94a1', borderBottom: '1px solid #fff', background: '#fff', padding: '3px 10px', fontSize: 11, fontWeight: 700, cursor: 'default' },
-  panel: { padding: '10px 12px 12px', minHeight: 320, border: '1px solid #8b94a1', margin: '0 10px 10px', background: '#f7f5ea' },
-  side: { display: 'grid', alignContent: 'start', gap: 6, padding: '10px 8px', borderLeft: '1px solid #c9c2ab', background: '#f4f1e6' },
-  group: { position: 'relative', border: '1px solid #9aa59a', background: '#f7f5ea', padding: '12px 10px 8px', marginTop: 10 },
-  legend: { position: 'absolute', top: -8, left: 10, background: '#f7f5ea', padding: '0 4px', fontSize: 11 },
-  foot: { borderTop: '1px solid #c9c2ab', background: '#f4f1e6', padding: '4px 8px', color: '#7a7666', fontSize: 11 },
-  label: { textAlign: 'right', fontSize: 12, paddingRight: 6, alignSelf: 'center' },
-  inp: { border: '1px solid #7f8c9b', background: '#fff', padding: '2px 4px', fontSize: 12, height: 20, boxSizing: 'border-box', font: 'inherit' },
-  chk: { display: 'flex', gap: 5, alignItems: 'center', fontSize: 12 },
-  hint: { color: '#6b6555', fontSize: 11, lineHeight: '15px' },
-  grid: { display: 'grid', columnGap: 6, rowGap: 5, alignItems: 'center' },
-  table: { width: '100%', borderCollapse: 'collapse', fontSize: 11 },
-  th: { background: '#f4d35e', border: '1px solid #8b8b78', padding: '2px 4px', textAlign: 'left', fontWeight: 700 },
-  td: { border: '1px solid #b9b3a0', padding: '1px 3px', background: '#fff' },
+  ...WIN,
+  x: WIN.tbBtn,
+  body: { display: 'grid', gridTemplateColumns: '1fr 110px', background: 'var(--surface)' },
+  tabs: { display: 'flex', flexWrap: 'wrap', gap: 4, padding: '10px 14px 0', borderBottom: '1px solid var(--line)', background: 'var(--surface-quiet)' },
+  tab: { border: '1px solid transparent', borderBottom: 0, borderRadius: '8px 8px 0 0', background: 'transparent', padding: '6px 12px', fontSize: 12, cursor: 'pointer', color: 'var(--muted)' },
+  tabOn: { border: '1px solid var(--line)', borderBottom: '2px solid var(--green)', borderRadius: '8px 8px 0 0', background: '#fff', padding: '6px 12px', fontSize: 12, fontWeight: 700, color: 'var(--green)', cursor: 'default' },
+  panel: { padding: '14px 16px', minHeight: 320, border: '1px solid var(--line)', borderRadius: 10, margin: '12px 14px', background: 'var(--surface-quiet)' },
+  side: { display: 'grid', alignContent: 'start', gap: 8, padding: '12px 10px', borderLeft: '1px solid var(--line)', background: 'var(--surface-quiet)' },
+  chk: { display: 'flex', gap: 6, alignItems: 'center', fontSize: 12.5 },
+  grid: { display: 'grid', columnGap: 8, rowGap: 7, alignItems: 'center' },
+  table: { width: '100%', borderCollapse: 'collapse', fontSize: 12 },
+  th: { background: 'var(--green-soft)', border: '1px solid var(--line)', padding: '6px 8px', textAlign: 'left', fontWeight: 700, color: 'var(--green)' },
+  td: { border: '1px solid var(--line)', padding: '4px 6px', background: '#fff' },
 };
 
 const WARNINGS = ['Do not warn me', 'Warn if inventory item is out of stock, based on quantity on hand', 'Warn if inventory item is out of stock, based on quantity available'];

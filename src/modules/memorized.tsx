@@ -135,7 +135,7 @@ export function MemorizedList({ onPost, onJournal, onClose, journalEntries = [] 
   }
 
   return <div>
-    <div className="page-heading"><div className="eyebrow">MAINTAIN</div><h1>Memorized Transactions</h1>
+    <div className="page-heading"><div className="eyebrow">Maintain</div><h1>Memorized Transactions</h1>
       <p>Templates save a form without its document number or date. Nothing runs on a timer; run one occurrence when you choose.</p></div>
     <div className="rtoolbar"><span className="spacer" /><button className="btn" disabled={!onClose} onClick={onClose}>Close</button></div>
     {msg && <p className={bad ? 'alert' : 'ok'} role={bad ? 'alert' : 'status'}>{msg}</p>}

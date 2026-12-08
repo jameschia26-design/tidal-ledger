@@ -300,7 +300,7 @@ export function FormsWindow({ group, onClose }: { group: string; onClose: () => 
   }
   return (
     <div>
-      <div className="page-heading"><div className="eyebrow">REPORTS &amp; FORMS</div><h1>{group} Forms</h1>
+      <div className="page-heading"><div className="eyebrow">Reports &amp; Forms</div><h1>{group} Forms</h1>
         <p>Printable forms for this company. Each one opens a print preview; nothing is written and nothing is saved.</p></div>
       {msg && <div className="alert" role="alert">{msg}</div>}
       <div className="entry-card">

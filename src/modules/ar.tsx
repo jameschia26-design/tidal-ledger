@@ -5,6 +5,7 @@ import {
 } from '../demo';
 import type { DemoCompany, DemoUser, Party, Period, SalesPurchDocs } from '../demo';
 import { FindBox } from '../ui/common';
+import { WIN } from '../ui/win-theme';
 import { TYPES_1099, accountId, accountOptions, cloneDefaults, emptyCustomerDefaults, missingAccountNote, newCustomerFields, newVendorFields, termsFor, useCompanyDefaults, usableAccount } from '../defaults';
 import { isPersisting, useSessionState } from '../session';
 import { openHelp } from '../ui/help';
@@ -21,23 +22,7 @@ const DETAILS: Record<'Customer' | 'Vendor', PartyDetail[]> = { Customer: CUSTOM
 /* ---------- captured chrome (inline: this file owns no stylesheet) ---------- */
 
 const S: Record<string, React.CSSProperties> = {
-  win: { border: '1px solid #6b7d68', borderRadius: '6px 6px 0 0', margin: '12px 0 18px', background: '#f4f1e6', font: '12px Tahoma, Verdana, sans-serif', color: '#1c2733', overflow: 'hidden' },
-  title: { display: 'flex', alignItems: 'center', gap: '8px', background: 'linear-gradient(#3c5c44,#2c4632)', color: '#fff', padding: '4px 8px', fontWeight: 700 },
-  tbBtn: { marginLeft: 4, border: '1px solid #dfeade', background: '#dceadb', color: '#1f3325', width: 16, height: 14, lineHeight: '11px', fontSize: 9, cursor: 'default', padding: 0 },
-  caption: { background: '#e9e4d2', borderBottom: '1px solid #b9b3a0', textAlign: 'center', fontWeight: 700, fontSize: 13, padding: '2px 0', color: '#3b3a33' },
-  bar: { display: 'flex', gap: 2, alignItems: 'center', padding: '3px 6px', borderBottom: '1px solid #b9b3a0', background: '#f4f1e6', flexWrap: 'wrap' },
-  tbtn: { display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 0, border: '1px solid transparent', background: 'none', padding: '1px 5px', fontSize: 10, lineHeight: '11px', cursor: 'pointer', color: '#1c2733' },
-  tglyph: { fontSize: 13, lineHeight: '14px' },
-  search: { display: 'flex', gap: 6, alignItems: 'center', padding: '6px 8px', borderBottom: '1px solid #b9b3a0', background: '#f4f1e6' },
-  inp: { border: '1px solid #7f8c9b', background: '#fff', padding: '2px 4px', fontSize: 12, height: 20, boxSizing: 'border-box', font: 'inherit' },
-  panel: { display: 'grid', gridTemplateColumns: '212px 1fr', background: '#fff' },
-  tasks: { borderRight: '1px solid #9aa59a', background: '#fff', padding: '8px 8px 10px', fontSize: 12 },
-  body: { padding: '10px 12px', background: '#e7e3d2' },
-  card: { border: '1px solid #9aa59a', background: '#f7f5ea', padding: '12px 14px' },
-  label: { textAlign: 'right', fontSize: 12, paddingRight: 6, alignSelf: 'center' },
-  group: { position: 'relative', border: '1px solid #9aa59a', background: '#f7f5ea', padding: '12px 12px 10px', marginTop: 12 },
-  legend: { position: 'absolute', top: -8, left: 10, background: '#f7f5ea', padding: '0 4px', fontSize: 11 },
-  foot: { borderTop: '1px solid #c9c2ab', background: '#f4f1e6', padding: '4px 8px', color: '#7a7666', fontSize: 11 },
+  ...WIN,
   num: { textAlign: 'right' },
 };
 
@@ -1077,7 +1062,7 @@ function LedgerView({ kind, docs }: { kind: 'Customer' | 'Vendor'; docs: SalesPu
   const lower = kind.toLowerCase();
   return (
     <div>
-      <div className="page-heading"><div className="eyebrow">REPORTS</div><h1>{kind} Ledgers</h1><p>Synthetic {lower} transactions with running balance for the December 2026 demo period. Date-range and zero-balance options are not available yet.</p></div>
+      <div className="page-heading"><div className="eyebrow">Reports</div><h1>{kind} Ledgers</h1><p>{kind} transactions with running balance for the current period.</p></div>
       <div className="rtoolbar">
         <FindBox find={find} onFind={setFind} />
         <span className="spacer" />

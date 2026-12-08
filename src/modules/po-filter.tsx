@@ -1,27 +1,24 @@
 import { useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { openHelp } from '../ui/help';
+import { WIN } from '../ui/win-theme';
 
 /* Captured from p-82-select-for-purchase-orders.png. Three group boxes, the
    right-hand button column and the control order follow the capture. Nothing
    is computed, filtered or stored. */
 
 const S: Record<string, CSSProperties> = {
-  win: { width: 700, maxWidth: '100%', border: '1px solid #6b7d68', borderRadius: '6px 6px 0 0', margin: '12px 0 18px', background: '#f4f1e6', font: '12px Tahoma, Verdana, sans-serif', color: '#1c2733', overflow: 'hidden' },
-  title: { display: 'flex', alignItems: 'center', gap: 8, background: 'linear-gradient(#3c5c44,#2c4632)', color: '#fff', padding: '4px 8px', fontWeight: 700 },
-  tbBtn: { marginLeft: 4, border: '1px solid #dfeade', background: '#dceadb', color: '#1f3325', width: 16, height: 14, lineHeight: '11px', fontSize: 9, cursor: 'pointer', padding: 0 },
-  body: { padding: '10px 12px 12px', display: 'flex', gap: 14, alignItems: 'flex-start' },
+  ...WIN,
+  win: { ...WIN.win, width: 740, maxWidth: '100%' },
+  body: { ...WIN.body, display: 'flex', gap: 16, alignItems: 'flex-start' },
   main: { flex: 1, minWidth: 0, order: 1 },
-  buttons: { display: 'flex', flexDirection: 'column', gap: 6, width: 46, marginTop: 4, order: 2 },
-  btn: { border: '1px solid #7f8c9b', background: '#e4e0cf', color: '#1c2733', height: 22, padding: '0 2px', textAlign: 'center', font: '11px Tahoma, Verdana, sans-serif', cursor: 'pointer' },
-  group: { position: 'relative', border: '1px solid #9aa59a', background: '#f7f5ea', padding: '12px 12px 10px', marginTop: 12 },
-  legend: { position: 'absolute', top: -8, left: 10, background: '#f7f5ea', padding: '0 4px', fontSize: 11 },
-  inp: { border: '1px solid #7f8c9b', background: '#fff', padding: '1px 3px', height: 20, boxSizing: 'border-box', font: '11px Tahoma, Verdana, sans-serif', color: '#1c2733' },
-  lookup: { border: '1px solid #7f8c9b', background: '#e4e0cf', color: '#1c2733', width: 20, height: 20, padding: 0, font: '11px Tahoma, Verdana, sans-serif', cursor: 'pointer' },
-  radio: { display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11, whiteSpace: 'nowrap' },
-  check: { display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, marginBottom: 3 },
-  note: { margin: '8px 0 0', fontSize: 11, lineHeight: '15px', color: '#7a7666' },
-  closed: { padding: '6px 10px', fontSize: 11, color: '#3b3a33' },
+  buttons: { display: 'flex', flexDirection: 'column', gap: 8, width: 68, marginTop: 4, order: 2 },
+  btn: { ...WIN.btn, padding: '4px 8px', textAlign: 'center' },
+  lookup: WIN.btn20,
+  radio: { display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, whiteSpace: 'nowrap' },
+  check: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, marginBottom: 4 },
+  note: { margin: '10px 0 0', fontSize: 12, lineHeight: '16px', color: 'var(--muted)' },
+  closed: { padding: '10px 14px', fontSize: 12.5, color: 'var(--ink-soft)' },
 };
 
 function Radio({ group, value, checked, onChange, wrap, children }: { group: string; value: string; checked: boolean; onChange: (v: string) => void; wrap?: boolean; children: ReactNode }) {

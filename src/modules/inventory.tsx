@@ -12,32 +12,20 @@ import { FindBox } from '../ui/common';
 import { missingAccountNote, usableAccount, useCompanyDefaults } from '../defaults';
 import { isPersisting } from '../session';
 import { openHelp } from '../ui/help';
+import { WIN } from '../ui/win-theme';
 
 /* ---------- captured chrome (inline: this file owns no stylesheet) ---------- */
 
 const S: Record<string, React.CSSProperties> = {
-  win: { border: '1px solid #6b7d68', borderRadius: '6px 6px 0 0', margin: '12px 0 18px', background: '#eceae1', font: '12px Tahoma, Verdana, sans-serif', color: '#1c2733', overflow: 'hidden' },
-  title: { display: 'flex', alignItems: 'center', gap: 8, background: 'linear-gradient(#3c5c44,#2c4632)', color: '#fff', padding: '4px 8px', fontWeight: 700 },
-  tbBtn: { marginLeft: 4, border: '1px solid #dfeade', background: '#dceadb', color: '#1f3325', width: 16, height: 14, lineHeight: '11px', fontSize: 9, cursor: 'default', padding: 0 },
-  menu: { display: 'flex', gap: 14, padding: '2px 10px', borderBottom: '1px solid #b9b3a0', background: '#eceae1', fontSize: 12 },
-  bar: { display: 'flex', gap: 2, alignItems: 'center', padding: '3px 8px', borderBottom: '1px solid #b9b3a0', background: 'linear-gradient(#fbfaf5,#e4e1d4)', flexWrap: 'wrap' },
-  tbtn: { display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 0, border: '1px solid transparent', background: 'none', padding: '1px 6px', fontSize: 10, lineHeight: '11px', cursor: 'pointer', color: '#1c2733' },
-  tglyph: { fontSize: 13, lineHeight: '14px' },
-  head: { display: 'grid', gridTemplateColumns: '100px 171px auto 1fr', columnGap: 6, rowGap: 5, alignItems: 'center', padding: '8px 12px', borderBottom: '1px solid #b9b3a0' },
-  inp: { border: '1px solid #7f8c9b', background: '#fff', padding: '2px 4px', fontSize: 12, height: 20, boxSizing: 'border-box', font: 'inherit' },
-  label: { textAlign: 'right', fontSize: 12, paddingRight: 6, alignSelf: 'center' },
-  panel: { border: '1px solid #8b94a1', background: '#f7f5ea', padding: '8px 12px 10px', minHeight: 300 },
-  foot: { borderTop: '1px solid #b9b3a0', background: '#eceae1', padding: '4px 8px', color: '#7a7666', fontSize: 11 },
-  lk: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 18, height: 20, border: '1px solid #7f8c9b', background: 'linear-gradient(#fff,#dcdcd4)', fontSize: 11, lineHeight: 1 },
-  chk: { display: 'flex', gap: 5, alignItems: 'center', fontSize: 12 },
-  ro: { border: '1px solid #7f8c9b', background: '#e3dfd0', padding: '2px 4px', fontSize: 12, height: 20, boxSizing: 'border-box', font: 'inherit' },
-  hdr: { padding: '10px 12px', borderBottom: '1px solid #b9b3a0', background: '#f7f5ea' },
-  body: { padding: '8px 12px 10px', background: '#f7f5ea' },
-  hint: { color: '#4c4636', fontSize: 11 },
-  grp: { display: 'inline-block', border: '1px solid #8b94a1', background: 'linear-gradient(#fff,#e3e0d4)', padding: '1px 14px 1px 6px', fontSize: 11 },
-  arrow: { border: '1px solid #8b94a1', background: 'linear-gradient(#fff,#e0ddd2)', width: 20, height: 20, padding: 0, fontSize: 10, lineHeight: 1, cursor: 'pointer' },
-  rb: { gridColumn: '1 / -1', borderTop: '1px solid #b9b3a0', margin: '3px 0' },
-  link: { border: 0, background: 'none', color: '#2c4632', textDecoration: 'underline', cursor: 'pointer', padding: 0, fontSize: 12 },
+  ...WIN,
+  head: { display: 'grid', gridTemplateColumns: '110px 190px auto 1fr', columnGap: 8, rowGap: 8, alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid var(--line)', background: 'var(--surface-quiet)' },
+  panel: { border: '1px solid var(--line)', borderRadius: 10, background: 'var(--surface-quiet)', padding: '14px 16px', minHeight: 300 },
+  lk: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 24, height: 28, border: '1px solid var(--line-strong)', borderRadius: 6, background: 'var(--surface-quiet)', fontSize: 11, lineHeight: 1 },
+  chk: { display: 'flex', gap: 6, alignItems: 'center', fontSize: 12.5 },
+  hdr: { padding: '12px 16px', borderBottom: '1px solid var(--line)', background: 'var(--surface-quiet)' },
+  grp: { display: 'inline-block', border: '1px solid var(--line-strong)', borderRadius: 7, background: 'var(--surface)', padding: '3px 14px 3px 8px', fontSize: 12 },
+  arrow: WIN.btn20,
+  rb: { gridColumn: '1 / -1', borderTop: '1px solid var(--line)', margin: '4px 0' },
 };
 
 function TBtn({ icon, label, onClick, disabled, caret, title }: {
@@ -123,7 +111,7 @@ export function ItemWorkspace({ initialTab }: { initialTab?: string } = {}) {
   }
   return (
     <div>
-      <div className="page-heading"><div className="eyebrow">INVENTORY &amp; SERVICES</div><h1>Item List</h1><p>Items, stock adjustments, assembly builds and serial numbers.</p></div>
+      <div className="page-heading"><div className="eyebrow">Inventory &amp; Services</div><h1>Item List</h1><p>Items, stock adjustments, assembly builds and serial numbers.</p></div>
       <div className="tabs" role="tablist" aria-label="Inventory views">
         {['Item List', 'Adjustments', 'Build Assemblies', 'Serial Numbers'].map(t => <button key={t} role="tab" aria-selected={t === tab} className={t === tab ? 'tab active' : 'tab'} onClick={() => setTab(t)}>{t}</button>)}
       </div>
