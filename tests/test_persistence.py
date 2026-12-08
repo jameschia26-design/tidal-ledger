@@ -295,6 +295,22 @@ class Persistence(unittest.TestCase):
         self.assertEqual(errors, [])
         page.close()
 
+    def test_1099_fallback_uses_only_the_selected_account(self):
+        """Card 249: a 1099 setting for another account never reaches a new vendor."""
+        # Unmatched: expense 4000 has no 1099 setting; missing: 9999 is not in the chart. 5000 is NEC in both.
+        for expense in ('4000', '9999'):
+            doc = seed_doc(ACCOUNTS)
+            doc['defaults'] = {'vendors': {'expenseAccount': expense, 'type1099': {'5000': 'NEC'}}}
+            page, errors, store = self.signed_in_page(doc)
+            self.open_saved(page)
+            self.go_new_vendor(page)
+            self.assertEqual(page.get_by_label('type1099').input_value(), 'None', f'list New, expense {expense}')
+            page.locator('section[aria-label="Maintain Vendors"]').get_by_role('button', name='New', exact=True).click()
+            page.wait_for_timeout(250)
+            self.assertEqual(page.get_by_label('type1099').input_value(), 'None', f'window New, expense {expense}')
+            self.assertEqual(errors, [])
+            page.close()
+
     def go_new_customer(self, page):
         page.get_by_role('button', name='Customers & Sales').first.click()
         page.wait_for_timeout(250)

@@ -38,9 +38,10 @@ export function normalize1099(value: string | undefined): string {
   if (/\bMISC\b/i.test(v)) return 'MISC';
   return 'None';
 }
+/** 1099 comes only from the setting for the selected usable expense account; none otherwise. */
 export function vendorDefault1099(v: VendorDefaults, chart: Account[] = liveChart()): string {
-  const forAccount = v.type1099[usableAccount(v.expenseAccount, chart)];
-  return normalize1099(forAccount ?? Object.values(v.type1099).find(Boolean));
+  const id = usableAccount(v.expenseAccount, chart);
+  return id ? normalize1099(v.type1099[id]) : 'None';
 }
 /** The one place a blank vendor form reads Default Information. Every vendor-create path uses it. */
 export function newVendorFields(v: VendorDefaults, chart: Account[] = liveChart()) {

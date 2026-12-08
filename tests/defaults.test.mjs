@@ -43,7 +43,7 @@ test('legacy 1099 labels map onto the shared None/MISC/NEC list', async () => {
   assert.equal(d.normalize1099(''), 'None');
   assert.equal(d.normalize1099(undefined), 'None');
   assert.equal(d.vendorDefault1099(vendor()), 'NEC');
-  assert.equal(d.vendorDefault1099(vendor({ expenseAccount: '9999', type1099: { '5000': 'MISC Box 7' } })), 'MISC');
+  assert.equal(d.vendorDefault1099(vendor({ expenseAccount: '9999', type1099: { '5000': 'MISC Box 7' } })), 'None', 'a missing account never borrows 5000 MISC');
   assert.equal(d.vendorDefault1099(vendor({ type1099: {} })), 'None');
 });
 
@@ -69,7 +69,7 @@ test('a blank new vendor never shows an inactive or missing expense account as i
   const d = await load('src/defaults.ts');
   const inactive = d.newVendorFields(vendor({ expenseAccount: '5100', type1099: { '5100': 'MISC' } }), chart);
   assert.equal(inactive.expenseAcct, '', 'inactive account is left blank');
-  assert.equal(inactive.type1099, 'MISC', 'pre-existing fallback: with no usable account, the first saved 1099 mapping is used');
+  assert.equal(inactive.type1099, 'None', 'an inactive account never borrows another account 1099');
   assert.match(d.missingAccountNote('5100', chart), /Default account 5100 is inactive; left blank/);
   assert.match(d.missingAccountNote('9999', chart), /Default account 9999 is not in this chart; left blank/);
 });
@@ -85,7 +85,7 @@ test('the 1099 default follows this chart, not the module-load chart', async () 
   // Account 5000 exists in the per-company chart but not in the sample: 1099 must still resolve from the company's own mapping.
   const companyChart = [{ id: '5000', desc: 'Company purchases', type: 'Cost of Sales' }];
   assert.equal(d.vendorDefault1099(vendor({ expenseAccount: '5000', type1099: { '5000': 'MISC Box 7' } }), companyChart), 'MISC');
-  assert.equal(d.vendorDefault1099(vendor({ expenseAccount: '5000', type1099: { '5000': 'MISC Box 7' } }), []), 'MISC', 'a chart without the account falls back to the saved mapping');
+  assert.equal(d.vendorDefault1099(vendor({ expenseAccount: '5000', type1099: { '5000': 'MISC Box 7' } }), []), 'None', 'a chart without the account gives no 1099');
 });
 
 test('a customer reads its own saved defaults, not the vendor defaults', async () => {
@@ -134,4 +134,30 @@ test('a company saved before Customer Defaults existed keeps its values and gain
   assert.deepEqual(merged.customers, d.emptyCustomerDefaults());
   assert.equal(merged.items.taxTypes.length, 10);
   assert.deepEqual(d.mergeDefaults(undefined), d.emptyDefaults());
+});
+
+test('1099 comes only from a setting for the selected usable account', async () => {
+  const d = await load('src/defaults.ts');
+  const c = [...chart, { id: '4000', desc: 'Synthetic Sales', type: 'Expense' }];
+  // unmatched: selected 4000 has no 1099 setting; 5000 NEC must not leak
+  assert.equal(d.vendorDefault1099(vendor({ expenseAccount: '4000', type1099: { '5000': 'NEC' } }), c), 'None');
+  assert.equal(d.newVendorFields(vendor({ expenseAccount: '4000', type1099: { '5000': 'NEC' } }), c).type1099, 'None');
+  // missing: selected 9999 is not in the chart; 5000 NEC must not leak
+  assert.equal(d.vendorDefault1099(vendor({ expenseAccount: '9999', type1099: { '5000': 'NEC' } }), c), 'None');
+  assert.equal(d.newVendorFields(vendor({ expenseAccount: '9999', type1099: { '5000': 'NEC' } }), c).expenseAcct, '');
+  // inactive: selected 5100 is inactive; its own mapping is not usable either
+  assert.equal(d.vendorDefault1099(vendor({ expenseAccount: '5100', type1099: { '5000': 'NEC', '5100': 'MISC' } }), chart), 'None');
+  // valid NEC and valid MISC on the selected account
+  assert.equal(d.vendorDefault1099(vendor({ expenseAccount: '5000', type1099: { '5000': 'NEC' } }), c), 'NEC');
+  assert.equal(d.vendorDefault1099(vendor({ expenseAccount: '5000', type1099: { '5000': 'MISC' } }), c), 'MISC');
+  // no setting at all: None, never an invented code
+  assert.equal(d.vendorDefault1099(vendor({ expenseAccount: '', type1099: { '5000': 'NEC' } }), c), 'None');
+});
+
+test('a vendor record keeps its own saved 1099 when the defaults later change', async () => {
+  const d = await load('src/defaults.ts');
+  const saved = { name: 'Synthetic V', type1099: 'MISC' };
+  const before = { ...saved };
+  d.newVendorFields(vendor({ expenseAccount: '5000', type1099: { '5000': 'NEC' } }), chart);
+  assert.deepEqual(saved, before, 'reading defaults never rewrites a stored vendor');
 });

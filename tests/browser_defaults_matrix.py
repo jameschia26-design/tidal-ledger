@@ -51,6 +51,14 @@ def set_vendor_defaults(page):
     page.wait_for_timeout(150)
 
 
+def set_1099(page, account, value):
+    open_defaults(page, 'Vendors…')
+    page.get_by_role('tab', name='1099 Settings', exact=True).click()
+    page.get_by_label(f'1099 setting for {account}').select_option(value)
+    page.get_by_role('button', name='OK', exact=True).click()
+    page.wait_for_timeout(150)
+
+
 def set_customer_defaults(page):
     open_defaults(page, 'Customers…')
     page.get_by_label('netDays').fill('20')
@@ -149,6 +157,28 @@ def main():
         check('vendor: an existing vendor keeps its own 1099 value',
               page.locator('section[aria-label="Maintain Vendors"]').get_by_label('type1099', exact=True).input_value() == 'None')
 
+        # valid MISC on the selected account, through both New paths
+        set_1099(page, '5000', 'MISC')
+        open_module(page, 'Vendors & Purchases', 'Vendors')
+        page.locator('section[aria-label="Vendor List"]').get_by_role('button', name='New', exact=True).click()
+        page.wait_for_timeout(200)
+        check('vendor: valid MISC on toolbar New',
+              page.locator('section[aria-label="Maintain Vendors"]').get_by_label('type1099', exact=True).input_value() == 'MISC')
+        page.locator('section[aria-label="Maintain Vendors"]').get_by_role('button', name='New', exact=True).click()
+        page.wait_for_timeout(200)
+        check('vendor: valid MISC on window New',
+              page.locator('section[aria-label="Maintain Vendors"]').get_by_label('type1099', exact=True).input_value() == 'MISC')
+        set_1099(page, '5000', 'NEC')
+
+        # an existing vendor keeps the value it was saved with when the default changes
+        set_1099(page, '5000', 'MISC')
+        open_module(page, 'Vendors & Purchases', 'Vendors')
+        page.locator('section[aria-label="Vendor List"]').get_by_role('button', name='V001').click()
+        page.wait_for_timeout(150)
+        check('vendor: existing V001 keeps None after 1099 default changes',
+              page.locator('section[aria-label="Maintain Vendors"]').get_by_label('type1099', exact=True).input_value() == 'None')
+        set_1099(page, '5000', 'NEC')
+
         # --- customer path: own defaults, no vendor contamination ---
         open_module(page, 'Customers & Sales', 'Customers')
         page.locator('section[aria-label="Customer List"]').get_by_role('button', name='New', exact=True).click()
@@ -235,6 +265,8 @@ def main():
         check('chart: a deactivated default account is left blank', vwin.get_by_label('expenseAcct', exact=True).input_value() == '')
         check('chart: a deactivated default account is explained',
               'Default account 5000 is inactive; left blank' in vwin.inner_text(), vwin.inner_text()[:400])
+        check('chart: a deactivated default account gives no 1099 borrowed from another account',
+              vwin.get_by_label('type1099', exact=True).input_value() == 'None', vwin.get_by_label('type1099', exact=True).input_value())
 
         browser.close()
 
