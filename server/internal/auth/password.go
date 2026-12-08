@@ -77,6 +77,7 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 	// account. LoadConfig refuses to start with this on a production origin, so this branch is
 	// unreachable in the shipped production app.
 	if s.cfg.DevPasswordOnly && s.cfg.DevAccounts[email] {
+		// no mail is sent: the account is explicitly listed and this mode is refused in production
 		sess, tok, err := s.startSession(w, u.ID)
 		if err != nil || s.d.Store.CreateSession(ctx, sess) != nil {
 			s.fail(w, errUnavailable)
@@ -88,6 +89,11 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 		}
 		s.issueCookie(w, tok, SessionTTL)
 		writeJSON(w, 200, map[string]string{"status": "signed_in"})
+		return
+	}
+
+	if s.d.Mailer == nil {
+		s.fail(w, &apiErr{status: 403, code: "password_login_disabled"})
 		return
 	}
 

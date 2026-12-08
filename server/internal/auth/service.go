@@ -63,8 +63,9 @@ func NewService(cfg Config, d Deps) (*Service, error) {
 	if d.Log == nil {
 		d.Log = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
-	// Password sign-in needs delivery; without a mailer it stays disabled, never simulated.
-	cfg.PasswordLogin = cfg.PasswordLogin && d.Mailer != nil
+	// Password sign-in normally needs delivery; without a mailer it stays disabled, never
+	// simulated. Dev password-only mode sends no mail, so it may run without one.
+	cfg.PasswordLogin = cfg.PasswordLogin && (d.Mailer != nil || cfg.DevPasswordOnly)
 	s := &Service{cfg: cfg, d: d, hasher: NewHasher(cfg.Argon, cfg.MaxHashing, d.Rand)}
 	rk := hmac.New(sha256.New, cfg.CSRFKey)
 	rk.Write([]byte("sage rate key v1"))
