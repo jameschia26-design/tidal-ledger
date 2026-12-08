@@ -78,10 +78,18 @@ export async function session(): Promise<SessionUser | null> {
     throw err;
   }
 }
-export async function login(email: string, password: string) {
-  await serialized(async () => {
+// Returns the signed-in user when the server skipped the emailed code (dev password-only
+// staging), or null when a code was sent and the caller should show the code step.
+export async function login(email: string, password: string): Promise<SessionUser | null> {
+  return serialized(async () => {
     const result = await post('login', { email, password });
+    if (result.status === 'signed_in') {
+      const user = await session();
+      if (!user) throw new AuthError('Session could not be confirmed. Please sign in again.');
+      return user;
+    }
     if (result.status !== 'code_sent') throw new AuthError('Unexpected authentication response. Please try again.');
+    return null;
   });
 }
 export async function verify(code: string) {

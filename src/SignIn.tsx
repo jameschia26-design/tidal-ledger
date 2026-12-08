@@ -20,7 +20,7 @@ export default function SignIn({ onEnter, onDemo, onRecheck, onOperation, messag
     <h1 id="auth-title">{step === 'password' ? 'Sign in' : 'Enter verification code'}</h1>
     <p className="auth-notice">Sign-in checks your identity with the server. Saved companies belong to the signed-in account. The workspace and local backup inspector remain previews; demo mode is not saved.</p>
     {step === 'password' ? <>
-      <form className="auth-form" onSubmit={e => { e.preventDefault(); void run(async () => { try { await auth.login(email, password); setStep('code'); } finally { setPassword(''); } }); }}>
+      <form className="auth-form" onSubmit={e => { e.preventDefault(); void run(async () => { try { const user = await auth.login(email, password); if (user) onEnter(user); else setStep('code'); } finally { setPassword(''); } }); }}>
         <label className="fld"><span>Email</span><input type="email" required maxLength={254} autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} /></label>
         <label className="fld"><span>Password</span><input type="password" required maxLength={1024} autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} /></label>
         <button className="btn primary" type="submit" disabled={busy}>Continue</button>
