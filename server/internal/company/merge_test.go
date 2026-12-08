@@ -336,3 +336,29 @@ func TestSavedDocRoundTripKeepsVoidFlags(t *testing.T) {
 		}
 	}
 }
+
+// A row's held months (shared-ID history) must survive a saved-company round trip, or a reopen
+// would hand the shared month back to the rows and post it a second time.
+func TestSavedDocRoundTripKeepsHeldMonths(t *testing.T) {
+	var doc Doc
+	applyRecords(&doc, RecordsDoc{FixedAssets: &[]FixedAsset{
+		{ID: "LEG1", AssetKey: "LEG1", Description: "first", Accumulated: 100, HeldMonths: []string{"2026-11"}},
+		{ID: "LEG2", AssetKey: "LEG1#2", Description: "second", Accumulated: 100, HeldMonths: []string{"2026-11"}},
+	}})
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	var back Doc
+	if err := json.Unmarshal(raw, &back); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if len(back.FixedAssets) != 2 {
+		t.Fatalf("rows lost: %+v", back.FixedAssets)
+	}
+	for i, a := range back.FixedAssets {
+		if len(a.HeldMonths) != 1 || a.HeldMonths[0] != "2026-11" {
+			t.Fatalf("row %d lost its held month: %+v", i, a)
+		}
+	}
+}

@@ -184,7 +184,9 @@ type FixedAsset struct {
 	AccumDepAccount string  `json:"accumDepAccount"`
 	ExpenseAccount  string  `json:"expenseAccount"`
 	Accumulated     float64 `json:"accumulated"`
-	Inactive        bool    `json:"inactive,omitempty"`
+	// Months whose journal history is shared with another row with the same ID; never posted for this row.
+	HeldMonths []string `json:"heldMonths,omitempty"`
+	Inactive   bool     `json:"inactive,omitempty"`
 }
 
 // PayrollTax is one editable payroll deduction or levy row. CPF and SHG use the
@@ -432,7 +434,7 @@ func validate(doc Doc) error {
 		return errors.New("company has too many fixed assets")
 	}
 	for _, a := range doc.FixedAssets {
-		if strings.TrimSpace(a.ID) == "" || strings.TrimSpace(a.Description) == "" || len(a.ID) > 64 || len(a.AssetKey) > 64 || len(a.Description) > 200 || a.Cost < 0 || a.Salvage < 0 || a.LifeMonths < 0 || a.Accumulated < 0 {
+		if strings.TrimSpace(a.ID) == "" || strings.TrimSpace(a.Description) == "" || len(a.ID) > 64 || len(a.AssetKey) > 64 || len(a.Description) > 200 || a.Cost < 0 || a.Salvage < 0 || a.LifeMonths < 0 || a.Accumulated < 0 || len(a.HeldMonths) > 1200 {
 			return errors.New("fixed asset needs an id, description and non-negative values")
 		}
 	}
