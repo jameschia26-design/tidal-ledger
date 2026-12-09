@@ -124,6 +124,17 @@ type CompanyInfo struct {
 	StateID        string `json:"stateId,omitempty"`
 	StateUnempID   string `json:"stateUnempId,omitempty"`
 	FormOfBusiness string `json:"formOfBusiness,omitempty"`
+	// FiscalYearStart and ClosedThrough are the company's own accounting calendar.
+	// Empty means it has not been set up yet, so nothing is treated as closed.
+	FiscalYearStart string `json:"fiscalYearStart,omitempty"`
+	ClosedThrough   string `json:"closedThrough,omitempty"`
+}
+
+// CompanyPeriods is the fiscal setup a records save carries. A nil section is
+// left as stored, like every other records section.
+type CompanyPeriods struct {
+	FiscalYearStart string `json:"fiscalYearStart,omitempty"`
+	ClosedThrough   string `json:"closedThrough,omitempty"`
 }
 
 type DocLine struct {
@@ -313,6 +324,7 @@ type RecordsDoc struct {
 	Customers         *[]Party                   `json:"customers"`
 	Vendors           *[]Party                   `json:"vendors"`
 	Items             *[]Item                    `json:"items"`
+	Periods           *CompanyPeriods            `json:"periods"`
 }
 
 // ErrStale means the save was built from a revision that is no longer current:
@@ -355,6 +367,15 @@ func applyRecords(doc *Doc, in RecordsDoc) {
 	}
 	if in.PayChecks != nil {
 		doc.PayChecks = mergePayChecks(doc.PayChecks, *in.PayChecks)
+	}
+	// The fiscal setup lives inside Company Information, so a records save that
+	// carries it never replaces the name and details stored there.
+	if in.Periods != nil {
+		if doc.CompanyInfo == nil {
+			doc.CompanyInfo = &CompanyInfo{}
+		}
+		doc.CompanyInfo.FiscalYearStart = in.Periods.FiscalYearStart
+		doc.CompanyInfo.ClosedThrough = in.Periods.ClosedThrough
 	}
 	// Renaming or deleting a customer, vendor or item is a records edit, not part
 	// of the chart, so these lists travel with the other record sections.
@@ -433,9 +454,12 @@ func (s *PG) SaveRecords(ctx context.Context, owner, id string, in RecordsDoc) (
 		if in.Rev != nil && *in.Rev != stored.Rev {
 			return ErrStale
 		}
+		before := stored
 		applyRecords(&stored, in)
 		stored.Rev++
-		if err := validate(stored); err != nil {
+		// A stored entry that predates the rule is grandfathered: only new or
+		// changed entries are validated on a records save.
+		if err := validateChange(stored, before.Entries); err != nil {
 			return err
 		}
 		updated, err := json.Marshal(stored)
@@ -444,6 +468,9 @@ func (s *PG) SaveRecords(ctx context.Context, owner, id string, in RecordsDoc) (
 		}
 		var at time.Time
 		if err := tx.QueryRow(ctx, `UPDATE companies SET data = $2, updated_at = now() WHERE id = $1 RETURNING updated_at`, id, updated).Scan(&at); err != nil {
+			return err
+		}
+		if err := writeChanges(ctx, tx, id, owner, "update", diffDocs("update", before, stored)); err != nil {
 			return err
 		}
 		sum = Summary{ID: id, Rev: stored.Rev, Name: stored.Company, UpdatedAt: at, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}
@@ -474,6 +501,10 @@ type MergeStats struct {
 	AddedVendorCreditMemos int `json:"addedVendorCreditMemos"`
 	AddedEntries           int `json:"addedEntries"`
 	SkippedEntries         int `json:"skippedEntries"`
+	// LegacyBadEntries counts imported entries that would fail today's journal
+	// rule. Imports keep them; the count and first refs let a person review them.
+	LegacyBadEntries   int      `json:"legacyBadEntries,omitempty"`
+	LegacyBadEntryRefs []string `json:"legacyBadEntryRefs,omitempty"`
 	// PossibleDuplicates lists keyed imports that match a browser-made entry.
 	// They are added, but the browser can flag them for a human to review.
 	PossibleDuplicates []PossibleDuplicate `json:"possibleDuplicates,omitempty"`
@@ -499,8 +530,32 @@ func newID() (string, error) {
 }
 
 func validate(doc Doc) error {
+	return validateDoc(doc, nil, true)
+}
+
+// validateChange validates a records save, skipping entries unchanged from the
+// stored document so legacy data is never blocked from being saved again.
+func validateChange(doc Doc, previous []Entry) error {
+	return validateDoc(doc, previous, true)
+}
+
+// validateWithoutEntries checks the document shape for an import, which reports
+// legacy bad journal entries instead of refusing the whole file.
+func validateWithoutEntries(doc Doc) error {
+	return validateDoc(doc, nil, false)
+}
+
+func validateDoc(doc Doc, previous []Entry, checkEntries bool) error {
 	if strings.TrimSpace(doc.Company) == "" || len(doc.Company) > 200 {
 		return errors.New("company name is required")
+	}
+	if info := doc.CompanyInfo; info != nil {
+		if !validPeriodDate(info.FiscalYearStart) {
+			return errors.New("fiscal year start must be a YYYY-MM-DD date or empty")
+		}
+		if !validPeriodDate(info.ClosedThrough) {
+			return errors.New("closedThrough must be a YYYY-MM-DD date or empty")
+		}
 	}
 	if len(doc.Accounts) > 10000 || len(doc.Customers) > 100000 || len(doc.Vendors) > 100000 ||
 		len(doc.Employees) > 100000 || len(doc.Items) > 100000 || len(doc.Entries) > 500000 ||
@@ -521,6 +576,11 @@ func validate(doc Doc) error {
 	}
 	if err := validateRecords(doc.Records); err != nil {
 		return err
+	}
+	if checkEntries {
+		if err := validateEntriesAgainst(doc.Entries, previous, doc.Accounts); err != nil {
+			return err
+		}
 	}
 	if len(doc.FixedAssets) > 100000 {
 		return errors.New("company has too many fixed assets")
@@ -603,7 +663,13 @@ func (s *PG) Create(ctx context.Context, owner string, doc Doc) (Summary, error)
 	doc.Rev = 1
 	raw, _ := json.Marshal(doc)
 	var updated time.Time
-	if err := s.pool.QueryRow(ctx, `INSERT INTO companies (id, owner_user_id, name, data) VALUES ($1,$2,$3,$4) RETURNING updated_at`, id, owner, doc.Company, raw).Scan(&updated); err != nil {
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `INSERT INTO companies (id, owner_user_id, name, data) VALUES ($1,$2,$3,$4) RETURNING updated_at`, id, owner, doc.Company, raw).Scan(&updated); err != nil {
+			return err
+		}
+		return writeChanges(ctx, tx, id, owner, "create", diffDocs("create", Doc{}, doc))
+	})
+	if err != nil {
 		return Summary{}, err
 	}
 	return Summary{ID: id, Rev: doc.Rev, Name: doc.Company, UpdatedAt: updated, Accounts: len(doc.Accounts), Entries: len(doc.Entries)}, nil
@@ -613,6 +679,16 @@ const (
 	maxCompanyName = 120
 	maxCompanyInfo = 8 << 10
 )
+
+// validPeriodDate accepts empty or a real calendar day. A value the browser cannot
+// parse would leave the company with no periods at all, so it is refused here.
+func validPeriodDate(s string) bool {
+	if s == "" {
+		return true
+	}
+	t, err := time.Parse("2006-01-02", s)
+	return err == nil && t.Format("2006-01-02") == s
+}
 
 // validateInfo reads the saved name and Company Information out of an update
 // body. The document's own name is the stored one; the form's copy wins only
@@ -665,6 +741,7 @@ func (s *PG) Update(ctx context.Context, owner, id string, doc Doc) (Summary, er
 		if err := json.Unmarshal(raw, &stored); err != nil {
 			return err
 		}
+		before := stored
 		stored.Company, stored.CompanyInfo = name, info
 		updated, err := json.Marshal(stored)
 		if err != nil {
@@ -672,6 +749,9 @@ func (s *PG) Update(ctx context.Context, owner, id string, doc Doc) (Summary, er
 		}
 		var at time.Time
 		if err := tx.QueryRow(ctx, `UPDATE companies SET name = $2, data = $3, updated_at = now() WHERE id = $1 RETURNING updated_at`, id, name, updated).Scan(&at); err != nil {
+			return err
+		}
+		if err := writeChanges(ctx, tx, id, owner, "update", diffDocs("update", before, stored)); err != nil {
 			return err
 		}
 		sum = Summary{ID: id, Rev: stored.Rev, Name: name, UpdatedAt: at, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}
@@ -710,14 +790,19 @@ func (s *PG) List(ctx context.Context, owner string) ([]Summary, error) {
 // owner's row, or one already deleted is auth.ErrNotFound, so a late autosave cannot
 // recreate it: SaveRecords and Update only ever UPDATE a live row.
 func (s *PG) Delete(ctx context.Context, owner, id string) error {
-	tag, err := s.pool.Exec(ctx, `UPDATE companies SET deleted_at = now(), updated_at = now() WHERE id = $1 AND owner_user_id = $2 AND deleted_at IS NULL`, id, owner)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return auth.ErrNotFound
-	}
-	return nil
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE companies SET deleted_at = now(), updated_at = now() WHERE id = $1 AND owner_user_id = $2 AND deleted_at IS NULL`, id, owner)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return auth.ErrNotFound
+		}
+		return writeChanges(ctx, tx, id, owner, "delete", []Change{{
+			Action: "delete", Section: "company",
+			Before: json.RawMessage(`{"deleted":false}`), After: json.RawMessage(`{"deleted":true}`),
+		}})
+	})
 }
 
 // ListDeleted returns the owner's companies deleted in the last 30 days, newest first.
@@ -771,6 +856,12 @@ func (s *PG) Restore(ctx context.Context, owner, id string) (Summary, error) {
 		if err := tx.QueryRow(ctx, `UPDATE companies SET deleted_at = NULL, data = $2, updated_at = now() WHERE id = $1 RETURNING updated_at`, id, updated).Scan(&at); err != nil {
 			return err
 		}
+		if err := writeChanges(ctx, tx, id, owner, "restore", []Change{{
+			Action: "restore", Section: "company",
+			Before: json.RawMessage(`{"deleted":true}`), After: json.RawMessage(`{"deleted":false}`),
+		}}); err != nil {
+			return err
+		}
 		sum = Summary{ID: id, Rev: doc.Rev, Name: doc.Company, UpdatedAt: at, Accounts: len(doc.Accounts), Entries: len(doc.Entries)}
 		return nil
 	})
@@ -794,7 +885,7 @@ func (s *PG) Get(ctx context.Context, owner, id string) (Doc, error) {
 }
 
 func (s *PG) Merge(ctx context.Context, owner, id string, incoming Doc) (Doc, MergeStats, error) {
-	if err := validate(incoming); err != nil {
+	if err := validateWithoutEntries(incoming); err != nil {
 		return Doc{}, MergeStats{}, err
 	}
 	var merged Doc
@@ -810,16 +901,19 @@ func (s *PG) Merge(ctx context.Context, owner, id string, incoming Doc) (Doc, Me
 		if err := json.Unmarshal(raw, &merged); err != nil {
 			return err
 		}
+		before := merged
 		stats = merge(&merged, incoming)
 		// An import changes the document too, so a screen that loaded the old
 		// revision must be refused rather than silently undoing it.
 		merged.Rev++
-		if err := validate(merged); err != nil {
+		if err := validateWithoutEntries(merged); err != nil {
 			return err
 		}
 		updated, _ := json.Marshal(merged)
-		_, err := tx.Exec(ctx, `UPDATE companies SET data = $2, updated_at = now() WHERE id = $1`, id, updated)
-		return err
+		if _, err := tx.Exec(ctx, `UPDATE companies SET data = $2, updated_at = now() WHERE id = $1`, id, updated); err != nil {
+			return err
+		}
+		return writeChanges(ctx, tx, id, owner, "merge", diffDocs("merge", before, merged))
 	})
 	if err != nil {
 		return Doc{}, MergeStats{}, err
@@ -1032,6 +1126,7 @@ func merge(existing *Doc, incoming Doc) MergeStats {
 	// keyed or not, so an identical keyed row counts as already present. A keyed
 	// import still matches only the browser-made rows, which is what the possible
 	// duplicate report is about.
+	previousEntries := append([]Entry(nil), existing.Entries...)
 	keys := map[string]bool{}
 	keylessFps := map[string]int{}
 	keyedFps := map[string]int{}
@@ -1082,6 +1177,9 @@ func merge(existing *Doc, incoming Doc) MergeStats {
 		existing.Entries = append(existing.Entries, e)
 		st.AddedEntries++
 	}
+	// Existing.Accounts now includes the imported chart, so a legacy entry naming a
+	// newly imported account is not reported. Repeat imports skip stored rows.
+	st.LegacyBadEntries, st.LegacyBadEntryRefs = reportInvalidEntries(incoming.Entries, previousEntries, existing.Accounts, maxLegacyBadRefs)
 	return st
 }
 

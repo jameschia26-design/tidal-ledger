@@ -1,5 +1,5 @@
 export class AuthError extends Error {
-  constructor(message: string, public status = 0) { super(message); }
+  constructor(message: string, public status = 0, public code = '') { super(message); }
 }
 
 async function request(path: string, options: RequestInit = {}) {
@@ -14,13 +14,15 @@ async function request(path: string, options: RequestInit = {}) {
     const body = await response.json().catch(() => ({}));
     const retry = response.headers.get('Retry-After');
     const seconds = retry && /^\d+$/.test(retry) ? Number(retry) : 0;
+    const code = typeof body.error === 'string' ? body.error : '';
+    const detail = typeof body.message === 'string' ? body.message : '';
     const message = response.status === 429 ? `Too many requests. ${seconds > 0 && seconds <= 3600 ? `Try again in ${seconds} seconds.` : 'Please try again later.'}`
       : body.error === 'invalid_credentials' ? 'Invalid credentials or code, or code expired. Try again.'
       : body.error === 'password_login_disabled' ? 'Password sign-in is unavailable.'
       : body.error === 'google_unavailable' ? 'Google sign-in is unavailable.'
       : response.status === 403 ? 'Sign-in request rejected. Please try again.'
-      : 'Authentication service unavailable or request failed. Please try again.';
-    throw new AuthError(message, response.status);
+      : detail || 'Authentication service unavailable or request failed. Please try again.';
+    throw new AuthError(message, response.status, code);
   }
   try { return await response.json(); } catch { throw new AuthError('Unexpected authentication response. Please try again.'); }
 }

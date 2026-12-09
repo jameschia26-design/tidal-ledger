@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FIXED_ASSETS, PERIODS, fmtDate, liveChart } from '../demo';
+import { FIXED_ASSETS, PERIODS, fmtDate, liveChart, periodProblem } from '../demo';
 import type { Account, FixedAsset, JEntry, JLine } from '../demo';
 import { useSessionState } from '../session';
 
@@ -176,6 +176,10 @@ export function FixedAssets({ entries, onJournal, onClose }: {
   function run() {
     if (!/^\d{4}-\d{2}$/.test(month)) { setMsg('Choose a depreciation month.'); setBad(true); return; }
     const date = lastDay(month);
+    // The shared closed-period check: a month whose end date is outside the fiscal
+    // periods or in a Closed period posts nothing and changes no row.
+    const why = periodProblem(date);
+    if (why) { setMsg(why); setBad(true); return; }
     const currentMonth = PERIODS.find(p => p.status === 'Current')?.start.slice(0, 7) ?? '';
     const { posts, skipped } = planRun(assets, entries, month);
     if (!posts.length) {

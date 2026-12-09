@@ -1,13 +1,12 @@
 import { useState } from 'react';
-import { PERIODS, setCurrentPeriod } from '../demo';
+import { PERIODS, openFiscalYears, setCurrentPeriod } from '../demo';
 import { openHelp } from '../ui/help';
 import { WIN } from '../ui/win-theme';
 
 /* Captured layout from p-58-change-accounting-period.png. The titlebar, button
    row, instructional paragraph and the three right-hand boxes follow the
-   capture. The 24 period rows are derived locally from the demo company's
-   calendar (Jan 2026 – Dec 2027); the current period comes from demo data.
-   Nothing here writes to a company file. */
+   capture. The period rows come from the open company's own fiscal calendar, and
+   the current period comes from the shared list the shell and journal read. */
 
 const S: Record<string, React.CSSProperties> = {
   ...WIN,
@@ -28,24 +27,23 @@ const monthFmt = new Intl.DateTimeFormat('en-US', { month: 'short' });
 const day = (d: number) => String(d).padStart(2, '0');
 const fmt = (d: Date) => `${monthFmt.format(d)} ${day(d.getDate())}, ${d.getFullYear()}`;
 
-// 24 calendar months, matching the reference list: "01 - Jan 01, 2026 to Jan 31, 2026".
-const ROWS = Array.from({ length: 24 }, (_, i) => {
-  const start = new Date(2026, i, 1);
-  const end = new Date(2026, i + 1, 0);
-  return { n: i + 1, start, end, label: `${String(i + 1).padStart(2, '0')} - ${fmt(start)} to ${fmt(end)}` };
-});
-
-const FISCAL_YEARS = ['January 1, 2026 to December 31, 2026', 'January 1, 2027 to December 31, 2027'];
+// One row per period of the open company, matching "01 - Jan 01, 2026 to Jan 31, 2026".
+const rowsFor = () => PERIODS.map(p => ({
+  n: p.n, start: new Date(`${p.start}T00:00:00Z`), end: new Date(`${p.end}T00:00:00Z`),
+  status: p.status, label: `${String(p.n).padStart(2, '0')} - ${fmt(new Date(`${p.start}T00:00:00Z`))} to ${fmt(new Date(`${p.end}T00:00:00Z`))}`,
+}));
 
 function Glyph({ icon, color }: { icon: string; color: string }) {
   return <span aria-hidden="true" style={{ ...S.glyph, color, display: 'inline-block', width: 18, textAlign: 'center' }}>{icon}</span>;
 }
 
 export function ChangeAccountingPeriod({ onClose, onApply }: { onClose?: () => void; onApply?: (n: number) => void } = {}) {
-  const current = PERIODS.find(p => p.status === 'Current')?.n ?? ROWS[11].n;
+  const current = PERIODS.find(p => p.status === 'Current')?.n ?? PERIODS[PERIODS.length - 1].n;
   const [pick, setPick] = useState(current);
   const [applied, setApplied] = useState(current);
   const [closed, setClosed] = useState(false);
+  const ROWS = rowsFor();
+  const FISCAL_YEARS = openFiscalYears();
 
   const selected = ROWS.find(r => r.n === pick) ?? ROWS[0];
 
@@ -82,7 +80,7 @@ export function ChangeAccountingPeriod({ onClose, onApply }: { onClose?: () => v
             <Glyph icon="✖" color="#b3271e" /><span>Cancel</span>
           </button>
           <button type="button" style={S.tool} onClick={ok}
-            title={`OK: set the current period to ${selected.label} until you leave this screen; the company file is not changed`}>
+            title={`OK: set the current period to ${selected.label} until you leave this screen; closing a period is what is saved with the company`}>
             <Glyph icon="✔" color="#2c7a2c" /><span>OK</span>
           </button>
           <button type="button" style={S.tool} onClick={() => openHelp('change-period')}

@@ -15,6 +15,8 @@ export type CompanyInfo = {
   name: string; address: string; city: string; st: string; zip: string; country: string;
   phone: string; fax: string; website: string; email: string;
   fedId: string; stateId: string; stateUnempId: string; formOfBusiness: string;
+  // The company's own accounting calendar. Empty means it has not been set up yet.
+  fiscalYearStart?: string; closedThrough?: string;
 };
 export type CompanyDocLine = { item: string; qty: number; price: number };
 export type CompanyCreditMemo = {
@@ -240,6 +242,13 @@ export function parseCompanyFile(raw: unknown): { ok: true; doc: CompanyDoc } | 
       if (!isRecord(list[i])) return { ok: false, error: `The ${key} list has a malformed record at row ${i + 1}.` };
     }
   }
+  // The fiscal setup travels with the company; a bad date would break every period.
+  const info = doc.companyInfo as Record<string, unknown> | undefined;
+  if (info && (info.fiscalYearStart !== undefined || info.closedThrough !== undefined)) {
+    const day = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+    if (info.fiscalYearStart !== undefined && !day(info.fiscalYearStart)) return { ok: false, error: 'The company file has a malformed fiscal year start.' };
+    if (info.closedThrough !== undefined && info.closedThrough !== '' && !day(info.closedThrough)) return { ok: false, error: 'The company file has a malformed closed-through date.' };
+  }
   const records = doc.records;
   if (records !== undefined && records !== null) {
     if (!isRecord(records)) return { ok: false, error: 'The company file has a malformed records list.' };
@@ -296,11 +305,22 @@ export function tooLargeMessage(err: unknown): string {
   return err instanceof AuthError && err.status === 413 ? TOO_LARGE_MESSAGE : '';
 }
 
+// A journal validation refusal is a permanent 400 naming the entry, date or amount
+// that is wrong. Retrying the same screen can never succeed, so the save stops and
+// keeps the edits until the operator fixes them.
+export function saveRefusal(err: unknown): { status: 'failed'; message: string; retry: false } | null {
+  if (!(err instanceof AuthError) || err.status !== 400 || !err.code.startsWith('entry_')) return null;
+  return { status: 'failed', message: err.message, retry: false };
+}
+
 // Autosave of what the screens edit: staff, taxes, credits, journal and documents.
 // Sections left out are kept as stored; a save that carries no chart keeps the stored one.
 export type RecordsEdit = {
   // The revision the browser loaded. The server refuses a save from an older one.
   rev?: number;
+  // The company's fiscal setup. Omitted until the user confirms it, so an old
+  // company is not silently locked or given a fiscal year it never chose.
+  periods?: { fiscalYearStart: string; closedThrough: string };
   accounts?: CompanyAccount[];
   employees?: CompanyEmployee[]; salesTaxes?: CompanySalesTax[]; taxAgencies?: CompanyTaxAgency[];
   creditMemos?: CompanyCreditMemo[]; vendorCreditMemos?: CompanyVendorCreditMemo[];

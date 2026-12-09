@@ -574,7 +574,8 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
   const endNum = Number(ending);
   const diff = Number.isFinite(endNum) ? endNum - outstandingChecks + depositsInTransit - bookBal : NaN;
   const balanced = Number.isFinite(diff) && Math.abs(diff) < 0.005;
-  const inPeriod = /^2026-12-\d{2}$/.test(stmtDate);
+  const period = PERIODS.find(p => p.status === 'Current') ?? PERIODS[PERIODS.length - 1];
+  const inPeriod = stmtDate >= period.start && stmtDate <= period.end;
 
   function toggle(i: number) { onToggleClear(i); setNote(''); }
   function clearRange() {
@@ -655,12 +656,12 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
           <span>Checks and Bank Debits - Cleared {clearedChecks.length} for {num(clearedChecks.reduce((a, r) => a + r.payment, 0))}</span>
           <span style={{ flex: 1 }} />
           <span>Statement Date:</span>
-          <input type="date" style={{ ...RC.inp, width: 118 }} value={stmtDate} min="2026-12-01" max="2026-12-31" onChange={e => { setStmtDate(e.target.value); setNote(''); }} aria-label="Statement Date" />
+          <input type="date" style={{ ...RC.inp, width: 118 }} value={stmtDate} min={period.start} max={period.end} onChange={e => { setStmtDate(e.target.value); setNote(''); }} aria-label="Statement Date" />
         </div>
         <div style={{ margin: '0 0 5px', lineHeight: '15px' }}>
           <div>Deposits and Bank Credits - Cleared {clearedDeposits.length} for {num(clearedDeposits.reduce((a, r) => a + r.deposit, 0))}</div>
         </div>
-        {!inPeriod && <p className="muted" style={{ margin: '0 0 5px' }}>Statement Date must be inside the current period (12/01/26–12/31/26).</p>}
+        {!inPeriod && <p className="muted" style={{ margin: '0 0 5px' }}>Statement Date must be inside the current period ({fmtDate(period.start)}–{fmtDate(period.end)}).</p>}
 
         {rangeOpen && <div style={{ ...RC.row, margin: '0 0 5px', flexWrap: 'wrap' }}>
           <span>Clear checks from</span>

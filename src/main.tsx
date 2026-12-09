@@ -5,7 +5,7 @@ import Inspector from './Inspector';
 import SignIn from './SignIn';
 import * as auth from './auth';
 import { sessionChecks } from './session-check';
-import { CUSTOMERS, EMPLOYEES, ITEMS, PERIODS, VENDORS, REPORT_GROUPS, SALES_TAXES, SEEDED, TAX_AGENCIES, applyPayVoid, applySeed, balances, chartAccountsForSave, createBlankCompany, deleteChartAccount, documentEntry, liveChart, migrateLegacyPayVoids, onJournalAccountRename, onJournalRefRename, restoreSyntheticCompany, saveChartAccount, seedEntries, setCompanyInfo, setEmployeeRecords, setItemRecords, setParties, setTaxRecords, togglePosted, isPayrollRow, PAYROLL_OWNED } from './demo';
+import { CUSTOMERS, EMPLOYEES, ITEMS, PERIODS, VENDORS, REPORT_GROUPS, SALES_TAXES, SEEDED, TAX_AGENCIES, applyCompanyPeriods, applyPayVoid, applySeed, balances, chartAccountsForSave, createBlankCompany, deleteChartAccount, documentEntry, fiscalSetup, liveChart, migrateLegacyPayVoids, onJournalAccountRename, onJournalRefRename, periodProblem, restoreSyntheticCompany, saveChartAccount, seedEntries, setCompanyInfo, setEmployeeRecords, setItemRecords, setParties, setTaxRecords, togglePosted, isPayrollRow, PAYROLL_OWNED } from './demo';
 import type { JEntry, JLine, LocalSeed, PayCheck, PostResult, ReportDef, ReportPreset } from './demo';
 import {
   AboutPanel, ChartList, CompanyWorkspace, CustomerDefaultsDialog, CustomerWorkspace, EmployeeWorkspace,
@@ -30,7 +30,7 @@ import { DEFAULTS_KEY, demoDefaults, emptyDefaults, mergeDefaults } from './defa
 import { NewCompanyDialog } from './NewCompany';
 import { DeleteCompanyDialog } from './DeleteCompany';
 import { ImportCompanyDialog } from './ImportCompany';
-import { companyFileSizeError, createCompany as saveCompany, getCompany, listCompanies, parseCompanyFile, restoreTarget, saveRecords, tooLargeMessage } from './company';
+import { companyFileSizeError, createCompany as saveCompany, getCompany, listCompanies, parseCompanyFile, restoreTarget, saveRecords, saveRefusal, tooLargeMessage } from './company';
 import type { CompanyDefaults, CompanyDoc, CompanyEntry, CompanyFixedAsset, CompanyInfo, CompanyMemorized, CompanyPayCheck, CompanyPayrollTax, RecordsEdit } from './company';
 import { createSaveQueue } from './save-queue';
 import type { SaveOutcome, SaveQueue, SaveStatus } from './save-queue';
@@ -263,6 +263,9 @@ function App() {
     for (const key of RECORD_KEYS) if (Array.isArray(snap[key])) records[key] = snap[key] as unknown[];
     return {
       rev: docRev.current,
+      // Only a confirmed fiscal setup is saved: an old company keeps its stored
+      // setup (nil leaves it alone) until the user accepts the derived one.
+      periods: fiscalSetup().confirmed ? { fiscalYearStart: fiscalSetup().fiscalYearStart, closedThrough: fiscalSetup().closedThrough } : undefined,
       accounts: chartAccountsForSave(),
       employees: EMPLOYEES.map(e => ({ id: e.id, name: e.name, payMethod: e.payMethod, frequency: e.frequency, rate: e.rate, phone: e.phone, kind: e.kind, commission: e.commission, inactive: e.inactive, address: e.address, taxStatus: e.taxStatus, allowances: e.allowances, dob: e.dob, citizenship: e.citizenship, race: e.race, religion: e.religion, prFullCpf: e.prFullCpf, shgOverride: e.shgOverride })),
       salesTaxes: SALES_TAXES.map(t => ({ ...t, agencies: [...t.agencies] })),
@@ -427,6 +430,10 @@ function App() {
         setImportMsg('This company was changed in another tab or on another device. Nothing was overwritten and your changes are still on screen. Choose Retry to merge them with the saved version, or close and reopen to keep the other changes.');
         return 'stop';
       }
+      // A journal validation 400 names the entry that is wrong. Retrying the same
+      // screen cannot succeed, so stop and keep the edits for the operator to fix.
+      const refusal = saveRefusal(err);
+      if (refusal) { markEditsPending(true); setSaveStatus(refusal.status); setImportErr(true); setImportMsg(refusal.message); return 'stop'; }
       const tooLarge = tooLargeMessage(err);
       if (tooLarge) { markEditsPending(true); setSaveStatus('failed'); setImportErr(true); setImportMsg(tooLarge); return 'stop'; }
       markEditsPending(true);
@@ -512,11 +519,12 @@ function App() {
             if (attempt === 2) break;
             continue;
           }
+          const refusal = saveRefusal(err);
           const tooLarge = tooLargeMessage(err);
           markEditsPending(true);
           setSaveStatus('failed'); setImportErr(true);
-          setImportMsg(tooLarge || `Changes could not be saved: ${err instanceof Error ? err.message : 'unknown error'}. They are still on screen; retrying automatically.`);
-          if (!tooLarge) scheduleRetry(target);
+          setImportMsg(refusal?.message || tooLarge || `Changes could not be saved: ${err instanceof Error ? err.message : 'unknown error'}. They are still on screen; retrying automatically.`);
+          if (!refusal && !tooLarge) scheduleRetry(target);
           return;
         }
       }
@@ -657,7 +665,10 @@ function App() {
       if (!['sales.credits', 'purchase.vendorCredits', 'memorized', 'fixedAssets', 'payrollTaxes', 'payChecks'].includes(key) && Array.isArray(list)) setSessionValue(key, list);
     }
     // applySeed resets the live company record; restore what this document carries.
-    setCompanyInfo({ name: doc.company, address: doc.companyInfo?.address ?? '', phone: doc.companyInfo?.phone ?? '', details: doc.companyInfo });
+    setCompanyInfo({
+      name: doc.company, address: doc.companyInfo?.address ?? '', phone: doc.companyInfo?.phone ?? '', details: doc.companyInfo,
+      fiscalYearStart: doc.companyInfo?.fiscalYearStart, closedThrough: doc.companyInfo?.closedThrough,
+    });
     const loaded = doc.entries.map((e, i) => ({
       id: i + 1, key: e.key, date: e.date, ref: e.ref ?? '', memo: e.memo ?? '', posted: e.posted !== false, void: e.void,
       lines: e.lines.map(l => ({ account: l.account, desc: l.desc, debit: l.debit ?? 0, credit: l.credit ?? 0 })),
@@ -665,17 +676,21 @@ function App() {
     // Shared-ID history is held on its rows (see holdSharedHistory), so the register is set after the journal is read.
     setSessionValue('fixedAssets', holdSharedHistory(assets, loaded));
     setEntries(migrateLegacyPayVoids(reattributeDepKeys(assets, loaded), doc.payChecks ?? []));
+    // The periods follow this company's saved fiscal year, or its earliest entry
+    // when it has none. Nothing is locked while the setup is unconfirmed.
+    applyCompanyPeriods(doc.companyInfo, loaded.map(e => e.date));
     const imported = doc.accounts.length + doc.customers.length + doc.vendors.length + doc.entries.length > 0;
     setSeed(imported ? { company: doc.company, balances: doc.balances ?? 'none',
       employees: doc.employees.length > 0, items: doc.items.length > 0, entries: doc.entries.length } : null);
     setCompany(doc.company); setImportErr(false); setImportMsg(message); setOpenDlg(false); setSeedVersion(v => v + 1); go({ name: 'business' });
   };
-  const createCompany = (info: { name: string; address: string; phone: string; fiscalYear: string; method: string; posting: string }) => {
+  const createCompany = (info: { name: string; address: string; phone: string; fiscalYear: string; method: string; posting: string; fiscalYearStart?: string }) => {
     if (!guardSwitch()) { setNewCompany(false); return; }
     createBlankCompany(info);
     const companyInfo: CompanyInfo = {
       name: info.name, address: info.address, phone: info.phone, city: '', st: '', zip: '', country: '',
       fax: '', website: '', email: '', fedId: '', stateId: '', stateUnempId: '', formOfBusiness: '',
+      fiscalYearStart: info.fiscalYearStart, closedThrough: '',
     };
     const blank: CompanyDoc = { company: info.name, companyInfo, accounts: [], customers: [], vendors: [], employees: [], items: [], entries: [], defaults: emptyDefaults() };
     applyCompanyDoc(blank, 'New blank company created.');
@@ -1093,10 +1108,13 @@ function App() {
     return () => { live = false; };
   }, [menu, binding]);
 
-  function addEntry(d: { id?: number; key?: string; date: string; ref: string; memo: string; posted: boolean; lines: JLine[] }) {
+  function addEntry(d: { id?: number; key?: string; date: string; ref: string; memo: string; posted: boolean; lines: JLine[] }): boolean {
     // A pay-check row and its void reversal are written by Payroll only. Editing
     // them here would change a check's posting after the fact, so the edit is refused, with the reason.
-    if (d.id && isPayrollRow(entriesRef.current.find(e => e.id === d.id))) { setImportErr(true); setImportMsg(PAYROLL_OWNED); return; }
+    if (d.id && isPayrollRow(entriesRef.current.find(e => e.id === d.id))) { setImportErr(true); setImportMsg(PAYROLL_OWNED); return false; }
+    // One period check for every row the journal form, fixed assets or payroll post.
+    const why = periodProblem(d.date);
+    if (why) { setImportErr(true); setImportMsg(why); return false; }
     setEntries(es => {
       if (d.id) return es.map(e => (e.id === d.id ? { ...e, ...d, id: e.id } : e));
       // A payroll check posts once. A second entry for the same check number is refused
@@ -1104,6 +1122,7 @@ function App() {
       if (d.key?.startsWith('pay-') && es.some(e => e.key === d.key)) return es;
       return [...es, { ...d, id: es.reduce((n, e) => Math.max(n, e.id), 0) + 1 }];
     });
+    return true;
   }
   // Business documents become posted journal entries; the screen reports the outcome
   // rather than claiming a post that the chart could not carry.
@@ -1486,7 +1505,7 @@ function App() {
       <div className="statusbar" role="contentinfo">
         <span>{seed ? seed.company : company}</span><span className="spacer" />
         {saveStatus !== 'idle' && <span role="status">{saveStatus === 'saving' ? 'Saving…' : saveStatus === 'saved' ? 'All changes saved' : saveStatus === 'conflict' ? 'Not saved — changed elsewhere' : 'Not saved'}{(saveStatus === 'failed' || saveStatus === 'conflict') && <button className="link" onClick={() => void retryRef.current()}>Retry</button>}</span>}
-        <span>{sessionLabel}</span><button className="link" onClick={() => go({ name: 'settings' })}>Settings</button><button className="link" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}<span>Accounting period {PERIODS.find(p => p.status === 'Current')?.n ?? 12} — {PERIODS.find(p => p.status === 'Current') ? `${PERIODS.find(p => p.status === 'Current')!.start} to ${PERIODS.find(p => p.status === 'Current')!.end}` : '12/01/26–12/31/26'}</span>
+        <span>{sessionLabel}</span><button className="link" onClick={() => go({ name: 'settings' })}>Settings</button><button className="link" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}<span>Accounting period {PERIODS.find(p => p.status === 'Current')?.n ?? 1} — {PERIODS.find(p => p.status === 'Current') ? `${PERIODS.find(p => p.status === 'Current')!.start} to ${PERIODS.find(p => p.status === 'Current')!.end}` : 'no open period'}</span>
       </div>
       <PrintHost />
     </div>

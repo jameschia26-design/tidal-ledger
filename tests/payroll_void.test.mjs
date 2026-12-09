@@ -47,8 +47,13 @@ test('a void is refused with a reason and changes nothing when the date is wrong
   assert.match(attempt({}, '2026-12-04').reason, /before the check date/);
   assert.match(attempt({}, '12/10/2026').reason, /YYYY-MM-DD/);
   // A void of a June check dated in June is refused because period 6 is Closed.
+  // Card 276: posting into a closed period is refused too, so June is opened to
+  // build the row a legacy June check would have, then closed again.
   const june = { ...CHECK, date: '2026-06-10', checkNo: '480' };
+  const junePeriod = demo.PERIODS.find(p => p.n === 6);
+  junePeriod.status = 'Open';
   const juneRow = postedRow(demo, june);
+  junePeriod.status = 'Closed';
   const closed = demo.applyPayVoid([juneRow], june, true, '2026-06-15', demo.PERIODS, demo.ACCOUNTS);
   assert.match(closed.reason, /Closed period 6/);
   assert.match(attempt({}, '2099-01-05').reason, /outside the fiscal periods/);

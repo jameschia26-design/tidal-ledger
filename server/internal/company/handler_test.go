@@ -17,6 +17,7 @@ type fakeStore struct {
 	docs     map[string]Doc
 	owners   map[string]string
 	deleted  map[string]time.Time
+	changes  []Change
 	lastUser string
 }
 
@@ -27,6 +28,26 @@ func newFakeStore() *fakeStore {
 func (f *fakeStore) live(id string) bool {
 	_, gone := f.deleted[id]
 	return !gone
+}
+
+func (f *fakeStore) addChanges(companyID, userID, action string, changes []Change) {
+	max := int64(0)
+	for _, c := range f.changes {
+		if c.ID > max {
+			max = c.ID
+		}
+	}
+	for _, c := range changes {
+		max++
+		c.ID = max
+		c.CompanyID = companyID
+		c.UserID = userID
+		c.Action = action
+		if c.At.IsZero() {
+			c.At = time.Now().UTC()
+		}
+		f.changes = append(f.changes, c)
+	}
 }
 
 func (f *fakeStore) List(_ context.Context, owner string) ([]Summary, error) {
@@ -45,6 +66,7 @@ func (f *fakeStore) Create(_ context.Context, owner string, doc Doc) (Summary, e
 	id := "0123456789abcdef0123456789abcdef"
 	f.docs[id] = doc
 	f.owners[id] = owner
+	f.addChanges(id, owner, "create", diffDocs("create", Doc{}, doc))
 	return Summary{ID: id, Name: doc.Company, Accounts: len(doc.Accounts), Entries: len(doc.Entries)}, nil
 }
 
@@ -67,8 +89,10 @@ func (f *fakeStore) Update(_ context.Context, owner, id string, doc Doc) (Summar
 	if err != nil {
 		return Summary{}, err
 	}
+	before := stored
 	stored.Company, stored.CompanyInfo = name, info
 	f.docs[id] = stored
+	f.addChanges(id, owner, "update", diffDocs("update", before, stored))
 	return Summary{ID: id, Rev: stored.Rev, Name: name, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}, nil
 }
 
@@ -84,9 +108,11 @@ func (f *fakeStore) SaveRecords(_ context.Context, owner, id string, in RecordsD
 	if in.Rev != nil && *in.Rev != stored.Rev {
 		return Summary{}, ErrStale
 	}
+	before := stored
 	applyRecords(&stored, in)
 	stored.Rev++
 	f.docs[id] = stored
+	f.addChanges(id, owner, "update", diffDocs("update", before, stored))
 	return Summary{ID: id, Rev: stored.Rev, Name: stored.Company, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}, nil
 }
 
@@ -96,9 +122,11 @@ func (f *fakeStore) Merge(_ context.Context, owner, id string, incoming Doc) (Do
 	if !ok || f.owners[id] != owner || !f.live(id) {
 		return Doc{}, MergeStats{}, auth.ErrNotFound
 	}
+	before := doc
 	stats := merge(&doc, incoming)
 	doc.Rev++
 	f.docs[id] = doc
+	f.addChanges(id, owner, "merge", diffDocs("merge", before, doc))
 	return doc, stats, nil
 }
 
@@ -108,6 +136,7 @@ func (f *fakeStore) Delete(_ context.Context, owner, id string) error {
 		return auth.ErrNotFound
 	}
 	f.deleted[id] = time.Now()
+	f.addChanges(id, owner, "delete", []Change{{Action: "delete", Section: "company", Before: json.RawMessage(`{"deleted":false}`), After: json.RawMessage(`{"deleted":true}`)}})
 	return nil
 }
 
@@ -129,7 +158,32 @@ func (f *fakeStore) Restore(_ context.Context, owner, id string) (Summary, error
 		return Summary{}, auth.ErrNotFound
 	}
 	delete(f.deleted, id)
+	f.addChanges(id, owner, "restore", []Change{{Action: "restore", Section: "company", Before: json.RawMessage(`{"deleted":true}`), After: json.RawMessage(`{"deleted":false}`)}})
 	return Summary{ID: id, Rev: doc.Rev, Name: doc.Company, Accounts: len(doc.Accounts), Entries: len(doc.Entries)}, nil
+}
+
+func (f *fakeStore) ListChanges(_ context.Context, owner, id string, limit int, before int64) ([]Change, error) {
+	if _, ok := f.docs[id]; !ok || f.owners[id] != owner || !f.live(id) {
+		return nil, auth.ErrNotFound
+	}
+	if limit <= 0 {
+		limit = defaultChangeLimit
+	}
+	if limit > maxChangeLimit {
+		limit = maxChangeLimit
+	}
+	out := []Change{}
+	for i := len(f.changes) - 1; i >= 0 && len(out) < limit; i-- {
+		c := f.changes[i]
+		if c.CompanyID != id {
+			continue
+		}
+		if before > 0 && c.ID >= before {
+			continue
+		}
+		out = append(out, c)
+	}
+	return out, nil
 }
 
 type fakeAuth struct {

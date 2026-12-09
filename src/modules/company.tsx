@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  COMPANY_INFO, DEMO_USERS, PERIODS, SEEDED, USER_ROLES, buildDemoBackup, download, fmtDate, periodCsv, userCsv,
+  COMPANY_INFO, DEMO_USERS, PERIODS, SEEDED, USER_ROLES, buildDemoBackup, closeFiscalYear, confirmFiscalYear, download, fiscalSetup, fiscalYearWindow, fmtDate, openFiscalYears, periodCsv, setCurrentPeriod, setPeriodClosed, systemDate, userCsv,
 } from '../demo';
 import type { DemoCompany, DemoRole, DemoUser, JEntry, Period } from '../demo';
+import { notifyRecordsChanged } from '../session';
 import { backupReadiness, companyFileName, exportCompany, updateCompany } from '../company';
+import { apiGet } from '../auth';
 import type { CompanyInfo } from '../company';
 import type { SaveStatus } from '../save-queue';
 
@@ -19,6 +21,7 @@ const TASKS = [
   { tab: 'Accounting Periods', sub: 'Current period, open and close' },
   { tab: 'Users & Roles', sub: 'Company users and their roles' },
   { tab: 'Back Up / Restore', sub: 'Download a company file; restore for 30 days after delete' },
+  { tab: 'History', sub: 'Who changed what, and when' },
   { tab: 'Year-End Wizard', sub: 'Close the fiscal year (not available)' },
   { tab: 'Purge Wizard', sub: 'Remove old data (not available)' },
 ] as const;
@@ -31,6 +34,7 @@ const TASK_INTRO: Record<TaskTab, string> = {
   'Accounting Periods': 'Fig Tree opens this from Tasks ▸ System ▸ Change Accounting Period. At most two fiscal years stay open at once.',
   'Users & Roles': 'Fig Tree opens this from Maintain ▸ Users ▸ Set Up Security. Users get roles; roles carry access levels.',
   'Back Up / Restore': 'Fig Tree uses File ▸ Back Up and File ▸ Restore with .ptb files. A saved company can also download a company file that File ▸ Restore opens.',
+  'History': 'Every save that changes this company is recorded with the person, the time and the record before and after.',
   'Year-End Wizard': 'Fig Tree runs the Year-End Wizard from Tasks ▸ System. Close the fiscal year, then open the next one.',
   'Purge Wizard': 'Fig Tree runs the Purge Wizard from Tasks ▸ System. It removes old transactions and inactive records, and never the current period.',
 };
@@ -75,6 +79,9 @@ const HOME_TASKS: HomeGroup[] = [
 
 const FIN_STMTS = ['Std Income Stmnt', 'Std Balance Sheet', 'Std Income 2 yrs', 'Std Income/Budget', 'Std GL Account Summary'];
 const COMPANY_REPORTS = ['General Ledger', 'Audit Trail Report', 'Find Transactions Report'];
+// Card 275/276: history is real, so the row says where it lives instead of
+// claiming a status nobody can check.
+const AUDIT_TRAIL_STATUS = 'Sign-ins and every company change are recorded under History.';
 const REVENUE_ROWS = [
   { label: 'Total Revenue', color: '#2c2c2c' },
   { label: 'Cost of Sales –', color: '#d4a017' },
@@ -207,7 +214,7 @@ function CompanyHome({ company, current, onTab, onOpen }: {
               ['Direct Deposit:', 'Inactive'],
               ['Fig Tree Payroll Service:', 'Inactive'],
               ['Accounting Method:', company.method],
-              ['Audit Trail:', 'On'],
+              ['Audit Trail:', AUDIT_TRAIL_STATUS],
             ].map(([k, v]) => (
               <div key={k} style={infoRow}><span style={{ textAlign: 'right' }}>{k}</span><span className="muted" style={{ color: '#333', overflowWrap: 'anywhere' }}>{v}</span></div>
             ))}
@@ -219,18 +226,28 @@ function CompanyHome({ company, current, onTab, onOpen }: {
   );
 }
 
-export function useCompanySession(entries: JEntry[]): CompanySession & { updateCompany: (c: DemoCompany) => void; periodsApi: { list: Period[]; setCurrent: (n: number) => void; setStatus: (n: number, s: string) => void; toggle: (n: number) => void }; usersApi: { list: DemoUser[]; setRole: (id: string, r: DemoRole) => void } } {
+export function useCompanySession(entries: JEntry[]): CompanySession & { updateCompany: (c: DemoCompany) => void; periodsApi: { list: Period[]; setCurrent: (n: number) => void; setStatus: (n: number, s: string) => void; toggle: (n: number) => void; confirm: () => void; closeYear: () => void }; usersApi: { list: DemoUser[]; setRole: (id: string, r: DemoRole) => void } } {
   const [company, setCompany] = useState<DemoCompany>({ ...COMPANY_INFO });
-  const [periods, setPeriods] = useState<Period[]>(PERIODS);
+  const [periods, setPeriods] = useState<Period[]>(() => PERIODS.map(p => ({ ...p })));
   const [users, setUsers] = useState<DemoUser[]>(DEMO_USERS);
+  // The shared period list is what the shell, journal and reports read, so every
+  // change here is made on it and the local list is only the rendered copy.
+  const sync = () => { setPeriods(PERIODS.map(p => ({ ...p }))); notifyRecordsChanged(); };
   return {
     company, periods, users,
     updateCompany: setCompany,
     periodsApi: {
       list: periods,
-      setCurrent: n => setPeriods(ps => ps.map(p => ({ ...p, status: p.n === n ? 'Current' : p.status === 'Current' ? 'Open' : p.status }))),
-      setStatus: (n, s) => setPeriods(ps => ps.map(p => (p.n === n ? { ...p, status: s } : p.status === 'Current' && s === 'Current' ? { ...p, status: 'Open' } : p))),
-      toggle: n => setPeriods(ps => ps.map(p => (p.n === n ? { ...p, status: p.status === 'Closed' ? 'Open' : p.status === 'Open' ? 'Closed' : p.status } : p))),
+      setCurrent: n => { setCurrentPeriod(n); sync(); },
+      setStatus: (n, s) => { if (s === 'Current') setCurrentPeriod(n); else setPeriodClosed(n, s === 'Closed'); sync(); },
+      toggle: n => {
+        const p = PERIODS.find(x => x.n === n);
+        if (!p || p.status === 'Current') return;
+        setPeriodClosed(n, p.status !== 'Closed');
+        sync();
+      },
+      confirm: () => { confirmFiscalYear(); sync(); },
+      closeYear: () => { closeFiscalYear(); sync(); },
     },
     usersApi: { list: users, setRole: (id, r) => setUsers(us => us.map(u => (u.id === id ? { ...u, role: r } : u))) },
   };
@@ -242,7 +259,7 @@ export function CompanyWorkspace({ session, entries, onOpenReport, initialTab, s
   savedId?: string | null; binding?: string; onInfoSaved?: (info: CompanyInfo) => void;
   saveStatus?: SaveStatus; editsPending?: boolean;
   memberships?: { tenant: string; role: string }[];
-  session?: CompanySession & { updateCompany: (c: DemoCompany) => void; periodsApi: { list: Period[]; setCurrent: (n: number) => void; setStatus: (n: number, s: string) => void; toggle: (n: number) => void }; usersApi: { list: DemoUser[]; setRole: (id: string, r: DemoRole) => void } };
+  session?: CompanySession & { updateCompany: (c: DemoCompany) => void; periodsApi: { list: Period[]; setCurrent: (n: number) => void; setStatus: (n: number, s: string) => void; toggle: (n: number) => void; confirm: () => void; closeYear: () => void }; usersApi: { list: DemoUser[]; setRole: (id: string, r: DemoRole) => void } };
 }) {
   // Menu entries can open a specific Company view (Maintain ▸ Company Information, Tasks ▸ System).
   const [tab, setTab] = useState<CompanyView | null>((initialTab as CompanyView) ?? null);
@@ -260,7 +277,7 @@ export function CompanyWorkspace({ session, entries, onOpenReport, initialTab, s
       <div className="modbanner">
         <button className="btn sm" onClick={() => setHidden(h => !h)}>{hidden ? 'Show' : 'Hide'}</button>
         <button className="modbanner-btn" disabled style={{ background: 'none', border: 0, font: 'inherit', padding: 0, cursor: 'default' }} title="Refresh is not available yet: there is no server data to reload, every figure is synthetic.">← Refresh</button>
-        <span>System Date: 12/05/26</span>
+        <span>System Date: {systemDate()}</span>
         <span>Period {current.n} — {fmtDate(current.start)}–{fmtDate(current.end)}</span>
         <span className="muted">{savedId ? 'ⓘ Company Information is saved with your company; other setup screens are temporary.' : 'ⓘ Sample company changes are not saved.'}</span>
       </div>
@@ -289,7 +306,8 @@ export function CompanyWorkspace({ session, entries, onOpenReport, initialTab, s
           {tab === 'Accounting Periods' && <CompanyPeriods api={s.periodsApi} />}
           {tab === 'Users & Roles' && <CompanyUsers api={s.usersApi} memberships={memberships} />}
           {tab === 'Back Up / Restore' && <BackupPane company={s.company} periods={s.periods} users={s.users} entries={es} savedId={savedId} binding={binding} saveStatus={saveStatus} editsPending={editsPending} />}
-          {tab === 'Year-End Wizard' && <YearEndStub />}
+          {tab === 'History' && <HistoryPane savedId={savedId} binding={binding} />}
+          {tab === 'Year-End Wizard' && <YearEndStub periods={s.periods} onCloseYear={s.periodsApi.closeYear} />}
           {tab === 'Purge Wizard' && <PurgeStub />}
         </>
       )}
@@ -376,6 +394,8 @@ export function CompanyGeneral({ company, onSave, onClose, savedId, binding, onI
       zip: form.zip.trim(), country: form.country.trim(), fax: form.fax.trim(), website: form.website.trim(),
       email: form.email.trim(), fedId: form.fedId.trim(), stateId: form.stateId.trim(),
       stateUnempId: form.stateUnempId.trim(), formOfBusiness: form.form,
+      // The accounting calendar is saved with Company Information; this form does not edit it.
+      fiscalYearStart: company.fiscalYearStart, closedThrough: company.closedThrough,
     };
     const apply = () => {
       onSave({ ...company, name: next.name, address: next.address, phone: next.phone, details: info });
@@ -479,16 +499,23 @@ export function CompanyGeneral({ company, onSave, onClose, savedId, binding, onI
 
 /* ---------- Change Accounting Period ---------- */
 
-export function CompanyPeriods({ api }: { api: { list: Period[]; setCurrent: (n: number) => void; setStatus: (n: number, s: string) => void; toggle: (n: number) => void } }) {
+export function CompanyPeriods({ api }: { api: { list: Period[]; setCurrent: (n: number) => void; setStatus: (n: number, s: string) => void; toggle: (n: number) => void; confirm: () => void } }) {
   const [find, setFind] = useState('');
   const current = api.list.find(p => p.status === 'Current') ?? api.list[api.list.length - 1];
   const [pick, setPick] = useState(current.n);
   const shown = api.list.filter(p => !find || `${p.n} ${p.status}`.includes(find));
   const picked = api.list.find(p => p.n === pick);
   const closedCount = api.list.filter(p => p.status === 'Closed').length;
+  const setup = fiscalSetup();
   return (
     <div className="entry-card">
-      <p><strong>Change Accounting Period.</strong> Current period: {current.n} ({fmtDate(current.start)}–{fmtDate(current.end)}). Periods 1–{closedCount} are Closed; only Open periods can be made current. Fig Tree also requires network users to exit and batches to be posted; here the period changes on screen only.</p>
+      {!setup.confirmed && (
+        <div className="alert" role="status">
+          <p style={{ margin: '0 0 6px' }}><strong>Confirm your fiscal year.</strong> This company has no saved fiscal year, so its periods start at {fmtDate(setup.fiscalYearStart)} (from its earliest entry, or this year when it has none). No period is closed yet.</p>
+          <button className="btn sm" onClick={api.confirm}>Use this fiscal year</button>
+        </div>
+      )}
+      <p><strong>Change Accounting Period.</strong> Fiscal year starts {fmtDate(setup.fiscalYearStart)}. Current period: {current.n} ({fmtDate(current.start)}–{fmtDate(current.end)}). {closedCount > 0 ? `Periods ending on or before ${fmtDate(setup.closedThrough)} are Closed` : 'No period is Closed'}; only Open periods can be made current. Posting a transaction dated in a Closed period is refused. Closing or opening a period is saved with the company.</p>
       <div className="rtoolbar">
         <FindBox find={find} onFind={setFind} />
         <span className="spacer" />
@@ -653,6 +680,90 @@ export function BackupPane({ company, periods, users, entries, savedId, binding,
   );
 }
 
+/* ---------- Company History (card 275) ---------- */
+
+type CompanyChange = {
+  id: number; at: string; userId: string; action: string; section: string;
+  ref?: string; before?: unknown; after?: unknown; truncated?: boolean;
+};
+
+const CHANGE_LABELS: Record<string, string> = {
+  create: 'Added', update: 'Changed', delete: 'Removed', merge: 'Imported', restore: 'Restored',
+};
+
+function changeValue(value: unknown): string {
+  if (value === undefined || value === null) return '';
+  try { return JSON.stringify(value, null, 2); } catch { return String(value); }
+}
+
+// Pure row renderer so the history pane can be checked without a server.
+export function HistoryList({ rows }: { rows: CompanyChange[] }) {
+  if (rows.length === 0) return <p className="muted">No changes recorded for this company.</p>;
+  return (
+    <table className="grid compact">
+      <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What changed</th><th scope="col">Entry</th><th scope="col">Before / After</th></tr></thead>
+      <tbody>
+        {rows.map(row => (
+          <tr key={row.id}>
+            <td style={{ whiteSpace: 'nowrap' }}>{row.at ? new Date(row.at).toLocaleString() : ''}</td>
+            <td style={{ overflowWrap: 'anywhere' }}>{row.userId}</td>
+            <td>{CHANGE_LABELS[row.action] ?? row.action} {row.section}{row.truncated ? ' (truncated)' : ''}</td>
+            <td>{row.ref || ''}</td>
+            <td>
+              {row.before !== undefined && row.before !== null && (
+                <details><summary>Before</summary><pre style={{ margin: 0, maxHeight: 220, overflow: 'auto' }}>{changeValue(row.before)}</pre></details>
+              )}
+              {row.after !== undefined && row.after !== null && (
+                <details><summary>After</summary><pre style={{ margin: 0, maxHeight: 220, overflow: 'auto' }}>{changeValue(row.after)}</pre></details>
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+export function HistoryPane({ savedId, binding }: { savedId?: string | null; binding?: string }) {
+  const [rows, setRows] = useState<CompanyChange[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState('');
+  const [done, setDone] = useState(false);
+
+  async function load(before?: number) {
+    if (!savedId || !binding) return;
+    setLoading(true); setErr('');
+    try {
+      const page = await apiGet<{ changes?: CompanyChange[] }>(
+        `/companies/${encodeURIComponent(savedId)}/changes?limit=50${before ? `&before=${before}` : ''}`, binding,
+      );
+      const next = Array.isArray(page?.changes) ? page.changes : [];
+      setRows(current => (before ? [...current, ...next] : next));
+      setDone(next.length < 50);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'The change history could not be read.');
+    } finally { setLoading(false); }
+  }
+
+  useEffect(() => { setRows([]); setDone(false); void load(); }, [savedId, binding]);
+
+  if (!savedId) return <p className="muted">Open a saved company to see its change history. Sample companies keep no history.</p>;
+  return (
+    <div className="entry-card">
+      <h2 className="h2">Change History</h2>
+      {err && <p role="alert">{err}</p>}
+      {loading && rows.length === 0 && <p className="muted">Reading change history…</p>}
+      <HistoryList rows={rows} />
+      {!done && rows.length > 0 && (
+        <div className="row-end">
+          <span className="spacer" />
+          <button className="btn sm" disabled={loading} onClick={() => void load(rows[rows.length - 1]?.id)}>Load older changes</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ---------- wizards (Year-End, Purge) ---------- */
 
 function Wizard({ title, intro, steps }: { title: string; intro: string; steps: { label: string; body: React.ReactNode }[] }) {
@@ -688,28 +799,35 @@ const YEW: Record<string, React.CSSProperties> = {
   foot: { display: 'flex', gap: 8, justifyContent: 'flex-end', padding: '0 14px 14px' },
 };
 
-function openYears(periods: Period[]): string[] {
-  const cur = periods.find(p => p.status === 'Current') ?? periods[periods.length - 1];
-  const base = Number((cur?.start ?? '').slice(0, 4)) || new Date().getFullYear();
-  return [base, base + 1].map(y => `January 1, ${y} to December 31, ${y}`);
+function openYears(): string[] {
+  return openFiscalYears();
 }
 
-export function YearEndStub({ periods = PERIODS }: { periods?: Period[] } = {}) {
+export function YearEndStub({ periods = PERIODS, onCloseYear }: { periods?: Period[]; onCloseYear?: () => void } = {}) {
   const [page, setPage] = useState(0);
   const [closed, setClosed] = useState(false);
-  const years = openYears(periods);
-  if (closed) return <p className="muted">Year-End Wizard closed. Nothing was changed.</p>;
+  const [done, setDone] = useState('');
+  const years = openYears();
+  const current = periods.find(p => p.status === 'Current') ?? periods[periods.length - 1];
+  if (closed) return <p className="muted">Year-End Wizard closed. {done || 'Nothing was changed.'}</p>;
   if (page === 1) return (
     <section style={YEW.win} aria-label="Year-End Wizard - Close the Year">
       <div style={YEW.title}><span>Year-End Wizard - Close the Year</span>
         <button type="button" style={YEW.close} aria-label="Close" onClick={() => setClosed(true)}>✕</button></div>
       <div style={{ padding: 14 }}>
-        <p><strong>Closing a year is not performed.</strong></p>
-        <p className="muted">Fig Tree would back up the company, print the year-end reports, move balances into the new year and open the next one. Nothing here is backed up, printed, closed or posted.</p>
+        {done ? <p className="ok" role="status">{done}</p> : (
+          <>
+            <p><strong>Close the fiscal year ending {fmtDate(fiscalYearWindow().end)}?</strong></p>
+            <p className="muted">This locks every period up to the year end. Posting a transaction dated in a Closed period is refused, and the next fiscal year opens as the current period. Back up the company and print the year-end reports first; balances stay in the accounts and carry into the new year.</p>
+            <p className="muted">Current period: {current.n} ({fmtDate(current.start)}–{fmtDate(current.end)}).</p>
+          </>
+        )}
       </div>
       <div style={YEW.foot}>
         <button className="btn" onClick={() => setPage(0)}>Back</button>
-        <button className="btn" disabled title="Not available: closing a year is not supported yet">Next</button>
+        {done
+          ? <button className="btn primary" onClick={() => setClosed(true)}>Finish</button>
+          : <button className="btn primary" onClick={() => { onCloseYear?.(); setDone(`Fiscal year closed through ${fmtDate(fiscalSetup().closedThrough)}. The current period moved into the next year.`); }}>Close the year</button>}
         <button className="btn" onClick={() => setClosed(true)}>Cancel</button>
         <button className="btn" onClick={() => openHelp('year-end')} title="Help: how this window works">Help</button>
       </div>

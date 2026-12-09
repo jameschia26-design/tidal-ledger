@@ -10,7 +10,7 @@ import {
   companyInfoCsv, goodsReceiptListCsv, inventoryValuationCsv, invoiceBalance, invoiceRegisterCsv, invoiceTotal, itemCsv, itemValue, jobCostCsv,
   jobCostRows, jobCsv, journalCsv, maxDate, parseDemoBackup, partyCsv, payCheckCsv, paymentListCsv, payrollEarningsCsv, payrollTaxCsv,
   periodCsv, phaseCsv, poListCsv, purchaseJournalCsv, quoteRegisterCsv, receiptListCsv, salesJournalCsv, salesOrderListCsv,
-  serialCsv, stockStatus, stockStatusCsv, timeTicketCsv, trialCsv, userCsv, vendorLedgerCsv, vendorLedgerRows,
+  serialCsv, stockStatus, stockStatusCsv, systemDate, timeTicketCsv, trialCsv, userCsv, vendorLedgerCsv, vendorLedgerRows,
 } from '../demo';
 import type { AssemblyBuild, BankTxn, CostCode, DemoBackup, DemoCompany, DemoRole, DemoUser, DepositSlip, DocLine, Employee, GoodsReceipt, Invoice, Item, JEntry, JLine, Job, JobPhase, LedgerRow, Party, PayCheck, PayrollTaxRow, Period, PurchaseOrder, Quote, Receipt, ReportDef, ReportPreset, SalesOrder, SalesPurchDocs, SerialEntry, StockAdjustment, TimeTicket, TrialRow, VendorBill, VendorPayment } from '../demo';
 import { FolderIcon, NavIcon, PlusDocIcon, TileIcon } from './icons';
@@ -254,6 +254,7 @@ export function ModuleHome({ title, intro, tabs, children }: {
 }) {
   const [tab, setTab] = useState(0);
   const [hidden, setHidden] = useState(false);
+  const livePeriod = PERIODS.find(p => p.status === 'Current') ?? PERIODS[PERIODS.length - 1];
   const active = tabs[Math.min(tab, tabs.length - 1)];
   const rows = new Map<number, Tile[]>();
   active.tiles.forEach(t => { const r = t.row ?? 0; rows.set(r, [...(rows.get(r) ?? []), t]); });
@@ -267,8 +268,8 @@ export function ModuleHome({ title, intro, tabs, children }: {
           <p>{intro}</p>
         </div>
         <div className="module-hero-meta">
-          <span className="meta-pill">System Date: 12/05/26</span>
-          <span className="meta-pill">Period 12 · Dec 2026</span>
+          <span className="meta-pill">System Date: {systemDate()}</span>
+          <span className="meta-pill">Period {livePeriod.n} · {fmtDate(livePeriod.start)}</span>
         </div>
       </section>
 

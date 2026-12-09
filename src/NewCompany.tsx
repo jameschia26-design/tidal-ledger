@@ -21,7 +21,7 @@ export function NewCompanyDialog({ onClose, onCreate }: {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) { setError('Fiscal year start must be YYYY-MM-DD.'); return; }
     const [y, m, d] = start.split('-').map(Number);
     const fiscalYear = `${m}/${d}/${y}`;
-    onCreate({ name: name.trim(), address: address.trim(), phone: phone.trim(), fiscalYear, method, posting });
+    onCreate({ name: name.trim(), address: address.trim(), phone: phone.trim(), fiscalYear, method, posting, fiscalYearStart: start });
   };
   return (
     <div className="overlay" onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>

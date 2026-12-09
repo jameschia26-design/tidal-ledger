@@ -231,6 +231,143 @@ export function setCurrentPeriod(n: number): void {
   }
 }
 
+/* ---------- per-company fiscal year and accounting periods ---------- */
+
+// The sample company keeps its synthetic calendar until another company opens.
+export type FiscalSetup = { fiscalYearStart: string; closedThrough: string; confirmed: boolean };
+let FISCAL_YEAR_START = '2026-01-01';
+let CLOSED_THROUGH = '2026-10-31';
+let FISCAL_CONFIRMED = true;
+
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+const dayParts = (s: string) => s.split('-').map(Number);
+
+/** An empty string or a real YYYY-MM-DD date. Nothing else may reach a period list. */
+export function validIsoDate(s: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const [y, m, d] = dayParts(s);
+  const t = new Date(Date.UTC(y, m - 1, d));
+  return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
+}
+
+// Dates are handled in UTC so a local timezone can never shift a period boundary by a day.
+function addMonths(start: string, months: number): string {
+  const [y, m, d] = dayParts(start);
+  const first = new Date(Date.UTC(y, m - 1 + months, 1));
+  const lastDay = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  return iso(new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), Math.min(d, lastDay))));
+}
+
+const dayBefore = (s: string) => iso(new Date(Date.parse(`${s}T00:00:00Z`) - 86400000));
+
+/** Today as YYYY-MM-DD, or the sample's 12/05/26 style for the System Date pill. */
+export const isoToday = (d = new Date()): string => iso(d);
+export function systemDate(today = isoToday()): string {
+  const [y, m, d] = today.split('-');
+  return `${m}/${d}/${y.slice(2)}`;
+}
+
+/** Monthly periods from the company's fiscal start. The window runs for 12 months
+    or through the fiscal year holding the last entry, whichever ends later, so no
+    posting date inside the company's activity is left without a period. */
+export function buildPeriods(fiscalYearStart: string, closedThrough: string, lastEntryDate = '', today = isoToday()): Period[] {
+  const start = validIsoDate(fiscalYearStart) ? fiscalYearStart : `${today.slice(0, 4)}-01-01`;
+  const lock = validIsoDate(closedThrough) ? closedThrough : '';
+  const last = validIsoDate(lastEntryDate) ? lastEntryDate : '';
+  let count = 12;
+  // ponytail: a company is not expected to hold a century of unimported dates; the cap stops a bad date looping forever.
+  while (last && last >= start && count < 1200 && addMonths(start, count) <= last) count += 12;
+  const periods: Period[] = Array.from({ length: count }, (_, i) => {
+    const ps = addMonths(start, i);
+    const pe = dayBefore(addMonths(start, i + 1));
+    return { n: i + 1, start: ps, end: pe, status: lock && pe <= lock ? 'Closed' : 'Open' };
+  });
+  const inside = periods.findIndex(p => today >= p.start && today <= p.end);
+  let chosen = inside >= 0
+    ? (periods[inside].status === 'Closed' ? periods.findIndex(p => p.status === 'Open') : inside)
+    : (today < periods[0].start ? 0 : periods.length - 1);
+  if (chosen < 0) chosen = periods.length - 1;
+  periods[chosen].status = 'Current';
+  return periods;
+}
+
+/** What a company document carries. A company saved without a fiscal year keeps
+    today's default: its earliest entry's calendar year, and no period locked. */
+export function defaultFiscalSetup(stored: { fiscalYearStart?: string; closedThrough?: string } | undefined, entryDates: string[], today = isoToday()): FiscalSetup {
+  const start = validIsoDate(stored?.fiscalYearStart ?? '') ? stored!.fiscalYearStart! : '';
+  if (start) {
+    const closed = validIsoDate(stored?.closedThrough ?? '') ? stored!.closedThrough! : '';
+    return { fiscalYearStart: start, closedThrough: closed, confirmed: true };
+  }
+  const earliest = entryDates.filter(validIsoDate).sort()[0];
+  return { fiscalYearStart: `${(earliest ?? today).slice(0, 4)}-01-01`, closedThrough: '', confirmed: false };
+}
+
+/** Rebuild the shared period list for an opened company. The sample company is
+    restored from its own snapshot, so this only runs for a real or blank company. */
+export function applyCompanyPeriods(info: { fiscalYearStart?: string; closedThrough?: string } | undefined, entryDates: string[], today = isoToday()): FiscalSetup {
+  const setup = defaultFiscalSetup(info, entryDates, today);
+  FISCAL_YEAR_START = setup.fiscalYearStart;
+  CLOSED_THROUGH = setup.closedThrough;
+  FISCAL_CONFIRMED = setup.confirmed;
+  PERIODS = buildPeriods(setup.fiscalYearStart, setup.closedThrough, entryDates.filter(validIsoDate).sort().pop() ?? '', today);
+  return setup;
+}
+
+export function fiscalSetup(): FiscalSetup {
+  return { fiscalYearStart: FISCAL_YEAR_START, closedThrough: CLOSED_THROUGH, confirmed: FISCAL_CONFIRMED };
+}
+
+/** The user has checked (or used) the derived fiscal year, so it is saved with the company. */
+export function confirmFiscalYear(): FiscalSetup {
+  FISCAL_CONFIRMED = true;
+  return fiscalSetup();
+}
+
+/** Close or reopen one period. Closing locks every period that ends on or before
+    it; reopening the first closed period unlocks that one and everything after it. */
+export function setPeriodClosed(n: number, closed: boolean): void {
+  const picked = PERIODS.find(p => p.n === n);
+  if (!picked || picked.status === 'Current') return;
+  const previous = PERIODS.find(p => p.n === n - 1);
+  CLOSED_THROUGH = closed ? picked.end : previous ? previous.end : '';
+  FISCAL_CONFIRMED = true;
+  for (const p of PERIODS) if (p.status !== 'Current') p.status = CLOSED_THROUGH && p.end <= CLOSED_THROUGH ? 'Closed' : 'Open';
+}
+
+/** Year-End Wizard: lock the fiscal year and open the next one for posting. */
+export function closeFiscalYear(today = isoToday()): void {
+  if (!validIsoDate(FISCAL_YEAR_START)) return;
+  const nextStart = addMonths(FISCAL_YEAR_START, 12);
+  CLOSED_THROUGH = dayBefore(nextStart);
+  FISCAL_CONFIRMED = true;
+  const lastStart = PERIODS.length ? PERIODS[PERIODS.length - 1].start : nextStart;
+  PERIODS = buildPeriods(FISCAL_YEAR_START, CLOSED_THROUGH, lastStart > nextStart ? lastStart : nextStart, today);
+}
+
+/** The fiscal year around a date, for report ranges and the year-end screens. */
+export function fiscalYearWindow(today = isoToday()): { start: string; end: string } {
+  const base = validIsoDate(FISCAL_YEAR_START) ? FISCAL_YEAR_START : `${today.slice(0, 4)}-01-01`;
+  let k = 0;
+  while (k < 100 && today >= addMonths(base, 12 * (k + 1))) k += 1;
+  const start = today < base ? base : addMonths(base, 12 * k);
+  return { start, end: dayBefore(addMonths(start, 12)) };
+}
+
+export function fiscalYearLabel(start: string): string {
+  const fmt = (s: string) => {
+    const [y, m, d] = dayParts(s);
+    return `${new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, d)))} ${d}, ${y}`;
+  };
+  return `${fmt(start)} to ${fmt(dayBefore(addMonths(start, 12)))}`;
+}
+
+/** The two fiscal years Fig Tree keeps open, from the company's own setup. */
+export function openFiscalYears(today = isoToday()): string[] {
+  const first = fiscalYearWindow(today).start;
+  return [fiscalYearLabel(first), fiscalYearLabel(addMonths(first, 12))];
+}
+
 export type BankTxn = { date: string; ref: string; desc: string; payment: number; deposit: number; cleared: boolean; void?: boolean; account?: string; payee?: string };
 
 export let BANK_TXNS: BankTxn[] = [
@@ -386,7 +523,11 @@ export function userCsv(list: DemoUser[]): string {
 
 // `details` holds the saved Company Information form; name/address/phone stay at
 // the top because report headers and the status bar read them directly.
-export type DemoCompany = { name: string; address: string; phone: string; fiscalYear: string; method: string; posting: string; details?: CompanyInfo };
+export type DemoCompany = {
+  name: string; address: string; phone: string; fiscalYear: string; method: string; posting: string; details?: CompanyInfo;
+  // Saved with the company so its calendar reopens as it was; empty until set up.
+  fiscalYearStart?: string; closedThrough?: string;
+};
 
 /** Replace the live company record. Screens read COMPANY_INFO at render time, so
  *  a save here reaches the status bar, report headers and company home at once. */
@@ -401,6 +542,9 @@ export function createBlankCompany(info: DemoCompany): void {
   clearCompanyRecords();
   OPENING_BALANCES = new Map();
   COMPANY_INFO = { ...info };
+  // A new company opens in its own fiscal year, not the sample company's 2026 calendar.
+  applyCompanyPeriods({ fiscalYearStart: info.fiscalYearStart, closedThrough: info.closedThrough }, []);
+  if (!info.fiscalYearStart) FISCAL_CONFIRMED = false;
 }
 
 /** Every record that belongs to the open company. Clearing all of them keeps a
@@ -1273,6 +1417,9 @@ function taxShares(tax: number, taxCode: string | undefined, label: string): Tax
 /** Entry for a business document, or the reason the chart cannot carry it. An entry
     that would not balance to the cent is refused rather than posted. */
 export function documentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBill | VendorPayment | CreditMemo | VendorCreditMemo | PayCheck, cashId?: string): PostOutcome {
+  // One check for every document that reaches the journal: a closed period posts nothing.
+  const why = periodProblem(doc.date);
+  if (why) return { reason: why };
   const out = buildDocumentEntry(kind, doc, cashId);
   if ('entry' in out) {
     const debit = money(out.entry.lines.reduce((n, l) => n + l.debit, 0));
@@ -1435,11 +1582,11 @@ export const reportEntries = (entries: JEntry[]): JEntry[] => entries.filter(e =
    before the check date, a date outside the fiscal periods or in a Closed period,
    a void of a check already void, an unvoid whose reversal sits in a Closed period,
    and a posting that uses an account the chart no longer has. */
-const periodProblem = (date: string, periods: Period[]): string => {
+export function periodProblem(date: string, periods: Period[] = PERIODS): string {
   const p = periods.find(x => date >= x.start && date <= x.end);
   if (!p) return `${fmtDate(date)} falls outside the fiscal periods, so nothing changed.`;
   return p.status === 'Closed' ? `${fmtDate(date)} falls in Closed period ${p.n}, so nothing changed.` : '';
-};
+}
 
 export type PayVoidOutcome = { entries: JEntry[]; check: PayCheck } | { reason: string };
 
@@ -1485,6 +1632,9 @@ export function togglePosted(entries: JEntry[], id: number): TogglePostOutcome {
   const row = entries.find(e => e.id === id);
   if (!row || row.void) return { entries };
   if (isPayrollRow(row)) return { entries, reason: PAYROLL_OWNED };
+  // Unposting or reposting moves a dated balance, so a closed period is refused here too.
+  const why = periodProblem(row.date);
+  if (why) return { entries, reason: why };
   return { entries: entries.map(e => (e.id === id ? { ...e, posted: !e.posted } : e)) };
 }
 
@@ -1555,6 +1705,9 @@ export function restoreSyntheticCompany(): void {
   SALES_TAXES = structuredClone(SYNTHETIC.SALES_TAXES);
   TAX_AGENCIES = structuredClone(SYNTHETIC.TAX_AGENCIES);
   COMPANY_INFO = structuredClone(SYNTHETIC.COMPANY_INFO);
+  FISCAL_YEAR_START = '2026-01-01';
+  CLOSED_THROUGH = '2026-10-31';
+  FISCAL_CONFIRMED = true;
   OPENING_BALANCES = new Map();
   SEEDED = false;
 }

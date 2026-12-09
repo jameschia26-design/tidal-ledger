@@ -1,0 +1,206 @@
+package company
+
+import (
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	maxEntryLines    = 1000
+	maxEntryAmount   = 1e12
+	maxEntryYear     = 2200
+	minEntryYear     = 1900
+	maxLegacyBadRefs = 10
+)
+
+// EntryError is a journal entry that cannot be saved. Code is stable for the
+// browser; Message names the entry and its reference so a person can fix it.
+type EntryError struct {
+	Code    string `json:"code"`
+	Index   int    `json:"index"`
+	Ref     string `json:"ref,omitempty"`
+	Message string `json:"message"`
+}
+
+func (e *EntryError) Error() string { return e.Message }
+
+// validateEntries checks every entry against the company chart. It is the single
+// rule used by create and import; a records save uses validateEntriesAgainst so a
+// stored entry that predates the rule is not blocked just by being saved again.
+func validateEntries(entries []Entry, chart []Account) error {
+	return validateEntriesAgainst(entries, nil, chart)
+}
+
+// validateEntriesAgainst skips an entry that is deep-equal to one already stored,
+// matched by backup key when it has one and by content fingerprint otherwise. Only
+// new or changed entries are validated.
+func validateEntriesAgainst(entries, previous []Entry, chart []Account) error {
+	byKey, fingerprints := indexEntries(previous)
+	accounts := chartSet(chart)
+	for i, e := range entries {
+		if entryUnchanged(e, byKey, fingerprints) {
+			continue
+		}
+		if err := validateEntry(i, e, accounts); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// reportInvalidEntries counts imported entries that do not meet the rule and
+// returns the first few references. Imports still add them: old data must survive.
+func reportInvalidEntries(entries, previous []Entry, chart []Account, limit int) (int, []string) {
+	byKey, fingerprints := indexEntries(previous)
+	accounts := chartSet(chart)
+	count := 0
+	refs := []string{}
+	for i, e := range entries {
+		if entryUnchanged(e, byKey, fingerprints) {
+			continue
+		}
+		if validateEntry(i, e, accounts) == nil {
+			continue
+		}
+		count++
+		if len(refs) < limit {
+			ref := strings.TrimSpace(e.Ref)
+			if ref == "" {
+				ref = fmt.Sprintf("entry %d", i+1)
+			}
+			refs = append(refs, ref)
+		}
+	}
+	return count, refs
+}
+
+func indexEntries(entries []Entry) (map[string]Entry, map[string]bool) {
+	byKey := make(map[string]Entry, len(entries))
+	fingerprints := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		if key := entryKey(e); key != "" {
+			byKey[key] = e
+		}
+		fingerprints[fingerprint(e)] = true
+	}
+	return byKey, fingerprints
+}
+
+func entryUnchanged(e Entry, byKey map[string]Entry, fingerprints map[string]bool) bool {
+	if key := entryKey(e); key != "" {
+		previous, ok := byKey[key]
+		return ok && sameEntry(previous, e)
+	}
+	return fingerprints[fingerprint(e)]
+}
+
+func sameEntry(a, b Entry) bool {
+	if a.Key != b.Key || a.Date != b.Date || a.Ref != b.Ref || a.Memo != b.Memo ||
+		a.Posted != b.Posted || a.Void != b.Void || len(a.Lines) != len(b.Lines) {
+		return false
+	}
+	for i := range a.Lines {
+		if a.Lines[i] != b.Lines[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func chartSet(chart []Account) map[string]bool {
+	accounts := make(map[string]bool, len(chart))
+	for _, a := range chart {
+		id := strings.ToUpper(strings.TrimSpace(a.ID))
+		if id != "" {
+			accounts[id] = true
+		}
+	}
+	return accounts
+}
+
+func validateEntry(index int, e Entry, accounts map[string]bool) error {
+	label := entryLabel(index, e.Ref)
+	if len(e.Lines) == 0 {
+		return entryFailure("entry_too_few_lines", index, e.Ref, "%s: an entry needs at least one line.", label)
+	}
+	if len(e.Lines) > maxEntryLines {
+		return entryFailure("entry_too_many_lines", index, e.Ref, "%s: an entry has %d lines; the limit is %d.", label, len(e.Lines), maxEntryLines)
+	}
+	date := strings.TrimSpace(e.Date)
+	parsed, err := time.Parse("2006-01-02", date)
+	if err != nil || parsed.Year() < minEntryYear || parsed.Year() > maxEntryYear {
+		return entryFailure("entry_bad_date", index, e.Ref, "%s: date %q is not a real date (YYYY-MM-DD, %d-%d).", label, e.Date, minEntryYear, maxEntryYear)
+	}
+	var debits, credits int64
+	for i, l := range e.Lines {
+		account := strings.ToUpper(strings.TrimSpace(l.Account))
+		if account == "" || !accounts[account] {
+			return entryFailure("entry_unknown_account", index, e.Ref, "%s: line %d uses account %q, which is not in the chart.", label, i+1, l.Account)
+		}
+		debit, debitOK := amountCents(l.Debit)
+		credit, creditOK := amountCents(l.Credit)
+		if !debitOK || !creditOK {
+			return entryFailure("entry_bad_amount", index, e.Ref, "%s: line %d needs an amount of 0 to %.0f with at most two decimals.", label, i+1, maxEntryAmount)
+		}
+		hasDebit, hasCredit := debit > 0, credit > 0
+		if hasDebit == hasCredit {
+			if hasDebit {
+				return entryFailure("entry_bad_amount", index, e.Ref, "%s: line %d has both a debit and a credit; enter one side.", label, i+1)
+			}
+			return entryFailure("entry_bad_amount", index, e.Ref, "%s: line %d has no amount.", label, i+1)
+		}
+		debits += debit
+		credits += credit
+	}
+	if debits != credits {
+		return entryFailure("entry_unbalanced", index, e.Ref, "%s: debits %s and credits %s do not match.", label, centsMoney(debits), centsMoney(credits))
+	}
+	return nil
+}
+
+func entryLabel(index int, ref string) string {
+	if ref = strings.TrimSpace(ref); ref != "" {
+		return fmt.Sprintf("Entry %d (%s)", index+1, ref)
+	}
+	return fmt.Sprintf("Entry %d", index+1)
+}
+
+func entryFailure(code string, index int, ref, format string, args ...any) error {
+	return &EntryError{Code: code, Index: index, Ref: strings.TrimSpace(ref), Message: fmt.Sprintf(format, args...)}
+}
+
+// amountCents accepts a finite, non-negative amount of at most two decimals and
+// converts its decimal text to cents, avoiding float rounding on the balance check.
+func amountCents(v float64) (int64, bool) {
+	if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 || v > maxEntryAmount {
+		return 0, false
+	}
+	text := strconv.FormatFloat(v, 'f', -1, 64)
+	whole, frac, hasPoint := strings.Cut(text, ".")
+	if hasPoint {
+		if len(frac) > 2 {
+			return 0, false
+		}
+		for len(frac) < 2 {
+			frac += "0"
+		}
+	} else {
+		frac = "00"
+	}
+	units, err := strconv.ParseInt(whole, 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	cents, err := strconv.ParseInt(frac, 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	return units*100 + cents, true
+}
+
+func centsMoney(cents int64) string {
+	return fmt.Sprintf("%d.%02d", cents/100, cents%100)
+}

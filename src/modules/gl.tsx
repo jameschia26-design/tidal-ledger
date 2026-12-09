@@ -5,7 +5,7 @@ import {
   OPENING_BALANCES, RECEIPTS, REPORT_GROUPS, SALES_ORDERS, SEEDED, TAX_AGENCIES, TIME_TICKETS, USER_ROLES, VENDOR_BILLS, VENDOR_CREDIT_MEMOS, VENDOR_DETAILS, VENDOR_PAYMENTS, VENDORS,
   addDays, auditTrailCsv, auditTrailRows, agedPayables, agedReceivables, agingCsv, adjustmentCsv, balances, bankTxnCsv, nextDocNo, billBalance, billListCsv, buildCsv, buildDemoBackup, cashDisbursementsCsv, cashReceiptsCsv, chartCsv,
   costCodeCsv, customerLedgerCsv, customerLedgerRows, depositSlipCsv, docSource, docTotal, download, employeeCsv, fmtCell, fmtDate,
-  companyInfoCsv, goodsReceiptListCsv, inventoryValuationCsv, invoiceBalance, invoiceRegisterCsv, invoiceTotal, itemCsv, itemValue, jobCostCsv,
+  companyInfoCsv, fiscalYearWindow, goodsReceiptListCsv, inventoryValuationCsv, invoiceBalance, invoiceRegisterCsv, invoiceTotal, itemCsv, itemValue, jobCostCsv,
   jobCostRows, jobCsv, journalCsv, maxDate, parseDemoBackup, partyCsv, payCheckCsv, paymentListCsv, payrollEarningsCsv, payrollTaxCsv,
   periodCsv, phaseCsv, poListCsv, purchaseJournalCsv, quoteRegisterCsv, receiptListCsv, reportEntries, salesJournalCsv, salesOrderListCsv,
   serialCsv, stockStatus, stockStatusCsv, timeTicketCsv, trialCsv, userCsv, vendorLedgerCsv, vendorLedgerRows,
@@ -407,14 +407,14 @@ const DATE_RANGES = ['This Period', 'This Month', 'This Year', 'All Dates'] as c
 type DateRange = (typeof DATE_RANGES)[number];
 const SEARCH_FIELDS = ['Reference No.', 'Date', 'Amount', 'Period'];
 const currentPeriod = () => PERIODS.find(p => p.status === 'Current') ?? PERIODS[PERIODS.length - 1];
-// The open fiscal year follows the current period's calendar year, not the last
-// row of the 24-month list, so a later period does not move this year's reports.
-const fiscalYearEnd = () => `${currentPeriod().start.slice(0, 4)}-12-31`;
+// The open fiscal year follows the company's own fiscal start, not the calendar
+// year or the last row of the period list.
+const fiscalYearEnd = () => fiscalYearWindow().end;
 
 function rangeFor(r: DateRange): { from: string; to: string } {
   if (r === 'This Period') { const p = currentPeriod(); return { from: p.start, to: p.end }; }
-  if (r === 'This Month') return { from: '2026-12-01', to: '2026-12-31' };
-  if (r === 'This Year') return { from: '2026-01-01', to: '2026-12-31' };
+  if (r === 'This Month') { const p = currentPeriod(); return { from: p.start, to: p.end }; }
+  if (r === 'This Year') { const fy = fiscalYearWindow(); return { from: fy.start, to: fy.end }; }
   return { from: '', to: '' };
 }
 

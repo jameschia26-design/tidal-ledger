@@ -260,7 +260,7 @@ func TestPGRestoreBumpsRevisionSoPreDeleteSaveIsStale(t *testing.T) {
 		t.Fatal(err)
 	}
 	rev := created.Rev
-	saved, err := s.SaveRecords(ctx, "owner-a", created.ID, RecordsDoc{Rev: &rev, Entries: &[]Entry{{Key: "before-delete", Date: "2026-12-01", Ref: "1", Memo: "kept", Lines: []Line{{Account: "1000"}}}}})
+	saved, err := s.SaveRecords(ctx, "owner-a", created.ID, RecordsDoc{Rev: &rev, Entries: &[]Entry{{Key: "before-delete", Date: "2026-12-01", Ref: "1", Memo: "kept", Lines: []Line{{Account: "1000", Debit: 10}, {Account: "1000", Credit: 10}}}}})
 	if err != nil {
 		t.Fatalf("save before delete: %v", err)
 	}

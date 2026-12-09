@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,6 +22,7 @@ type Store interface {
 	Delete(ctx context.Context, owner, id string) error
 	ListDeleted(ctx context.Context, owner string) ([]Summary, error)
 	Restore(ctx context.Context, owner, id string) (Summary, error)
+	ListChanges(ctx context.Context, owner, id string, limit int, before int64) ([]Change, error)
 }
 
 type Authenticator interface {
@@ -45,6 +47,7 @@ func NewHandler(store Store, a Authenticator) http.Handler {
 	mux.HandleFunc("GET /api/v1/companies/deleted", h.listDeleted)
 	mux.HandleFunc("GET /api/v1/companies/{id}", h.get)
 	mux.HandleFunc("GET /api/v1/companies/{id}/export", h.export)
+	mux.HandleFunc("GET /api/v1/companies/{id}/changes", h.changes)
 	mux.HandleFunc("PUT /api/v1/companies/{id}", h.update)
 	mux.HandleFunc("PUT /api/v1/companies/{id}/records", h.saveRecords)
 	mux.HandleFunc("POST /api/v1/companies/{id}/import", h.merge)
@@ -61,6 +64,17 @@ func write(w http.ResponseWriter, status int, v any) {
 
 func fail(w http.ResponseWriter, status int, code string) {
 	write(w, status, map[string]string{"error": code})
+}
+
+// failEntry returns the specific journal code and plain sentence instead of the
+// generic bad_request, so the screen can stop and name the entry that is wrong.
+func failEntry(w http.ResponseWriter, err error) bool {
+	var entryErr *EntryError
+	if !errors.As(err, &entryErr) {
+		return false
+	}
+	write(w, http.StatusBadRequest, map[string]string{"error": entryErr.Code, "message": entryErr.Message})
+	return true
 }
 
 func decode(w http.ResponseWriter, r *http.Request) (Doc, bool) {
@@ -114,6 +128,9 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	}
 	summary, err := h.store.Create(r.Context(), p.User.ID, doc)
 	if err != nil {
+		if failEntry(w, err) {
+			return
+		}
 		fail(w, http.StatusBadRequest, "bad_request")
 		return
 	}
@@ -140,6 +157,48 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	write(w, http.StatusOK, doc)
+}
+
+// changes lists a company's append-only change history newest first. It is a
+// read: same auth and session binding as get, no CSRF guard, owner only.
+func (h *Handler) changes(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	if len(id) < 16 || len(id) > 64 {
+		fail(w, http.StatusNotFound, "not_found")
+		return
+	}
+	limit := 0
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 {
+			fail(w, http.StatusBadRequest, "bad_request")
+			return
+		}
+		limit = n
+	}
+	var before int64
+	if raw := r.URL.Query().Get("before"); raw != "" {
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || n < 0 {
+			fail(w, http.StatusBadRequest, "bad_request")
+			return
+		}
+		before = n
+	}
+	rows, err := h.store.ListChanges(r.Context(), p.User.ID, id, limit, before)
+	if errors.Is(err, auth.ErrNotFound) {
+		fail(w, http.StatusNotFound, "not_found")
+		return
+	}
+	if err != nil {
+		fail(w, http.StatusServiceUnavailable, "unavailable")
+		return
+	}
+	write(w, http.StatusOK, map[string]any{"changes": rows})
 }
 
 // update saves the company name and Company Information. Like an import it is an
@@ -214,6 +273,9 @@ func (h *Handler) saveRecords(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
+		if failEntry(w, err) {
+			return
+		}
 		fail(w, http.StatusBadRequest, "bad_request")
 		return
 	}
@@ -244,6 +306,9 @@ func (h *Handler) merge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
+		if failEntry(w, err) {
+			return
+		}
 		fail(w, http.StatusBadRequest, "bad_request")
 		return
 	}
