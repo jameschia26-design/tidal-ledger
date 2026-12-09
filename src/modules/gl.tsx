@@ -48,7 +48,9 @@ function MaintainChart({ accounts, entries, initial, canDelete, onSave, onDelete
   entries: JEntry[];
   initial: Account | null;
   canDelete: (id: string) => boolean;
-  onSave: (a: Account) => void;
+  // The old ID is passed when the operator changed it, so the save can rename
+  // every stored reference instead of deleting the old row and orphaning them.
+  onSave: (a: Account, replaces?: string) => void;
   onDelete: (id: string) => void;
   onClose: () => void;
 }) {
@@ -99,9 +101,8 @@ function MaintainChart({ accounts, entries, initial, canDelete, onSave, onDelete
     if (errs.length) return;
     const acct: Account = { id: nextId, desc: desc.trim(), type, typeCode: anchor && anchor.type === type ? anchor.typeCode : '', inactive, balance: anchor?.balance };
     const oldId = anchor?.id;
-    onSave(acct);
-    // A changed ID must not leave the old account behind beside the new one.
-    if (oldId && oldId !== acct.id) onDelete(oldId);
+    // One save carries the new ID and rewrites every reference to the old one.
+    onSave(acct, oldId && oldId !== acct.id ? oldId : undefined);
     setAnchor(acct);
     setNote(isPersisting() ? `Saved ${acct.id} to this company.` : `Saved ${acct.id} in this session.`);
     if (thenNew) blank();
@@ -278,7 +279,7 @@ export function ChartList({ entries, onClose }: { entries: JEntry[]; onClose?: (
   }, [chart, applied, field, asc]);
 
   const canDelete = (id: string) => chartAccountUses(id, entries).length === 0;
-  const saveAccount = (a: Account) => { saveChartAccount(a); setRev(r => r + 1); };
+  const saveAccount = (a: Account, replaces?: string) => { saveChartAccount(a, replaces); setRev(r => r + 1); };
   const deleteAccount = (id: string) => { deleteChartAccount(id); setRev(r => r + 1); };
 
   // Refresh redraws the chart this company already has. Clearing the edit overlay

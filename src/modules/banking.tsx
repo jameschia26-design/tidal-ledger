@@ -453,6 +453,10 @@ export function DepositList({ deposits, onAdd }: { deposits: DepositSlip[]; onAd
 }
 
 export function WriteChecks({ rows, onAdd }: { rows: BankTxn[]; onAdd: (t: BankTxn) => void }) {
+  // The check is drawn on a cash account this company actually has; nothing is
+  // assumed from the sample chart. Without one, Save refuses instead of posting.
+  const cashAccounts = liveChart().filter(a => a.type === 'Cash' && !a.inactive);
+  const [cash, setCash] = useState(() => cashAccounts[0]?.id ?? '');
   const [payee, setPayee] = useState('');
   const [vendor, setVendor] = useState('');
   const [date, setDate] = useState('2026-12-05');
@@ -465,16 +469,17 @@ export function WriteChecks({ rows, onAdd }: { rows: BankTxn[]; onAdd: (t: BankT
   const [lastRef, setLastRef] = useState('');
   const nums = rows.map(r => Number(r.ref.replace(/[^0-9]/g, ''))).filter(Number.isFinite);
   const next = String((nums.length ? Math.max(...nums) : 102) + 1);
-  const cashBal = rows.filter(r => !r.void).reduce((a, r) => a + r.deposit - r.payment, 0);
+  const cashBal = rows.filter(r => !r.void && (!r.account || r.account === cash)).reduce((a, r) => a + r.deposit - r.payment, 0);
   function save() {
     const e: string[] = [];
     const a = Number(amount);
+    if (!cash) e.push('This company has no cash account, so the check cannot be posted. Add a Cash account in Maintain Chart of Accounts.');
     if (!payee.trim()) e.push('Vendor ID or payee is required.');
     if (!(a > 0)) e.push('Check Amount must exceed zero.');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.');
     setErrs(e);
     if (e.length) { setSaved(''); return; }
-    onAdd({ date, ref: next, desc: `${payee.trim()}${memo ? ` — ${memo}` : ''}${lineDesc ? ` (${lineDesc})` : ''}`, payment: a, deposit: 0, cleared: false, account: '1000', payee: payee.trim() });
+    onAdd({ date, ref: next, desc: `${payee.trim()}${memo ? ` — ${memo}` : ''}${lineDesc ? ` (${lineDesc})` : ''}`, payment: a, deposit: 0, cleared: false, account: cash, payee: payee.trim() });
     setLastRef(next);
     setPayee(''); setVendor(''); setAmount(''); setMemo(''); setLineDesc(''); setErrs([]);
     setSaved(`Check ${next} for ${payee.trim()} added to the Account Register (uncleared). Kept until you leave the screen.`);
@@ -487,7 +492,11 @@ export function WriteChecks({ rows, onAdd }: { rows: BankTxn[]; onAdd: (t: BankT
         <label className="fld"><span>Vendor ID</span><select value={vendor} onChange={e => { setVendor(e.target.value); const v = VENDORS.find(x => x.id === e.target.value); if (v) setPayee(v.name); }}><option value="">(none — type payee)</option>{VENDORS.map(v => <option key={v.id} value={v.id}>{v.id} — {v.name}</option>)}</select></label>
         <label className="fld"><span>Check Number</span><input value={next} readOnly /></label>
         <label className="fld"><span>Date</span><input type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} /></label>
-        <label className="fld"><span>Cash Account</span><input value="1000 — Synthetic Cash" readOnly /></label>
+        <label className="fld"><span>Cash Account</span>
+          {cashAccounts.length
+            ? <select value={cash} onChange={e => setCash(e.target.value)}>{cashAccounts.map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}</select>
+            : <input value="" readOnly placeholder="No cash account in this company's chart" />}
+        </label>
         <label className="fld"><span>Cash Account Balance</span><input value={cashBal.toFixed(2)} readOnly className="num" /></label>
         <label className="fld"><span>Check Amount</span><input className="num" type="number" min="0" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} /></label>
         <label className="fld"><span>Pay to the Order of</span><input value={payee} onChange={e => setPayee(e.target.value)} placeholder="Synthetic payee" /></label>

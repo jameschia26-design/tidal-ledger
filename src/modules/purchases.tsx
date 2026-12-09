@@ -136,7 +136,9 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
   const [vendor, setVendor] = useState(VENDORS[0]?.id ?? ''); const [number, setNumber] = useState('');
   const [date, setDate] = useState('2026-12-05'); const [goodThru, setGoodThru] = useState(addDays('2026-12-05', 30));
   const [terms, setTerms] = useState(''); const [shipVia, setShipVia] = useState(SHIP_VIA[0]);
-  const [discount, setDiscount] = useState('0.00'); const [ap, setAp] = useState('2100');
+  const [discount, setDiscount] = useState('0.00');
+  // A/P shown on a new PO comes from the open company's chart, not the sample seed.
+  const [ap, setAp] = useState(() => liveChart().find(a => a.type === 'Accounts Payable' && !a.inactive)?.id ?? '');
   const [soNo, setSoNo] = useState(''); const [custInvNo, setCustInvNo] = useState('');
   const [closePo, setClosePo] = useState(false); const [dropShip, setDropShip] = useState(false);
   const [shipSource, setShipSource] = useState('mail');
@@ -404,8 +406,8 @@ function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, on
   const [soNo, setSoNo] = useState(''); const [custInvNo, setCustInvNo] = useState('');
   const [terms, setTerms] = useState(VENDOR_DETAILS.find(v => v.id === VENDORS[0]?.id)?.terms ?? 'Net 30');
   const [shipVia, setShipVia] = useState(SHIP_VIA[0]);
-  // Fig Tree defaults A/P to the vendor's payables account; this chart has no 2100, so blank.
-  const [ap, setAp] = useState(() => liveChart().find(a => a.id === '2100')?.id ?? '');
+  // Fig Tree defaults A/P to the open company's payables account; blank when it has none.
+  const [ap, setAp] = useState(() => liveChart().find(a => a.type === 'Accounts Payable' && !a.inactive)?.id ?? '');
   const [dropShip, setDropShip] = useState(false); const [waiting, setWaiting] = useState(false);
   const [ship, setShip] = useState({ name: VENDORS[0]?.name ?? '', line1: VENDOR_DETAILS[0]?.address ?? '', line2: '', city: '', state: '', zip: '', country: 'United States' });
   const [lines, setLines] = useState<RcvLine[]>(() => linesForPo(firstPo)); const [paid, setPaid] = useState('0');

@@ -281,13 +281,20 @@ export function liveChart(): Account[] {
   return ACCOUNTS.filter(a => !chartDeletes.has(a.id)).map(a => chartEdits.get(a.id) ?? a)
     .concat([...chartEdits.values()].filter(a => !chartDeletes.has(a.id) && !ACCOUNTS.some(b => b.id === a.id)));
 }
-export function saveChartAccount(a: Account): void {
+export function saveChartAccount(a: Account, replaces?: string): void {
   // The dialog edits every field except the opening balance, so keep the balance
   // this account already had rather than dropping it on an ordinary rename.
-  const previous = liveChart().find(x => x.id === a.id);
+  const previous = liveChart().find(x => x.id === (replaces ?? a.id));
   const next: Account = { ...a };
   if (next.balance === undefined && previous?.balance !== undefined) next.balance = previous.balance;
-  chartDeletes.delete(a.id); chartEdits.set(a.id, next); notifyRecordsChanged();
+  chartDeletes.delete(a.id); chartEdits.set(a.id, next);
+  // A changed ID is a rename, not a delete plus an add: every stored reference
+  // and the opening balance move with it in the same step.
+  if (replaces && replaces !== a.id) {
+    chartEdits.delete(replaces); chartDeletes.add(replaces);
+    renameAccountReferences(replaces, a.id);
+  }
+  notifyRecordsChanged();
 }
 export function deleteChartAccount(id: string): void { chartEdits.delete(id); chartDeletes.add(id); notifyRecordsChanged(); }
 export function resetChartEdits(): void { chartEdits.clear(); chartDeletes.clear(); }
@@ -1658,6 +1665,70 @@ export function chartAccountUses(id: string, entries?: JEntry[], templates?: Mem
   return uses.filter(([, n]) => n > 0).map(([where, count]) => ({ where, count }));
 }
 
+/** The value a saved account reference holds may be the plain id or "id · description";
+ *  a rename keeps whatever followed the id. */
+function renameAccountValue(value: string | undefined, from: string, to: string): string {
+  if (!value) return '';
+  const id = accountIdOf(value);
+  return id === from ? `${to}${value.slice(value.indexOf(id) + id.length)}` : value;
+}
+
+/** Moves an account ID through everything chartAccountUses counts, so a Change ID
+ *  never leaves journal lines, defaults, assets, tax setup, pay checks or the bank
+ *  register pointing at the old number. Opening balances move with the account. */
+function renameAccountReferences(from: string, to: string): void {
+  const swap = (value?: string) => renameAccountValue(value, from, to);
+  // Opening balances are the balance forward the Beginning Balances table shows.
+  if (OPENING_BALANCES.has(from)) {
+    const balance = OPENING_BALANCES.get(from) as number;
+    OPENING_BALANCES = new Map(OPENING_BALANCES);
+    OPENING_BALANCES.delete(from);
+    OPENING_BALANCES.set(to, balance);
+  }
+  // The journal lives in app state, mirrored into the session store on load/save.
+  const journal = sessionValue<JEntry[] | undefined>('journal.entries', undefined);
+  if (journal) setSessionValue('journal.entries', journal.map(e => ({
+    ...e, lines: e.lines.map(l => (l.account === from ? { ...l, account: to } : l)),
+  })));
+  journalAccountRename?.(from, to);
+  editList('memorized', () => MEMORIZED, v => { MEMORIZED = v; }, list => list.map(m => {
+    const body = memoBody(m);
+    const lines = body.lines as unknown as { account?: string }[] | undefined;
+    return lines?.some(l => l.account === from)
+      ? { ...m, body: { ...body, lines: lines.map(l => (l.account === from ? { ...l, account: to } : l)) } as MemoBody }
+      : m;
+  }));
+  const defaults = sessionValue<CompanyDefaults | undefined>('company.defaults', undefined);
+  if (defaults) {
+    const customer = defaults.customers ?? {};
+    const items = defaults.items;
+    const classGl = Object.fromEntries(Object.entries(items.gl ?? {}).map(([cls, g]) => [cls, {
+      ...g, sales: swap(g.sales), inventory: swap(g.inventory), cogs: swap(g.cogs),
+    }]));
+    // 1099 settings are keyed by account ID, so the key has to move too.
+    const type1099 = { ...defaults.vendors.type1099 };
+    if (from in type1099) { type1099[to] = type1099[from]; delete type1099[from]; }
+    setSessionValue('company.defaults', {
+      ...defaults,
+      customers: { ...customer, glSales: swap(customer.glSales), glDiscount: swap(customer.glDiscount), fcAccount: swap(customer.fcAccount) },
+      vendors: { ...defaults.vendors, expenseAccount: swap(defaults.vendors.expenseAccount), discountAccount: swap(defaults.vendors.discountAccount), type1099 },
+      items: { ...items, gl: classGl, freightAccount: swap(items.freightAccount) },
+      gl: { ...defaults.gl, roundingAccount: swap(defaults.gl.roundingAccount) },
+    });
+  }
+  editList('fixedAssets', () => FIXED_ASSETS, v => { FIXED_ASSETS = v; },
+    rows => rows.map(a => ({ ...a, assetAccount: swap(a.assetAccount), accumDepAccount: swap(a.accumDepAccount), expenseAccount: swap(a.expenseAccount) })));
+  TAX_AGENCIES = TAX_AGENCIES.map(a => (a.account === from ? { ...a, account: to } : a));
+  editList('payrollTaxes', () => PAYROLL_TAXES, v => { PAYROLL_TAXES = v; },
+    rows => rows.map(t => ({ ...t, liabilityAccount: swap(t.liabilityAccount), expenseAccount: swap(t.expenseAccount) })));
+  editList('payChecks', () => PAY_CHECKS, v => { PAY_CHECKS = v; }, rows => rows.map(c => {
+    const taxes = c.taxes?.map(t => ({ ...t, liability: swap(t.liability), expense: swap(t.expense) }));
+    return { ...c, cash: swap(c.cash), ...(taxes ? { taxes } : {}) };
+  }));
+  editList('bank.rows', () => BANK_TXNS, v => { BANK_TXNS = v; },
+    rows => rows.map(r => ({ ...r, account: r.account ? swap(r.account) : r.account })));
+}
+
 // Store-backed document list: the session value when a screen has written one, otherwise the module fixture. Both are rewritten so reports and screens agree.
 function editList<T>(key: string, get: () => T[], put: (v: T[]) => void, fn: (rows: T[]) => T[]): void {
   // The session copy wins once a screen has written one; the module fixture is
@@ -1750,6 +1821,9 @@ export function renameReferences(kind: RefKind, from: string, to: string): void 
 // to rewrite a document number there so a PO or receipt rename leaves no stale ref.
 let journalRefRename: ((from: string, to: string) => void) | undefined;
 export function onJournalRefRename(fn: ((from: string, to: string) => void) | undefined): void { journalRefRename = fn; }
+// Journal lines also live in app state, so a chart Change ID registers how to rewrite them.
+let journalAccountRename: ((from: string, to: string) => void) | undefined;
+export function onJournalAccountRename(fn: ((from: string, to: string) => void) | undefined): void { journalAccountRename = fn; }
 
 /** Removes a record. Callers must check referencesTo first: this does not rewrite other records. */
 // The party screens keep their own list state; the company save reads the module arrays, so a

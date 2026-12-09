@@ -133,7 +133,7 @@ export function checkPage(row: BankTxn, ctx: FormCtx): FormPage | { error: strin
   const voided = !!row.void;
   return {
     form: 'check', title: 'Check', docNo: row.ref, company: companyBlock(ctx.company),
-    meta: [['Date', fmtDate(row.date)], ['Check No.', row.ref], ['Cash account', row.account ?? '1000']],
+    meta: [['Date', fmtDate(row.date)], ['Check No.', row.ref], ['Cash account', row.account ?? '']],
     billTo: [], payTo: trim(row.payee), description: trim(row.desc),
     totals: voided ? [] : [{ label: 'Amount', amount }],
     voided,

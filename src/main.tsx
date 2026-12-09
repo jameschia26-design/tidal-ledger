@@ -5,7 +5,7 @@ import Inspector from './Inspector';
 import SignIn from './SignIn';
 import * as auth from './auth';
 import { sessionChecks } from './session-check';
-import { CUSTOMERS, EMPLOYEES, ITEMS, PERIODS, VENDORS, REPORT_GROUPS, SALES_TAXES, SEEDED, TAX_AGENCIES, applyPayVoid, applySeed, balances, chartAccountsForSave, createBlankCompany, deleteChartAccount, documentEntry, liveChart, migrateLegacyPayVoids, onJournalRefRename, restoreSyntheticCompany, saveChartAccount, seedEntries, setCompanyInfo, setEmployeeRecords, setItemRecords, setParties, setTaxRecords, togglePosted, isPayrollRow, PAYROLL_OWNED } from './demo';
+import { CUSTOMERS, EMPLOYEES, ITEMS, PERIODS, VENDORS, REPORT_GROUPS, SALES_TAXES, SEEDED, TAX_AGENCIES, applyPayVoid, applySeed, balances, chartAccountsForSave, createBlankCompany, deleteChartAccount, documentEntry, liveChart, migrateLegacyPayVoids, onJournalAccountRename, onJournalRefRename, restoreSyntheticCompany, saveChartAccount, seedEntries, setCompanyInfo, setEmployeeRecords, setItemRecords, setParties, setTaxRecords, togglePosted, isPayrollRow, PAYROLL_OWNED } from './demo';
 import type { JEntry, JLine, LocalSeed, PayCheck, PostResult, ReportDef, ReportPreset } from './demo';
 import {
   AboutPanel, ChartList, CompanyWorkspace, CustomerDefaultsDialog, CustomerWorkspace, EmployeeWorkspace,
@@ -619,7 +619,10 @@ function App() {
   }, [entries, seedVersion]);
   useEffect(() => {
     onJournalRefRename((from, to) => setEntries(es => es.map(e => (e.ref === from ? { ...e, ref: to } : e))));
-    return () => onJournalRefRename(undefined);
+    onJournalAccountRename((from, to) => setEntries(es => es.map(e => ({
+      ...e, lines: e.lines.map(l => (l.account === from ? { ...l, account: to } : l)),
+    }))));
+    return () => { onJournalRefRename(undefined); onJournalAccountRename(undefined); };
   }, []);
   const binding = typeof identity === 'object' ? identity.sessionBinding : undefined;
   // Device-local settings are keyed by account email; the demo identity has none.
