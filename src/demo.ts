@@ -1437,6 +1437,20 @@ export function applyPayVoid(entries: JEntry[], check: PayCheck, voided: boolean
   return { entries: [...entries, { ...reversal, id }], check: done };
 }
 
+/* Payroll owns a check's own journal row (pay-) and its void reversal (void-). Changing either
+   by hand (un-posting, or editing and re-saving it in the General Journal) would move a dated
+   balance, so both paths refuse with this reason and leave the entries untouched. */
+export const PAYROLL_OWNED = 'Pay cheques are posted and voided from Payroll.';
+export const isPayrollRow = (e: { key?: string } | undefined): boolean => !!e?.key && (e.key.startsWith('pay-') || e.key.startsWith('void-'));
+/* Posted / unposted toggle for one journal row. A void row never re-posts. */
+export type TogglePostOutcome = { entries: JEntry[]; reason?: string };
+export function togglePosted(entries: JEntry[], id: number): TogglePostOutcome {
+  const row = entries.find(e => e.id === id);
+  if (!row || row.void) return { entries };
+  if (isPayrollRow(row)) return { entries, reason: PAYROLL_OWNED };
+  return { entries: entries.map(e => (e.id === id ? { ...e, posted: !e.posted } : e)) };
+}
+
 /* Companies saved by the earlier repair flagged the check's own journal row void,
    which dropped it from every date. Restore that row and post the matching reversal
    dated on the check date, so every balance matches what the flagged row gave. */

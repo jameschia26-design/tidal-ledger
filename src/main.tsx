@@ -5,7 +5,7 @@ import Inspector from './Inspector';
 import SignIn from './SignIn';
 import * as auth from './auth';
 import { sessionChecks } from './session-check';
-import { ACCOUNTS, CUSTOMERS, EMPLOYEES, ITEMS, PERIODS, VENDORS, REPORT_GROUPS, SALES_TAXES, SEEDED, TAX_AGENCIES, applyPayVoid, applySeed, balances, createBlankCompany, documentEntry, migrateLegacyPayVoids, onJournalRefRename, restoreSyntheticCompany, seedEntries, setCompanyInfo } from './demo';
+import { ACCOUNTS, CUSTOMERS, EMPLOYEES, ITEMS, PERIODS, VENDORS, REPORT_GROUPS, SALES_TAXES, SEEDED, TAX_AGENCIES, applyPayVoid, applySeed, balances, createBlankCompany, documentEntry, migrateLegacyPayVoids, onJournalRefRename, restoreSyntheticCompany, seedEntries, setCompanyInfo, togglePosted, isPayrollRow, PAYROLL_OWNED } from './demo';
 import type { JEntry, JLine, LocalSeed, PayCheck, PostResult, ReportDef, ReportPreset } from './demo';
 import {
   AboutPanel, ChartList, CompanyWorkspace, CustomerDefaultsDialog, CustomerWorkspace, EmployeeWorkspace,
@@ -716,10 +716,10 @@ function App() {
   }, [menu, binding]);
 
   function addEntry(d: { id?: number; key?: string; date: string; ref: string; memo: string; posted: boolean; lines: JLine[] }) {
+    // A pay-check row and its void reversal are written by Payroll only. Editing
+    // them here would change a check's posting after the fact, so the edit is refused, with the reason.
+    if (d.id && isPayrollRow(entriesRef.current.find(e => e.id === d.id))) { setImportErr(true); setImportMsg(PAYROLL_OWNED); return; }
     setEntries(es => {
-      // A pay-check row and its void reversal are written by Payroll only. Editing
-      // them here would change a check's posting after the fact, so the edit is refused.
-      if (d.id && es.some(e => e.id === d.id && (e.key?.startsWith('pay-') || e.key?.startsWith('void-')))) return es;
       if (d.id) return es.map(e => (e.id === d.id ? { ...e, ...d, id: e.id } : e));
       // A payroll check posts once. A second entry for the same check number is refused
       // here, not overwritten: the first row keeps its lines and date.
@@ -736,9 +736,11 @@ function App() {
     return { ok: true, message: `Posted ${out.entry.ref} to the general journal.` };
   }
   function togglePost(id: number) {
-    // A voided check's journal row stays void: reposting it would bring back a
-    // balance the void removed.
-    setEntries(es => es.map(e => (e.id === id && !e.void ? { ...e, posted: !e.posted } : e)));
+    // A voided row stays void, and a pay-check row or its void reversal is Payroll's:
+    // togglePosted refuses them, and the reason is shown instead of changing a dated balance.
+    const out = togglePosted(entriesRef.current, id);
+    if (out.reason) { setImportErr(true); setImportMsg(out.reason); return; }
+    setEntries(out.entries);
   }
   // A void (or unvoid) of a recorded check takes effect on the date the user enters.
   // The check's own journal row is left as posted; the void is a reversal dated then.

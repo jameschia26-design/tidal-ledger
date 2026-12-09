@@ -349,7 +349,7 @@ func applyRecords(doc *Doc, in RecordsDoc) {
 		doc.PayrollTaxes = *in.PayrollTaxes
 	}
 	if in.PayChecks != nil {
-		doc.PayChecks = *in.PayChecks
+		doc.PayChecks = mergePayChecks(doc.PayChecks, *in.PayChecks)
 	}
 	// Renaming or deleting a customer, vendor or item is a records edit, not part
 	// of the chart, so these lists travel with the other record sections.
@@ -368,6 +368,41 @@ func applyRecords(doc *Doc, in RecordsDoc) {
 	for k, v := range in.Records {
 		doc.Records[k] = v
 	}
+}
+
+// mergePayChecks keeps every stored check. A save is a whole list from one browser
+// snapshot, and a save without a revision (or two overlapping saves) can carry an older
+// list, so it must not remove a check a newer save added. A check is never deleted from
+// the register, only added or voided: the incoming list adds the checks the store lacks
+// and carries the void flag of the checks it names. Identity is the number (leading
+// zeros ignored) plus date, employee and amounts, so a different check that reuses a
+// number stays a separate record, and a re-save never duplicates one.
+func mergePayChecks(stored, incoming []PayCheck) []PayCheck {
+	key := func(c PayCheck) string {
+		num := strings.TrimLeft(strings.ToUpper(strings.TrimSpace(c.CheckNo)), "0")
+		return num + "|" + c.Date + "|" + c.ID + "|" + strconv.FormatFloat(c.Gross, 'f', -1, 64) + "|" + strconv.FormatFloat(c.Net, 'f', -1, 64)
+	}
+	out := append([]PayCheck(nil), stored...)
+	// Each stored check absorbs at most one incoming check with its key, so two
+	// identical unnumbered checks stay two, and a repeat save adds nothing.
+	used := make([]bool, len(out))
+	for _, c := range incoming {
+		k := key(c)
+		matched := false
+		for i := range out {
+			if !used[i] && key(out[i]) == k {
+				used[i] = true
+				out[i].Void = c.Void
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			out = append(out, c)
+			used = append(used, true)
+		}
+	}
+	return out
 }
 
 // SaveRecords replaces the sections the browser edits (staff, taxes, credits,
