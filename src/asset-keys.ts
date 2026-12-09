@@ -3,6 +3,31 @@ import type { FixedAsset } from './demo';
 // Fixed-asset identity and journal-key helpers. They run on every load/save in the app
 // entry, so they live outside the lazy Fixed Assets screen module.
 export const canonId = (id: string) => id.trim().toUpperCase();
+
+// Every journal row created in this browser gets a key before its first save, so
+// the save can upsert that row instead of uploading the whole journal. Rows that
+// already came from the server keep their key; a keyed retry matches the same row.
+const randomEntryKey = (): string =>
+  `je-${globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`}`;
+
+export function newEntryKey(taken: Iterable<string | undefined>, make: () => string = randomEntryKey): string {
+  const used = new Set(taken);
+  for (;;) {
+    const key = make();
+    if (key && !used.has(key)) return key;
+  }
+}
+
+/** Give every keyless row one stable key, leaving keyed rows untouched. */
+export function withEntryKeys<T extends { key?: string }>(rows: T[], make?: () => string): T[] {
+  const used = new Set(rows.map(row => row.key).filter((key): key is string => !!key));
+  return rows.map(row => {
+    if (row.key) return row;
+    const key = newEntryKey(used, make);
+    used.add(key);
+    return { ...row, key };
+  });
+}
 export const keyOf = (a: FixedAsset) => canonId(a.assetKey ?? '') || canonId(a.id);
 
 export function withAssetKeys(assets: FixedAsset[]): FixedAsset[] {

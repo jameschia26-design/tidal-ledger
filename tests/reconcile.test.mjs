@@ -13,7 +13,8 @@ async function load(entry) {
   return module.exports;
 }
 
-const { mergeCompanyEdit, docToEdit, RECORD_KEYS } = await load('src/reconcile.ts');
+const { mergeCompanyEdit, docToEdit, diffEdit, RECORD_KEYS } = await load('src/reconcile.ts');
+const { emptyDefaults } = await load('src/defaults.ts');
 
 const line = (account = '1000', debit = 10) => ({ account, desc: '', debit, credit: 0 });
 const entry = (memo, key) => ({ key, date: '2026-12-01', ref: 'J1', memo, posted: true, lines: [line()] });
@@ -124,6 +125,64 @@ test('defaults merge different nested keys and conflict on the same key', () => 
   assert.deepEqual(conflict.conflicts, [{
     section: 'defaults', id: 'defaults', field: 'vendors.terms', reason: 'edited-both',
   }]);
+});
+
+test('a company with no saved defaults does not upload an empty defaults object', () => {
+  const customer = { id: 'C1', name: 'Customer', phone: '', balance: 0 };
+  const base = { rev: 4, defaults: emptyDefaults(), customers: [{ ...customer }] };
+  const local = { rev: 4, defaults: emptyDefaults(), customers: [{ ...customer, name: 'Customer (edited)' }] };
+  const remote = { rev: 5, customers: [{ ...customer }] };
+  const merged = mergeCompanyEdit(base, local, remote);
+  assert.equal(merged.ok, true);
+  // The screen's empty filler is not an edit: the server never had defaults.
+  assert.equal(merged.edit.defaults, undefined);
+  const sendable = { ...diffEdit(remote, merged.edit), rev: 5 };
+  assert.deepEqual(Object.keys(sendable).sort(), ['customers', 'rev']);
+  assert.equal(sendable.defaults, undefined);
+  assert.equal(sendable.customers[0].name, 'Customer (edited)');
+});
+
+test('empty optional sections the server never stored are not a local change', () => {
+  const base = { rev: 4, fixedAssets: [], memorized: [], defaults: emptyDefaults(), records: {} };
+  const local = { rev: 4, fixedAssets: [], memorized: [], defaults: emptyDefaults(), records: {} };
+  const remote = { rev: 5, records: {} };
+  const merged = mergeCompanyEdit(base, local, remote);
+  assert.equal(merged.ok, true);
+  assert.equal(merged.edit.defaults, undefined);
+  assert.equal(merged.edit.fixedAssets, undefined);
+  assert.equal(merged.edit.memorized, undefined);
+  assert.deepEqual(Object.keys(diffEdit(remote, merged.edit)).sort(), ['rev']);
+});
+
+test('a real defaults edit against a server without defaults is still sent', () => {
+  const base = { rev: 4, defaults: emptyDefaults() };
+  const local = structuredClone(base);
+  local.defaults.vendors.terms = 'Net 15';
+  const merged = mergeCompanyEdit(base, local, { rev: 5 });
+  assert.equal(merged.ok, true);
+  assert.equal(merged.edit.defaults.vendors.terms, 'Net 15');
+  assert.deepEqual(diffEdit({ rev: 5 }, merged.edit).defaults.vendors.terms, 'Net 15');
+});
+
+test('a retry baseline without the empty sections does not upload them next time', () => {
+  const customer = { id: 'C1', name: 'Customer', phone: '', balance: 0 };
+  const baseline = { rev: 6, customers: [{ ...customer }] };
+  const local = { rev: 6, defaults: emptyDefaults(), fixedAssets: [], memorized: [], customers: [{ ...customer }] };
+  assert.deepEqual(Object.keys(diffEdit(baseline, local)).sort(), ['rev']);
+});
+
+test('a key generated on screen survives a retry merge as one upsert', () => {
+  const saved = entry('saved', 'k1');
+  const added = entry('added on screen', 'je-made-on-screen');
+  const base = { rev: 4, entries: [saved] };
+  const local = { rev: 4, entries: [saved, added] };
+  const remote = { rev: 5, entries: [saved] };
+  const merged = mergeCompanyEdit(base, local, remote);
+  assert.equal(merged.ok, true);
+  assert.deepEqual(merged.edit.entries.map(e => e.key), ['k1', 'je-made-on-screen']);
+  const sendable = { ...diffEdit(remote, merged.edit), rev: 5 };
+  assert.deepEqual(sendable.entryPatch, { upsert: [added], delete: [] });
+  assert.equal(sendable.entries, undefined);
 });
 
 test('pay checks use the server identity, ignoring leading zeros in the number', () => {

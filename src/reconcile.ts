@@ -1,6 +1,7 @@
 // Card 273: merge what this browser edited with what the server stored, without
 // letting one side silently overwrite the other. Pure data in, pure data out.
 import type { CompanyDoc, CompanyEntry, EntryPatch, RecordsEdit } from './company';
+import { emptyDefaults } from './defaults';
 
 export type MergeConflict = {
   section: string;
@@ -68,6 +69,17 @@ function deepEqual(a: unknown, b: unknown): boolean {
 
 function hasValue(record: Plain, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(record, key) && record[key] !== undefined;
+}
+
+// A section the screen carries only in its empty form is not an edit when the
+// saved document has none. Without this, Retry sends an empty defaults object or
+// empty list the server never stored, just because the editor always fills them.
+function isAbsentShape(section: string, value: unknown): boolean {
+  if (value === undefined) return true;
+  if (Array.isArray(value)) return value.length === 0;
+  if (section === 'defaults') return deepEqual(value, emptyDefaults());
+  if (isPlainObject(value)) return definedKeys(value).length === 0;
+  return false;
 }
 
 function addConflict(conflicts: MergeConflict[], section: string, id: string, reason: MergeConflict['reason'], field?: string): void {
@@ -336,6 +348,10 @@ function mergeRecords(base: unknown, local: unknown, remote: unknown, conflicts:
     const inLocal = hasValue(l, key);
     const inRemote = hasValue(r, key);
     if (!inBase && !inLocal && !inRemote) continue;
+    // Remote absence is filled from the baseline so a real local edit still wins.
+    // But an empty filler unchanged from that baseline is not an edit: sending it
+    // would create a defaults object or list the server never had.
+    if (!inRemote && (!inBase || deepEqual(l[key], b[key])) && isAbsentShape(key, l[key])) continue;
     const bv = inBase ? b[key] : undefined;
     const lv = inLocal ? l[key] : bv;
     const rv = inRemote ? r[key] : bv;
@@ -370,6 +386,10 @@ export function mergeCompanyEdit(base: RecordsEdit | null | undefined, local: Re
     const inLocal = hasValue(l, key);
     const inRemote = hasValue(r, key);
     if (!inBase && !inLocal && !inRemote) continue;
+    // Remote absence is filled from the baseline so a real local edit still wins.
+    // But an empty filler unchanged from that baseline is not an edit: sending it
+    // would create a defaults object or list the server never had.
+    if (!inRemote && (!inBase || deepEqual(l[key], b[key])) && isAbsentShape(key, l[key])) continue;
     const bv = inBase ? b[key] : undefined;
     const lv = inLocal ? l[key] : bv;
     const rv = inRemote ? r[key] : bv;
@@ -477,6 +497,9 @@ export function diffEdit(base: RecordsEdit | null | undefined, local: RecordsEdi
       const patch = hasValue(b, key) && Array.isArray(b.entries) ? entryPatchFor(b.entries, l.entries as unknown[]) : null;
       if (patch) { out.entryPatch = patch; continue; }
     }
+    // The saved copy has no such section and this screen holds only its empty
+    // filler (a retry baseline can be built this way): that is not a change.
+    if (!hasValue(b, key) && isAbsentShape(key, l[key])) continue;
     if (!hasValue(b, key) || !deepEqual(l[key], b[key])) out[key] = l[key];
   }
   if (isPlainObject(l.records)) {

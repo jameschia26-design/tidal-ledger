@@ -11,7 +11,7 @@ import { BrandMark, HeroArtwork, ModuleHome, OpenDialog, StartupScreen, Wordmark
 import { NavIcon, TipIcon } from './ui/icons';
 import { FORM_GROUPS } from './forms-meta';
 import { companyKind } from './company-kind';
-import { withAssetKeys, reattributeDepKeys, holdSharedHistory } from './asset-keys';
+import { withAssetKeys, withEntryKeys, reattributeDepKeys, holdSharedHistory, newEntryKey } from './asset-keys';
 import { DEFAULTS_KEY, demoDefaults, emptyDefaults, mergeDefaults } from './defaults';
 import { NewCompanyDialog } from './NewCompany';
 import { DeleteCompanyDialog } from './DeleteCompany';
@@ -746,7 +746,9 @@ function App() {
         const parsed = parseCompanyFile(raw);
         if (!parsed.ok) throw new Error(parsed.error);
         const target = restoreTarget(parsed.doc.company, mode);
-        doc = parsed.doc;
+        // An older company file can carry keyless entries; key them before the first
+        // save so that save stores identities a later patch can upsert.
+        doc = { ...parsed.doc, entries: withEntryKeys(parsed.doc.entries) };
         suggestedName = target.name;
         createOnly = target.createOnly;
         note = createOnly ? 'Company file read. Restore creates a new company and never overwrites a saved one.' : 'Company file read. Choose where to save it.';
@@ -762,10 +764,10 @@ function App() {
           customers: data.customers.map(c => ({ id: c.id, name: c.name, balance: 0 })),
           vendors: data.vendors.map(v => ({ id: v.id, name: v.name, balance: 0 })),
           employees: [], items: [],
-          entries: data.entries.map(e => ({
+          entries: withEntryKeys(data.entries.map(e => ({
             key: e.key, date: e.date, ref: e.ref ?? '', memo: e.memo ?? '', posted: true,
             lines: e.lines.map(l => ({ account: l.account, desc: l.desc, debit: l.debit, credit: l.credit })),
-          })),
+          }))),
           balances: 'none',
         };
         note = createOnly ? 'Backup read. Restore creates a new company and never overwrites a saved one.' : data.note;
@@ -1183,7 +1185,10 @@ function App() {
       // A payroll check posts once. A second entry for the same check number is refused
       // here, not overwritten: the first row keeps its lines and date.
       if (d.key?.startsWith('pay-') && es.some(e => e.key === d.key)) return es;
-      return [...es, { ...d, id: es.reduce((n, e) => Math.max(n, e.id), 0) + 1 }];
+      // A row made on this screen gets its key once, here, so its first save can
+      // upsert that row instead of uploading the journal; retries keep the same key.
+      const key = d.key?.trim() || newEntryKey(es.map(e => e.key));
+      return [...es, { ...d, key, id: es.reduce((n, e) => Math.max(n, e.id), 0) + 1 }];
     });
     return true;
   }

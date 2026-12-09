@@ -160,6 +160,18 @@ test('an unkeyed browser-made row falls back to the full entries list', () => {
   assert.deepEqual(sent.entries, local.entries);
 });
 
+test('a keyed row added on screen travels as an upsert-only patch', () => {
+  const base = full();
+  const local = full();
+  const added = entry('ui-added', 'added on screen');
+  local.entries.push(added);
+  const sent = diffEdit(base, local);
+  assert.equal(sent.entries, undefined);
+  assert.deepEqual(sent.entryPatch, { upsert: [added], delete: [] });
+  // The saved baseline keeps the same key, so a retry or merge matches the row.
+  assert.equal(advanceBaseline(base, sent).entries.at(-1).key, 'ui-added');
+});
+
 test('a reordered journal falls back to the full entries list', () => {
   const base = full();
   const local = full();
