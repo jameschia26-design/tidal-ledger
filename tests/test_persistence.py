@@ -158,6 +158,26 @@ class Persistence(unittest.TestCase):
                 if rev != store['doc'].get('rev', 0):
                     return send({'error': 'stale'}, 409)
                 store['puts'] += 1
+                patch = body.get('entryPatch') or {}
+                if patch.get('upsert') or patch.get('delete'):
+                    dead = {str(k).strip() for k in (patch.get('delete') or []) if str(k).strip()}
+                    out, index = [], {}
+                    for e in store['doc'].get('entries', []):
+                        key = str(e.get('key') or '').strip()
+                        if key and key in dead:
+                            continue
+                        if key:
+                            index[key] = len(out)
+                        out.append(e)
+                    for e in (patch.get('upsert') or []):
+                        key = str(e.get('key') or '').strip()
+                        if key and key in index:
+                            out[index[key]] = e
+                        else:
+                            if key:
+                                index[key] = len(out)
+                            out.append(e)
+                    store['doc']['entries'] = out
                 apply_records(store['doc'], body)
                 store['doc']['rev'] = store['doc'].get('rev', 0) + 1
                 summary['rev'] = store['doc']['rev']
