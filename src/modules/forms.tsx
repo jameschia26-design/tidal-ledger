@@ -8,21 +8,19 @@ import {
 import type { BankTxn, CreditMemo, CustomerDetail, DemoCompany, Invoice, Item, Party, Receipt, SalesPurchDocs, SalesTax } from '../demo';
 import type { CompanyInfo } from '../company';
 import { sessionValue } from '../session';
+import { showForm, subscribePrint } from '../print-bus';
 
 /* Printed forms (card 255, phase 1): invoice, credit memo, customer statement and
    check. Each builder turns saved records into one page, so the on-screen totals and
    the printed totals come from the same functions. Synthetic data only. Nothing here
    posts or saves. Payroll tax forms and filings are phase 2 and are not built. */
 
-export type FormName = 'invoice' | 'credit' | 'statement' | 'check';
-export type FormGroup = { name: string; forms: { form: FormName; label: string }[] };
-
-// The Forms menu and the Forms window are generated from this list, so a form with no
-// layout cannot appear in the menu.
-export const FORM_GROUPS: FormGroup[] = [
-  { name: 'Accounts Receivable', forms: [{ form: 'invoice', label: 'Invoice' }, { form: 'credit', label: 'Credit Memo' }, { form: 'statement', label: 'Customer Statement' }] },
-  { name: 'Accounts Payable', forms: [{ form: 'check', label: 'Check' }] },
-];
+// The menu list lives in ../forms-meta so the app entry can build the Forms menu
+// without loading these layouts. Re-exported for existing callers.
+import { FORM_GROUPS } from '../forms-meta';
+export { FORM_GROUPS };
+export type { FormGroup, FormName } from '../forms-meta';
+import type { FormName } from '../forms-meta';
 
 type CompanyLike = Pick<DemoCompany, 'name' | 'address' | 'phone'> & { details?: CompanyInfo };
 export type FormCtx = {
@@ -209,11 +207,10 @@ export function PrintedForm({ page }: { page: FormPage }) {
   );
 }
 
-/* One print preview at a time. Documents call showForm(); PrintHost is mounted once in the app.
-   The overlay sits outside the app root, and the print CSS hides the root, so only the form prints. */
-type Listener = (p: FormPage | null) => void;
-const listeners = new Set<Listener>();
-export function showForm(page: FormPage | null) { listeners.forEach(l => l(page)); }
+/* One print preview at a time. Documents call showForm() from ../print-bus; PrintHost is
+   mounted once in the app. The overlay sits outside the app root, and the print CSS hides
+   the root, so only the form prints. */
+export { showForm } from '../print-bus';
 
 function PrintSheet({ page, onClose }: { page: FormPage; onClose: () => void }) {
   const [paper, setPaper] = useState<'letter' | 'a4'>('letter');
@@ -249,11 +246,7 @@ function PrintSheet({ page, onClose }: { page: FormPage; onClose: () => void }) 
 
 export function PrintHost() {
   const [page, setPage] = useState<FormPage | null>(null);
-  useEffect(() => {
-    const l: Listener = p => setPage(p);
-    listeners.add(l);
-    return () => { listeners.delete(l); };
-  }, []);
+  useEffect(() => subscribePrint(setPage), []);
   if (!page) return null;
   return createPortal(<PrintSheet key={`${page.form}-${page.docNo}`} page={page} onClose={() => setPage(null)} />, document.body);
 }

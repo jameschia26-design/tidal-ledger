@@ -177,9 +177,16 @@ class Persistence(unittest.TestCase):
         page.wait_for_timeout(300)
 
     def close_and_reopen(self, page):
-        page.get_by_role('button', name='File', exact=True).click()
-        page.get_by_role('menuitem', name='Close Company', exact=True).click()
-        page.wait_for_timeout(1500)
+        # Close is refused while a save is in flight; retry briefly instead of assuming a fixed delay.
+        for _ in range(20):
+            page.get_by_role('button', name='File', exact=True).click()
+            page.get_by_role('menuitem', name='Close Company', exact=True).click()
+            try:
+                page.get_by_role('button', name='Open an existing company').wait_for(timeout=500)
+                break
+            except Exception:
+                page.keyboard.press('Escape')
+                page.wait_for_timeout(250)
         self.open_saved(page)
 
     def go_sales(self, page, tab):

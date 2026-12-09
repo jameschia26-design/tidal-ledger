@@ -183,7 +183,7 @@ function MaintainChart({ accounts, entries, initial, canDelete, onSave, onDelete
           </div>
           <span />
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-            <input type="checkbox" checked={inactive} onChange={e => setInactive(e.target.checked)} aria-label="Inactive" /> Inactive
+            <input id="mcoa-inactive" name="inactive" type="checkbox" checked={inactive} onChange={e => setInactive(e.target.checked)} aria-label="Inactive" /> Inactive
           </label>
 
           <label htmlFor="mcoa-desc" style={{ textAlign: 'right' }}>Description:</label>
@@ -548,7 +548,7 @@ function JournalList({ entries, onNew, onOpen, onClose, initialRef }: {
                   <td>{periodOf(e.date)}</td>
                   <td>{longDate(e.date)}</td>
                   <td style={S.num}>{money(entryAmount(e))}</td>
-                  <td><input type="checkbox" disabled aria-label={`Reverse ${e.ref || 'entry'}`} title="Reversing a transaction is not available yet." /></td>
+                  <td><input id={`journal-reverse-${e.id}`} name={`journal-reverse-${e.id}`} type="checkbox" disabled aria-label={`Reverse ${e.ref || 'entry'}`} title="Reversing a transaction is not available yet." /></td>
                 </tr>
               ))}
               {shown.length === 0 && <tr><td colSpan={5}>No journal entries match the date range and search.</td></tr>}
@@ -703,16 +703,16 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
             <span>Date:</span>
             <span style={{ display: 'inline-flex', alignItems: 'center' }}>
-              <input ref={dateRef} type="date" value={date} onChange={e => setDate(e.target.value)} min="2026-01-01" max="2026-12-31"
+              <input id="journal-entry-date" name="date" ref={dateRef} type="date" value={date} onChange={e => setDate(e.target.value)} min="2026-01-01" max="2026-12-31"
                 style={{ ...S.inp, width: 108 }} aria-label="Entry date" />
               <button type="button" style={S.dpBtn} onClick={() => dateRef.current?.showPicker?.()} title="Pick a date from the calendar" aria-label="Calendar">▦</button>
             </span>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <input type="checkbox" disabled title="Reversing a transaction is not available yet." /> Reverse Transaction
+              <input id="journal-reverse-new" name="reverse" type="checkbox" disabled title="Reversing a transaction is not available yet." /> Reverse Transaction
             </label>
           </div>
           <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6 }}>
-            Reference: <input value={ref} onChange={e => setRef(e.target.value)} placeholder={nextJournalRef(entries)} style={{ ...S.inp, width: 150 }} aria-label="Reference" />
+            Reference: <input id="journal-entry-ref" name="ref" value={ref} onChange={e => setRef(e.target.value)} placeholder={nextJournalRef(entries)} style={{ ...S.inp, width: 150 }} aria-label="Reference" />
           </label>
         </div>
         <table className="grid compact" aria-label="Journal entry lines">
@@ -729,15 +729,15 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
           <tbody>
             {lines.map((l, i) => (
               <tr key={i}>
-                <td><select value={l.account} onChange={e => setLine(i, { account: e.target.value })} aria-label={`Line ${i + 1} account`}
+                <td><select id={`journal-line-${i + 1}-account`} name={`journal-line-${i + 1}-account`} value={l.account} onChange={e => setLine(i, { account: e.target.value })} aria-label={`Line ${i + 1} account`}
                   title="Look up an account" style={{ width: '100%', maxWidth: 250 }}>
                   <option value="">—</option>
                   {chart.map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
                 </select></td>
-                <td><input value={l.desc} onChange={e => setLine(i, { desc: e.target.value })} aria-label={`Line ${i + 1} description`} style={{ width: '100%' }} /></td>
-                <td><input className="num" type="number" min="0" step="0.01" value={l.debit} onChange={e => setLine(i, { debit: e.target.value })} aria-label={`Line ${i + 1} debit`} style={{ width: '100%' }} /></td>
-                <td><input className="num" type="number" min="0" step="0.01" value={l.credit} onChange={e => setLine(i, { credit: e.target.value })} aria-label={`Line ${i + 1} credit`} style={{ width: '100%' }} /></td>
-                <td><select disabled value="" onChange={() => undefined} aria-label={`Line ${i + 1} job`} style={{ width: '100%' }}
+                <td><input id={`journal-line-${i + 1}-description`} name={`journal-line-${i + 1}-description`} value={l.desc} onChange={e => setLine(i, { desc: e.target.value })} aria-label={`Line ${i + 1} description`} style={{ width: '100%' }} /></td>
+                <td><input id={`journal-line-${i + 1}-debit`} name={`journal-line-${i + 1}-debit`} className="num" type="number" min="0" step="0.01" value={l.debit} onChange={e => setLine(i, { debit: e.target.value })} aria-label={`Line ${i + 1} debit`} style={{ width: '100%' }} /></td>
+                <td><input id={`journal-line-${i + 1}-credit`} name={`journal-line-${i + 1}-credit`} className="num" type="number" min="0" step="0.01" value={l.credit} onChange={e => setLine(i, { credit: e.target.value })} aria-label={`Line ${i + 1} credit`} style={{ width: '100%' }} /></td>
+                <td><select id={`journal-line-${i + 1}-job`} name={`journal-line-${i + 1}-job`} disabled value="" onChange={() => undefined} aria-label={`Line ${i + 1} job`} style={{ width: '100%' }}
                   title="Jobs on journal lines are not available yet."><option value="">—</option></select></td>
               </tr>
             ))}
@@ -1787,42 +1787,42 @@ function DrillCell({ row, kind, onDrill }: { row: FlatRow; kind: string; onDrill
             <div className="dialog-title" id="opt-title">{report.name} — Options<button className="x" onClick={() => setOptsOpen(false)} aria-label="Close options">✕</button></div>
             <div className="form">
               {(kind === 'trial' || kind === 'chart' || kind === 'aged-receivables' || kind === 'aged-payables') && (
-                <label className="fld"><span>As of date</span><input type="date" value={asOf} min="2026-01-01" max="2026-12-31" onChange={e => setAsOf(e.target.value)} /></label>
+                <label className="fld"><span>As of date</span><input id="report-as-of" name="asOf" type="date" value={asOf} min="2026-01-01" max="2026-12-31" onChange={e => setAsOf(e.target.value)} /></label>
               )}
               {(kind === 'journal' || kind === 'ledger' || kind === 'sales-journal' || kind === 'cash-receipts' || kind === 'purchase-journal' || kind === 'cash-disbursements' || kind === 'customer-ledger' || kind === 'vendor-ledger' || kind === 'invoice-register' || kind === 'quote-register' || kind === 'payroll-checks' || kind === 'payroll-earnings' || kind === 'payroll-tax' || kind === 'time-tickets' || kind === 'aged-receivables' || kind === 'aged-payables' || kind === 'audit-trail') && (
                 <>
-                  <label className="fld"><span>From date</span><input type="date" value={from} min="2026-01-01" max="2026-12-31" onChange={e => setFrom(e.target.value)} /></label>
-                  <label className="fld"><span>To date</span><input type="date" value={to} min="2026-01-01" max="2026-12-31" onChange={e => setTo(e.target.value)} /></label>
+                  <label className="fld"><span>From date</span><input id="report-from" name="from" type="date" value={from} min="2026-01-01" max="2026-12-31" onChange={e => setFrom(e.target.value)} /></label>
+                  <label className="fld"><span>To date</span><input id="report-to" name="to" type="date" value={to} min="2026-01-01" max="2026-12-31" onChange={e => setTo(e.target.value)} /></label>
                 </>
               )}
               {kind !== 'customers' && kind !== 'vendors' && kind !== 'sales-journal' && kind !== 'cash-receipts' && kind !== 'purchase-journal' && kind !== 'cash-disbursements' && kind !== 'customer-ledger' && kind !== 'vendor-ledger' && kind !== 'invoice-register' && kind !== 'quote-register' && kind !== 'aged-receivables' && kind !== 'aged-payables' && (
                 <label className="fld"><span>Posted status</span>
-                  <select value={posted} onChange={e => setPosted(e.target.value as PostFilter)}>
+                  <select id="report-posted" name="posted" value={posted} onChange={e => setPosted(e.target.value as PostFilter)}>
                     <option value="all">All</option><option value="posted">Posted</option><option value="unposted">Unposted</option>
                   </select>
                 </label>
               )}
               {kind === 'ledger' ? (
                 <label className="fld"><span>Account</span>
-                  <select value={account} onChange={e => setAccount(e.target.value)}>
+                  <select id="report-account-ledger" name="account" value={account} onChange={e => setAccount(e.target.value)}>
                     <option value="ALL">All accounts</option>
                     {chart.map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
                   </select>
                 </label>
               ) : kind === 'journal' ? (
                 <label className="fld"><span>Account (filters detail lines)</span>
-                  <select value={account} onChange={e => setAccount(e.target.value)}>
+                  <select id="report-account-journal" name="account" value={account} onChange={e => setAccount(e.target.value)}>
                     <option value="ALL">All accounts</option>
                     {chart.map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
                   </select>
                 </label>
               ) : null}
               {kind === 'journal' || kind === 'ledger' || kind === 'customers' || kind === 'vendors' || kind === 'items' || kind === 'employees' || kind === 'jobs' || kind === 'inventory-valuation' || kind === 'stock-status' || kind === 'job-cost' || kind === 'time-tickets' || kind === 'sales-journal' || kind === 'cash-receipts' || kind === 'purchase-journal' || kind === 'cash-disbursements' || kind === 'customer-ledger' || kind === 'vendor-ledger' || kind === 'invoice-register' || kind === 'quote-register' || kind === 'payroll-checks' || kind === 'payroll-earnings' || kind === 'payroll-tax' || kind === 'aged-receivables' || kind === 'aged-payables' || kind === 'users' ? (
-                <label className="fld"><span>Reference / search contains</span><input value={ref} onChange={e => setRef(e.target.value)} placeholder="—" /></label>
+                <label className="fld"><span>Reference / search contains</span><input id="report-ref" name="ref" value={ref} onChange={e => setRef(e.target.value)} placeholder="—" /></label>
               ) : null}
               {(kind === 'chart' || kind === 'trial' || kind === 'ledger' || kind === 'journal' || kind === 'items' || kind === 'inventory-valuation' || kind === 'stock-status' || kind === 'employees' || kind === 'jobs' || kind === 'job-cost' || kind === 'time-tickets' || kind === 'customers' || kind === 'vendors' || kind === 'users' || kind === 'sales-journal' || kind === 'cash-receipts' || kind === 'purchase-journal' || kind === 'cash-disbursements' || kind === 'customer-ledger' || kind === 'vendor-ledger' || kind === 'invoice-register' || kind === 'quote-register' || kind === 'payroll-checks' || kind === 'payroll-earnings' || kind === 'payroll-tax' || kind === 'aged-receivables' || kind === 'aged-payables') && (
                 <label className="fld"><span>Sort by</span>
-                  <select value={sort} onChange={e => setSort(e.target.value)}>
+                  <select id="report-sort" name="sort" value={sort} onChange={e => setSort(e.target.value)}>
                     {kind === 'journal' || kind === 'sales-journal' || kind === 'cash-receipts' || kind === 'purchase-journal' || kind === 'cash-disbursements' || kind === 'customer-ledger' || kind === 'vendor-ledger' || kind === 'invoice-register' || kind === 'quote-register' || kind === 'payroll-checks' || kind === 'payroll-earnings' || kind === 'payroll-tax' || kind === 'time-tickets' || kind === 'aged-receivables' || kind === 'aged-payables' ? (
                       <>
                       <option value="date">Date</option><option value="ref">Reference</option>
@@ -1843,8 +1843,8 @@ function DrillCell({ row, kind, onDrill }: { row: FlatRow; kind: string; onDrill
                   </select>
                 </label>
               )}
-              {kind === 'journal' && <label className="check"><input type="checkbox" checked={summary} onChange={e => setSummary(e.target.checked)} /> Summary totals by account</label>}
-              {(kind === 'chart' || kind === 'trial') && <label className="check"><input type="checkbox" checked={zero} onChange={e => setZero(e.target.checked)} /> Include zero-balance accounts</label>}
+              {kind === 'journal' && <label className="check"><input id="report-summary" name="summary" type="checkbox" checked={summary} onChange={e => setSummary(e.target.checked)} /> Summary totals by account</label>}
+              {(kind === 'chart' || kind === 'trial') && <label className="check"><input id="report-zero" name="zero" type="checkbox" checked={zero} onChange={e => setZero(e.target.checked)} /> Include zero-balance accounts</label>}
             </div>
             <p className="muted">Filters apply immediately. Column layout, fonts and saved customizations are not available yet.</p>
             <div className="row-end"><button className="btn primary" onClick={() => setOptsOpen(false)} autoFocus>Close</button></div>

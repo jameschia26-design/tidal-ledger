@@ -57,6 +57,17 @@ class WorkflowParity(unittest.TestCase):
             self.assertNotEqual(found, -1, f'{window}: {label!r} missing from {text!r}')
             cursor = found + len(label)
 
+    def wait_text(self, page, text, timeout=5000):
+        # A screen is a React.lazy chunk now, so wait for its content instead of a fixed delay.
+        # innerText skips hidden elements, so a matching <option> does not satisfy the wait.
+        page.wait_for_function(
+            "text => (document.querySelector('.workarea')?.innerText ?? '').includes(text)",
+            arg=text, timeout=timeout)
+
+    def work_text(self, page, text):
+        self.wait_text(page, text)
+        return page.locator('.workarea').inner_text()
+
     def demo(self):
         page = self.browser.new_page(viewport={'width': 1024, 'height': 768})
         page.goto(self.url)
@@ -140,7 +151,7 @@ class WorkflowParity(unittest.TestCase):
                 page.get_by_role('menuitem', name='Bills').hover()
                 page.wait_for_timeout(150)
             page.get_by_role('menuitem', name=entry, exact=True).click()
-            page.wait_for_timeout(150)
+            self.wait_text(page, target)
             selected = page.get_by_role('tab', name=target, exact=True)
             if selected.count() == 0:
                 self.assertIn(target, page.locator('.workarea').inner_text(), f'{entry} did not open {target}')
@@ -150,8 +161,7 @@ class WorkflowParity(unittest.TestCase):
         page = self.demo()
         page.get_by_role('button', name='Tasks', exact=True).click()
         page.get_by_role('menuitem', name='Finance Charge…', exact=True).click()
-        page.wait_for_timeout(150)
-        text = page.locator('.workarea').inner_text()
+        text = self.work_text(page, 'Calculate Finance Charges')
         self.assert_order(text, ['Calculate Finance Charges', 'OK', 'Cancel', 'Help',
                                  'Starting Customer Only', 'Starting Customer:', 'Ending Customer:',
                                  'Type Mask', 'Date'], 'finance charge')
@@ -160,8 +170,7 @@ class WorkflowParity(unittest.TestCase):
         page = self.demo()
         page.get_by_role('button', name='Tasks', exact=True).click()
         page.get_by_role('menuitem', name='Void Checks…', exact=True).click()
-        page.wait_for_timeout(150)
-        text = page.locator('.workarea').inner_text()
+        text = self.work_text(page, 'Void Existing Checks')
         self.assert_order(text, ['Void Existing Checks', 'Account ID:', 'Void Date:', 'Number', 'Date',
                                  'Source', 'Amount', 'Payee', 'Void', 'Close', 'Help'], 'void checks')
         page.close()
@@ -170,8 +179,7 @@ class WorkflowParity(unittest.TestCase):
         page = self.demo()
         page.get_by_role('button', name='Tasks', exact=True).click()
         page.get_by_role('menuitem', name='Select for Purchase Orders…', exact=True).click()
-        page.wait_for_timeout(150)
-        text = page.locator('.workarea').inner_text()
+        text = self.work_text(page, 'Select for Purchase Orders - Filter Selection')
         self.assert_order(text, [
             'Select for Purchase Orders - Filter Selection', 'OK', 'Cancel', 'Help',
             'Select items with', 'Item ID:', 'Select:', 'Item Class:', 'Stock', 'Assembly',
@@ -190,8 +198,7 @@ class WorkflowParity(unittest.TestCase):
         page = self.demo()
         page.get_by_role('button', name='Tasks', exact=True).click()
         page.get_by_role('menuitem', name='Account Reconciliation…', exact=True).click()
-        page.wait_for_timeout(200)
-        text = page.locator('.workarea').inner_text()
+        text = self.work_text(page, 'Account to Reconcile')
         for label in ('Account to Reconcile', 'Show', 'Statement Date', 'Uncleared', 'Cleared',
                       'Autocleared', 'New Bank Record', 'Interest Income', 'Service Charges',
                       'Statement Ending Balance', 'Outstanding Checks', 'Deposits in Transit',
@@ -207,8 +214,7 @@ class WorkflowParity(unittest.TestCase):
         page = self.demo()
         page.get_by_role('button', name='Tasks', exact=True).click()
         page.get_by_role('menuitem', name='Select for Deposit…', exact=True).click()
-        page.wait_for_timeout(200)
-        text = page.locator('.workarea').inner_text()
+        text = self.work_text(page, 'Select for Deposit')
         for label in ('Select for Deposit', 'Account ID', 'Deposit Ticket Date', 'Deposit Ticket ID',
                       'Received From', 'Payment Method', 'Check/Ref No.', 'Total Cash',
                       'Total Checks', 'Total Other', 'Total Deposit'):
@@ -219,8 +225,7 @@ class WorkflowParity(unittest.TestCase):
         page = self.demo()
         page.get_by_role('button', name='Tasks', exact=True).click()
         page.get_by_role('menuitem', name='Account Register…', exact=True).click()
-        page.wait_for_timeout(200)
-        text = page.locator('.workarea').inner_text()
+        text = self.work_text(page, 'Account Register')
         for label in ('Account Register', 'Cash Account', 'Show transactions for', 'Sort By', 'Total'):
             self.assertIn(label, norm(text))
         for column in ('Edit', 'Date', 'Type', 'Reference', 'Payee/Paid By', 'GL Account', 'Memo',
@@ -290,8 +295,7 @@ class WorkflowParity(unittest.TestCase):
         page.get_by_role('button', name='Inventory & Services').first.click()
         page.wait_for_timeout(200)
         page.get_by_role('button', name='Jobs', exact=True).first.click()
-        page.wait_for_timeout(200)
-        jobs = page.locator('.workarea').inner_text()
+        jobs = self.work_text(page, 'Maintain Jobs')
         for label in ('Maintain Jobs', 'Job ID', 'Start Date', 'End Date', 'Inactive',
                       'Use phases to track job in more detail', 'General',
                       'Estimated Expenses & Revenue', 'Notes', 'Supervisor', 'For Customer',
@@ -300,8 +304,7 @@ class WorkflowParity(unittest.TestCase):
                       'Special Instruct.', 'Site Phone #', 'Contract Date', 'Work Phone #'):
             self.assertIn(label, norm(jobs))
         page.get_by_role('tab', name='Tickets', exact=True).click()
-        page.wait_for_timeout(200)
-        tickets = page.locator('.workarea').inner_text()
+        tickets = self.work_text(page, 'Timesheet')
         for label in ('Timesheet', 'Ticket Number', 'Whose Time Is To Be Billed?', 'Employee',
                       'Vendor', 'Why Is This Ticket Being Recorded?', 'Ticket Details',
                       'Activity Item', 'Invoice description', 'Time Details', 'Enter time',
@@ -329,7 +332,7 @@ class WorkflowParity(unittest.TestCase):
         page.get_by_role('menuitem', name='Employees/Sales Reps').hover()
         page.locator('li.menu-has-sub').filter(has_text='Employees/Sales Reps').get_by_role(
             'menuitem', name='Sales Reps…', exact=True).click()
-        page.wait_for_timeout(200)
+        self.wait_text(page, 'Sales Reps (')
 
     def test_sales_reps_opens_the_combined_employee_window(self):
         """Card 245: Sales Reps… opens the one combined window, filtered to reps."""
@@ -352,8 +355,8 @@ class WorkflowParity(unittest.TestCase):
         page.get_by_role('button', name='Lists', exact=True).click()
         page.get_by_role('menuitem', name='Customers & Sales').hover()
         page.get_by_role('menuitem', name='Sales Invoices', exact=True).click()
-        page.wait_for_timeout(200)
-        options = page.get_by_label('Sales rep').locator('option').all_inner_texts()
+        page.get_by_label('Sales rep').first.wait_for()
+        options = page.get_by_label('Sales rep').first.locator('option').all_inner_texts()
         self.assertEqual([o.split(' — ')[0] for o in options], ['E001', 'E004'])
         self.assertEqual(errors, [])
         page.close()
@@ -374,7 +377,7 @@ class WorkflowParity(unittest.TestCase):
         work = page.locator('.workarea').inner_text()
         self.assertIn('Sales Reps (0)', work)
         page.get_by_role('button', name='New Sales Rep', exact=True).click()
-        page.wait_for_timeout(150)
+        self.wait_text(page, 'Maintain Employees & Sales Reps')
         self.assertIn('Maintain Employees & Sales Reps', page.locator('.workarea').inner_text())
         radios = page.locator('input[name="employee-kind"]')
         self.assertTrue(radios.nth(1).is_checked(), 'a new record in the rep view starts as a Sales Rep')
@@ -382,8 +385,8 @@ class WorkflowParity(unittest.TestCase):
         page.get_by_role('button', name='Lists', exact=True).click()
         page.get_by_role('menuitem', name='Customers & Sales').hover()
         page.get_by_role('menuitem', name='Sales Invoices', exact=True).click()
-        page.wait_for_timeout(200)
-        options = page.get_by_label('Sales rep').locator('option').all_inner_texts()
+        page.get_by_label('Sales rep').first.wait_for()
+        options = page.get_by_label('Sales rep').first.locator('option').all_inner_texts()
         self.assertEqual(options, ['— none —'])
         self.assertEqual(errors, [])
         page.close()
@@ -393,8 +396,7 @@ class WorkflowParity(unittest.TestCase):
         page.get_by_role('button', name='Maintain', exact=True).click()
         page.get_by_role('menuitem', name='Default Information').hover()
         page.locator('li.menu-has-sub').filter(has_text='Default Information').get_by_role('menuitem', name='Customers…', exact=True).click()
-        page.wait_for_timeout(200)
-        text = page.locator('.workarea').inner_text()
+        text = self.work_text(page, 'Customer Defaults')
         for label in ('Customer Defaults', 'Terms and Credit', 'Account Aging', 'Custom Fields',
                       'Finance Charges', 'Pay Methods', 'Standard Terms', 'Net due in',
                       'Discount in', 'Credit Limit', 'Credit Status', 'GL Link Accounts',
@@ -418,8 +420,7 @@ class WorkflowParity(unittest.TestCase):
             page.get_by_role('button', name='Maintain', exact=True).click()
             page.get_by_role('menuitem', name='Default Information').hover()
             page.locator('li.menu-has-sub').filter(has_text='Default Information').get_by_role('menuitem', name=entry, exact=True).click()
-            page.wait_for_timeout(100)
-            text = norm(page.locator('.workarea').inner_text())
+            text = norm(self.work_text(page, title))
             self.assertIn(title, text)
             for label in labels:
                 self.assertIn(label, text, f'{title}: {label}')
@@ -478,7 +479,7 @@ class WorkflowParity(unittest.TestCase):
         page.get_by_role('button', name='Maintain', exact=True).click()
         page.get_by_role('menuitem', name='Default Information').hover()
         page.locator('li.menu-has-sub').filter(has_text='Default Information').get_by_role('menuitem', name='Vendors…', exact=True).click()
-        page.wait_for_timeout(150)
+        page.get_by_label('Expense account').wait_for()
         options = page.get_by_label('Expense account').locator('option').all_inner_texts()
         self.assertIn('9500 · Synthetic Session Account', options)
         page.get_by_role('button', name='Cancel', exact=True).click()
@@ -520,6 +521,7 @@ class WorkflowParity(unittest.TestCase):
         page.get_by_role('button', name='Maintain', exact=True).click()
         page.get_by_role('menuitem', name='Default Information').hover()
         page.locator('li.menu-has-sub').filter(has_text='Default Information').get_by_role('menuitem', name='Vendors…', exact=True).click()
+        page.get_by_label('Expense account').wait_for()
         options = page.get_by_label('Expense account').locator('option').all_inner_texts()
         self.assertEqual(options, ['<Undefined Account>'])
         page.get_by_role('button', name='Cancel', exact=True).click()
@@ -541,6 +543,7 @@ class WorkflowParity(unittest.TestCase):
         page.get_by_role('button', name='Maintain', exact=True).click()
         page.get_by_role('menuitem', name='Default Information').hover()
         page.locator('li.menu-has-sub').filter(has_text='Default Information').get_by_role('menuitem', name='Customers…', exact=True).click()
+        page.get_by_label('netDays').wait_for()
         self.assertEqual(page.get_by_label('netDays').input_value(), '')
         self.assertEqual(page.get_by_label('creditLimit').input_value(), '')
         self.assertEqual(page.get_by_label('glSales').locator('option').all_inner_texts(), ['<Undefined Account>'])
@@ -568,13 +571,11 @@ class WorkflowParity(unittest.TestCase):
         page = self.demo()
         page.get_by_role('button', name='Maintain', exact=True).click()
         page.get_by_role('menuitem', name='Company Information…', exact=True).click()
-        page.wait_for_timeout(250)
-        self.assertIn('Maintain Company Information', page.locator('.workarea').inner_text())
+        self.assertIn('Maintain Company Information', self.work_text(page, 'Maintain Company Information'))
         page.get_by_role('button', name='Tasks', exact=True).click()
         page.get_by_role('menuitem', name='System').hover()
         page.locator('li.menu-has-sub').filter(has_text='System').get_by_role('menuitem', name='Change Accounting Period…').click()
-        page.wait_for_timeout(250)
-        self.assertIn('Open Accounting Periods', page.locator('.workarea').inner_text())
+        self.assertIn('Open Accounting Periods', self.work_text(page, 'Open Accounting Periods'))
         page.close()
 
     def test_year_end_wizard_matches_p60(self):
@@ -708,8 +709,7 @@ class WorkflowParity(unittest.TestCase):
         page = self.demo()
         page.get_by_role('button', name='Maintain', exact=True).click()
         page.get_by_role('menuitem', name='Budgets…', exact=True).click()
-        page.wait_for_timeout(250)
-        text = page.locator('.workarea').inner_text()
+        text = self.work_text(page, 'Maintain Budgets')
         pos = 0
         for label in ('Maintain Budgets', 'Budget Name:', 'Description:', 'Account Filters',
                       'Department Mask:', 'Show Inactive', 'View Fiscal Year:', 'Account ID',
@@ -719,8 +719,7 @@ class WorkflowParity(unittest.TestCase):
             pos = found + len(label)
         page.get_by_role('button', name='Maintain', exact=True).click()
         page.get_by_role('menuitem', name='Sales Taxes…', exact=True).click()
-        page.wait_for_timeout(250)
-        wizard = page.locator('.workarea').inner_text()
+        wizard = self.work_text(page, 'Sales Taxes')
         pos = 0
         for label in ('Sales Taxes', 'What would you like to do?', 'Set up a new sales tax',
                       'Edit an existing sales tax or sales tax agency',
@@ -732,8 +731,7 @@ class WorkflowParity(unittest.TestCase):
         # Card 244: the wizard now continues to the captured new-tax page instead
         # of explaining that setup is out of scope.
         page.get_by_role('button', name='Next ›', exact=True).click()
-        page.wait_for_timeout(200)
-        new_tax = page.locator('.workarea').inner_text()
+        new_tax = self.work_text(page, 'Set Up New Sales Tax')
         for label in ('Set Up New Sales Tax',
                       'A sales tax is comprised of one or more individual rates for a state, locality, or other taxing agency.',
                       'What is the total rate that you will charge?',
@@ -746,8 +744,7 @@ class WorkflowParity(unittest.TestCase):
         page = self.demo()
         page.get_by_role('button', name='Tasks', exact=True).click()
         page.get_by_role('menuitem', name='Action Items…', exact=True).click()
-        page.wait_for_timeout(250)
-        items = page.locator('.workarea').inner_text()
+        items = self.work_text(page, 'Action Items')
         for label in ('Action Items', 'Close', 'Print', 'Delete', 'Options',
                       'Alert', 'Help', 'Alerts', 'To Do', 'Events',
                       'Date Entered', 'Alert For', 'Alert Condition',
@@ -756,8 +753,7 @@ class WorkflowParity(unittest.TestCase):
         page.get_by_role('button', name='Maintain', exact=True).click()
         page.get_by_role('menuitem', name='Payroll').hover()
         page.locator('li.menu-has-sub').filter(has_text='Payroll').get_by_role('menuitem', name='Payroll Setup…', exact=True).click()
-        page.wait_for_timeout(250)
-        wizard = page.locator('.workarea').inner_text()
+        wizard = self.work_text(page, 'Payroll Setup Wizard')
         for label in ('Payroll Setup Wizard', 'Home', 'Payroll Options', 'Company Information',
                       'Benefits', 'Taxes', 'Setup Complete', 'Help', 'Cancel',
                       'Save for Later', 'Next'):
@@ -826,8 +822,7 @@ class WorkflowParity(unittest.TestCase):
         positions = [menu.index(label) for label in expected]
         self.assertEqual(positions, sorted(positions), f'menu order drifted: {menu!r}')
         page.get_by_role('menuitem', name='Report Groups…', exact=True).click()
-        page.wait_for_timeout(250)
-        self.assertIn('Reports & Forms', page.locator('.workarea').inner_text())
+        self.assertIn('Reports & Forms', self.work_text(page, 'Reports & Forms'))
         page.close()
 
     def test_forms_invoices_match_p93(self):
@@ -1053,8 +1048,7 @@ class WorkflowParity(unittest.TestCase):
         page.get_by_role('button', name='Vendors & Purchases').first.click()
         page.wait_for_timeout(200)
         page.get_by_role('button', name='Purchase Orders').first.click()
-        page.wait_for_timeout(250)
-        text = page.locator('.workarea').inner_text()
+        text = self.work_text(page, 'Purchase Order')
         pos = 0
         for label in ('Purchase Order', 'Remit to:', 'Ship to:', 'Good thru:', 'PO No.:',
                       'Discount amount', 'Terms', 'Ship via', 'A/P account', 'Quantity',
@@ -1069,7 +1063,7 @@ class WorkflowParity(unittest.TestCase):
         page = self.demo()
         page.get_by_role('button', name='Customers & Sales').first.click()
         page.get_by_role('button', name='Customers', exact=True).first.click()
-        text = page.locator('.workarea').inner_text()
+        text = self.work_text(page, 'Customer ID')
         for column in ('Customer ID', 'Customer Name', 'Contact', 'Telephone 1', 'Type', 'Balance'):
             self.assertIn(column, norm(text))
         self.assertRegex(text, r'Customers Listed: \d+')
@@ -1092,7 +1086,7 @@ class WorkflowParity(unittest.TestCase):
         page = self.demo()
         page.get_by_role('button', name='Lists', exact=True).click()
         page.get_by_role('menuitem', name='Chart of Accounts', exact=True).click()
-        text = page.locator('.workarea').inner_text()
+        text = self.work_text(page, 'Account ID')
         for column in ('Account ID', 'Description', 'Type', 'Running Balance'):
             self.assertIn(column, norm(text))
         self.assertRegex(text, r'Accounts listed: \d+')
@@ -1102,10 +1096,10 @@ class WorkflowParity(unittest.TestCase):
         page = self.demo()
         page.get_by_role('button', name='Inventory & Services').first.click()
         page.get_by_role('button', name='Inventory Items').first.click()
+        text = self.work_text(page, 'General')
         tabs = page.locator('[role="tab"]').all_inner_texts()
         for tab in ('General', 'Custom Fields', 'History', 'Bill of Materials', 'Item Attributes', 'Serial Numbers'):
             self.assertIn(tab, tabs)
-        text = page.locator('.workarea').inner_text()
         self.assertIn('Subject to Commission', norm(text))
         self.assertIn('Cost Method', norm(text))
         page.close()
@@ -1113,7 +1107,7 @@ class WorkflowParity(unittest.TestCase):
     def test_company_home(self):
         page = self.demo()
         page.get_by_role('button', name='Company').first.click()
-        text = page.locator('.workarea').inner_text()
+        text = self.work_text(page, 'Company Tasks')
         for panel in ('Company Tasks', 'Data Maintenance', 'Year-End Wizard',
                       'Recently Used Financial Stmts', 'Company Reports',
                       'Revenue: Year to Date', 'Company Information'):
@@ -1123,7 +1117,7 @@ class WorkflowParity(unittest.TestCase):
     def test_payroll_home(self):
         page = self.demo()
         page.get_by_role('button', name='Employees & Payroll').first.click()
-        text = page.locator('.workarea').inner_text()
+        text = self.work_text(page, 'Recently Used Employee Reports')
         for tile in ('Employees', 'Users', '1099s', 'Payroll Setup', 'Time and Expense Tickets',
                      'Pay Employees', 'Direct Deposit', 'Print Payroll Checks', 'Void Checks',
                      'Recently Used Employee Reports'):
@@ -1135,8 +1129,7 @@ class WorkflowParity(unittest.TestCase):
         page = self.demo()
         page.get_by_role('button', name='Analysis', exact=True).click()
         page.get_by_role('menuitem', name='Cash Flow Manager…', exact=True).click()
-        page.wait_for_timeout(250)
-        text = page.locator('.workarea').inner_text()
+        text = self.work_text(page, 'Cash Flow Manager')
         self.assert_order(text, [
             'Cash Flow Manager', 'Time frame:', 'Next 14 days',
             'Change Cash Flow Settings', 'Starting Cash', 'Expected Incoming Cash',

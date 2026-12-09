@@ -100,6 +100,10 @@ class CreditMemos(unittest.TestCase):
         page.wait_for_timeout(250)
 
     def workbook(self, page):
+        # Screens now load as lazy chunks; wait for the fallback to be replaced.
+        page.wait_for_function(
+            "() => { const w = document.querySelector('.workarea'); return !!w && !w.innerText.includes('Loading…'); }",
+            timeout=5000)
         return page.locator('.workarea').inner_text()
 
     def assert_labels(self, page, labels):

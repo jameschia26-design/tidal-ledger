@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
 import Inspector from './Inspector';
@@ -7,25 +7,11 @@ import * as auth from './auth';
 import { sessionChecks } from './session-check';
 import { CUSTOMERS, EMPLOYEES, ITEMS, PERIODS, VENDORS, REPORT_GROUPS, SALES_TAXES, TAX_AGENCIES, applyCompanyPeriods, applyPayVoid, applySeed, balances, chartAccountsForSave, createBlankCompany, deleteChartAccount, documentEntry, fiscalSetup, liveChart, migrateLegacyPayVoids, onJournalAccountRename, onJournalRefRename, periodProblem, restoreSyntheticCompany, saveChartAccount, seedEntries, setCompanyInfo, setEmployeeRecords, setItemRecords, setParties, setTaxRecords, togglePosted, isPayrollRow, PAYROLL_OWNED } from './demo';
 import type { JEntry, JLine, LocalSeed, PayCheck, PostResult, ReportDef, ReportPreset } from './demo';
-import {
-  AboutPanel, ChartList, CompanyWorkspace, CustomerDefaultsDialog, CustomerWorkspace, EmployeeWorkspace,
-  HeroArtwork, ItemWorkspace, JobWorkspace, JournalScreen, ModuleHome, OpenDialog, PurchaseWorkspace,
-  BrandMark, ReconcileWorkspace, ReportSelector, ReportView, SalesWorkspace, StartupScreen, VendorWorkspace, Wordmark, companyKind,
-} from './screens';
+import { BrandMark, HeroArtwork, ModuleHome, OpenDialog, StartupScreen, Wordmark } from './ui/common';
 import { NavIcon, TipIcon } from './ui/icons';
-import { ActionItems } from './modules/action-items';
-import { FORM_GROUPS, FormsWindow, PrintHost } from './modules/forms';
-import { PayrollSetupWizard } from './modules/payroll-setup';
-import { ChangeAccountingPeriod } from './modules/change-period';
-import { BudgetsWindow } from './modules/budgets';
-import { SalesTaxWizard } from './modules/sales-taxes';
-import { FinanceChargeDialog, VoidExistingChecks } from './modules/finance-dialogs';
-import { WeeklyTimesheetWindow } from './modules/timesheet';
-import { SelectForPurchaseOrders } from './modules/po-filter';
-import { CashFlowManager } from './modules/cash-flow';
-import { MemorizedList } from './modules/memorized';
-import { FixedAssets, withAssetKeys, reattributeDepKeys, holdSharedHistory } from './modules/fixed-assets';
-import { VendorDefaultsDialog, EmployeeDefaultsDialog, InventoryDefaultsDialog, JobDefaultsDialog, StatementDefaultsDialog, GLDefaultsDialog } from './modules/defaults';
+import { FORM_GROUPS } from './forms-meta';
+import { companyKind } from './company-kind';
+import { withAssetKeys, reattributeDepKeys, holdSharedHistory } from './asset-keys';
 import { DEFAULTS_KEY, demoDefaults, emptyDefaults, mergeDefaults } from './defaults';
 import { NewCompanyDialog } from './NewCompany';
 import { DeleteCompanyDialog } from './DeleteCompany';
@@ -42,6 +28,44 @@ import { mostRecent, readLastCompany, readStartWithLast, startupCompany, writeLa
 import { RECORD_KEYS, advanceBaseline, diffEdit, docToEdit, mergeCompanyEdit } from './reconcile';
 import type { MergeConflict } from './reconcile';
 import { canSwitchCompany, readSaveAck, writeSaveAck } from './save-lifecycle';
+
+// Screens load on demand so the startup path stays small. Each module is fetched once,
+// and the single <Suspense> around the work area shows the fallback while it arrives.
+const PrintHost = lazy(() => import('./modules/forms').then(m => ({ default: m.PrintHost })));
+const AboutPanel = lazy(() => import('./modules/gl').then(m => ({ default: m.AboutPanel })));
+const ChartList = lazy(() => import('./modules/gl').then(m => ({ default: m.ChartList })));
+const JournalScreen = lazy(() => import('./modules/gl').then(m => ({ default: m.JournalScreen })));
+const ReportSelector = lazy(() => import('./modules/gl').then(m => ({ default: m.ReportSelector })));
+const ReportView = lazy(() => import('./modules/gl').then(m => ({ default: m.ReportView })));
+const CustomerWorkspace = lazy(() => import('./modules/ar').then(m => ({ default: m.CustomerWorkspace })));
+const VendorWorkspace = lazy(() => import('./modules/ar').then(m => ({ default: m.VendorWorkspace })));
+const CustomerDefaultsDialog = lazy(() => import('./modules/ar').then(m => ({ default: m.CustomerDefaultsDialog })));
+const CompanyWorkspace = lazy(() => import('./modules/company').then(m => ({ default: m.CompanyWorkspace })));
+const SalesWorkspace = lazy(() => import('./modules/sales').then(m => ({ default: m.SalesWorkspace })));
+const PurchaseWorkspace = lazy(() => import('./modules/purchases').then(m => ({ default: m.PurchaseWorkspace })));
+const ItemWorkspace = lazy(() => import('./modules/inventory').then(m => ({ default: m.ItemWorkspace })));
+const JobWorkspace = lazy(() => import('./modules/jobs').then(m => ({ default: m.JobWorkspace })));
+const EmployeeWorkspace = lazy(() => import('./modules/payroll').then(m => ({ default: m.EmployeeWorkspace })));
+const ReconcileWorkspace = lazy(() => import('./modules/banking').then(m => ({ default: m.ReconcileWorkspace })));
+const ActionItems = lazy(() => import('./modules/action-items').then(m => ({ default: m.ActionItems })));
+const FormsWindow = lazy(() => import('./modules/forms').then(m => ({ default: m.FormsWindow })));
+const PayrollSetupWizard = lazy(() => import('./modules/payroll-setup').then(m => ({ default: m.PayrollSetupWizard })));
+const ChangeAccountingPeriod = lazy(() => import('./modules/change-period').then(m => ({ default: m.ChangeAccountingPeriod })));
+const BudgetsWindow = lazy(() => import('./modules/budgets').then(m => ({ default: m.BudgetsWindow })));
+const SalesTaxWizard = lazy(() => import('./modules/sales-taxes').then(m => ({ default: m.SalesTaxWizard })));
+const FinanceChargeDialog = lazy(() => import('./modules/finance-dialogs').then(m => ({ default: m.FinanceChargeDialog })));
+const VoidExistingChecks = lazy(() => import('./modules/finance-dialogs').then(m => ({ default: m.VoidExistingChecks })));
+const WeeklyTimesheetWindow = lazy(() => import('./modules/timesheet').then(m => ({ default: m.WeeklyTimesheetWindow })));
+const SelectForPurchaseOrders = lazy(() => import('./modules/po-filter').then(m => ({ default: m.SelectForPurchaseOrders })));
+const CashFlowManager = lazy(() => import('./modules/cash-flow').then(m => ({ default: m.CashFlowManager })));
+const MemorizedList = lazy(() => import('./modules/memorized').then(m => ({ default: m.MemorizedList })));
+const FixedAssets = lazy(() => import('./modules/fixed-assets').then(m => ({ default: m.FixedAssets })));
+const VendorDefaultsDialog = lazy(() => import('./modules/defaults').then(m => ({ default: m.VendorDefaultsDialog })));
+const EmployeeDefaultsDialog = lazy(() => import('./modules/defaults').then(m => ({ default: m.EmployeeDefaultsDialog })));
+const InventoryDefaultsDialog = lazy(() => import('./modules/defaults').then(m => ({ default: m.InventoryDefaultsDialog })));
+const JobDefaultsDialog = lazy(() => import('./modules/defaults').then(m => ({ default: m.JobDefaultsDialog })));
+const StatementDefaultsDialog = lazy(() => import('./modules/defaults').then(m => ({ default: m.StatementDefaultsDialog })));
+const GLDefaultsDialog = lazy(() => import('./modules/defaults').then(m => ({ default: m.GLDefaultsDialog })));
 
 type MenuItem = { label: string; hint?: string; go?: () => void; sub?: MenuItem[]; sep?: boolean };
 const MENUS: { label: string; items: MenuItem[] }[] = [];
@@ -1519,7 +1543,7 @@ function App() {
               })()}
             </div>
           )}
-          {body()}
+          <Suspense fallback={<p className="muted">Loading…</p>}>{body()}</Suspense>
         </div></main>
       </div>
       {coach && (view.name === 'business' || view.name === 'customers-home' || view.name === 'vendors-home') && (
@@ -1549,7 +1573,7 @@ function App() {
         {saveStatus !== 'idle' && <span role="status">{saveStatus === 'saving' ? 'Saving…' : saveStatus === 'saved' ? 'All changes saved' : saveStatus === 'conflict' ? 'Not saved — changed elsewhere' : 'Not saved'}{(saveStatus === 'failed' || saveStatus === 'conflict') && <button className="link" onClick={() => void retryRef.current()}>Retry</button>}</span>}
         <span>{sessionLabel}</span><button className="link" onClick={() => go({ name: 'settings' })}>Settings</button><button className="link" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}<span>Accounting period {PERIODS.find(p => p.status === 'Current')?.n ?? 1} — {PERIODS.find(p => p.status === 'Current') ? `${PERIODS.find(p => p.status === 'Current')!.start} to ${PERIODS.find(p => p.status === 'Current')!.end}` : 'no open period'}</span>
       </div>
-      <PrintHost />
+      <Suspense fallback={null}><PrintHost /></Suspense>
     </div>
   );
 }

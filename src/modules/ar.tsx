@@ -258,14 +258,14 @@ function L({ children }: { children: React.ReactNode }) { return <div style={S.l
 function Text({ k, v, set, width, readOnly, placeholder }: {
   k: string; v: Record<string, string>; set: (k: string, x: string) => void; width?: number | string; readOnly?: boolean; placeholder?: string;
 }) {
-  return <input style={{ ...S.inp, width: width ?? '100%', background: readOnly ? '#e3dfd0' : '#fff' }} value={v[k]} readOnly={readOnly} placeholder={placeholder} onChange={e => set(k, e.target.value)} aria-label={k} />;
+  return <input id={`party-${k}`} name={k} style={{ ...S.inp, width: width ?? '100%', background: readOnly ? '#e3dfd0' : '#fff' }} value={v[k]} readOnly={readOnly} placeholder={placeholder} onChange={e => set(k, e.target.value)} aria-label={k} />;
 }
 
 function Pick({ k, v, set, options, width }: {
   k: string; v: Record<string, string>; set: (k: string, x: string) => void; options: string[]; width?: number | string;
 }) {
   return (
-    <select style={{ ...S.inp, width: width ?? '100%' }} value={v[k]} onChange={e => set(k, e.target.value)} aria-label={k}>
+    <select id={`party-${k}`} name={k} style={{ ...S.inp, width: width ?? '100%' }} value={v[k]} onChange={e => set(k, e.target.value)} aria-label={k}>
       {options.map(o => <option key={o}>{o}</option>)}
     </select>
   );
@@ -274,7 +274,7 @@ function Pick({ k, v, set, options, width }: {
 function Chk({ k, b, set, children }: { k: string; b: Record<string, boolean>; set: (k: string, x: boolean) => void; children: React.ReactNode }) {
   return (
     <label style={{ display: 'flex', gap: 5, alignItems: 'center', fontSize: 12 }}>
-      <input type="checkbox" checked={b[k]} onChange={e => set(k, e.target.checked)} />{children}
+      <input id={`party-${k}`} name={k} type="checkbox" checked={b[k]} onChange={e => set(k, e.target.checked)} />{children}
     </label>
   );
 }
@@ -494,7 +494,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
         <span style={S.legend}>Contact Selection</span>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           <span>Select a contact:</span>
-          <select style={{ ...S.inp, flex: 1 }} aria-label="Select a contact"><option>{detail?.contact || '(no contacts)'}</option></select>
+          <select id="contact-select" name="contact" style={{ ...S.inp, flex: 1 }} aria-label="Select a contact"><option>{detail?.contact || '(no contacts)'}</option></select>
           <button className="btn sm" disabled title="Contacts are not stored; edit the bill-to contact fields below">New Contact</button>
           <button className="btn sm" disabled title="Contacts are not stored; edit the bill-to contact fields below">Save Contact</button>
           <button className="btn sm" disabled title="Contacts are not stored; edit the bill-to contact fields below">Delete Contact</button>
@@ -507,10 +507,10 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
             <L>Contact name:</L>
             <div style={{ display: 'grid', gridTemplateColumns: '50px 1fr 32px 52px 44px', gap: 2 }}>
               <Pick k="nameTitle" v={v} set={set} options={['Title', 'Mr.', 'Ms.', 'Dr.']} />
-              <input style={S.inp} aria-label="First name" placeholder="First" />
-              <input style={S.inp} aria-label="MI" placeholder="MI" />
-              <input style={S.inp} aria-label="Last name" placeholder="Last" />
-              <input style={S.inp} aria-label="Suffix" placeholder="Suffix" />
+              <input style={S.inp} id="contact-first" name="contact-first" aria-label="First name" placeholder="First" />
+              <input style={S.inp} id="contact-mi" name="contact-mi" aria-label="MI" placeholder="MI" />
+              <input style={S.inp} id="contact-last" name="contact-last" aria-label="Last name" placeholder="Last" />
+              <input style={S.inp} id="contact-suffix" name="contact-suffix" aria-label="Suffix" placeholder="Suffix" />
             </div>
             <L>Company name:</L><Text k="name" v={v} set={set} />
             <L>Job title:</L><Text k="jobTitle" v={v} set={set} />
@@ -530,7 +530,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
           </div>
           <div style={{ marginTop: 8 }}>
             <div style={{ fontSize: 12 }}>Notes:</div>
-            <textarea style={{ ...S.inp, width: '100%', height: 56, resize: 'none' }} aria-label="Notes" />
+            <textarea id="contact-notes" name="contact-notes" style={{ ...S.inp, width: '100%', height: 56, resize: 'none' }} aria-label="Notes" />
             <div style={{ fontSize: 10, color: '#7a7666', textAlign: 'right' }}>Use Ctrl+Enter to move to the next line.</div>
           </div>
           <div style={{ marginTop: 10 }}>
@@ -790,7 +790,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
             <div className="dialog-title"><span>Change {idLabel} ID</span><button className="x" onClick={() => setIdDialog(null)} aria-label={`Close Change ${idLabel} ID`}>✕</button></div>
             <p>Every record that refers to {base.id} follows the new ID.</p>
             <div className="form">
-              <label className="fld"><span>New {idLabel} ID</span><input value={idDialog} onChange={e => setIdDialog(e.target.value)} aria-label={`New ${idLabel} ID`} /></label>
+              <label className="fld"><span>New {idLabel} ID</span><input id="change-id-input" name="new-id" value={idDialog} onChange={e => setIdDialog(e.target.value)} aria-label={`New ${idLabel} ID`} /></label>
               {idError && <p className="alert" role="alert">{idError}</p>}
             </div>
             <div className="row-end">
@@ -826,7 +826,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
           <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: '112px 1fr 1fr', columnGap: 8, rowGap: 4, alignItems: 'center' }}>
             <L>*{idLabel === 'Customer' ? 'Customer ID' : 'Vendor ID'}:</L>
             <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
-              <select style={{ ...S.inp, width: 232 }} value={base.id} disabled
+              <select id="party-record-id" name="record-id" style={{ ...S.inp, width: 232 }} value={base.id} disabled
                 title="Pick a record in the list window above; this screen shows the selected one"
                 aria-label={`${idLabel} ID`}><option>{base.id}</option></select>
               <button className="btn sm" disabled style={{ padding: '2px 5px' }} title="Pick a record in the list window above to change records">◄</button>
@@ -877,7 +877,7 @@ export function CustomerDefaultsDialog() {
   const set = (k: string, x: string) => setDraft(s => ({ ...s, [k]: x }));
   const chk = (k: string, label: string) => (
     <label style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
-      <input type="checkbox" checked={draft[k] === 'true'} onChange={e => set(k, e.target.checked ? 'true' : 'false')} />{label}
+      <input id={`default-${k}`} name={k} type="checkbox" checked={draft[k] === 'true'} onChange={e => set(k, e.target.checked ? 'true' : 'false')} />{label}
     </label>
   );
   const ok = () => {

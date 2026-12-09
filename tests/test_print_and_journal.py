@@ -131,7 +131,8 @@ class PrintAndJournal(unittest.TestCase):
             header = f.read()
         self.assertTrue(header.startswith('Account ID,Account Name,Total,1/31/26'))
         window.locator('button[title^="Reports:"]').click()
-        page.wait_for_timeout(250)
+        # The report is a lazy chunk; wait for it instead of a fixed delay.
+        page.wait_for_function("() => (document.querySelector('.workarea')?.innerText ?? '').includes('Report')", timeout=5000)
         self.assertIn('Report', page.locator('.workarea').inner_text())
         self.close(page)
 

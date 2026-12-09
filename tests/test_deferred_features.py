@@ -69,6 +69,13 @@ class DeferredFeatures(unittest.TestCase):
         page.wait_for_timeout(300)
         return page, errors
 
+    def work_text(self, page):
+        # Screens now load as lazy chunks; wait for the fallback to be replaced.
+        page.wait_for_function(
+            "() => { const w = document.querySelector('.workarea'); return !!w && !w.innerText.includes('Loading…'); }",
+            timeout=5000)
+        return page.locator('.workarea').inner_text()
+
     def assert_hidden_everywhere(self, page, errors, where):
         home = page.locator('.workarea').inner_text()
         self.assertIn('Company Tasks', home, where)
@@ -86,8 +93,7 @@ class DeferredFeatures(unittest.TestCase):
         page, errors = self.open()
         self.assert_hidden_everywhere(page, errors, 'sample company')
         page.get_by_role('menuitem', name='Cash Flow Manager…', exact=True).click()
-        page.wait_for_timeout(250)
-        text = page.locator('.workarea').inner_text()
+        text = self.work_text(page)
         self.assertIn('Cash Flow Manager', text)
         self.assertIn('Expected Cash Flow Totals', text)
         self.assertEqual(errors, [])
@@ -98,8 +104,7 @@ class DeferredFeatures(unittest.TestCase):
         self.assertIn('Blank Deferred Co', page.locator('.statusbar').inner_text())
         self.assert_hidden_everywhere(page, errors, 'blank company')
         page.get_by_role('menuitem', name='Cash Flow Manager…', exact=True).click()
-        page.wait_for_timeout(250)
-        self.assertIn('Cash Flow Manager', page.locator('.workarea').inner_text())
+        self.assertIn('Cash Flow Manager', self.work_text(page))
         self.assertEqual(errors, [])
         page.close()
 

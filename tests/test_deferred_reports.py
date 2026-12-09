@@ -80,6 +80,13 @@ class DeferredReports(unittest.TestCase):
         page.wait_for_timeout(250)
         return page, errors
 
+    def work_text(self, page):
+        # Screens now load as lazy chunks; wait for the fallback to be replaced.
+        page.wait_for_function(
+            "() => { const w = document.querySelector('.workarea'); return !!w && !w.innerText.includes('Loading…'); }",
+            timeout=5000)
+        return page.locator('.workarea').inner_text()
+
     def assert_gone(self, text, where):
         for label in GONE:
             self.assertNotIn(label, text, f'{where}: {label} is still offered')
@@ -87,8 +94,7 @@ class DeferredReports(unittest.TestCase):
     def walk(self, page):
         # Company home: only the three remaining company reports, no deferred rows.
         page.get_by_role('button', name='Company', exact=True).first.click()
-        page.wait_for_timeout(250)
-        home = page.locator('.workarea').inner_text()
+        home = self.work_text(page)
         self.assertIn('Company Reports', home)
         for kept in ('General Ledger', 'Audit Trail Report', 'Find Transactions Report'):
             self.assertIn(kept, home, f'Company home lost {kept}')
@@ -99,16 +105,14 @@ class DeferredReports(unittest.TestCase):
         # Account List: no Internal Accounting Review placement shortcut.
         page.get_by_role('button', name='Lists', exact=True).click()
         page.get_by_role('menuitem', name='Chart of Accounts', exact=True).click()
-        page.wait_for_timeout(250)
-        accounts = page.locator('.workarea').inner_text()
+        accounts = self.work_text(page)
         self.assertIn('Account List', accounts)
         self.assert_gone(accounts, 'Account List')
 
         # General Journal List: no Internal Accounting Review placement shortcut.
         page.get_by_role('button', name='Lists', exact=True).click()
         page.get_by_role('menuitem', name='General Journal Entries', exact=True).click()
-        page.wait_for_timeout(250)
-        journal = page.locator('.workarea').inner_text()
+        journal = self.work_text(page)
         self.assertIn('General Journal List', journal)
         self.assert_gone(journal, 'General Journal List')
 
@@ -118,9 +122,8 @@ class DeferredReports(unittest.TestCase):
         self.assert_gone(menu, 'Reports & Forms menu')
         self.assertIn('Report Groups', menu)
         page.get_by_role('menuitem', name='Report Groups…', exact=True).click()
-        page.wait_for_timeout(300)
         # The redesign changed heading case; the point is that the window is the deferred report pane.
-        self.assertIn('reports & forms', page.locator('.workarea').inner_text().lower())
+        self.assertIn('reports & forms', self.work_text(page).lower())
 
     def test_sample_company_hides_deferred_reports(self):
         page, errors = self.sample()

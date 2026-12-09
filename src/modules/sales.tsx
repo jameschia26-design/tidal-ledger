@@ -48,12 +48,12 @@ export function LineEditor({ lines, onChange, taxable = true }: { lines: LineDra
         <tbody>
           {lines.map((l, i) => (
             <tr key={i}>
-              <td><select value={l.item} onChange={e => set(i, { item: e.target.value, price: String(ITEMS.find(x => x.id === e.target.value)?.price ?? 0) })} aria-label={`Line ${i + 1} item`}>
+              <td><select id={`line-${i + 1}-item`} name={`line-${i + 1}-item`} value={l.item} onChange={e => set(i, { item: e.target.value, price: String(ITEMS.find(x => x.id === e.target.value)?.price ?? 0) })} aria-label={`Line ${i + 1} item`}>
                 {ITEMS.map(x => <option key={x.id} value={x.id}>{x.id}</option>)}
               </select></td>
               <td>{ITEMS.find(x => x.id === l.item)?.desc ?? '—'}</td>
-              <td><input className="num" type="number" min="0" step="1" value={l.qty} onChange={e => set(i, { qty: e.target.value })} aria-label={`Line ${i + 1} quantity`} /></td>
-              <td><input className="num" type="number" min="0" step="0.01" value={l.price} onChange={e => set(i, { price: e.target.value })} aria-label={`Line ${i + 1} price`} /></td>
+              <td><input id={`line-${i + 1}-qty`} name={`line-${i + 1}-qty`} className="num" type="number" min="0" step="1" value={l.qty} onChange={e => set(i, { qty: e.target.value })} aria-label={`Line ${i + 1} quantity`} /></td>
+              <td><input id={`line-${i + 1}-price`} name={`line-${i + 1}-price`} className="num" type="number" min="0" step="0.01" value={l.price} onChange={e => set(i, { price: e.target.value })} aria-label={`Line ${i + 1} price`} /></td>
               <td className="num">{((Number(l.qty) || 0) * (Number(l.price) || 0)).toFixed(2)}</td>
               <td>{taxable ? 'Taxable' : 'Exempt'}</td>
               <td><button className="btn sm" onClick={() => onChange(lines.length > 1 ? lines.filter((_, j) => j !== i) : [blankDocLine()])} aria-label={`Remove line ${i + 1}`}>✕</button></td>
@@ -95,25 +95,25 @@ function DocHeader({
   return (
     <div className="form">
       <label className="fld"><span>Customer ID</span>
-        <select value={customer} onChange={e => onCustomer(e.target.value)}>
+        <select id="sales-doc-customer" name="customer" value={customer} onChange={e => onCustomer(e.target.value)}>
           {CUSTOMERS.map(c => <option key={c.id} value={c.id}>{c.id} — {c.name}</option>)}
         </select>
       </label>
-      <label className="fld"><span>Date</span><input type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => onDate(e.target.value)} /></label>
-      <label className="fld"><span>Document no.</span><input value={docNo} readOnly /></label>
-      <label className="fld"><span>Ship to</span><input value={shipTo} onChange={e => onShipTo(e.target.value)} /></label>
+      <label className="fld"><span>Date</span><input id="sales-doc-date" name="date" type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => onDate(e.target.value)} /></label>
+      <label className="fld"><span>Document no.</span><input id="sales-doc-number" name="docNo" value={docNo} readOnly /></label>
+      <label className="fld"><span>Ship to</span><input id="sales-doc-ship-to" name="shipTo" value={shipTo} onChange={e => onShipTo(e.target.value)} /></label>
       <label className="fld"><span>Terms</span>
-        <select value={terms} onChange={e => onTerms(e.target.value)}><option>Net 30</option><option>Net 15</option><option>Due on receipt</option></select>
+        <select id="sales-doc-terms" name="terms" value={terms} onChange={e => onTerms(e.target.value)}><option>Net 30</option><option>Net 15</option><option>Due on receipt</option></select>
       </label>
       <label className="fld"><span>Sales rep</span>
-        <select value={rep} onChange={e => onRep(e.target.value)}>
+        <select id="sales-doc-rep" name="rep" value={rep} onChange={e => onRep(e.target.value)}>
           {EMPLOYEES.filter(isActiveSalesRep).map(e => <option key={e.id} value={e.id}>{e.id} — {e.name}</option>)}
           {EMPLOYEES.some(isActiveSalesRep) === false && !rep && <option value="">— none —</option>}
           {/* A document keeps showing its rep even after that rep became inactive or was removed. */}
           {rep && !EMPLOYEES.some(e => e.id === rep && isActiveSalesRep(e)) && <option value={rep}>{rep} — saved rep</option>}
         </select>
       </label>
-      <label className="fld"><span>PO number</span><input value={po} placeholder="Client PO (optional)" onChange={e => onPo(e.target.value)} /></label>
+      <label className="fld"><span>PO number</span><input id="sales-doc-po" name="po" value={po} placeholder="Client PO (optional)" onChange={e => onPo(e.target.value)} /></label>
     </div>
   );
 }
@@ -266,7 +266,7 @@ function QuoteList({ quotes, onAdd, onToOrder, onToInvoice }: { quotes: QuoteX[]
         <h2 className="h2">New Quote</h2>
         <DocHeader {...h} docNo={nextDocNo('Q', ...salesDocLists())} />
         <div className="form">
-          <label className="fld"><span>Good thru</span><input type="date" value={goodThru} min="2026-01-01" max="2026-12-31" onChange={e => setGoodThru(e.target.value)} /></label>
+          <label className="fld"><span>Good thru</span><input id="quote-good-thru" name="goodThru" type="date" value={goodThru} min="2026-01-01" max="2026-12-31" onChange={e => setGoodThru(e.target.value)} /></label>
         </div>
         <LineEditor lines={lines} onChange={setLines} taxable={custDetail(h.customer)?.taxable ?? true} />
         <div className="row-end"><button className="btn primary" onClick={save}>Save quote</button></div>
@@ -380,12 +380,12 @@ function InvoiceList({ invoices, receipts, entries, onOpenEntry, onAdd }: {
         <DocHeader {...h} docNo={nextDocNo('INV', ...salesDocLists())} />
         <div className="form">
           <label className="fld"><span>Sales tax</span>
-            <select value={taxCode} onChange={e => setTaxCode(e.target.value)} aria-label="Sales tax">
+            <select id="invoice-tax-code" name="taxCode" value={taxCode} onChange={e => setTaxCode(e.target.value)} aria-label="Sales tax">
               <option value="">No sales tax</option>
               {SALES_TAXES.filter(t => !t.inactive).map(t => <option key={t.id} value={t.id}>{t.id} — {t.name} ({t.rate}%)</option>)}
             </select>
           </label>
-          <label className="fld"><span>Tax amount</span><input className="num" readOnly value={tax.toFixed(2)} aria-label="Tax amount" /></label>
+          <label className="fld"><span>Tax amount</span><input id="invoice-tax-amount" name="taxAmount" className="num" readOnly value={tax.toFixed(2)} aria-label="Tax amount" /></label>
         </div>
         <LineEditor lines={lines} onChange={setLines} taxable={custDetail(h.customer)?.taxable ?? true} />
         {memoMsg && <p className="ok" role="status">{memoMsg}</p>}
@@ -463,16 +463,16 @@ function ReceiveMoneyPane({ receipts, invoices, entries, onOpenEntry, onAdd, cas
       <div className="entry-card">
         <h2 className="h2">Receive Money</h2>
         {cashAccounts().length > 1 && <div className="form"><label className="fld"><span>Cash Account</span>
-          <select aria-label="Cash Account" value={cash} onChange={e => onCash(e.target.value)}>
+          <select id="receipt-cash-account" name="cashAccount" aria-label="Cash Account" value={cash} onChange={e => onCash(e.target.value)}>
             {cashAccounts().map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
           </select></label></div>}
         <div className="form">
           <label className="fld"><span>Customer ID</span>
-            <select value={cust} onChange={e => { setCust(e.target.value); setAmounts({}); }}>
+            <select id="receipt-customer" name="customer" value={cust} onChange={e => { setCust(e.target.value); setAmounts({}); }}>
               {CUSTOMERS.map(c => <option key={c.id} value={c.id}>{c.id} — {c.name}</option>)}
             </select>
           </label>
-          <label className="fld"><span>Date</span><input type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} /></label>
+          <label className="fld"><span>Date</span><input id="receipt-date" name="date" type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} /></label>
         </div>
         {open.length === 0 ? (
           <p className="muted">No open invoices for {custName(cust)}. Create or convert an invoice first.</p>
@@ -485,7 +485,7 @@ function ReceiveMoneyPane({ receipts, invoices, entries, onOpenEntry, onAdd, cas
                 return (
                   <tr key={i.id}>
                     <td>{i.id}</td><td>{fmtDate(i.date)}</td><td className="num">{invoiceTotal(i).toFixed(2)}</td><td className="num">{due.toFixed(2)}</td>
-                    <td><input className="num" type="number" min="0" step="0.01" max={due.toFixed(2)} value={amounts[i.id] ?? ''} onChange={e => setAmounts(m => ({ ...m, [i.id]: e.target.value }))} aria-label={`Receipt amount for ${i.id}`} /></td>
+                    <td><input id={`receipt-amount-${i.id}`} name={`receipt-amount-${i.id}`} className="num" type="number" min="0" step="0.01" max={due.toFixed(2)} value={amounts[i.id] ?? ''} onChange={e => setAmounts(m => ({ ...m, [i.id]: e.target.value }))} aria-label={`Receipt amount for ${i.id}`} /></td>
                     <td><button className="btn sm" onClick={() => payFull(i.id, due)}>Pay</button></td>
                   </tr>
                 );
@@ -562,10 +562,10 @@ function ApplyReceiptPane({ invoices, receipts, cash, onAdd }: { invoices: Invoi
       <div className="entry-card">
         <h2 className="h2">Apply Receipts (split payment)</h2>
         <div className="form">
-          <label className="fld"><span>Customer ID</span><select value={cust} onChange={e => { setCust(e.target.value); setAmounts({}); }}>
+          <label className="fld"><span>Customer ID</span><select id="apply-customer" name="customer" value={cust} onChange={e => { setCust(e.target.value); setAmounts({}); }}>
             {CUSTOMERS.map(c => <option key={c.id} value={c.id}>{c.id} — {c.name}</option>)}
           </select></label>
-          <label className="fld"><span>Date</span><input type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} /></label>
+          <label className="fld"><span>Date</span><input id="apply-date" name="date" type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} /></label>
         </div>
         {open.length === 0 ? (
           <p className="muted">No open invoices for {custName(cust)}. Create or convert an invoice first.</p>
@@ -578,7 +578,7 @@ function ApplyReceiptPane({ invoices, receipts, cash, onAdd }: { invoices: Invoi
                 return (
                   <tr key={i.id}>
                     <td>{i.id}</td><td>{fmtDate(i.date)}</td><td className="num">{invoiceTotal(i).toFixed(2)}</td><td className="num">{(invoiceTotal(i) - due).toFixed(2)}</td><td className="num">{due.toFixed(2)}</td>
-                    <td><input className="num" type="number" min="0" step="0.01" max={due.toFixed(2)} value={amounts[i.id] ?? ''} onChange={e => set(i.id, e.target.value)} aria-label={`Apply amount for ${i.id}`} /></td>
+                    <td><input id={`apply-amount-${i.id}`} name={`apply-amount-${i.id}`} className="num" type="number" min="0" step="0.01" max={due.toFixed(2)} value={amounts[i.id] ?? ''} onChange={e => set(i.id, e.target.value)} aria-label={`Apply amount for ${i.id}`} /></td>
                   </tr>
                 );
               })}
@@ -690,41 +690,41 @@ function CreditMemoPane({ credits, invoices, receipts, entries, onOpenEntry, onA
         <h2 className="h2">Credit Memo</h2>
         <div className="form">
           <label className="fld"><span>Customer ID</span>
-            <select value={cust} onChange={e => pickCustomer(e.target.value)}>
+            <select id="credit-customer" name="customer" value={cust} onChange={e => pickCustomer(e.target.value)}>
               {CUSTOMERS.map(c => <option key={c.id} value={c.id}>{c.id} — {c.name}</option>)}
             </select>
           </label>
-          <label className="fld"><span>Bill to</span><input value={det?.address ?? ''} readOnly title="Bill to comes from the customer record; read-only here" /></label>
-          <label className="fld"><span>Date</span><input type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} /></label>
-          <label className="fld"><span>Credit No.</span><input value={nextDocNo('CM', ...salesDocLists())} readOnly /></label>
-          <label className="fld"><span>Customer PO</span><input value={po} placeholder="Client PO (optional)" onChange={e => setPo(e.target.value)} /></label>
+          <label className="fld"><span>Bill to</span><input id="credit-bill-address" name="billTo" value={det?.address ?? ''} readOnly title="Bill to comes from the customer record; read-only here" /></label>
+          <label className="fld"><span>Date</span><input id="credit-date" name="date" type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} /></label>
+          <label className="fld"><span>Credit No.</span><input id="credit-number" name="docNo" value={nextDocNo('CM', ...salesDocLists())} readOnly /></label>
+          <label className="fld"><span>Customer PO</span><input id="credit-po" name="po" value={po} placeholder="Client PO (optional)" onChange={e => setPo(e.target.value)} /></label>
           <label className="fld"><span>Terms</span>
-            <select value={terms} onChange={e => setTerms(e.target.value)}><option>Net 30</option><option>Net 15</option><option>Due on receipt</option></select>
+            <select id="credit-terms" name="terms" value={terms} onChange={e => setTerms(e.target.value)}><option>Net 30</option><option>Net 15</option><option>Due on receipt</option></select>
           </label>
           <label className="fld"><span>Sales rep</span>
-            <select value={rep} onChange={e => setRep(e.target.value)}>
+            <select id="credit-rep" name="rep" value={rep} onChange={e => setRep(e.target.value)}>
               {EMPLOYEES.filter(isActiveSalesRep).map(e => <option key={e.id} value={e.id}>{e.id} — {e.name}</option>)}
               {EMPLOYEES.some(isActiveSalesRep) === false && !rep && <option value="">— none —</option>}
             </select>
           </label>
-          <label className="fld"><span>Return authorization</span><input value={returnAuth} onChange={e => setReturnAuth(e.target.value)} /></label>
-          <label className="fld"><span>Reason</span><input value={reason} placeholder="Reason for the credit (optional)" onChange={e => setReason(e.target.value)} /></label>
+          <label className="fld"><span>Return authorization</span><input id="credit-return-auth" name="returnAuth" value={returnAuth} onChange={e => setReturnAuth(e.target.value)} /></label>
+          <label className="fld"><span>Reason</span><input id="credit-reason" name="reason" value={reason} placeholder="Reason for the credit (optional)" onChange={e => setReason(e.target.value)} /></label>
         </div>
         <table className="grid">
           <thead><tr><th scope="col" className="num">Quantity</th><th scope="col">Item</th><th scope="col">Description</th><th scope="col" className="num">Unit Price</th><th scope="col">Tax</th><th scope="col" className="num">Amount</th><th scope="col">Job</th><th scope="col"><span className="vh">Remove</span></th></tr></thead>
           <tbody>
             {lines.map((l, i) => (
               <tr key={i}>
-                <td><input className="num" type="number" min="0" step="1" value={l.qty} onChange={e => setLine(i, { qty: e.target.value })} aria-label={`Credit line ${i + 1} quantity`} /></td>
-                <td><select value={l.item} onChange={e => { const it = ITEMS.find(x => x.id === e.target.value); setLine(i, { item: e.target.value, price: it ? String(it.price) : l.price }); }} aria-label={`Credit line ${i + 1} item`}>
+                <td><input id={`credit-line-${i + 1}-qty`} name={`credit-line-${i + 1}-qty`} className="num" type="number" min="0" step="1" value={l.qty} onChange={e => setLine(i, { qty: e.target.value })} aria-label={`Credit line ${i + 1} quantity`} /></td>
+                <td><select id={`credit-line-${i + 1}-item`} name={`credit-line-${i + 1}-item`} value={l.item} onChange={e => { const it = ITEMS.find(x => x.id === e.target.value); setLine(i, { item: e.target.value, price: it ? String(it.price) : l.price }); }} aria-label={`Credit line ${i + 1} item`}>
                   {!ITEMS.some(x => x.id === l.item) && <option value={l.item}>{l.item || '— none —'}</option>}
                   {ITEMS.map(x => <option key={x.id} value={x.id}>{x.id}</option>)}
                 </select></td>
                 <td>{ITEMS.find(x => x.id === l.item)?.desc ?? '—'}</td>
-                <td><input className="num" type="number" min="0" step="0.01" value={l.price} onChange={e => setLine(i, { price: e.target.value })} aria-label={`Credit line ${i + 1} unit price`} /></td>
+                <td><input id={`credit-line-${i + 1}-price`} name={`credit-line-${i + 1}-price`} className="num" type="number" min="0" step="0.01" value={l.price} onChange={e => setLine(i, { price: e.target.value })} aria-label={`Credit line ${i + 1} unit price`} /></td>
                 <td>{taxRec ? `${taxRec.rate}%` : '—'}</td>
                 <td className="num">{((Number(l.qty) || 0) * (Number(l.price) || 0)).toFixed(2)}</td>
-                <td><select value={l.job} onChange={e => setLine(i, { job: e.target.value })} aria-label={`Credit line ${i + 1} job`}><option value=""></option>{JOBS.map(j => <option key={j.id} value={j.id}>{j.id}</option>)}</select></td>
+                <td><select id={`credit-line-${i + 1}-job`} name={`credit-line-${i + 1}-job`} value={l.job} onChange={e => setLine(i, { job: e.target.value })} aria-label={`Credit line ${i + 1} job`}><option value=""></option>{JOBS.map(j => <option key={j.id} value={j.id}>{j.id}</option>)}</select></td>
                 <td><button className="btn sm" onClick={() => setLines(ls => (ls.length > 1 ? ls.filter((_, j) => j !== i) : [blankCreditLine()]))} aria-label={`Remove credit line ${i + 1}`}>✕</button></td>
               </tr>
             ))}
@@ -737,14 +737,14 @@ function CreditMemoPane({ credits, invoices, receipts, entries, onOpenEntry, onA
         </div>
         <div className="form">
           <label className="fld"><span>Sales tax</span>
-            <select value={taxCode} onChange={e => setTaxCode(e.target.value)} aria-label="Sales tax">
+            <select id="credit-tax-code" name="taxCode" value={taxCode} onChange={e => setTaxCode(e.target.value)} aria-label="Sales tax">
               <option value="">No sales tax</option>
               {SALES_TAXES.filter(t => !t.inactive).map(t => <option key={t.id} value={t.id}>{t.id} — {t.name} ({t.rate}%)</option>)}
             </select>
           </label>
-          <label className="fld"><span>Sales tax amount</span><input className="num" readOnly value={tax.toFixed(2)} aria-label="Sales tax amount" /></label>
-          <label className="fld"><span>Freight</span><input className="num" readOnly value="0.00" title="Freight is shown for layout parity; no freight line is added to the credit" /></label>
-          <label className="fld"><span>Other applied receipts</span><input className="num" readOnly value="0.00" title="Other receipts already applied are not tracked" /></label>
+          <label className="fld"><span>Sales tax amount</span><input id="credit-tax-amount" name="taxAmount" className="num" readOnly value={tax.toFixed(2)} aria-label="Sales tax amount" /></label>
+          <label className="fld"><span>Freight</span><input id="credit-freight" name="freight" className="num" readOnly value="0.00" title="Freight is shown for layout parity; no freight line is added to the credit" /></label>
+          <label className="fld"><span>Other applied receipts</span><input id="credit-other-applied" name="otherApplied" className="num" readOnly value="0.00" title="Other receipts already applied are not tracked" /></label>
         </div>
         <div className="strip" style={{ display: 'grid', gap: 6, padding: 8 }}>
           <div role="radiogroup" aria-label="Apply credit to" style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -757,7 +757,7 @@ function CreditMemoPane({ credits, invoices, receipts, entries, onOpenEntry, onA
             </label>
             {mode === 'invoice' && (
               <label className="fld"><span>Invoice</span>
-                <select value={invoiceId} onChange={e => setInvoiceId(e.target.value)} aria-label="Invoice to apply the credit to">
+                <select id="credit-apply-invoice" name="applyInvoice" value={invoiceId} onChange={e => setInvoiceId(e.target.value)} aria-label="Invoice to apply the credit to">
                   <option value="">— none —</option>
                   {openInvoices.map(i => <option key={i.id} value={i.id}>{i.id} — open {invoiceBalance(i, receipts).toFixed(2)}</option>)}
                 </select>
@@ -792,7 +792,7 @@ function CreditMemoPane({ credits, invoices, receipts, entries, onOpenEntry, onA
                 <td>{m.appliedTo || '—'}</td>
                 <td>{m.appliedTo ? <span className="muted">Applied</span> : (
                   <span className="row-end">
-                    <select value={apply[m.id] ?? ''} onChange={e => setApply(a => ({ ...a, [m.id]: e.target.value }))} aria-label={`Invoice for credit memo ${m.id}`}>
+                    <select id={`credit-apply-${m.id}`} name={`credit-apply-${m.id}`} value={apply[m.id] ?? ''} onChange={e => setApply(a => ({ ...a, [m.id]: e.target.value }))} aria-label={`Invoice for credit memo ${m.id}`}>
                       <option value="">— invoice —</option>
                       {invoices.filter(i => i.customer === m.customer && invoiceBalance(i, receipts) > 0.004).map(i => <option key={i.id} value={i.id}>{i.id}</option>)}
                     </select>

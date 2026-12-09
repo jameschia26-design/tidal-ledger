@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { FIXED_ASSETS, PERIODS, fmtDate, liveChart, periodProblem } from '../demo';
 import type { Account, FixedAsset, JEntry, JLine } from '../demo';
 import { useSessionState } from '../session';
+import { canonId, depKey, depPosted, duplicateIds, holdSharedHistory, keyOf, reattributeDepKeys, withAssetKeys } from '../asset-keys';
 
 const lastDay = (month: string) => {
   const [y, m] = month.split('-').map(Number);
@@ -11,77 +12,10 @@ const money = (n: number) => n.toFixed(2);
 const active = (a: FixedAsset) => !a.inactive && !a.disposed;
 const nbv = (a: FixedAsset) => a.cost - a.accumulated;
 
-// IDs compare trimmed and case-insensitively. Older saves can hold " FA001 " or "fa001"
-// beside "FA001", so every duplicate check and key below goes through this.
-export const canonId = (id: string) => id.trim().toUpperCase();
-// A register row's own identity, kept on the row. It never changes when the ID is
-// edited, so a rename cannot move the months already posted in the journal.
-export const keyOf = (a: FixedAsset) => canonId(a.assetKey ?? '') || canonId(a.id);
-// Give every row a key: the ID it is already posted under, and "#2", "#3"… for a
-// legacy duplicate. A stored key is honoured, so this is safe on every load.
-export function withAssetKeys(assets: FixedAsset[]): FixedAsset[] {
-  const used = new Set<string>();
-  return assets.map(a => {
-    const base = keyOf(a);
-    let key = base, n = 1;
-    while (used.has(key)) key = `${base}#${++n}`;
-    used.add(key);
-    return a.assetKey === key ? a : { ...a, assetKey: key };
-  });
-}
-// The entry key for one row in one month.
-export const depKey = (a: FixedAsset, month: string) => `dep-${keyOf(a)}-${month}`;
-// Tolerates stray spaces and any ID text: old journals wrote "dep- F1 -2026-12" from a raw ID.
-const DEP_KEY = /^\s*dep-\s*(.*?)\s*-\s*(\d{4}-\d{2})\s*$/;
-// A month is posted for a row when an entry carries its key. Older entries hold a raw
-// ID, so the ID part is compared canonically rather than as a literal string.
-export function depPosted(entries: { key?: string }[], a: FixedAsset, month: string): boolean {
-  const want = keyOf(a);
-  return entries.some(e => { const m = DEP_KEY.exec(e.key ?? ''); return !!m && m[2] === month && canonId(m[1]) === want; });
-}
-// A journal entry written from a raw ID cannot say which of two rows sharing that ID posted it.
-// Such a month is held on every row that shares the ID, and stays held after a rename, so the
-// old entry and amount are kept and neither row can post that month again. Nothing is handed
-// to a row by register order. Running it again changes nothing.
-export function holdSharedHistory(assets: FixedAsset[], entries: { key?: string }[]): FixedAsset[] {
-  const shared = duplicateIds(assets);
-  const held = new Map<string, Set<string>>();
-  for (const e of entries) {
-    const m = DEP_KEY.exec(e.key ?? '');
-    if (!m || !shared.has(canonId(m[1]))) continue;
-    const id = canonId(m[1]);
-    held.set(id, new Set([...(held.get(id) ?? []), m[2]]));
-  }
-  if (!held.size) return assets;
-  return assets.map(a => {
-    const months = held.get(canonId(a.id));
-    if (!months) return a;
-    const merged = [...new Set([...(a.heldMonths ?? []), ...months])].sort();
-    return merged.length === (a.heldMonths ?? []).length ? a : { ...a, heldMonths: merged };
-  });
-}
-// A journal written before rows had keys uses the raw ID. A single row with that ID owns the entry,
-// so its key is rewritten to the canonical form; the amount is kept. An ID shared by two rows is
-// left alone (see holdSharedHistory). Running it again changes nothing.
-export function reattributeDepKeys<T extends { key?: string }>(assets: FixedAsset[], entries: T[]): T[] {
-  const groups = new Map<string, FixedAsset[]>();
-  for (const a of assets) { const id = canonId(a.id); groups.set(id, [...(groups.get(id) ?? []), a]); }
-  return entries.map(e => {
-    const m = DEP_KEY.exec(e.key ?? '');
-    if (!m) return e;
-    const id = canonId(m[1]);
-    const rows = groups.get(id);
-    if (!rows || rows.length !== 1 || keyOf(rows[0]) !== id) return e;
-    const key = `dep-${id}-${m[2]}`;
-    return e.key === key ? e : { ...e, key };
-  });
-}
-// Canonical IDs used by more than one row. Legacy data may hold them; the rows stay visible.
-export function duplicateIds(assets: FixedAsset[]): Set<string> {
-  const count = new Map<string, number>();
-  for (const a of assets) { const k = canonId(a.id); count.set(k, (count.get(k) ?? 0) + 1); }
-  return new Set([...count].filter(([, n]) => n > 1).map(([k]) => k));
-}
+// Identity and journal-key helpers live in ../asset-keys so the app entry can use
+// them without loading this screen module. Re-exported here for the existing callers.
+export { canonId, depKey, depPosted, duplicateIds, holdSharedHistory, keyOf, reattributeDepKeys, withAssetKeys } from '../asset-keys';
+
 const depFor = (a: FixedAsset) => {
   const monthly = (a.cost - a.salvage) / a.lifeMonths;
   return Math.max(0, Math.min(monthly, a.cost - a.salvage - a.accumulated));

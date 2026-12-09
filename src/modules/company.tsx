@@ -43,13 +43,10 @@ const TASK_INTRO: Record<TaskTab, string> = {
    Company Tasks; right column mirrors Recently Used Financial Stmts, Company Reports,
    Revenue: Year to Date and Company Information. Values are synthetic. */
 
-/* Card 282: one answer for what kind of company is open. `SEEDED` alone cannot
-   tell a blank saved company from an imported ledger, and the copy differs. */
-export type CompanyKind = 'sample' | 'blank' | 'imported';
-export function companyKind(input: { saved: boolean; imported: boolean; entries: number }): CompanyKind {
-  if (!input.saved) return input.imported ? 'imported' : 'sample';
-  return input.imported || input.entries > 0 ? 'imported' : 'blank';
-}
+// Card 282: one answer for what kind of company is open, kept in ../company-kind so
+// the app entry can read it without loading this screen module.
+export { companyKind } from '../company-kind';
+export type { CompanyKind } from '../company-kind';
 
 type HomeTile = { label: string; icon: string; tab?: TaskTab; report?: string };
 type HomeTask = { title: string; sub: string; icon: string; tab?: TaskTab; report?: string };
