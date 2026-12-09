@@ -1,8 +1,28 @@
 import { useEffect, useState } from 'react';
 import { createCompany, listCompanies, mergeCompany, tooLargeMessage } from './company';
-import type { CompanyDoc, SavedCompany } from './company';
+import type { CompanyDoc, MergeStats, SavedCompany } from './company';
 
 function count(n: number, one: string, many = `${one}s`) { return `${n} ${n === 1 ? one : many}`; }
+
+// The server caps the list at 50; anything longer is not expected but is trimmed here anyway.
+// A keyed backup row that matches a browser-made entry is added, not skipped, so the result has
+// to say so: the user reviews the pair instead of money quietly doubling.
+export function mergeResultMessage(st: MergeStats): string {
+  const parts = [
+    st.addedEntries ? `${count(st.addedEntries, 'new journal entry', 'new journal entries')} added` : '',
+    st.skippedEntries ? `${count(st.skippedEntries, 'matching entry', 'matching entries')} skipped` : '',
+    st.addedAccounts ? `${count(st.addedAccounts, 'account')} added` : '',
+    st.addedCustomers ? `${count(st.addedCustomers, 'customer')} added` : '',
+    st.addedVendors ? `${count(st.addedVendors, 'vendor')} added` : '',
+  ].filter(Boolean);
+  let message = `Import merged: ${parts.join(', ') || 'nothing new was found'}.`;
+  const dups = (st.possibleDuplicates ?? []).slice(0, 50);
+  if (dups.length) {
+    const rows = dups.map(d => `${d.date} ${d.ref || 'no ref'} ${d.memo || 'no memo'} ${(d.amount ?? 0).toFixed(2)}`).join('; ');
+    message += ` Possible duplicates added — please review: ${rows}.`;
+  }
+  return message;
+}
 
 export function ImportCompanyDialog({ doc, suggestedName, title = 'Import Company Backup', binding, onClose, onDone }: {
   doc: CompanyDoc;
@@ -48,15 +68,7 @@ export function ImportCompanyDialog({ doc, suggestedName, title = 'Import Compan
         onDone({ ...doc, company }, `Company “${company}” was saved with ${count(doc.entries.length, 'journal entry', 'journal entries')}.`, saved.id);
       } else {
         const result = await mergeCompany(binding, target, doc);
-        const st = result.stats;
-        const parts = [
-          st.addedEntries ? `${count(st.addedEntries, 'new journal entry', 'new journal entries')} added` : '',
-          st.skippedEntries ? `${count(st.skippedEntries, 'matching entry', 'matching entries')} skipped` : '',
-          st.addedAccounts ? `${count(st.addedAccounts, 'account')} added` : '',
-          st.addedCustomers ? `${count(st.addedCustomers, 'customer')} added` : '',
-          st.addedVendors ? `${count(st.addedVendors, 'vendor')} added` : '',
-        ].filter(Boolean);
-        onDone(result.company, `Import merged: ${parts.join(', ') || 'nothing new was found'}.`, target);
+        onDone(result.company, mergeResultMessage(result.stats), target);
       }
     } catch (err) {
       setError(tooLargeMessage(err) || (err instanceof Error ? err.message : 'The import could not be saved. No company data was changed.'));

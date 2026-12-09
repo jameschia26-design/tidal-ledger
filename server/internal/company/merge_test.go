@@ -362,3 +362,59 @@ func TestSavedDocRoundTripKeepsHeldMonths(t *testing.T) {
 		}
 	}
 }
+
+// Card 278: two imported entries that look the same are two records when each
+// carries its own backup key, and a repeated import adds neither of them again.
+func TestMergeKeepsSameLookingKeyedEntries(t *testing.T) {
+	incoming := Doc{Company: "One", Entries: []Entry{
+		{Key: "guid-a", Date: "2026-02-01", Ref: "JE-9", Memo: "rent", Lines: []Line{line("6100", 100, 0), line("1000", 0, 100)}},
+		{Key: "guid-b", Date: "2026-02-01", Ref: "JE-9", Memo: "rent", Lines: []Line{line("6100", 100, 0), line("1000", 0, 100)}},
+	}}
+	var existing Doc
+	first := merge(&existing, incoming)
+	if first.AddedEntries != 2 || first.SkippedEntries != 0 || len(existing.Entries) != 2 {
+		t.Fatalf("first=%+v entries=%d", first, len(existing.Entries))
+	}
+	second := merge(&existing, incoming)
+	if second.AddedEntries != 0 || second.SkippedEntries != 2 || len(existing.Entries) != 2 {
+		t.Fatalf("second=%+v entries=%d", second, len(existing.Entries))
+	}
+}
+
+// Card 278: keyless rows are matched against the company's own counts, so an
+// import that holds three identical rows against two already stored adds one.
+func TestMergeCountsKeylessRowsAgainstTheCompany(t *testing.T) {
+	row := Entry{Date: "2026-03-01", Ref: "JE-3", Memo: "same", Lines: []Line{line("6100", 50, 0), line("1000", 0, 50)}}
+	existing := Doc{Company: "One", Entries: []Entry{row, row}}
+	incoming := Doc{Company: "Two", Entries: []Entry{row, row, row}}
+	stats := merge(&existing, incoming)
+	if stats.AddedEntries != 1 || stats.SkippedEntries != 2 || len(existing.Entries) != 3 {
+		t.Fatalf("stats=%+v entries=%d", stats, len(existing.Entries))
+	}
+}
+
+// Card 278: a keyed import that matches a browser-made row is still added — the
+// two may be different records — but the import reports the possible duplicate.
+func TestMergeReportsKeyedEntryMatchingKeylessRow(t *testing.T) {
+	existing := Doc{Company: "One", Entries: []Entry{
+		{Date: "2026-04-01", Ref: "JE-4", Memo: "power", Lines: []Line{line("6100", 100, 0), line("6200", 20, 0), line("1000", 0, 120)}},
+	}}
+	incoming := Doc{Company: "Two", Entries: []Entry{
+		{Key: "guid-4", Date: "2026-04-01", Ref: "JE-4", Memo: "power", Lines: []Line{line("6100", 100, 0), line("6200", 20, 0), line("1000", 0, 120)}},
+	}}
+	stats := merge(&existing, incoming)
+	if stats.AddedEntries != 1 || len(existing.Entries) != 2 {
+		t.Fatalf("stats=%+v entries=%d", stats, len(existing.Entries))
+	}
+	if len(stats.PossibleDuplicates) != 1 {
+		t.Fatalf("possible duplicates = %+v", stats.PossibleDuplicates)
+	}
+	if got := stats.PossibleDuplicates[0]; got.Date != "2026-04-01" || got.Ref != "JE-4" || got.Memo != "power" || got.Amount != 120 {
+		t.Fatalf("possible duplicate = %+v", got)
+	}
+	// The keyed row now exists, so a repeat import adds nothing and reports nothing.
+	again := merge(&existing, incoming)
+	if again.AddedEntries != 0 || len(again.PossibleDuplicates) != 0 || len(existing.Entries) != 2 {
+		t.Fatalf("again=%+v entries=%d", again, len(existing.Entries))
+	}
+}

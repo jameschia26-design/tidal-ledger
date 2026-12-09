@@ -121,10 +121,15 @@ export type CompanyDoc = {
   records?: Record<string, unknown[]>;
 };
 export type SavedCompany = { id: string; rev?: number; name: string; updatedAt: string; accounts: number; entries: number };
+// A keyed backup row that looks like an entry this browser made without a backup
+// key. It was added, not matched, so the import result lists it for review.
+export type PossibleDuplicate = { date: string; ref: string; memo: string; amount: number };
+
 export type MergeStats = {
   addedAccounts: number; addedCustomers: number; addedVendors: number; addedEmployees: number;
   addedItems: number; addedSalesTaxes: number; addedTaxAgencies: number; addedEntries: number; skippedEntries: number;
   addedCreditMemos: number; addedVendorCreditMemos: number;
+  possibleDuplicates?: PossibleDuplicate[];
 };
 
 export async function listCompanies(binding: string): Promise<SavedCompany[]> {

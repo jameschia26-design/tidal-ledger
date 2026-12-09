@@ -472,6 +472,16 @@ type MergeStats struct {
 	AddedVendorCreditMemos int `json:"addedVendorCreditMemos"`
 	AddedEntries           int `json:"addedEntries"`
 	SkippedEntries         int `json:"skippedEntries"`
+	// PossibleDuplicates lists keyed imports that match a browser-made entry.
+	// They are added, but the browser can flag them for a human to review.
+	PossibleDuplicates []PossibleDuplicate `json:"possibleDuplicates,omitempty"`
+}
+
+type PossibleDuplicate struct {
+	Date   string  `json:"date"`
+	Ref    string  `json:"ref"`
+	Memo   string  `json:"memo"`
+	Amount float64 `json:"amount"`
 }
 
 type PG struct{ pool *pgxpool.Pool }
@@ -953,24 +963,51 @@ func merge(existing *Doc, incoming Doc) MergeStats {
 		existing.VendorCreditMemos = append(existing.VendorCreditMemos, m)
 		st.AddedVendorCreditMemos++
 	}
-	seen := map[string]bool{}
+	// An entry's backup key is its identity: two imported rows that look the same
+	// are two records when each has its own key, and a key alone decides a repeat.
+	// Only keyless rows are matched by content, and only against the rows the
+	// company already holds: the company's two identical rows absorb two imported
+	// copies, a third is a new record. Rows are never matched within one import,
+	// because a backup may legitimately hold a legacy duplicate pair.
+	keys := map[string]bool{}
+	fps := map[string]int{}
 	for _, e := range existing.Entries {
 		if key := entryKey(e); key != "" {
-			seen[key] = true
+			keys[key] = true
+			continue
 		}
-		seen[fingerprint(e)] = true
+		fps[fingerprint(e)]++
 	}
 	for _, e := range incoming.Entries {
 		key := entryKey(e)
 		fp := fingerprint(e)
-		if key != "" && seen[key] || seen[fp] {
+		if key != "" {
+			if keys[key] {
+				st.SkippedEntries++
+				continue
+			}
+			keys[key] = true
+			// A browser-made row has no key, so a keyed import cannot be proven to
+			// be the same record. Add it, but tell the browser it may be a duplicate.
+			if n := fps[fp]; n > 0 {
+				fps[fp] = n - 1
+				if len(st.PossibleDuplicates) < 50 {
+					amount := 0.0
+					for _, l := range e.Lines {
+						amount += l.Debit
+					}
+					st.PossibleDuplicates = append(st.PossibleDuplicates, PossibleDuplicate{Date: e.Date, Ref: e.Ref, Memo: e.Memo, Amount: amount})
+				}
+			}
+			existing.Entries = append(existing.Entries, e)
+			st.AddedEntries++
+			continue
+		}
+		if n := fps[fp]; n > 0 {
+			fps[fp] = n - 1
 			st.SkippedEntries++
 			continue
 		}
-		if key != "" {
-			seen[key] = true
-		}
-		seen[fp] = true
 		existing.Entries = append(existing.Entries, e)
 		st.AddedEntries++
 	}
