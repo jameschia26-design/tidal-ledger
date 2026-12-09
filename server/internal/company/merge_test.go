@@ -418,3 +418,41 @@ func TestMergeReportsKeyedEntryMatchingKeylessRow(t *testing.T) {
 		t.Fatalf("again=%+v entries=%d", again, len(existing.Entries))
 	}
 }
+
+// Card 278 defect: a keyless incoming row that is identical to an existing keyed
+// row is the same record. The company's keyed rows must count as already present,
+// or a merge records a duplicate.
+func TestMergeKeylessEntryMatchesExistingKeyedEntry(t *testing.T) {
+	existing := Doc{Company: "One", Entries: []Entry{
+		{Key: "guid-5", Date: "2026-05-01", Ref: "JE-5", Memo: "fuel", Lines: []Line{line("6100", 80, 0), line("1000", 0, 80)}},
+	}}
+	incoming := Doc{Company: "Two", Entries: []Entry{
+		{Date: "2026-05-01", Ref: "JE-5", Memo: "fuel", Lines: []Line{line("6100", 80, 0), line("1000", 0, 80)}},
+	}}
+	stats := merge(&existing, incoming)
+	if stats.AddedEntries != 0 || stats.SkippedEntries != 1 || len(existing.Entries) != 1 {
+		t.Fatalf("stats=%+v entries=%d", stats, len(existing.Entries))
+	}
+	// Two identical keyless rows against the one stored row leave one new record.
+	incoming.Entries = append(incoming.Entries, incoming.Entries[0])
+	stats = merge(&existing, incoming)
+	if stats.AddedEntries != 1 || stats.SkippedEntries != 1 || len(existing.Entries) != 2 {
+		t.Fatalf("second stats=%+v entries=%d", stats, len(existing.Entries))
+	}
+}
+
+// Card 278: keyed rows are still matched by key alone. A keyed import whose content
+// matches an existing keyed row but whose key is new is a distinct record: it is
+// added and is not reported as a possible duplicate of a non-browser row.
+func TestMergeKeyedEntryMatchesExistingKeyedByKeyOnly(t *testing.T) {
+	existing := Doc{Company: "One", Entries: []Entry{
+		{Key: "guid-6", Date: "2026-05-02", Ref: "JE-6", Memo: "oil", Lines: []Line{line("6100", 60, 0), line("1000", 0, 60)}},
+	}}
+	incoming := Doc{Company: "Two", Entries: []Entry{
+		{Key: "guid-7", Date: "2026-05-02", Ref: "JE-6", Memo: "oil", Lines: []Line{line("6100", 60, 0), line("1000", 0, 60)}},
+	}}
+	stats := merge(&existing, incoming)
+	if stats.AddedEntries != 1 || len(existing.Entries) != 2 || len(stats.PossibleDuplicates) != 0 {
+		t.Fatalf("stats=%+v entries=%d", stats, len(existing.Entries))
+	}
+}

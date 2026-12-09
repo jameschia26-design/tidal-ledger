@@ -1027,14 +1027,21 @@ func merge(existing *Doc, incoming Doc) MergeStats {
 	// company already holds: the company's two identical rows absorb two imported
 	// copies, a third is a new record. Rows are never matched within one import,
 	// because a backup may legitimately hold a legacy duplicate pair.
+	// A keyless import is matched by content against every row the company holds,
+	// keyed or not, so an identical keyed row counts as already present. A keyed
+	// import still matches only the browser-made rows, which is what the possible
+	// duplicate report is about.
 	keys := map[string]bool{}
-	fps := map[string]int{}
+	keylessFps := map[string]int{}
+	keyedFps := map[string]int{}
 	for _, e := range existing.Entries {
+		fp := fingerprint(e)
 		if key := entryKey(e); key != "" {
 			keys[key] = true
+			keyedFps[fp]++
 			continue
 		}
-		fps[fingerprint(e)]++
+		keylessFps[fp]++
 	}
 	for _, e := range incoming.Entries {
 		key := entryKey(e)
@@ -1047,8 +1054,8 @@ func merge(existing *Doc, incoming Doc) MergeStats {
 			keys[key] = true
 			// A browser-made row has no key, so a keyed import cannot be proven to
 			// be the same record. Add it, but tell the browser it may be a duplicate.
-			if n := fps[fp]; n > 0 {
-				fps[fp] = n - 1
+			if n := keylessFps[fp]; n > 0 {
+				keylessFps[fp] = n - 1
 				if len(st.PossibleDuplicates) < 50 {
 					amount := 0.0
 					for _, l := range e.Lines {
@@ -1061,8 +1068,13 @@ func merge(existing *Doc, incoming Doc) MergeStats {
 			st.AddedEntries++
 			continue
 		}
-		if n := fps[fp]; n > 0 {
-			fps[fp] = n - 1
+		if n := keylessFps[fp]; n > 0 {
+			keylessFps[fp] = n - 1
+			st.SkippedEntries++
+			continue
+		}
+		if n := keyedFps[fp]; n > 0 {
+			keyedFps[fp] = n - 1
 			st.SkippedEntries++
 			continue
 		}
