@@ -16,7 +16,7 @@ import (
 func TestHandlerExportCompanyFile(t *testing.T) {
 	store := newFakeStore()
 	store.docs[testID] = Doc{Company: "Synthetic Co", Accounts: []Account{{ID: "1000", Desc: "Cash"}}, Entries: []Entry{}}
-	store.owners[testID] = "owner-a"
+	store.tenants[testID] = "owner-a"
 	h := NewHandler(store, &fakeAuth{principal: owner("owner-a")})
 
 	w := do(t, h, http.MethodGet, "/api/v1/companies/"+testID+"/export", "", nil)
@@ -42,7 +42,7 @@ func TestHandlerExportCompanyFile(t *testing.T) {
 func TestHandlerDeletedCompanyIsInvisibleUntilRestored(t *testing.T) {
 	store := newFakeStore()
 	store.docs[testID] = Doc{Company: "Synthetic Del Co", Accounts: []Account{{ID: "1000"}}, Entries: []Entry{}}
-	store.owners[testID] = "owner-a"
+	store.tenants[testID] = "owner-a"
 	h := NewHandler(store, &fakeAuth{principal: owner("owner-a")})
 	base := "/api/v1/companies/" + testID
 
@@ -92,7 +92,7 @@ func TestHandlerDeletedCompanyIsInvisibleUntilRestored(t *testing.T) {
 func TestHandlerRestoreRequiresGuard(t *testing.T) {
 	store := newFakeStore()
 	store.docs[testID] = Doc{Company: "Synthetic Co"}
-	store.owners[testID] = "owner-a"
+	store.tenants[testID] = "owner-a"
 	store.deleted[testID] = time.Now()
 	h := NewHandler(store, &fakeAuth{principal: owner("owner-a"), guardErr: errors.New("no csrf")})
 	if w := do(t, h, http.MethodPost, "/api/v1/companies/"+testID+"/restore", "", nil); w.Code != http.StatusForbidden {
@@ -106,55 +106,55 @@ func TestHandlerRestoreRequiresGuard(t *testing.T) {
 func TestPGDeletedCompanyRestoreAndPurge(t *testing.T) {
 	s := testPG(t)
 	ctx := context.Background()
-	created, err := s.Create(ctx, "owner-a", Doc{Company: "Synthetic Del Co", Accounts: []Account{{ID: "1000"}}, Entries: []Entry{}})
+	created, err := s.Create(ctx, acc("owner-a"), "owner-a", Doc{Company: "Synthetic Del Co", Accounts: []Account{{ID: "1000"}}, Entries: []Entry{}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Delete(ctx, "owner-a", created.ID); err != nil {
+	if err := s.Delete(ctx, acc("owner-a"), created.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Get(ctx, "owner-a", created.ID); !errors.Is(err, auth.ErrNotFound) {
+	if _, err := s.Get(ctx, acc("owner-a"), created.ID); !errors.Is(err, auth.ErrNotFound) {
 		t.Fatalf("get deleted: %v", err)
 	}
-	if list, err := s.List(ctx, "owner-a"); err != nil || len(list) != 0 {
+	if list, err := s.List(ctx, acc("owner-a")); err != nil || len(list) != 0 {
 		t.Fatalf("list deleted: %+v %v", list, err)
 	}
-	if list, err := s.ListDeleted(ctx, "owner-a"); err != nil || len(list) != 1 || list[0].DeletedAt == nil {
+	if list, err := s.ListDeleted(ctx, acc("owner-a")); err != nil || len(list) != 1 || list[0].DeletedAt == nil {
 		t.Fatalf("list recently deleted: %+v %v", list, err)
 	}
-	if _, err := s.SaveRecords(ctx, "owner-a", created.ID, RecordsDoc{}); !errors.Is(err, auth.ErrNotFound) {
+	if _, err := s.SaveRecords(ctx, acc("owner-a"), created.ID, RecordsDoc{}); !errors.Is(err, auth.ErrNotFound) {
 		t.Fatalf("autosave after delete: %v", err)
 	}
-	if _, err := s.Update(ctx, "owner-a", created.ID, Doc{Company: "Ghost"}); !errors.Is(err, auth.ErrNotFound) {
+	if _, err := s.Update(ctx, acc("owner-a"), created.ID, Doc{Company: "Ghost"}); !errors.Is(err, auth.ErrNotFound) {
 		t.Fatalf("rename after delete: %v", err)
 	}
-	if _, _, err := s.Merge(ctx, "owner-a", created.ID, Doc{Company: "Ghost"}); !errors.Is(err, auth.ErrNotFound) {
+	if _, _, err := s.Merge(ctx, acc("owner-a"), created.ID, Doc{Company: "Ghost"}); !errors.Is(err, auth.ErrNotFound) {
 		t.Fatalf("merge after delete: %v", err)
 	}
 
-	restored, err := s.Restore(ctx, "owner-a", created.ID)
+	restored, err := s.Restore(ctx, acc("owner-a"), created.ID)
 	if err != nil || restored.ID != created.ID || restored.Name != "Synthetic Del Co" {
 		t.Fatalf("restore: %+v %v", restored, err)
 	}
-	if _, err := s.Get(ctx, "owner-a", created.ID); err != nil {
+	if _, err := s.Get(ctx, acc("owner-a"), created.ID); err != nil {
 		t.Fatalf("get after restore: %v", err)
 	}
-	if _, err := s.Restore(ctx, "owner-a", created.ID); !errors.Is(err, auth.ErrNotFound) {
+	if _, err := s.Restore(ctx, acc("owner-a"), created.ID); !errors.Is(err, auth.ErrNotFound) {
 		t.Fatalf("restore live company: %v", err)
 	}
 
 	// A company deleted 31 days ago is purged; one deleted 29 days ago survives.
-	if err := s.Delete(ctx, "owner-a", created.ID); err != nil {
+	if err := s.Delete(ctx, acc("owner-a"), created.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.pool.Exec(ctx, `UPDATE companies SET deleted_at = now() - interval '31 days' WHERE id = $1`, created.ID); err != nil {
 		t.Fatal(err)
 	}
-	recent, err := s.Create(ctx, "owner-a", Doc{Company: "Synthetic Recent Co", Accounts: []Account{}})
+	recent, err := s.Create(ctx, acc("owner-a"), "owner-a", Doc{Company: "Synthetic Recent Co", Accounts: []Account{}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Delete(ctx, "owner-a", recent.ID); err != nil {
+	if err := s.Delete(ctx, acc("owner-a"), recent.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.pool.Exec(ctx, `UPDATE companies SET deleted_at = now() - interval '29 days' WHERE id = $1`, recent.ID); err != nil {
@@ -167,7 +167,7 @@ func TestPGDeletedCompanyRestoreAndPurge(t *testing.T) {
 	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM companies WHERE id = $1`, created.ID).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("31-day-old deleted row left: count=%d err=%v", count, err)
 	}
-	if _, err := s.Restore(ctx, "owner-a", recent.ID); err != nil {
+	if _, err := s.Restore(ctx, acc("owner-a"), recent.ID); err != nil {
 		t.Fatalf("restore inside 30 days after eviction: %v", err)
 	}
 }
@@ -193,7 +193,7 @@ func TestExportFileNameIsSafe(t *testing.T) {
 func TestHandlerExportFillsEmptyLists(t *testing.T) {
 	store := newFakeStore()
 	store.docs[testID] = Doc{Company: "Minimal Co"}
-	store.owners[testID] = "owner-a"
+	store.tenants[testID] = "owner-a"
 	h := NewHandler(store, &fakeAuth{principal: owner("owner-a")})
 
 	w := do(t, h, http.MethodGet, "/api/v1/companies/"+testID+"/export", "", nil)
@@ -255,12 +255,12 @@ func TestHandlerExportFillsEmptyLists(t *testing.T) {
 func TestPGRestoreBumpsRevisionSoPreDeleteSaveIsStale(t *testing.T) {
 	s := testPG(t)
 	ctx := context.Background()
-	created, err := s.Create(ctx, "owner-a", Doc{Company: "Synthetic Rev Co", Accounts: []Account{{ID: "1000"}}, Entries: []Entry{}})
+	created, err := s.Create(ctx, acc("owner-a"), "owner-a", Doc{Company: "Synthetic Rev Co", Accounts: []Account{{ID: "1000"}}, Entries: []Entry{}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	rev := created.Rev
-	saved, err := s.SaveRecords(ctx, "owner-a", created.ID, RecordsDoc{Rev: &rev, Entries: &[]Entry{{Key: "before-delete", Date: "2026-12-01", Ref: "1", Memo: "kept", Lines: []Line{{Account: "1000", Debit: 10}, {Account: "1000", Credit: 10}}}}})
+	saved, err := s.SaveRecords(ctx, acc("owner-a"), created.ID, RecordsDoc{Rev: &rev, Entries: &[]Entry{{Key: "before-delete", Date: "2026-12-01", Ref: "1", Memo: "kept", Lines: []Line{{Account: "1000", Debit: 10}, {Account: "1000", Credit: 10}}}}})
 	if err != nil {
 		t.Fatalf("save before delete: %v", err)
 	}
@@ -269,10 +269,10 @@ func TestPGRestoreBumpsRevisionSoPreDeleteSaveIsStale(t *testing.T) {
 	}
 	stale := saved.Rev
 
-	if err := s.Delete(ctx, "owner-a", created.ID); err != nil {
+	if err := s.Delete(ctx, acc("owner-a"), created.ID); err != nil {
 		t.Fatal(err)
 	}
-	restored, err := s.Restore(ctx, "owner-a", created.ID)
+	restored, err := s.Restore(ctx, acc("owner-a"), created.ID)
 	if err != nil {
 		t.Fatalf("restore: %v", err)
 	}
@@ -282,17 +282,17 @@ func TestPGRestoreBumpsRevisionSoPreDeleteSaveIsStale(t *testing.T) {
 
 	// The pre-delete tab still holds `stale`; its save must be refused, not
 	// overwrite the restored document.
-	if _, err := s.SaveRecords(ctx, "owner-a", created.ID, RecordsDoc{Rev: &stale, Entries: &[]Entry{}}); !errors.Is(err, ErrStale) {
+	if _, err := s.SaveRecords(ctx, acc("owner-a"), created.ID, RecordsDoc{Rev: &stale, Entries: &[]Entry{}}); !errors.Is(err, ErrStale) {
 		t.Fatalf("pre-delete save after restore: %v, want ErrStale", err)
 	}
-	doc, err := s.Get(ctx, "owner-a", created.ID)
+	doc, err := s.Get(ctx, acc("owner-a"), created.ID)
 	if err != nil {
 		t.Fatalf("get after refused save: %v", err)
 	}
 	if doc.Rev != restored.Rev || len(doc.Entries) != 1 || doc.Entries[0].Key != "before-delete" {
 		t.Fatalf("restored document damaged: rev=%d entries=%+v", doc.Rev, doc.Entries)
 	}
-	if _, err := s.SaveRecords(ctx, "owner-a", created.ID, RecordsDoc{Rev: &doc.Rev, Entries: &[]Entry{}}); err != nil {
+	if _, err := s.SaveRecords(ctx, acc("owner-a"), created.ID, RecordsDoc{Rev: &doc.Rev, Entries: &[]Entry{}}); err != nil {
 		t.Fatalf("current tab save after restore: %v", err)
 	}
 }

@@ -140,7 +140,7 @@ func TestMergeReportsLegacyBadEntriesButStillAddsThem(t *testing.T) {
 
 type rejectingStore struct{ *fakeStore }
 
-func (rejectingStore) Create(context.Context, string, Doc) (Summary, error) {
+func (rejectingStore) Create(context.Context, Access, string, Doc) (Summary, error) {
 	return Summary{}, &EntryError{Code: "entry_unbalanced", Index: 0, Ref: "JE-1", Message: "Entry 1 (JE-1): debits 100.00 and credits 90.00 do not match."}
 }
 
@@ -175,14 +175,14 @@ func TestPGSaveRecordsValidatesOnlyChangedEntries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.pool.Exec(ctx, `INSERT INTO companies (id, owner_user_id, name, data) VALUES ($1,$2,$3,$4)`, id, "owner-a", doc.Company, raw); err != nil {
+	if _, err := s.pool.Exec(ctx, `INSERT INTO companies (id, owner_user_id, tenant_id, name, data) VALUES ($1,$2,$3,$4,$5)`, id, "owner-a", "owner-a", doc.Company, raw); err != nil {
 		t.Fatal(err)
 	}
 	rev := int64(1)
-	if _, err := s.SaveRecords(ctx, "owner-a", id, RecordsDoc{Rev: &rev, Entries: &[]Entry{legacy, balancedEntry()}}); err != nil {
+	if _, err := s.SaveRecords(ctx, acc("owner-a"), id, RecordsDoc{Rev: &rev, Entries: &[]Entry{legacy, balancedEntry()}}); err != nil {
 		t.Fatalf("unrelated save re-validated a stored legacy entry: %v", err)
 	}
-	saved, err := s.Get(ctx, "owner-a", id)
+	saved, err := s.Get(ctx, acc("owner-a"), id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +190,7 @@ func TestPGSaveRecordsValidatesOnlyChangedEntries(t *testing.T) {
 	changed.Lines = []Line{{Account: "9999-NOPE", Debit: 6}}
 	rev = saved.Rev
 	err = func() error {
-		_, err := s.SaveRecords(ctx, "owner-a", id, RecordsDoc{Rev: &rev, Entries: &[]Entry{changed}})
+		_, err := s.SaveRecords(ctx, acc("owner-a"), id, RecordsDoc{Rev: &rev, Entries: &[]Entry{changed}})
 		return err
 	}()
 	var ve *EntryError

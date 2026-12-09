@@ -14,21 +14,24 @@ import (
 )
 
 type Store interface {
-	List(ctx context.Context, owner string) ([]Summary, error)
-	Create(ctx context.Context, owner string, doc Doc) (Summary, error)
-	Get(ctx context.Context, owner, id string) (Doc, error)
-	Update(ctx context.Context, owner, id string, doc Doc) (Summary, error)
-	SaveRecords(ctx context.Context, owner, id string, in RecordsDoc) (Summary, error)
-	Merge(ctx context.Context, owner, id string, doc Doc) (Doc, MergeStats, error)
-	Delete(ctx context.Context, owner, id string) error
-	ListDeleted(ctx context.Context, owner string) ([]Summary, error)
-	Restore(ctx context.Context, owner, id string) (Summary, error)
-	ListChanges(ctx context.Context, owner, id string, limit int, before int64) ([]Change, error)
+	List(ctx context.Context, a Access) ([]Summary, error)
+	Create(ctx context.Context, a Access, tenant string, doc Doc) (Summary, error)
+	Get(ctx context.Context, a Access, id string) (Doc, error)
+	Update(ctx context.Context, a Access, id string, doc Doc) (Summary, error)
+	SaveRecords(ctx context.Context, a Access, id string, in RecordsDoc) (Summary, error)
+	Merge(ctx context.Context, a Access, id string, doc Doc) (Doc, MergeStats, error)
+	Delete(ctx context.Context, a Access, id string) error
+	ListDeleted(ctx context.Context, a Access) ([]Summary, error)
+	Restore(ctx context.Context, a Access, id string) (Summary, error)
+	ListChanges(ctx context.Context, a Access, id string, limit int, before int64) ([]Change, error)
 }
 
 type Authenticator interface {
 	Authenticate(*http.Request) (auth.Principal, error)
 	Guard(*http.Request) error
+	// Memberships is looked up on every request, so a removed or deactivated
+	// member loses access immediately instead of at the end of a cached session.
+	Memberships(ctx context.Context, userID string) ([]auth.Membership, error)
 }
 
 type SessionBinder interface {
@@ -149,25 +152,36 @@ func decode(w http.ResponseWriter, r *http.Request) (Doc, bool) {
 	return doc, true
 }
 
-func (h *Handler) principal(w http.ResponseWriter, r *http.Request) (auth.Principal, bool) {
+func (h *Handler) principal(w http.ResponseWriter, r *http.Request) (Access, bool) {
 	p, err := h.auth.Authenticate(r)
 	if err != nil {
 		fail(w, http.StatusUnauthorized, "unauthenticated")
-		return auth.Principal{}, false
+		return Access{}, false
 	}
 	if b, ok := h.auth.(SessionBinder); ok && r.Header.Get("X-Session-Binding") != b.SessionBinding(p) {
 		fail(w, http.StatusUnauthorized, "unauthenticated")
-		return auth.Principal{}, false
+		return Access{}, false
 	}
-	return p, true
+	ms, err := h.auth.Memberships(r.Context(), p.User.ID)
+	if err != nil {
+		fail(w, http.StatusServiceUnavailable, "unavailable")
+		return Access{}, false
+	}
+	a := Access{UserID: p.User.ID, Tenants: map[string]string{}}
+	for _, m := range ms {
+		if m.Active && m.TenantID != "" && (m.Role == auth.RoleAdmin || m.Role == auth.RoleMember) {
+			a.Tenants[m.TenantID] = m.Role
+		}
+	}
+	return a, true
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
-	p, ok := h.principal(w, r)
+	a, ok := h.principal(w, r)
 	if !ok {
 		return
 	}
-	rows, err := h.store.List(r.Context(), p.User.ID)
+	rows, err := h.store.List(r.Context(), a)
 	if err != nil {
 		fail(w, http.StatusServiceUnavailable, "unavailable")
 		return
@@ -175,20 +189,41 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	write(w, http.StatusOK, map[string]any{"companies": rows})
 }
 
+// createDoc carries the optional workspace for a new company beside the document
+// itself. The body field wins, then the tenant query parameter, then the caller's
+// only or first admin workspace.
+type createDoc struct {
+	Doc
+	Tenant string `json:"tenant"`
+}
+
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	if err := h.auth.Guard(r); err != nil {
 		fail(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	p, ok := h.principal(w, r)
+	a, ok := h.principal(w, r)
 	if !ok {
 		return
 	}
-	doc, ok := decode(w, r)
-	if !ok {
+	var in createDoc
+	if !decodeInto(w, r, &in) {
 		return
 	}
-	summary, err := h.store.Create(r.Context(), p.User.ID, doc)
+	requested := in.Tenant
+	if requested == "" {
+		requested = r.URL.Query().Get("tenant")
+	}
+	tenant, err := a.ResolveTenant(requested)
+	if err != nil {
+		fail(w, http.StatusBadRequest, "bad_tenant")
+		return
+	}
+	summary, err := h.store.Create(r.Context(), a, tenant, in.Doc)
+	if errors.Is(err, ErrBadTenant) {
+		fail(w, http.StatusBadRequest, "bad_tenant")
+		return
+	}
 	if err != nil {
 		if failEntry(w, err) {
 			return
@@ -200,7 +235,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
-	p, ok := h.principal(w, r)
+	a, ok := h.principal(w, r)
 	if !ok {
 		return
 	}
@@ -209,7 +244,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusNotFound, "not_found")
 		return
 	}
-	doc, err := h.store.Get(r.Context(), p.User.ID, id)
+	doc, err := h.store.Get(r.Context(), a, id)
 	if errors.Is(err, auth.ErrNotFound) {
 		fail(w, http.StatusNotFound, "not_found")
 		return
@@ -222,9 +257,9 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 }
 
 // changes lists a company's append-only change history newest first. It is a
-// read: same auth and session binding as get, no CSRF guard, owner only.
+// read: same auth and session binding as get, no CSRF guard, any workspace member.
 func (h *Handler) changes(w http.ResponseWriter, r *http.Request) {
-	p, ok := h.principal(w, r)
+	a, ok := h.principal(w, r)
 	if !ok {
 		return
 	}
@@ -251,7 +286,7 @@ func (h *Handler) changes(w http.ResponseWriter, r *http.Request) {
 		}
 		before = n
 	}
-	rows, err := h.store.ListChanges(r.Context(), p.User.ID, id, limit, before)
+	rows, err := h.store.ListChanges(r.Context(), a, id, limit, before)
 	if errors.Is(err, auth.ErrNotFound) {
 		fail(w, http.StatusNotFound, "not_found")
 		return
@@ -271,7 +306,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	p, ok := h.principal(w, r)
+	a, ok := h.principal(w, r)
 	if !ok {
 		return
 	}
@@ -284,7 +319,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	summary, err := h.store.Update(r.Context(), p.User.ID, id, doc)
+	summary, err := h.store.Update(r.Context(), a, id, doc)
 	if errors.Is(err, auth.ErrNotFound) {
 		fail(w, http.StatusNotFound, "not_found")
 		return
@@ -297,13 +332,13 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 }
 
 // saveRecords autosaves the sections the browser edits. Same guards as update:
-// origin + CSRF, a bound session, and the company must belong to the caller.
+// origin + CSRF, a bound session, and the company must be in one of the caller's workspaces.
 func (h *Handler) saveRecords(w http.ResponseWriter, r *http.Request) {
 	if err := h.auth.Guard(r); err != nil {
 		fail(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	p, ok := h.principal(w, r)
+	a, ok := h.principal(w, r)
 	if !ok {
 		return
 	}
@@ -322,7 +357,7 @@ func (h *Handler) saveRecords(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "bad_request")
 		return
 	}
-	summary, err := h.store.SaveRecords(r.Context(), p.User.ID, id, in)
+	summary, err := h.store.SaveRecords(r.Context(), a, id, in)
 	if errors.Is(err, auth.ErrNotFound) {
 		fail(w, http.StatusNotFound, "not_found")
 		return
@@ -347,7 +382,7 @@ func (h *Handler) merge(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	p, ok := h.principal(w, r)
+	a, ok := h.principal(w, r)
 	if !ok {
 		return
 	}
@@ -360,7 +395,7 @@ func (h *Handler) merge(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	merged, stats, err := h.store.Merge(r.Context(), p.User.ID, id, doc)
+	merged, stats, err := h.store.Merge(r.Context(), a, id, doc)
 	if errors.Is(err, auth.ErrNotFound) {
 		fail(w, http.StatusNotFound, "not_found")
 		return
@@ -379,7 +414,7 @@ func (h *Handler) merge(w http.ResponseWriter, r *http.Request) {
 // same auth and session binding as get, no CSRF guard. The filename is built from
 // the company name with every character outside a safe set replaced.
 func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
-	p, ok := h.principal(w, r)
+	a, ok := h.principal(w, r)
 	if !ok {
 		return
 	}
@@ -388,7 +423,7 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusNotFound, "not_found")
 		return
 	}
-	doc, err := h.store.Get(r.Context(), p.User.ID, id)
+	doc, err := h.store.Get(r.Context(), a, id)
 	if errors.Is(err, auth.ErrNotFound) {
 		fail(w, http.StatusNotFound, "not_found")
 		return
@@ -454,11 +489,11 @@ func exportFileName(name string, at time.Time) string {
 // listDeleted returns the companies deleted in the last 30 days so File > Open can
 // offer Restore. Like list it is a read and needs no CSRF guard.
 func (h *Handler) listDeleted(w http.ResponseWriter, r *http.Request) {
-	p, ok := h.principal(w, r)
+	a, ok := h.principal(w, r)
 	if !ok {
 		return
 	}
-	rows, err := h.store.ListDeleted(r.Context(), p.User.ID)
+	rows, err := h.store.ListDeleted(r.Context(), a)
 	if err != nil {
 		fail(w, http.StatusServiceUnavailable, "unavailable")
 		return
@@ -473,7 +508,7 @@ func (h *Handler) restore(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	p, ok := h.principal(w, r)
+	a, ok := h.principal(w, r)
 	if !ok {
 		return
 	}
@@ -482,9 +517,13 @@ func (h *Handler) restore(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusNotFound, "not_found")
 		return
 	}
-	summary, err := h.store.Restore(r.Context(), p.User.ID, id)
+	summary, err := h.store.Restore(r.Context(), a, id)
 	if errors.Is(err, auth.ErrNotFound) {
 		fail(w, http.StatusNotFound, "not_found")
+		return
+	}
+	if errors.Is(err, ErrForbiddenRole) {
+		fail(w, http.StatusForbidden, "admin_required")
 		return
 	}
 	if errors.Is(err, ErrInvalidCompany) {
@@ -498,16 +537,17 @@ func (h *Handler) restore(w http.ResponseWriter, r *http.Request) {
 	write(w, http.StatusOK, summary)
 }
 
-// remove deletes one company. The row is marked deleted, not removed, so the owner
-// can restore it for 30 days; the eviction job purges older rows. Same guards as
-// update: origin + CSRF, a bound session, and the company must belong to the caller.
-// A second delete, or a company that is not the caller's, answers 404.
+// remove deletes one company. The row is marked deleted, not removed, so a
+// workspace admin can restore it for 30 days; the eviction job purges older rows.
+// Same guards as update: origin + CSRF, a bound session, and the company must be
+// in one of the caller's workspaces. A plain member gets 403 admin_required; a
+// second delete, or another tenant's company, answers 404.
 func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {
 	if err := h.auth.Guard(r); err != nil {
 		fail(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	p, ok := h.principal(w, r)
+	a, ok := h.principal(w, r)
 	if !ok {
 		return
 	}
@@ -521,9 +561,13 @@ func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "confirmation_required")
 		return
 	}
-	err := h.store.Delete(r.Context(), p.User.ID, id)
+	err := h.store.Delete(r.Context(), a, id)
 	if errors.Is(err, auth.ErrNotFound) {
 		fail(w, http.StatusNotFound, "not_found")
+		return
+	}
+	if errors.Is(err, ErrForbiddenRole) {
+		fail(w, http.StatusForbidden, "admin_required")
 		return
 	}
 	if err != nil {

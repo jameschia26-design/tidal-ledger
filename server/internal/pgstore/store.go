@@ -529,6 +529,82 @@ func (s *Store) Memberships(ctx context.Context, userID string) ([]auth.Membersh
 	})
 }
 
+func (s *Store) ListMembers(ctx context.Context, tenantID string) ([]auth.MemberInfo, error) {
+	rows, err := s.pool.Query(ctx, `SELECT m.user_id, u.email, m.role, m.active
+		FROM memberships m JOIN users u ON u.id = m.user_id
+		WHERE m.tenant_id = $1 AND m.active ORDER BY u.email, m.user_id`, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (m auth.MemberInfo, err error) {
+		err = r.Scan(&m.UserID, &m.Email, &m.Role, &m.Active)
+		return
+	})
+}
+
+// lockTargetAdminCount locks the tenant's memberships in a deterministic order under one
+// transaction, so concurrent demotions or removals cannot both see two active admins.
+func lockTargetAdminCount(ctx context.Context, tx pgx.Tx, tenantID, userID string) (auth.Membership, int, error) {
+	rows, err := tx.Query(ctx, `SELECT user_id, tenant_id, role, active FROM memberships
+		WHERE tenant_id = $1 ORDER BY user_id FOR UPDATE`, tenantID)
+	if err != nil {
+		return auth.Membership{}, 0, err
+	}
+	members, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (m auth.Membership, err error) {
+		err = r.Scan(&m.UserID, &m.TenantID, &m.Role, &m.Active)
+		return
+	})
+	if err != nil {
+		return auth.Membership{}, 0, err
+	}
+	admins := 0
+	var target auth.Membership
+	found := false
+	for _, m := range members {
+		if m.Active && m.Role == auth.RoleAdmin {
+			admins++
+		}
+		if m.UserID == userID {
+			target, found = m, true
+		}
+	}
+	if !found || !target.Active {
+		return auth.Membership{}, admins, auth.ErrNotFound
+	}
+	return target, admins, nil
+}
+
+func (s *Store) SetMemberRole(ctx context.Context, tenantID, userID, role string) error {
+	return s.tx(ctx, func(tx pgx.Tx) error {
+		mb, admins, err := lockTargetAdminCount(ctx, tx, tenantID, userID)
+		if err != nil {
+			return err
+		}
+		if mb.Role == role {
+			return nil
+		}
+		if mb.Role == auth.RoleAdmin && role != auth.RoleAdmin && admins == 1 {
+			return auth.ErrLastAdmin
+		}
+		_, err = tx.Exec(ctx, `UPDATE memberships SET role = $3 WHERE tenant_id = $1 AND user_id = $2`, tenantID, userID, role)
+		return err
+	})
+}
+
+func (s *Store) DeactivateMember(ctx context.Context, tenantID, userID string) error {
+	return s.tx(ctx, func(tx pgx.Tx) error {
+		mb, admins, err := lockTargetAdminCount(ctx, tx, tenantID, userID)
+		if err != nil {
+			return err
+		}
+		if mb.Role == auth.RoleAdmin && admins == 1 {
+			return auth.ErrLastAdmin
+		}
+		_, err = tx.Exec(ctx, `UPDATE memberships SET active = false WHERE tenant_id = $1 AND user_id = $2`, tenantID, userID)
+		return err
+	})
+}
+
 // ---- invitations ----
 
 const invCols = `id, tenant_id, email, role, created_by, expires_at, revoked, accepted`
@@ -559,6 +635,14 @@ func (s *Store) RevokeInvitation(ctx context.Context, id string) error {
 
 func (s *Store) PendingInvitations(ctx context.Context, email string, now time.Time) ([]auth.Invitation, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+invCols+` FROM invitations WHERE email = $1 AND NOT revoked AND NOT accepted AND expires_at > $2 ORDER BY id`, email, now)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (auth.Invitation, error) { return scanInv(r) })
+}
+
+func (s *Store) PendingTenantInvitations(ctx context.Context, tenantID string, now time.Time) ([]auth.Invitation, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+invCols+` FROM invitations WHERE tenant_id = $1 AND NOT revoked AND NOT accepted AND expires_at > $2 ORDER BY id`, tenantID, now)
 	if err != nil {
 		return nil, err
 	}

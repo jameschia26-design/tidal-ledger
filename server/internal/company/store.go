@@ -1,5 +1,7 @@
-// Package company stores one accounting company per database row, owned by one
-// signed-in user. The document is JSON so the browser and server share one shape.
+// Package company stores one accounting company per database row. A company
+// belongs to a workspace (tenant); every active member can work on it and only an
+// admin can delete or restore it. The document is JSON so the browser and server
+// share one shape.
 package company
 
 import (
@@ -21,6 +23,79 @@ import (
 )
 
 const MaxDocument = 32 << 20
+
+// Access is one caller's standing for the current request: their user id and
+// every active tenant membership (tenant id -> role). It is rebuilt per request
+// from storage, so a removed or deactivated member loses access on the next call.
+type Access struct {
+	UserID  string
+	Tenants map[string]string
+}
+
+// TenantIDs returns the caller's active tenants in a stable order.
+func (a Access) TenantIDs() []string {
+	ids := make([]string, 0, len(a.Tenants))
+	for id := range a.Tenants {
+		if id != "" {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+// AdminTenantIDs returns only the tenants where the caller is an admin.
+func (a Access) AdminTenantIDs() []string {
+	ids := make([]string, 0, len(a.Tenants))
+	for id, role := range a.Tenants {
+		if id != "" && role == auth.RoleAdmin {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+// CanWork reports an active membership of the tenant, admin or member.
+func (a Access) CanWork(tenant string) bool {
+	_, ok := a.Tenants[tenant]
+	return ok && tenant != ""
+}
+
+// IsAdmin reports an active admin membership of the tenant.
+func (a Access) IsAdmin(tenant string) bool {
+	return a.CanWork(tenant) && a.Tenants[tenant] == auth.RoleAdmin
+}
+
+// ResolveTenant picks the workspace for a new company. An explicit tenant must be
+// one of the caller's active tenants. An omitted one falls back to the caller's
+// only active tenant, else their first admin tenant.
+func (a Access) ResolveTenant(requested string) (string, error) {
+	if requested != "" {
+		if !a.CanWork(requested) {
+			return "", ErrBadTenant
+		}
+		return requested, nil
+	}
+	ids := a.TenantIDs()
+	if len(ids) == 1 {
+		return ids[0], nil
+	}
+	for _, id := range ids {
+		if a.IsAdmin(id) {
+			return id, nil
+		}
+	}
+	return "", ErrBadTenant
+}
+
+// ErrBadTenant means the caller asked to create a company in a workspace they
+// are not an active member of.
+var ErrBadTenant = errors.New("not a member of that workspace")
+
+// ErrForbiddenRole means the caller is an active member of the company's
+// workspace but not an admin, so delete and restore are refused.
+var ErrForbiddenRole = errors.New("workspace admin required")
 
 type Line struct {
 	Account string  `json:"account"`
@@ -487,7 +562,7 @@ func mergePayChecks(stored, incoming []PayCheck) []PayCheck {
 // SaveRecords replaces the sections the browser edits (chart, staff, taxes,
 // credits, journal, documents and record lists) and leaves a section the browser
 // did not send as stored.
-func (s *PG) SaveRecords(ctx context.Context, owner, id string, in RecordsDoc) (Summary, error) {
+func (s *PG) SaveRecords(ctx context.Context, a Access, id string, in RecordsDoc) (Summary, error) {
 	if err := validateRecords(in.Records); err != nil {
 		return Summary{}, err
 	}
@@ -507,7 +582,8 @@ func (s *PG) SaveRecords(ctx context.Context, owner, id string, in RecordsDoc) (
 	var sum Summary
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var raw []byte
-		if err := tx.QueryRow(ctx, `SELECT data FROM companies WHERE id = $1 AND owner_user_id = $2 AND deleted_at IS NULL FOR UPDATE`, id, owner).Scan(&raw); err != nil {
+		var tenant string
+		if err := tx.QueryRow(ctx, `SELECT data, tenant_id FROM companies WHERE id = $1 AND tenant_id = ANY($2) AND deleted_at IS NULL FOR UPDATE`, id, a.TenantIDs()).Scan(&raw, &tenant); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return auth.ErrNotFound
 			}
@@ -534,10 +610,10 @@ func (s *PG) SaveRecords(ctx context.Context, owner, id string, in RecordsDoc) (
 		if err := tx.QueryRow(ctx, `UPDATE companies SET data = $2, updated_at = now() WHERE id = $1 RETURNING updated_at`, id, updated).Scan(&at); err != nil {
 			return err
 		}
-		if err := writeChanges(ctx, tx, id, owner, "update", diffDocs("update", before, stored)); err != nil {
+		if err := writeChanges(ctx, tx, id, a.UserID, "update", diffDocs("update", before, stored)); err != nil {
 			return err
 		}
-		sum = Summary{ID: id, Rev: stored.Rev, Name: stored.Company, UpdatedAt: at, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}
+		sum = Summary{ID: id, TenantID: tenant, Rev: stored.Rev, Name: stored.Company, UpdatedAt: at, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}
 		return nil
 	})
 	return sum, err
@@ -545,6 +621,7 @@ func (s *PG) SaveRecords(ctx context.Context, owner, id string, in RecordsDoc) (
 
 type Summary struct {
 	ID        string     `json:"id"`
+	TenantID  string     `json:"tenantId"`
 	Rev       int64      `json:"rev"`
 	Name      string     `json:"name"`
 	CreatedAt *time.Time `json:"createdAt,omitempty"`
@@ -724,7 +801,10 @@ func validatedRaw(doc Doc, previous []Entry, checkEntries bool) ([]byte, error) 
 	return raw, nil
 }
 
-func (s *PG) Create(ctx context.Context, owner string, doc Doc) (Summary, error) {
+func (s *PG) Create(ctx context.Context, a Access, tenant string, doc Doc) (Summary, error) {
+	if !a.CanWork(tenant) {
+		return Summary{}, ErrBadTenant
+	}
 	if err := validate(doc); err != nil {
 		return Summary{}, err
 	}
@@ -737,15 +817,15 @@ func (s *PG) Create(ctx context.Context, owner string, doc Doc) (Summary, error)
 	raw, _ := json.Marshal(doc)
 	var updated time.Time
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `INSERT INTO companies (id, owner_user_id, name, data) VALUES ($1,$2,$3,$4) RETURNING updated_at`, id, owner, doc.Company, raw).Scan(&updated); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO companies (id, owner_user_id, tenant_id, name, data) VALUES ($1,$2,$3,$4,$5) RETURNING updated_at`, id, a.UserID, tenant, doc.Company, raw).Scan(&updated); err != nil {
 			return err
 		}
-		return writeChanges(ctx, tx, id, owner, "create", diffDocs("create", Doc{}, doc))
+		return writeChanges(ctx, tx, id, a.UserID, "create", diffDocs("create", Doc{}, doc))
 	})
 	if err != nil {
 		return Summary{}, err
 	}
-	return Summary{ID: id, Rev: doc.Rev, Name: doc.Company, UpdatedAt: updated, Accounts: len(doc.Accounts), Entries: len(doc.Entries)}, nil
+	return Summary{ID: id, TenantID: tenant, Rev: doc.Rev, Name: doc.Company, UpdatedAt: updated, Accounts: len(doc.Accounts), Entries: len(doc.Entries)}, nil
 }
 
 const (
@@ -815,7 +895,7 @@ func validateInfo(doc Doc) (string, *CompanyInfo, error) {
 // owns only those fields, so the sections it never loaded are left as they are
 // instead of being replaced by a possibly stale browser copy. Names stay
 // non-unique: two companies of the same name are allowed.
-func (s *PG) Update(ctx context.Context, owner, id string, doc Doc) (Summary, error) {
+func (s *PG) Update(ctx context.Context, a Access, id string, doc Doc) (Summary, error) {
 	name, info, err := validateInfo(doc)
 	if err != nil {
 		return Summary{}, err
@@ -823,7 +903,8 @@ func (s *PG) Update(ctx context.Context, owner, id string, doc Doc) (Summary, er
 	var sum Summary
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var raw []byte
-		if err := tx.QueryRow(ctx, `SELECT data FROM companies WHERE id = $1 AND owner_user_id = $2 AND deleted_at IS NULL FOR UPDATE`, id, owner).Scan(&raw); err != nil {
+		var tenant string
+		if err := tx.QueryRow(ctx, `SELECT data, tenant_id FROM companies WHERE id = $1 AND tenant_id = ANY($2) AND deleted_at IS NULL FOR UPDATE`, id, a.TenantIDs()).Scan(&raw, &tenant); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return auth.ErrNotFound
 			}
@@ -843,10 +924,10 @@ func (s *PG) Update(ctx context.Context, owner, id string, doc Doc) (Summary, er
 		if err := tx.QueryRow(ctx, `UPDATE companies SET name = $2, data = $3, updated_at = now() WHERE id = $1 RETURNING updated_at`, id, name, updated).Scan(&at); err != nil {
 			return err
 		}
-		if err := writeChanges(ctx, tx, id, owner, "update", diffDocs("update", before, stored)); err != nil {
+		if err := writeChanges(ctx, tx, id, a.UserID, "update", diffDocs("update", before, stored)); err != nil {
 			return err
 		}
-		sum = Summary{ID: id, Rev: stored.Rev, Name: name, UpdatedAt: at, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}
+		sum = Summary{ID: id, TenantID: tenant, Rev: stored.Rev, Name: name, UpdatedAt: at, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}
 		return nil
 	})
 	if err != nil {
@@ -855,13 +936,13 @@ func (s *PG) Update(ctx context.Context, owner, id string, doc Doc) (Summary, er
 	return sum, nil
 }
 
-func (s *PG) List(ctx context.Context, owner string) ([]Summary, error) {
+func (s *PG) List(ctx context.Context, a Access) ([]Summary, error) {
 	// jsonb_typeof guards documents saved without an accounts or entries array,
 	// where jsonb_array_length would raise instead of returning NULL.
-	rows, err := s.pool.Query(ctx, `SELECT id, name, created_at, updated_at,
+	rows, err := s.pool.Query(ctx, `SELECT id, tenant_id, name, created_at, updated_at,
 		COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof(data->'accounts') = 'array' THEN data->'accounts' END), 0),
 		COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof(data->'entries') = 'array' THEN data->'entries' END), 0)
-		FROM companies WHERE owner_user_id = $1 AND deleted_at IS NULL ORDER BY updated_at DESC`, owner)
+		FROM companies WHERE tenant_id = ANY($1) AND deleted_at IS NULL ORDER BY updated_at DESC`, a.TenantIDs())
 	if err != nil {
 		return nil, err
 	}
@@ -870,7 +951,7 @@ func (s *PG) List(ctx context.Context, owner string) ([]Summary, error) {
 	for rows.Next() {
 		var v Summary
 		var created time.Time
-		if err := rows.Scan(&v.ID, &v.Name, &created, &v.UpdatedAt, &v.Accounts, &v.Entries); err != nil {
+		if err := rows.Scan(&v.ID, &v.TenantID, &v.Name, &created, &v.UpdatedAt, &v.Accounts, &v.Entries); err != nil {
 			return nil, err
 		}
 		v.CreatedAt = &created
@@ -879,33 +960,45 @@ func (s *PG) List(ctx context.Context, owner string) ([]Summary, error) {
 	return out, rows.Err()
 }
 
-// Delete marks the row deleted instead of removing it, so the owner can restore
-// it for 30 days; the eviction job hard-deletes older rows. A missing row, another
-// owner's row, or one already deleted is auth.ErrNotFound, so a late autosave cannot
-// recreate it: SaveRecords and Update only ever UPDATE a live row.
-func (s *PG) Delete(ctx context.Context, owner, id string) error {
+// Delete marks the row deleted instead of removing it, so a workspace admin can
+// restore it for 30 days; the eviction job hard-deletes older rows. A missing row,
+// another tenant's row, or one already deleted is auth.ErrNotFound, so a late
+// autosave cannot recreate it: SaveRecords and Update only ever UPDATE a live row.
+// An active member who is not an admin gets ErrForbiddenRole instead.
+func (s *PG) Delete(ctx context.Context, a Access, id string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE companies SET deleted_at = now(), updated_at = now() WHERE id = $1 AND owner_user_id = $2 AND deleted_at IS NULL`, id, owner)
+		var tenant string
+		err := tx.QueryRow(ctx, `SELECT tenant_id FROM companies WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, id).Scan(&tenant)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return auth.ErrNotFound
+		}
 		if err != nil {
 			return err
 		}
-		if tag.RowsAffected() == 0 {
+		if !a.CanWork(tenant) {
 			return auth.ErrNotFound
 		}
-		return writeChanges(ctx, tx, id, owner, "delete", []Change{{
+		if !a.IsAdmin(tenant) {
+			return ErrForbiddenRole
+		}
+		if _, err := tx.Exec(ctx, `UPDATE companies SET deleted_at = now(), updated_at = now() WHERE id = $1 AND deleted_at IS NULL`, id); err != nil {
+			return err
+		}
+		return writeChanges(ctx, tx, id, a.UserID, "delete", []Change{{
 			Action: "delete", Section: "company",
 			Before: json.RawMessage(`{"deleted":false}`), After: json.RawMessage(`{"deleted":true}`),
 		}})
 	})
 }
 
-// ListDeleted returns the owner's companies deleted in the last 30 days, newest first.
-func (s *PG) ListDeleted(ctx context.Context, owner string) ([]Summary, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, name, updated_at, deleted_at,
+// ListDeleted returns the companies of the caller's admin workspaces deleted in the
+// last 30 days, newest first.
+func (s *PG) ListDeleted(ctx context.Context, a Access) ([]Summary, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id, tenant_id, name, updated_at, deleted_at,
 		COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof(data->'accounts') = 'array' THEN data->'accounts' END), 0),
 		COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof(data->'entries') = 'array' THEN data->'entries' END), 0)
-		FROM companies WHERE owner_user_id = $1 AND deleted_at IS NOT NULL AND deleted_at > now() - interval '30 days'
-		ORDER BY deleted_at DESC`, owner)
+		FROM companies WHERE tenant_id = ANY($1) AND deleted_at IS NOT NULL AND deleted_at > now() - interval '30 days'
+		ORDER BY deleted_at DESC`, a.AdminTenantIDs())
 	if err != nil {
 		return nil, err
 	}
@@ -913,7 +1006,7 @@ func (s *PG) ListDeleted(ctx context.Context, owner string) ([]Summary, error) {
 	out := []Summary{}
 	for rows.Next() {
 		var v Summary
-		if err := rows.Scan(&v.ID, &v.Name, &v.UpdatedAt, &v.DeletedAt, &v.Accounts, &v.Entries); err != nil {
+		if err := rows.Scan(&v.ID, &v.TenantID, &v.Name, &v.UpdatedAt, &v.DeletedAt, &v.Accounts, &v.Entries); err != nil {
 			return nil, err
 		}
 		out = append(out, v)
@@ -922,17 +1015,25 @@ func (s *PG) ListDeleted(ctx context.Context, owner string) ([]Summary, error) {
 }
 
 // Restore brings back a company deleted in the last 30 days. Older or already
-// live rows are auth.ErrNotFound; the original id is kept so no copy is made.
-func (s *PG) Restore(ctx context.Context, owner, id string) (Summary, error) {
+// live rows are auth.ErrNotFound; a non-admin member gets ErrForbiddenRole. The
+// original id is kept so no copy is made.
+func (s *PG) Restore(ctx context.Context, a Access, id string) (Summary, error) {
 	var sum Summary
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var raw []byte
-		err := tx.QueryRow(ctx, `SELECT data FROM companies WHERE id = $1 AND owner_user_id = $2 AND deleted_at IS NOT NULL AND deleted_at > now() - interval '30 days' FOR UPDATE`, id, owner).Scan(&raw)
+		var tenant string
+		err := tx.QueryRow(ctx, `SELECT data, tenant_id FROM companies WHERE id = $1 AND deleted_at IS NOT NULL AND deleted_at > now() - interval '30 days' FOR UPDATE`, id).Scan(&raw, &tenant)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return auth.ErrNotFound
 		}
 		if err != nil {
 			return err
+		}
+		if !a.CanWork(tenant) {
+			return auth.ErrNotFound
+		}
+		if !a.IsAdmin(tenant) {
+			return ErrForbiddenRole
 		}
 		var doc Doc
 		if err := json.Unmarshal(raw, &doc); err != nil {
@@ -953,21 +1054,21 @@ func (s *PG) Restore(ctx context.Context, owner, id string) (Summary, error) {
 		if err := tx.QueryRow(ctx, `UPDATE companies SET deleted_at = NULL, data = $2, updated_at = now() WHERE id = $1 RETURNING updated_at`, id, updated).Scan(&at); err != nil {
 			return err
 		}
-		if err := writeChanges(ctx, tx, id, owner, "restore", []Change{{
+		if err := writeChanges(ctx, tx, id, a.UserID, "restore", []Change{{
 			Action: "restore", Section: "company",
 			Before: json.RawMessage(`{"deleted":true}`), After: json.RawMessage(`{"deleted":false}`),
 		}}); err != nil {
 			return err
 		}
-		sum = Summary{ID: id, Rev: doc.Rev, Name: doc.Company, UpdatedAt: at, Accounts: len(doc.Accounts), Entries: len(doc.Entries)}
+		sum = Summary{ID: id, TenantID: tenant, Rev: doc.Rev, Name: doc.Company, UpdatedAt: at, Accounts: len(doc.Accounts), Entries: len(doc.Entries)}
 		return nil
 	})
 	return sum, err
 }
 
-func (s *PG) Get(ctx context.Context, owner, id string) (Doc, error) {
+func (s *PG) Get(ctx context.Context, a Access, id string) (Doc, error) {
 	var raw []byte
-	err := s.pool.QueryRow(ctx, `SELECT data FROM companies WHERE id = $1 AND owner_user_id = $2 AND deleted_at IS NULL`, id, owner).Scan(&raw)
+	err := s.pool.QueryRow(ctx, `SELECT data FROM companies WHERE id = $1 AND tenant_id = ANY($2) AND deleted_at IS NULL`, id, a.TenantIDs()).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Doc{}, auth.ErrNotFound
 	}
@@ -981,7 +1082,7 @@ func (s *PG) Get(ctx context.Context, owner, id string) (Doc, error) {
 	return doc, nil
 }
 
-func (s *PG) Merge(ctx context.Context, owner, id string, incoming Doc) (Doc, MergeStats, error) {
+func (s *PG) Merge(ctx context.Context, a Access, id string, incoming Doc) (Doc, MergeStats, error) {
 	if err := validateWithoutEntries(incoming); err != nil {
 		return Doc{}, MergeStats{}, err
 	}
@@ -989,7 +1090,7 @@ func (s *PG) Merge(ctx context.Context, owner, id string, incoming Doc) (Doc, Me
 	var stats MergeStats
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var raw []byte
-		if err := tx.QueryRow(ctx, `SELECT data FROM companies WHERE id = $1 AND owner_user_id = $2 AND deleted_at IS NULL FOR UPDATE`, id, owner).Scan(&raw); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT data FROM companies WHERE id = $1 AND tenant_id = ANY($2) AND deleted_at IS NULL FOR UPDATE`, id, a.TenantIDs()).Scan(&raw); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return auth.ErrNotFound
 			}
@@ -1010,7 +1111,7 @@ func (s *PG) Merge(ctx context.Context, owner, id string, incoming Doc) (Doc, Me
 		if _, err := tx.Exec(ctx, `UPDATE companies SET data = $2, updated_at = now() WHERE id = $1`, id, updated); err != nil {
 			return err
 		}
-		return writeChanges(ctx, tx, id, owner, "merge", diffDocs("merge", before, merged))
+		return writeChanges(ctx, tx, id, a.UserID, "merge", diffDocs("merge", before, merged))
 	})
 	if err != nil {
 		return Doc{}, MergeStats{}, err

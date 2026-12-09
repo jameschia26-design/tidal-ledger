@@ -227,9 +227,10 @@ func writeChanges(ctx context.Context, tx pgx.Tx, companyID, userID, action stri
 	return nil
 }
 
-// ListChanges returns a company's history newest first. The company must be the
-// caller's and not deleted, exactly like Get; the cursor is the last id seen.
-func (s *PG) ListChanges(ctx context.Context, owner, id string, limit int, before int64) ([]Change, error) {
+// ListChanges returns a company's history newest first. The company must be in one
+// of the caller's workspaces and not deleted, exactly like Get; the cursor is the
+// last id seen.
+func (s *PG) ListChanges(ctx context.Context, a Access, id string, limit int, before int64) ([]Change, error) {
 	if limit <= 0 {
 		limit = defaultChangeLimit
 	}
@@ -237,7 +238,7 @@ func (s *PG) ListChanges(ctx context.Context, owner, id string, limit int, befor
 		limit = maxChangeLimit
 	}
 	var live bool
-	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM companies WHERE id = $1 AND owner_user_id = $2 AND deleted_at IS NULL)`, id, owner).Scan(&live); err != nil {
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM companies WHERE id = $1 AND tenant_id = ANY($2) AND deleted_at IS NULL)`, id, a.TenantIDs()).Scan(&live); err != nil {
 		return nil, err
 	}
 	if !live {

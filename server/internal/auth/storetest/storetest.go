@@ -50,6 +50,11 @@ func Run(t *testing.T, f Factory) {
 		"AcceptInvitationRace":        acceptRace,
 		"AcceptInvitationOneUser":     acceptSameUserRace,
 		"Memberships":                 memberships,
+		"MemberListing":               memberListing,
+		"MemberRole":                  memberRole,
+		"MemberDeactivate":            memberDeactivate,
+		"TenantInvitations":           tenantInvitations,
+		"LastAdminRace":               lastAdminRace,
 		"Audit": func(t *testing.T, s auth.Store) {
 			must(t, s.AppendAudit(ctx(), auth.AuditEvent{At: t0, Actor: "a", Action: "b", Target: "c"}))
 		},
@@ -750,6 +755,135 @@ func memberships(t *testing.T, s auth.Store) {
 	must(t, err)
 	if !m.Active || m.Role != auth.RoleAdmin {
 		t.Fatalf("got %+v", m)
+	}
+}
+
+func memberListing(t *testing.T, s auth.Store) {
+	must(t, s.CreateUser(ctx(), user("u1", "a@x.test")))
+	must(t, s.CreateUser(ctx(), user("u2", "b@x.test")))
+	must(t, s.CreateUser(ctx(), user("u3", "c@x.test")))
+	must(t, s.CreateMembership(ctx(), auth.Membership{UserID: "u1", TenantID: "t1", Role: auth.RoleAdmin, Active: true}))
+	must(t, s.CreateMembership(ctx(), auth.Membership{UserID: "u2", TenantID: "t1", Role: auth.RoleMember, Active: true}))
+	must(t, s.CreateMembership(ctx(), auth.Membership{UserID: "u3", TenantID: "t2", Role: auth.RoleAdmin, Active: true}))
+	rows, err := s.ListMembers(ctx(), "t1")
+	must(t, err)
+	if len(rows) != 2 || rows[0].UserID != "u1" || rows[0].Email != "a@x.test" || rows[0].Role != auth.RoleAdmin || !rows[0].Active ||
+		rows[1].UserID != "u2" || rows[1].Email != "b@x.test" || rows[1].Role != auth.RoleMember || !rows[1].Active {
+		t.Fatalf("got %+v", rows)
+	}
+	must(t, s.DeactivateMember(ctx(), "t1", "u2"))
+	rows, err = s.ListMembers(ctx(), "t1")
+	must(t, err)
+	if len(rows) != 1 || rows[0].UserID != "u1" || !rows[0].Active {
+		t.Fatalf("inactive membership listed: %+v", rows)
+	}
+}
+
+func memberRole(t *testing.T, s auth.Store) {
+	must(t, s.CreateUser(ctx(), user("a", "a@x.test")))
+	must(t, s.CreateUser(ctx(), user("b", "b@x.test")))
+	must(t, s.CreateUser(ctx(), user("m", "m@x.test")))
+	must(t, s.CreateUser(ctx(), user("x", "x@x.test")))
+	must(t, s.CreateMembership(ctx(), auth.Membership{UserID: "a", TenantID: "t1", Role: auth.RoleAdmin, Active: true}))
+	must(t, s.CreateMembership(ctx(), auth.Membership{UserID: "b", TenantID: "t1", Role: auth.RoleAdmin, Active: true}))
+	must(t, s.CreateMembership(ctx(), auth.Membership{UserID: "m", TenantID: "t1", Role: auth.RoleMember, Active: true}))
+	must(t, s.SetMemberRole(ctx(), "t1", "m", auth.RoleAdmin))
+	if m, _ := s.Membership(ctx(), "m", "t1"); m.Role != auth.RoleAdmin {
+		t.Fatalf("role not changed: %+v", m)
+	}
+	is(t, s.SetMemberRole(ctx(), "t1", "x", auth.RoleAdmin), auth.ErrNotFound)
+	is(t, s.SetMemberRole(ctx(), "t2", "m", auth.RoleMember), auth.ErrNotFound)
+	must(t, s.SetMemberRole(ctx(), "t1", "a", auth.RoleMember))
+	must(t, s.SetMemberRole(ctx(), "t1", "b", auth.RoleMember))
+	// m is now the last admin.
+	is(t, s.SetMemberRole(ctx(), "t1", "m", auth.RoleMember), auth.ErrLastAdmin)
+	if m, _ := s.Membership(ctx(), "m", "t1"); m.Role != auth.RoleAdmin || !m.Active {
+		t.Fatalf("last admin changed: %+v", m)
+	}
+}
+
+func memberDeactivate(t *testing.T, s auth.Store) {
+	must(t, s.CreateUser(ctx(), user("a", "a@x.test")))
+	must(t, s.CreateUser(ctx(), user("b", "b@x.test")))
+	must(t, s.CreateUser(ctx(), user("m", "m@x.test")))
+	must(t, s.CreateMembership(ctx(), auth.Membership{UserID: "a", TenantID: "t1", Role: auth.RoleAdmin, Active: true}))
+	must(t, s.CreateMembership(ctx(), auth.Membership{UserID: "b", TenantID: "t1", Role: auth.RoleAdmin, Active: true}))
+	must(t, s.CreateMembership(ctx(), auth.Membership{UserID: "m", TenantID: "t1", Role: auth.RoleMember, Active: true}))
+	must(t, s.DeactivateMember(ctx(), "t1", "m"))
+	if m, _ := s.Membership(ctx(), "m", "t1"); m.Active {
+		t.Fatalf("still active: %+v", m)
+	}
+	if ms, _ := s.Memberships(ctx(), "m"); len(ms) != 0 {
+		t.Fatalf("removed membership listed: %+v", ms)
+	}
+	is(t, s.DeactivateMember(ctx(), "t1", "m"), auth.ErrNotFound)
+	is(t, s.DeactivateMember(ctx(), "t2", "m"), auth.ErrNotFound)
+	must(t, s.DeactivateMember(ctx(), "t1", "a"))
+	is(t, s.DeactivateMember(ctx(), "t1", "b"), auth.ErrLastAdmin)
+	if m, _ := s.Membership(ctx(), "b", "t1"); !m.Active || m.Role != auth.RoleAdmin {
+		t.Fatalf("last admin removed: %+v", m)
+	}
+}
+
+func tenantInvitations(t *testing.T, s auth.Store) {
+	exp := t0.Add(time.Hour)
+	must(t, s.CreateInvitation(ctx(), inv("i1", "a@x.test", exp)))
+	must(t, s.CreateInvitation(ctx(), inv("i2", "b@x.test", exp)))
+	must(t, s.CreateInvitation(ctx(), auth.Invitation{ID: "i3", TenantID: "t1", Email: "c@x.test", Role: auth.RoleMember, ExpiresAt: exp, Revoked: true}))
+	must(t, s.CreateInvitation(ctx(), auth.Invitation{ID: "i4", TenantID: "t1", Email: "d@x.test", Role: auth.RoleMember, ExpiresAt: exp, Accepted: true}))
+	must(t, s.CreateInvitation(ctx(), auth.Invitation{ID: "i5", TenantID: "t2", Email: "e@x.test", Role: auth.RoleMember, ExpiresAt: exp}))
+	must(t, s.CreateInvitation(ctx(), auth.Invitation{ID: "i6", TenantID: "t1", Email: "f@x.test", Role: auth.RoleMember, ExpiresAt: t0}))
+	got, err := s.PendingTenantInvitations(ctx(), "t1", t0)
+	must(t, err)
+	if len(got) != 2 || got[0].ID != "i1" || got[1].ID != "i2" {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+// Two admins demote or remove each other at the same instant; exactly one may succeed.
+func lastAdminRace(t *testing.T, s auth.Store) {
+	try := func(tenant, op string) (ok, last int32) {
+		u1, u2 := op+"1", op+"2"
+		must(t, s.CreateUser(ctx(), user(u1, u1+"@x.test")))
+		must(t, s.CreateUser(ctx(), user(u2, u2+"@x.test")))
+		must(t, s.CreateMembership(ctx(), auth.Membership{UserID: u1, TenantID: tenant, Role: auth.RoleAdmin, Active: true}))
+		must(t, s.CreateMembership(ctx(), auth.Membership{UserID: u2, TenantID: tenant, Role: auth.RoleAdmin, Active: true}))
+		var won, denied atomic.Int32
+		race(2, func(i int) {
+			var err error
+			if op == "role" {
+				err = s.SetMemberRole(ctx(), tenant, []string{u1, u2}[i], auth.RoleMember)
+			} else {
+				err = s.DeactivateMember(ctx(), tenant, []string{u1, u2}[i])
+			}
+			switch {
+			case err == nil:
+				won.Add(1)
+			case errors.Is(err, auth.ErrLastAdmin):
+				denied.Add(1)
+			default:
+				t.Error(err)
+			}
+		})
+		return won.Load(), denied.Load()
+	}
+	for i, op := range []string{"role", "remove"} {
+		tenant := fmt.Sprintf("race%d", i)
+		ok, last := try(tenant, op)
+		if ok != 1 || last != 1 {
+			t.Fatalf("%s: ok=%d last=%d", op, ok, last)
+		}
+		rows, err := s.ListMembers(ctx(), tenant)
+		must(t, err)
+		admins := 0
+		for _, r := range rows {
+			if r.Active && r.Role == auth.RoleAdmin {
+				admins++
+			}
+		}
+		if admins != 1 {
+			t.Fatalf("%s left %d admins", op, admins)
+		}
 	}
 }
 

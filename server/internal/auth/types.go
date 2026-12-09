@@ -12,6 +12,7 @@ var (
 	ErrUnauthenticatedSession = errors.New("session no longer valid")
 	ErrConflict               = errors.New("conflict")
 	ErrAlreadyMember          = errors.New("already a member")
+	ErrLastAdmin              = errors.New("last active admin")
 )
 
 const (
@@ -35,6 +36,12 @@ type User struct {
 type Membership struct {
 	UserID, TenantID, Role string
 	Active                 bool
+}
+
+// MemberInfo is one membership row joined to its user's email.
+type MemberInfo struct {
+	UserID, Email, Role string
+	Active              bool
 }
 
 type Invitation struct {

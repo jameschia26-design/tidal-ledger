@@ -145,3 +145,74 @@ func TestSecurityEpochTransactionRollback(t *testing.T) {
 		t.Fatalf("user rollback: %+v %v", u, err)
 	}
 }
+
+// Companies move from one owner to a shared workspace. The backfill picks the
+// owner's lowest active admin workspace, else their lowest active workspace, and
+// gives an owner with no active membership a personal workspace. The conflicting
+// index makes the last statement fail so the whole migration must roll back.
+func TestCompaniesTenantMigrationBackfillAndRollback(t *testing.T) {
+	p := emptyTestPool(t)
+	ctx := context.Background()
+	for _, name := range []string{
+		"0001_init.sql", "0002_session_family.sql", "0003_auth_generation.sql",
+		"0004_security_epoch.sql", "0005_companies.sql", "0006_companies_deleted_at.sql",
+		"0007_company_changes.sql",
+	} {
+		b, err := migrationFS.ReadFile("migrations/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.Exec(ctx, string(b)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := p.Exec(ctx, `CREATE TABLE schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now());
+		INSERT INTO schema_migrations(name) VALUES ('0001_init.sql'),('0002_session_family.sql'),('0003_auth_generation.sql'),
+			('0004_security_epoch.sql'),('0005_companies.sql'),('0006_companies_deleted_at.sql'),('0007_company_changes.sql');
+		INSERT INTO users(id,email) VALUES ('u-admin','admin@x.test'),('u-member','member@x.test'),('u-none','none@x.test');
+		INSERT INTO memberships(user_id,tenant_id,role,active) VALUES
+			('u-admin','t2','admin',true),('u-admin','t1','admin',true),('u-admin','t0','member',true),
+			('u-member','tm','member',true),('u-member','t-off','member',false);
+		INSERT INTO companies(id,owner_user_id,name,data) VALUES
+			('c-admin','u-admin','Admin Co','{}'),('c-member','u-member','Member Co','{}'),('c-none','u-none','Lone Co','{}');
+		CREATE INDEX companies_tenant_updated ON companies (name)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(ctx, p); err == nil {
+		t.Fatal("expected the conflicting index to fail the migration")
+	}
+	var column, applied, personal, companies int
+	if err := p.QueryRow(ctx, `SELECT
+		(SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'companies' AND column_name = 'tenant_id'),
+		(SELECT count(*) FROM schema_migrations WHERE name = '0008_companies_tenant.sql'),
+		(SELECT count(*) FROM memberships WHERE user_id = 'u-none'),
+		(SELECT count(*) FROM companies)`).Scan(&column, &applied, &personal, &companies); err != nil {
+		t.Fatal(err)
+	}
+	if column != 0 || applied != 0 || personal != 0 || companies != 3 {
+		t.Fatalf("rollback: column=%d applied=%d personal=%d companies=%d", column, applied, personal, companies)
+	}
+	if _, err := p.Exec(ctx, `DROP INDEX companies_tenant_updated`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(ctx, p); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	var adminTenant, memberTenant, noneTenant, noneRole string
+	var noneActive, notNull, index bool
+	if err := p.QueryRow(ctx, `SELECT
+		(SELECT tenant_id FROM companies WHERE id = 'c-admin'),
+		(SELECT tenant_id FROM companies WHERE id = 'c-member'),
+		(SELECT c.tenant_id FROM companies c WHERE c.id = 'c-none'),
+		(SELECT m.role FROM memberships m WHERE m.user_id = 'u-none' AND m.tenant_id = 'personal-u-none'),
+		(SELECT m.active FROM memberships m WHERE m.user_id = 'u-none' AND m.tenant_id = 'personal-u-none'),
+		(SELECT is_nullable = 'NO' FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'companies' AND column_name = 'tenant_id'),
+		EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'companies_tenant_updated' AND indexdef LIKE '%(tenant_id, updated_at DESC)%')`).
+		Scan(&adminTenant, &memberTenant, &noneTenant, &noneRole, &noneActive, &notNull, &index); err != nil {
+		t.Fatal(err)
+	}
+	if adminTenant != "t1" || memberTenant != "tm" || noneTenant != "personal-u-none" || noneRole != "admin" || !noneActive || !notNull || !index {
+		t.Fatalf("backfill: admin=%q member=%q none=%q role=%q active=%v notNull=%v index=%v",
+			adminTenant, memberTenant, noneTenant, noneRole, noneActive, notNull, index)
+	}
+}

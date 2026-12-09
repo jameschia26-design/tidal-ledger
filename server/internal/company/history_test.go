@@ -27,11 +27,11 @@ func historyDoc() Doc {
 func TestPGChangesPostedEntryEditHasBeforeAfterAndUser(t *testing.T) {
 	s := testPG(t)
 	ctx := context.Background()
-	sum, err := s.Create(ctx, "owner-a", historyDoc())
+	sum, err := s.Create(ctx, acc("owner-a"), "owner-a", historyDoc())
 	if err != nil {
 		t.Fatal(err)
 	}
-	created, err := s.ListChanges(ctx, "owner-a", sum.ID, 50, 0)
+	created, err := s.ListChanges(ctx, acc("owner-a"), sum.ID, 50, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,10 +52,10 @@ func TestPGChangesPostedEntryEditHasBeforeAfterAndUser(t *testing.T) {
 	entries := historyDoc().Entries
 	entries[0].Lines[0].Debit = 99
 	entries[0].Lines[1].Credit = 99
-	if _, err := s.SaveRecords(ctx, "owner-a", sum.ID, RecordsDoc{Rev: &rev, Entries: &entries}); err != nil {
+	if _, err := s.SaveRecords(ctx, acc("owner-a"), sum.ID, RecordsDoc{Rev: &rev, Entries: &entries}); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := s.ListChanges(ctx, "owner-a", sum.ID, 50, 0)
+	rows, err := s.ListChanges(ctx, acc("owner-a"), sum.ID, 50, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,10 +78,10 @@ func TestPGChangesPostedEntryEditHasBeforeAfterAndUser(t *testing.T) {
 	// Removing the posted entry leaves a visible row carrying the old entry.
 	rev++
 	empty := []Entry{}
-	if _, err := s.SaveRecords(ctx, "owner-a", sum.ID, RecordsDoc{Rev: &rev, Entries: &empty}); err != nil {
+	if _, err := s.SaveRecords(ctx, acc("owner-a"), sum.ID, RecordsDoc{Rev: &rev, Entries: &empty}); err != nil {
 		t.Fatal(err)
 	}
-	rows, err = s.ListChanges(ctx, "owner-a", sum.ID, 50, 0)
+	rows, err = s.ListChanges(ctx, acc("owner-a"), sum.ID, 50, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,20 +101,20 @@ func TestPGChangesPostedEntryEditHasBeforeAfterAndUser(t *testing.T) {
 func TestPGChangesFailedSaveWritesNothing(t *testing.T) {
 	s := testPG(t)
 	ctx := context.Background()
-	sum, err := s.Create(ctx, "owner-a", historyDoc())
+	sum, err := s.Create(ctx, acc("owner-a"), "owner-a", historyDoc())
 	if err != nil {
 		t.Fatal(err)
 	}
-	before, err := s.ListChanges(ctx, "owner-a", sum.ID, 200, 0)
+	before, err := s.ListChanges(ctx, acc("owner-a"), sum.ID, 200, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	rev := sum.Rev
 	bad := []Account{{ID: "1000", Desc: "Cash"}, {ID: "1000", Desc: "Duplicate"}}
-	if _, err := s.SaveRecords(ctx, "owner-a", sum.ID, RecordsDoc{Rev: &rev, Accounts: &bad}); err == nil {
+	if _, err := s.SaveRecords(ctx, acc("owner-a"), sum.ID, RecordsDoc{Rev: &rev, Accounts: &bad}); err == nil {
 		t.Fatal("duplicate account ids were accepted")
 	}
-	after, err := s.ListChanges(ctx, "owner-a", sum.ID, 200, 0)
+	after, err := s.ListChanges(ctx, acc("owner-a"), sum.ID, 200, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,10 +123,10 @@ func TestPGChangesFailedSaveWritesNothing(t *testing.T) {
 	}
 	// A stale revision is refused before the change as well.
 	old := rev - 1
-	if _, err := s.SaveRecords(ctx, "owner-a", sum.ID, RecordsDoc{Rev: &old, Entries: &[]Entry{}}); !errors.Is(err, ErrStale) {
+	if _, err := s.SaveRecords(ctx, acc("owner-a"), sum.ID, RecordsDoc{Rev: &old, Entries: &[]Entry{}}); !errors.Is(err, ErrStale) {
 		t.Fatalf("stale save: %v", err)
 	}
-	if again, _ := s.ListChanges(ctx, "owner-a", sum.ID, 200, 0); len(again) != len(before) {
+	if again, _ := s.ListChanges(ctx, acc("owner-a"), sum.ID, 200, 0); len(again) != len(before) {
 		t.Fatalf("stale save wrote history rows")
 	}
 }
@@ -135,24 +135,24 @@ func TestPGChangesFailedSaveWritesNothing(t *testing.T) {
 func TestPGChangesActionsAndCompanyRules(t *testing.T) {
 	s := testPG(t)
 	ctx := context.Background()
-	sum, err := s.Create(ctx, "owner-a", historyDoc())
+	sum, err := s.Create(ctx, acc("owner-a"), "owner-a", historyDoc())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Update(ctx, "owner-a", sum.ID, Doc{Company: "History Co Renamed", CompanyInfo: &CompanyInfo{Name: "History Co Renamed"}}); err != nil {
+	if _, err := s.Update(ctx, acc("owner-a"), sum.ID, Doc{Company: "History Co Renamed", CompanyInfo: &CompanyInfo{Name: "History Co Renamed"}}); err != nil {
 		t.Fatal(err)
 	}
 	incoming := Doc{Company: "Import", Accounts: []Account{{ID: "4000", Desc: "Sales"}}}
-	if _, _, err := s.Merge(ctx, "owner-a", sum.ID, incoming); err != nil {
+	if _, _, err := s.Merge(ctx, acc("owner-a"), sum.ID, incoming); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Delete(ctx, "owner-a", sum.ID); err != nil {
+	if err := s.Delete(ctx, acc("owner-a"), sum.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Restore(ctx, "owner-a", sum.ID); err != nil {
+	if _, err := s.Restore(ctx, acc("owner-a"), sum.ID); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := s.ListChanges(ctx, "owner-a", sum.ID, 200, 0)
+	rows, err := s.ListChanges(ctx, acc("owner-a"), sum.ID, 200, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,14 +181,14 @@ func TestPGChangesActionsAndCompanyRules(t *testing.T) {
 	}
 
 	// A foreign owner never reads the history.
-	if _, err := s.ListChanges(ctx, "owner-b", sum.ID, 50, 0); !errors.Is(err, auth.ErrNotFound) {
+	if _, err := s.ListChanges(ctx, acc("owner-b"), sum.ID, 50, 0); !errors.Is(err, auth.ErrNotFound) {
 		t.Fatalf("foreign owner: %v", err)
 	}
 	// A deleted company hides its history with the company itself.
-	if err := s.Delete(ctx, "owner-a", sum.ID); err != nil {
+	if err := s.Delete(ctx, acc("owner-a"), sum.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.ListChanges(ctx, "owner-a", sum.ID, 50, 0); !errors.Is(err, auth.ErrNotFound) {
+	if _, err := s.ListChanges(ctx, acc("owner-a"), sum.ID, 50, 0); !errors.Is(err, auth.ErrNotFound) {
 		t.Fatalf("deleted company: %v", err)
 	}
 }
@@ -196,7 +196,7 @@ func TestPGChangesActionsAndCompanyRules(t *testing.T) {
 func TestPGChangesPaginationNewestFirst(t *testing.T) {
 	s := testPG(t)
 	ctx := context.Background()
-	sum, err := s.Create(ctx, "owner-a", historyDoc())
+	sum, err := s.Create(ctx, acc("owner-a"), "owner-a", historyDoc())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,25 +205,25 @@ func TestPGChangesPaginationNewestFirst(t *testing.T) {
 		entries := []Entry{{Key: "e" + string(rune('a'+i)), Date: "2026-02-01", Ref: "JE-X", Posted: true, Lines: []Line{
 			{Account: "1000", Debit: float64(i + 1)}, {Account: "3000", Credit: float64(i + 1)},
 		}}}
-		if _, err := s.SaveRecords(ctx, "owner-a", sum.ID, RecordsDoc{Rev: &rev, Entries: &entries}); err != nil {
+		if _, err := s.SaveRecords(ctx, acc("owner-a"), sum.ID, RecordsDoc{Rev: &rev, Entries: &entries}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	all, err := s.ListChanges(ctx, "owner-a", sum.ID, 200, 0)
+	all, err := s.ListChanges(ctx, acc("owner-a"), sum.ID, 200, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(all) < 5 {
 		t.Fatalf("only %d rows", len(all))
 	}
-	first, err := s.ListChanges(ctx, "owner-a", sum.ID, 2, 0)
+	first, err := s.ListChanges(ctx, acc("owner-a"), sum.ID, 2, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(first) != 2 || first[0].ID != all[0].ID || first[1].ID != all[1].ID {
 		t.Fatalf("first page: %+v, all: %+v", first, all)
 	}
-	second, err := s.ListChanges(ctx, "owner-a", sum.ID, 2, first[1].ID)
+	second, err := s.ListChanges(ctx, acc("owner-a"), sum.ID, 2, first[1].ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +236,7 @@ func TestPGChangesPaginationNewestFirst(t *testing.T) {
 func TestHandlerChangesOwnerOnlyAndPaged(t *testing.T) {
 	store := newFakeStore()
 	store.docs[testID] = historyDoc()
-	store.owners[testID] = "owner-a"
+	store.tenants[testID] = "owner-a"
 	store.changes = []Change{
 		{ID: 1, CompanyID: testID, UserID: "owner-a", Action: "create", Section: "entries", Ref: "guid-1", After: json.RawMessage(`{"ref":"JE-1"}`)},
 		{ID: 2, CompanyID: testID, UserID: "owner-a", Action: "update", Section: "entries", Ref: "guid-1", Before: json.RawMessage(`{"debit":10}`), After: json.RawMessage(`{"debit":99}`)},

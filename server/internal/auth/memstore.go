@@ -646,6 +646,81 @@ func (m *MemStore) Memberships(_ context.Context, u string) ([]Membership, error
 	return out, nil
 }
 
+func (m *MemStore) ListMembers(_ context.Context, t string) ([]MemberInfo, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.fail("ListMembers"); err != nil {
+		return nil, err
+	}
+	var out []MemberInfo
+	for _, mb := range m.mem {
+		if mb.TenantID == t && mb.Active {
+			out = append(out, MemberInfo{UserID: mb.UserID, Email: m.users[mb.UserID].Email, Role: mb.Role, Active: true})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Email != out[j].Email {
+			return out[i].Email < out[j].Email
+		}
+		return out[i].UserID < out[j].UserID
+	})
+	return out, nil
+}
+
+// lockMembers must be called with m.mu held. It returns the target row and the active-admin count.
+func (m *MemStore) lockMembers(t, u string) (Membership, int, error) {
+	mb, ok := m.mem[memKey(u, t)]
+	if !ok || !mb.Active {
+		return Membership{}, 0, ErrNotFound
+	}
+	admins := 0
+	for _, other := range m.mem {
+		if other.TenantID == t && other.Active && other.Role == RoleAdmin {
+			admins++
+		}
+	}
+	return mb, admins, nil
+}
+
+func (m *MemStore) SetMemberRole(_ context.Context, t, u, role string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.fail("SetMemberRole"); err != nil {
+		return err
+	}
+	mb, admins, err := m.lockMembers(t, u)
+	if err != nil {
+		return err
+	}
+	if mb.Role == role {
+		return nil
+	}
+	if mb.Role == RoleAdmin && role != RoleAdmin && admins == 1 {
+		return ErrLastAdmin
+	}
+	mb.Role = role
+	m.mem[memKey(u, t)] = mb
+	return nil
+}
+
+func (m *MemStore) DeactivateMember(_ context.Context, t, u string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.fail("DeactivateMember"); err != nil {
+		return err
+	}
+	mb, admins, err := m.lockMembers(t, u)
+	if err != nil {
+		return err
+	}
+	if mb.Role == RoleAdmin && admins == 1 {
+		return ErrLastAdmin
+	}
+	mb.Active = false
+	m.mem[memKey(u, t)] = mb
+	return nil
+}
+
 func (m *MemStore) CreateInvitation(_ context.Context, inv Invitation) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -700,6 +775,22 @@ func (m *MemStore) PendingInvitations(_ context.Context, email string, now time.
 	var out []Invitation
 	for _, inv := range m.inv {
 		if inv.Email == email && live(inv, now) {
+			out = append(out, inv)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out, nil
+}
+
+func (m *MemStore) PendingTenantInvitations(_ context.Context, t string, now time.Time) ([]Invitation, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.fail("PendingTenantInvitations"); err != nil {
+		return nil, err
+	}
+	var out []Invitation
+	for _, inv := range m.inv {
+		if inv.TenantID == t && live(inv, now) {
 			out = append(out, inv)
 		}
 	}

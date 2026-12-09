@@ -11,7 +11,7 @@ import (
 func TestSaveRecordsRefusesStaleRevision(t *testing.T) {
 	s := testPG(t)
 	ctx := context.Background()
-	created, err := s.Create(ctx, "owner-a", Doc{Company: "Synthetic Co", Accounts: []Account{{ID: "1000", Desc: "Cash"}}})
+	created, err := s.Create(ctx, acc("owner-a"), "owner-a", Doc{Company: "Synthetic Co", Accounts: []Account{{ID: "1000", Desc: "Cash"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,7 +22,7 @@ func TestSaveRecordsRefusesStaleRevision(t *testing.T) {
 	// Tab A voids a check at revision 1.
 	voided := []PayCheck{{Date: "2026-12-10", ID: "E001", Name: "A", Gross: 10, Net: 10, Cash: "1000", CheckNo: "601", Void: true}}
 	rev1 := int64(1)
-	sumA, err := s.SaveRecords(ctx, "owner-a", created.ID, RecordsDoc{Rev: &rev1, PayChecks: &voided})
+	sumA, err := s.SaveRecords(ctx, acc("owner-a"), created.ID, RecordsDoc{Rev: &rev1, PayChecks: &voided})
 	if err != nil {
 		t.Fatalf("first save: %v", err)
 	}
@@ -33,12 +33,12 @@ func TestSaveRecordsRefusesStaleRevision(t *testing.T) {
 	// Tab B still holds revision 1 and tries to write its own copy, which has the
 	// check live and no journal row.
 	stale := []PayCheck{{Date: "2026-12-10", ID: "E001", Name: "A", Gross: 10, Net: 10, Cash: "1000", CheckNo: "601"}}
-	if _, err := s.SaveRecords(ctx, "owner-a", created.ID, RecordsDoc{Rev: &rev1, PayChecks: &stale}); !errors.Is(err, ErrStale) {
+	if _, err := s.SaveRecords(ctx, acc("owner-a"), created.ID, RecordsDoc{Rev: &rev1, PayChecks: &stale}); !errors.Is(err, ErrStale) {
 		t.Fatalf("stale save accepted: %v", err)
 	}
 
 	// The void survives.
-	got, err := s.Get(ctx, "owner-a", created.ID)
+	got, err := s.Get(ctx, acc("owner-a"), created.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestSaveRecordsRefusesStaleRevision(t *testing.T) {
 
 	// The tab that reloaded at revision 2 saves normally.
 	rev2 := int64(2)
-	if _, err := s.SaveRecords(ctx, "owner-a", created.ID, RecordsDoc{Rev: &rev2, PayChecks: &stale}); err != nil {
+	if _, err := s.SaveRecords(ctx, acc("owner-a"), created.ID, RecordsDoc{Rev: &rev2, PayChecks: &stale}); err != nil {
 		t.Fatalf("save at current rev: %v", err)
 	}
 }

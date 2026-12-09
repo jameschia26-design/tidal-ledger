@@ -190,6 +190,9 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/invitations/{id}/accept", s.handleAccept)
 	mux.HandleFunc("POST /api/v1/tenants/{tid}/invitations", s.handleInvite)
 	mux.HandleFunc("POST /api/v1/tenants/{tid}/invitations/{id}/revoke", s.handleRevoke)
+	mux.HandleFunc("GET /api/v1/tenants/{tid}/members", s.handleListMembers)
+	mux.HandleFunc("POST /api/v1/tenants/{tid}/members/{uid}/role", s.handleSetMemberRole)
+	mux.HandleFunc("POST /api/v1/tenants/{tid}/members/{uid}/remove", s.handleRemoveMember)
 	return noStore(mux)
 }
 

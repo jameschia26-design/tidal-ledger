@@ -16,14 +16,14 @@ import (
 
 type fakeStore struct {
 	docs     map[string]Doc
-	owners   map[string]string
+	tenants  map[string]string // company id -> workspace id
 	deleted  map[string]time.Time
 	changes  []Change
 	lastUser string
 }
 
 func newFakeStore() *fakeStore {
-	return &fakeStore{docs: map[string]Doc{}, owners: map[string]string{}, deleted: map[string]time.Time{}}
+	return &fakeStore{docs: map[string]Doc{}, tenants: map[string]string{}, deleted: map[string]time.Time{}}
 }
 
 func (f *fakeStore) live(id string) bool {
@@ -51,42 +51,45 @@ func (f *fakeStore) addChanges(companyID, userID, action string, changes []Chang
 	}
 }
 
-func (f *fakeStore) List(_ context.Context, owner string) ([]Summary, error) {
-	f.lastUser = owner
+func (f *fakeStore) List(_ context.Context, a Access) ([]Summary, error) {
+	f.lastUser = a.UserID
 	out := []Summary{}
 	for id, doc := range f.docs {
-		if f.owners[id] == owner && f.live(id) {
-			out = append(out, Summary{ID: id, Name: doc.Company, Accounts: len(doc.Accounts), Entries: len(doc.Entries)})
+		if a.CanWork(f.tenants[id]) && f.live(id) {
+			out = append(out, Summary{ID: id, TenantID: f.tenants[id], Name: doc.Company, Accounts: len(doc.Accounts), Entries: len(doc.Entries)})
 		}
 	}
 	return out, nil
 }
 
-func (f *fakeStore) Create(_ context.Context, owner string, doc Doc) (Summary, error) {
-	f.lastUser = owner
+func (f *fakeStore) Create(_ context.Context, a Access, tenant string, doc Doc) (Summary, error) {
+	f.lastUser = a.UserID
+	if !a.CanWork(tenant) {
+		return Summary{}, ErrBadTenant
+	}
 	if err := validate(doc); err != nil {
 		return Summary{}, err
 	}
 	id := "0123456789abcdef0123456789abcdef"
 	f.docs[id] = doc
-	f.owners[id] = owner
-	f.addChanges(id, owner, "create", diffDocs("create", Doc{}, doc))
-	return Summary{ID: id, Name: doc.Company, Accounts: len(doc.Accounts), Entries: len(doc.Entries)}, nil
+	f.tenants[id] = tenant
+	f.addChanges(id, a.UserID, "create", diffDocs("create", Doc{}, doc))
+	return Summary{ID: id, TenantID: tenant, Name: doc.Company, Accounts: len(doc.Accounts), Entries: len(doc.Entries)}, nil
 }
 
-func (f *fakeStore) Get(_ context.Context, owner, id string) (Doc, error) {
-	f.lastUser = owner
+func (f *fakeStore) Get(_ context.Context, a Access, id string) (Doc, error) {
+	f.lastUser = a.UserID
 	doc, ok := f.docs[id]
-	if !ok || f.owners[id] != owner || !f.live(id) {
+	if !ok || !a.CanWork(f.tenants[id]) || !f.live(id) {
 		return Doc{}, auth.ErrNotFound
 	}
 	return doc, nil
 }
 
-func (f *fakeStore) Update(_ context.Context, owner, id string, doc Doc) (Summary, error) {
-	f.lastUser = owner
+func (f *fakeStore) Update(_ context.Context, a Access, id string, doc Doc) (Summary, error) {
+	f.lastUser = a.UserID
 	stored, ok := f.docs[id]
-	if !ok || f.owners[id] != owner || !f.live(id) {
+	if !ok || !a.CanWork(f.tenants[id]) || !f.live(id) {
 		return Summary{}, auth.ErrNotFound
 	}
 	name, info, err := validateInfo(doc)
@@ -96,14 +99,14 @@ func (f *fakeStore) Update(_ context.Context, owner, id string, doc Doc) (Summar
 	before := stored
 	stored.Company, stored.CompanyInfo = name, info
 	f.docs[id] = stored
-	f.addChanges(id, owner, "update", diffDocs("update", before, stored))
-	return Summary{ID: id, Rev: stored.Rev, Name: name, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}, nil
+	f.addChanges(id, a.UserID, "update", diffDocs("update", before, stored))
+	return Summary{ID: id, TenantID: f.tenants[id], Rev: stored.Rev, Name: name, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}, nil
 }
 
-func (f *fakeStore) SaveRecords(_ context.Context, owner, id string, in RecordsDoc) (Summary, error) {
-	f.lastUser = owner
+func (f *fakeStore) SaveRecords(_ context.Context, a Access, id string, in RecordsDoc) (Summary, error) {
+	f.lastUser = a.UserID
 	stored, ok := f.docs[id]
-	if !ok || f.owners[id] != owner || !f.live(id) {
+	if !ok || !a.CanWork(f.tenants[id]) || !f.live(id) {
 		return Summary{}, auth.ErrNotFound
 	}
 	if err := validateRecords(in.Records); err != nil {
@@ -119,17 +122,17 @@ func (f *fakeStore) SaveRecords(_ context.Context, owner, id string, in RecordsD
 		return Summary{}, err
 	}
 	f.docs[id] = stored
-	f.addChanges(id, owner, "update", diffDocs("update", before, stored))
-	return Summary{ID: id, Rev: stored.Rev, Name: stored.Company, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}, nil
+	f.addChanges(id, a.UserID, "update", diffDocs("update", before, stored))
+	return Summary{ID: id, TenantID: f.tenants[id], Rev: stored.Rev, Name: stored.Company, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}, nil
 }
 
-func (f *fakeStore) Merge(_ context.Context, owner, id string, incoming Doc) (Doc, MergeStats, error) {
-	f.lastUser = owner
+func (f *fakeStore) Merge(_ context.Context, a Access, id string, incoming Doc) (Doc, MergeStats, error) {
+	f.lastUser = a.UserID
 	if err := validateWithoutEntries(incoming); err != nil {
 		return Doc{}, MergeStats{}, err
 	}
 	doc, ok := f.docs[id]
-	if !ok || f.owners[id] != owner || !f.live(id) {
+	if !ok || !a.CanWork(f.tenants[id]) || !f.live(id) {
 		return Doc{}, MergeStats{}, auth.ErrNotFound
 	}
 	before := doc
@@ -139,47 +142,53 @@ func (f *fakeStore) Merge(_ context.Context, owner, id string, incoming Doc) (Do
 		return Doc{}, MergeStats{}, err
 	}
 	f.docs[id] = doc
-	f.addChanges(id, owner, "merge", diffDocs("merge", before, doc))
+	f.addChanges(id, a.UserID, "merge", diffDocs("merge", before, doc))
 	return doc, stats, nil
 }
 
-func (f *fakeStore) Delete(_ context.Context, owner, id string) error {
-	f.lastUser = owner
-	if _, ok := f.docs[id]; !ok || f.owners[id] != owner || !f.live(id) {
+func (f *fakeStore) Delete(_ context.Context, a Access, id string) error {
+	f.lastUser = a.UserID
+	if _, ok := f.docs[id]; !ok || !a.CanWork(f.tenants[id]) || !f.live(id) {
 		return auth.ErrNotFound
 	}
+	if !a.IsAdmin(f.tenants[id]) {
+		return ErrForbiddenRole
+	}
 	f.deleted[id] = time.Now()
-	f.addChanges(id, owner, "delete", []Change{{Action: "delete", Section: "company", Before: json.RawMessage(`{"deleted":false}`), After: json.RawMessage(`{"deleted":true}`)}})
+	f.addChanges(id, a.UserID, "delete", []Change{{Action: "delete", Section: "company", Before: json.RawMessage(`{"deleted":false}`), After: json.RawMessage(`{"deleted":true}`)}})
 	return nil
 }
 
-func (f *fakeStore) ListDeleted(_ context.Context, owner string) ([]Summary, error) {
+func (f *fakeStore) ListDeleted(_ context.Context, a Access) ([]Summary, error) {
 	out := []Summary{}
 	for id, doc := range f.docs {
-		if f.owners[id] == owner {
+		if a.IsAdmin(f.tenants[id]) {
 			if at, gone := f.deleted[id]; gone {
-				out = append(out, Summary{ID: id, Name: doc.Company, Accounts: len(doc.Accounts), Entries: len(doc.Entries), DeletedAt: &at})
+				out = append(out, Summary{ID: id, TenantID: f.tenants[id], Name: doc.Company, Accounts: len(doc.Accounts), Entries: len(doc.Entries), DeletedAt: &at})
 			}
 		}
 	}
 	return out, nil
 }
 
-func (f *fakeStore) Restore(_ context.Context, owner, id string) (Summary, error) {
+func (f *fakeStore) Restore(_ context.Context, a Access, id string) (Summary, error) {
 	doc, ok := f.docs[id]
-	if _, gone := f.deleted[id]; !ok || f.owners[id] != owner || !gone {
+	if _, gone := f.deleted[id]; !ok || !a.CanWork(f.tenants[id]) || !gone {
 		return Summary{}, auth.ErrNotFound
+	}
+	if !a.IsAdmin(f.tenants[id]) {
+		return Summary{}, ErrForbiddenRole
 	}
 	if err := validatePeriodDates(doc.CompanyInfo); err != nil {
 		return Summary{}, fmt.Errorf("%w: %v", ErrInvalidCompany, err)
 	}
 	delete(f.deleted, id)
-	f.addChanges(id, owner, "restore", []Change{{Action: "restore", Section: "company", Before: json.RawMessage(`{"deleted":true}`), After: json.RawMessage(`{"deleted":false}`)}})
-	return Summary{ID: id, Rev: doc.Rev, Name: doc.Company, Accounts: len(doc.Accounts), Entries: len(doc.Entries)}, nil
+	f.addChanges(id, a.UserID, "restore", []Change{{Action: "restore", Section: "company", Before: json.RawMessage(`{"deleted":true}`), After: json.RawMessage(`{"deleted":false}`)}})
+	return Summary{ID: id, TenantID: f.tenants[id], Rev: doc.Rev, Name: doc.Company, Accounts: len(doc.Accounts), Entries: len(doc.Entries)}, nil
 }
 
-func (f *fakeStore) ListChanges(_ context.Context, owner, id string, limit int, before int64) ([]Change, error) {
-	if _, ok := f.docs[id]; !ok || f.owners[id] != owner || !f.live(id) {
+func (f *fakeStore) ListChanges(_ context.Context, a Access, id string, limit int, before int64) ([]Change, error) {
+	if _, ok := f.docs[id]; !ok || !a.CanWork(f.tenants[id]) || !f.live(id) {
 		return nil, auth.ErrNotFound
 	}
 	if limit <= 0 {
@@ -203,9 +212,11 @@ func (f *fakeStore) ListChanges(_ context.Context, owner, id string, limit int, 
 }
 
 type fakeAuth struct {
-	principal auth.Principal
-	authErr   error
-	guardErr  error
+	principal      auth.Principal
+	authErr        error
+	guardErr       error
+	memberships    []auth.Membership
+	membershipsErr error
 }
 
 func (f *fakeAuth) Authenticate(*http.Request) (auth.Principal, error) {
@@ -214,6 +225,22 @@ func (f *fakeAuth) Authenticate(*http.Request) (auth.Principal, error) {
 
 func (f *fakeAuth) Guard(*http.Request) error { return f.guardErr }
 
+// Memberships defaults to an active admin membership of a workspace named after
+// the user, so single-user tests stay one-tenant.
+func (f *fakeAuth) Memberships(context.Context, string) ([]auth.Membership, error) {
+	if f.membershipsErr != nil {
+		return nil, f.membershipsErr
+	}
+	if f.memberships != nil {
+		return f.memberships, nil
+	}
+	if f.principal.User.ID == "" {
+		return nil, nil
+	}
+	id := f.principal.User.ID
+	return []auth.Membership{{UserID: id, TenantID: id, Role: auth.RoleAdmin, Active: true}}, nil
+}
+
 type boundAuth struct{ fakeAuth }
 
 func (b *boundAuth) SessionBinding(auth.Principal) string { return "bound" }
@@ -221,6 +248,10 @@ func (b *boundAuth) SessionBinding(auth.Principal) string { return "bound" }
 const testID = "0123456789abcdef0123456789abcdef"
 
 func owner(id string) auth.Principal { return auth.Principal{User: auth.User{ID: id}} }
+
+// acc is the one-workspace standing the single-user tests use: workspace id is
+// the user id and the user is its admin.
+func acc(id string) Access { return Access{UserID: id, Tenants: map[string]string{id: auth.RoleAdmin}} }
 
 func do(t *testing.T, h http.Handler, method, path, body string, headers map[string]string) *httptest.ResponseRecorder {
 	t.Helper()
@@ -272,7 +303,7 @@ func TestHandlerGuardRejectsUnsafeRequests(t *testing.T) {
 func TestHandlerSessionBinding(t *testing.T) {
 	store := newFakeStore()
 	store.docs[testID] = Doc{Company: "X"}
-	store.owners[testID] = "owner-a"
+	store.tenants[testID] = "owner-a"
 	h := NewHandler(store, &boundAuth{fakeAuth{principal: owner("owner-a")}})
 	path := "/api/v1/companies/" + testID
 	for _, binding := range []string{"", "wrong"} {
@@ -332,7 +363,7 @@ func TestHandlerListAndCreate(t *testing.T) {
 func TestHandlerGetAndMerge(t *testing.T) {
 	store := newFakeStore()
 	store.docs[testID] = Doc{Rev: 1, Company: "One", Accounts: []Account{{ID: "1000"}}}
-	store.owners[testID] = "owner-a"
+	store.tenants[testID] = "owner-a"
 	h := NewHandler(store, &fakeAuth{principal: owner("owner-a")})
 	path := "/api/v1/companies/" + testID
 
@@ -380,7 +411,7 @@ func TestHandlerGetAndMerge(t *testing.T) {
 func TestHandlerOwnerIsolation(t *testing.T) {
 	store := newFakeStore()
 	store.docs[testID] = Doc{Company: "One"}
-	store.owners[testID] = "owner-a"
+	store.tenants[testID] = "owner-a"
 	h := NewHandler(store, &fakeAuth{principal: owner("owner-b")})
 	if w := do(t, h, http.MethodGet, "/api/v1/companies/"+testID, "", nil); w.Code != http.StatusNotFound {
 		t.Fatalf("other owner get: %d, want 404", w.Code)
@@ -393,7 +424,7 @@ func TestHandlerOwnerIsolation(t *testing.T) {
 func TestHandlerUpdatePersistsCompanyInfo(t *testing.T) {
 	store := newFakeStore()
 	store.docs[testID] = Doc{Company: "Old Name", Accounts: []Account{{ID: "1000"}}, Entries: []Entry{{Date: "2026-01-01"}}}
-	store.owners[testID] = "owner-a"
+	store.tenants[testID] = "owner-a"
 	h := NewHandler(store, &fakeAuth{principal: owner("owner-a")})
 	path := "/api/v1/companies/" + testID
 
@@ -439,7 +470,7 @@ func TestHandlerUpdatePersistsCompanyInfo(t *testing.T) {
 func TestHandlerUpdateOwnerIsolationAndUnknownID(t *testing.T) {
 	store := newFakeStore()
 	store.docs[testID] = Doc{Company: "One"}
-	store.owners[testID] = "owner-a"
+	store.tenants[testID] = "owner-a"
 	body := `{"company":"Renamed"}`
 
 	h := NewHandler(store, &fakeAuth{principal: owner("owner-b")})
@@ -460,7 +491,7 @@ func TestHandlerUpdateOwnerIsolationAndUnknownID(t *testing.T) {
 func TestHandlerUpdateRequiresBoundSession(t *testing.T) {
 	store := newFakeStore()
 	store.docs[testID] = Doc{Company: "One"}
-	store.owners[testID] = "owner-a"
+	store.tenants[testID] = "owner-a"
 	h := NewHandler(store, &boundAuth{fakeAuth{principal: owner("owner-a")}})
 	path := "/api/v1/companies/" + testID
 	body := `{"company":"Renamed"}`
@@ -477,13 +508,13 @@ func TestHandlerUpdateAllowsDuplicateNames(t *testing.T) {
 	h := NewHandler(store, &fakeAuth{principal: owner("owner-a")})
 	other := "fedcba9876543210fedcba9876543210"
 	store.docs[testID] = Doc{Company: "Same"}
-	store.owners[testID] = "owner-a"
+	store.tenants[testID] = "owner-a"
 	store.docs[other] = Doc{Company: "Same"}
-	store.owners[other] = "owner-a"
+	store.tenants[other] = "owner-a"
 	if w := do(t, h, http.MethodPut, "/api/v1/companies/"+testID, `{"company":"Same"}`, nil); w.Code != http.StatusOK {
 		t.Fatalf("duplicate name update: %d", w.Code)
 	}
-	list, err := store.List(context.Background(), "owner-a")
+	list, err := store.List(context.Background(), acc("owner-a"))
 	if err != nil || len(list) != 2 {
 		t.Fatalf("duplicate names: %d rows, err=%v", len(list), err)
 	}
@@ -492,7 +523,7 @@ func TestHandlerUpdateAllowsDuplicateNames(t *testing.T) {
 func TestHandlerSaveRecordsKeepsUntouchedSections(t *testing.T) {
 	store := newFakeStore()
 	store.docs[testID] = Doc{Rev: 1, Company: "Synthetic Co", Accounts: []Account{{ID: "1000"}}, Employees: []Employee{{ID: "E1", Name: "Old"}}, Entries: []Entry{{Date: "2026-01-01"}}}
-	store.owners[testID] = "owner-a"
+	store.tenants[testID] = "owner-a"
 	h := NewHandler(store, &fakeAuth{principal: owner("owner-a")})
 	path := "/api/v1/companies/" + testID + "/records"
 
@@ -536,7 +567,7 @@ func TestHandlerSaveRecordsKeepsUntouchedSections(t *testing.T) {
 func TestHandlerMemorizedTemplateRoundTrip(t *testing.T) {
 	store := newFakeStore()
 	store.docs[testID] = Doc{Company: "Synthetic Co"}
-	store.owners[testID] = "owner-a"
+	store.tenants[testID] = "owner-a"
 	h := NewHandler(store, &fakeAuth{principal: owner("owner-a")})
 	path := "/api/v1/companies/" + testID + "/records"
 	body := `{"rev":0,"memorized":[{"id":"MEM001","name":"Monthly stock invoice","kind":"invoice","frequency":"monthly",` +
@@ -571,9 +602,9 @@ func TestHandlerDeleteCompany(t *testing.T) {
 	newStore := func() *fakeStore {
 		s := newFakeStore()
 		s.docs[testID] = Doc{Company: "Mine"}
-		s.owners[testID] = "owner-a"
+		s.tenants[testID] = "owner-a"
 		s.docs[other] = Doc{Company: "Theirs"}
-		s.owners[other] = "owner-b"
+		s.tenants[other] = "owner-b"
 		return s
 	}
 
@@ -674,7 +705,7 @@ func TestHandlerRejectsMalformedFiscalDates(t *testing.T) {
 	h := NewHandler(store, &fakeAuth{principal: owner("owner-a")})
 	good := Doc{Rev: 1, Company: "One", CompanyInfo: &CompanyInfo{Name: "One", FiscalYearStart: "2026-01-01", ClosedThrough: "2026-06-30"}}
 	store.docs[testID] = good
-	store.owners[testID] = "owner-a"
+	store.tenants[testID] = "owner-a"
 
 	for _, bad := range []string{`"2027-13-01"`, `"not-a-date"`, `"2027-02-30"`, `"01/01/2027"`} {
 		body := `{"company":"One","companyInfo":{"name":"One","fiscalYearStart":` + bad + `}}`
@@ -711,7 +742,7 @@ func TestHandlerRejectsMalformedFiscalDates(t *testing.T) {
 func TestHandlerJournalAmountDecodeErrors(t *testing.T) {
 	store := newFakeStore()
 	store.docs[testID] = Doc{Rev: 1, Company: "One"}
-	store.owners[testID] = "owner-a"
+	store.tenants[testID] = "owner-a"
 	h := NewHandler(store, &fakeAuth{principal: owner("owner-a")})
 
 	amounts := []string{
@@ -757,5 +788,151 @@ func TestHandlerJournalAmountDecodeErrors(t *testing.T) {
 		if got["error"] != "bad_request" {
 			t.Errorf("bad JSON %q: code %q, want bad_request", body, got["error"])
 		}
+	}
+}
+
+func member(user, tenant, role string) auth.Membership {
+	return auth.Membership{UserID: user, TenantID: tenant, Role: role, Active: true}
+}
+
+// A company belongs to a workspace: every active member can work on it, only an
+// admin can delete or restore it, and another workspace gets 404 everywhere.
+func TestHandlerTenantSharing(t *testing.T) {
+	store := newFakeStore()
+	store.docs[testID] = Doc{Rev: 1, Company: "Shared Co", Accounts: []Account{{ID: "1000"}}}
+	store.tenants[testID] = "ws-shared"
+	base := "/api/v1/companies/" + testID
+
+	adminAuth := &fakeAuth{principal: owner("admin-a"), memberships: []auth.Membership{member("admin-a", "ws-shared", auth.RoleAdmin)}}
+	memberAuth := &fakeAuth{principal: owner("member-b"), memberships: []auth.Membership{member("member-b", "ws-shared", auth.RoleMember)}}
+	outsiderAuth := &fakeAuth{principal: owner("outsider-c"), memberships: []auth.Membership{member("outsider-c", "ws-other", auth.RoleAdmin)}}
+	hAdmin := NewHandler(store, adminAuth)
+	hMember := NewHandler(store, memberAuth)
+	hOutsider := NewHandler(store, outsiderAuth)
+
+	if w := do(t, hMember, http.MethodGet, "/api/v1/companies", "", nil); w.Code != http.StatusOK {
+		t.Fatalf("member list: %d", w.Code)
+	} else {
+		var list struct {
+			Companies []Summary `json:"companies"`
+		}
+		decodeBody(t, w, &list)
+		if len(list.Companies) != 1 || list.Companies[0].TenantID != "ws-shared" {
+			t.Fatalf("member list: %+v", list.Companies)
+		}
+	}
+	if w := do(t, hMember, http.MethodGet, base, "", nil); w.Code != http.StatusOK {
+		t.Fatalf("member get: %d", w.Code)
+	}
+	// A membership lookup failure refuses the request instead of guessing a tenant.
+	if w := do(t, NewHandler(store, &fakeAuth{principal: owner("admin-a"), membershipsErr: errors.New("store down")}), http.MethodGet, base, "", nil); w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("membership lookup failure: %d, want 503", w.Code)
+	}
+
+	// Two editors from the same revision: the second save is refused.
+	if w := do(t, hAdmin, http.MethodPut, base+"/records", `{"rev":1,"customers":[{"id":"C1","name":"One"}]}`, nil); w.Code != http.StatusOK {
+		t.Fatalf("admin save: %d %s", w.Code, w.Body.String())
+	}
+	if w := do(t, hMember, http.MethodPut, base+"/records", `{"rev":1,"customers":[{"id":"C2","name":"Two"}]}`, nil); w.Code != http.StatusConflict {
+		t.Fatalf("stale member save: %d, want 409", w.Code)
+	}
+	if w := do(t, hMember, http.MethodPut, base+"/records", `{"rev":2,"customers":[{"id":"C2","name":"Two"}]}`, nil); w.Code != http.StatusOK {
+		t.Fatalf("member save: %d %s", w.Code, w.Body.String())
+	}
+	// History names the user who actually edited, not the workspace.
+	if len(store.changes) == 0 || store.changes[len(store.changes)-1].UserID != "member-b" {
+		t.Fatalf("history editor: %+v", store.changes)
+	}
+	if w := do(t, hMember, http.MethodPut, base, `{"company":"Shared Co Renamed"}`, nil); w.Code != http.StatusOK {
+		t.Fatalf("member update: %d %s", w.Code, w.Body.String())
+	}
+	if w := do(t, hMember, http.MethodPost, base+"/import", `{"company":"Import","accounts":[{"id":"2000"}]}`, nil); w.Code != http.StatusOK {
+		t.Fatalf("member import: %d %s", w.Code, w.Body.String())
+	}
+	if w := do(t, hMember, http.MethodGet, base+"/export", "", nil); w.Code != http.StatusOK {
+		t.Fatalf("member export: %d", w.Code)
+	}
+	if w := do(t, hMember, http.MethodGet, base+"/changes", "", nil); w.Code != http.StatusOK {
+		t.Fatalf("member history: %d", w.Code)
+	}
+
+	// A user outside the workspace sees nothing, not even a 403.
+	if w := do(t, hOutsider, http.MethodGet, "/api/v1/companies", "", nil); w.Code != http.StatusOK {
+		t.Fatalf("outsider list: %d", w.Code)
+	} else {
+		var list struct {
+			Companies []Summary `json:"companies"`
+		}
+		decodeBody(t, w, &list)
+		if len(list.Companies) != 0 {
+			t.Fatalf("outsider list: %+v", list.Companies)
+		}
+	}
+	for _, tc := range []struct{ method, path, body string }{
+		{http.MethodGet, base, ""},
+		{http.MethodPut, base, `{"company":"Hijack"}`},
+		{http.MethodPut, base + "/records", `{"rev":3}`},
+		{http.MethodPost, base + "/import", `{"company":"Hijack"}`},
+		{http.MethodGet, base + "/export", ""},
+		{http.MethodGet, base + "/changes", ""},
+		{http.MethodDelete, base + "?confirm=DELETE", ""},
+		{http.MethodPost, base + "/restore", ""},
+	} {
+		if w := do(t, hOutsider, tc.method, tc.path, tc.body, nil); w.Code != http.StatusNotFound {
+			t.Errorf("outsider %s %s: %d, want 404", tc.method, tc.path, w.Code)
+		}
+	}
+
+	// A plain member cannot delete or restore; the admin can.
+	if w := do(t, hMember, http.MethodDelete, base+"?confirm=DELETE", "", nil); w.Code != http.StatusForbidden {
+		t.Fatalf("member delete: %d, want 403", w.Code)
+	} else if body := map[string]string{}; json.Unmarshal(w.Body.Bytes(), &body) == nil && body["error"] != "admin_required" {
+		t.Fatalf("member delete code: %v", body)
+	}
+	if w := do(t, hAdmin, http.MethodDelete, base+"?confirm=DELETE", "", nil); w.Code != http.StatusOK {
+		t.Fatalf("admin delete: %d %s", w.Code, w.Body.String())
+	}
+	if w := do(t, hMember, http.MethodGet, "/api/v1/companies/deleted", "", nil); w.Code != http.StatusOK {
+		var list struct {
+			Companies []Summary `json:"companies"`
+		}
+		decodeBody(t, w, &list)
+		if len(list.Companies) != 0 {
+			t.Fatalf("member sees workspace deleted list: %+v", list.Companies)
+		}
+	}
+	if w := do(t, hMember, http.MethodPost, base+"/restore", "", nil); w.Code != http.StatusForbidden {
+		t.Fatalf("member restore: %d, want 403", w.Code)
+	}
+	if w := do(t, hAdmin, http.MethodPost, base+"/restore", "", nil); w.Code != http.StatusOK {
+		t.Fatalf("admin restore: %d %s", w.Code, w.Body.String())
+	}
+
+	// Create targets a workspace the caller actually belongs to.
+	if w := do(t, hMember, http.MethodPost, "/api/v1/companies", `{"company":"New Shared","tenant":"ws-shared"}`, nil); w.Code != http.StatusCreated {
+		t.Fatalf("member create: %d %s", w.Code, w.Body.String())
+	} else {
+		var sum Summary
+		decodeBody(t, w, &sum)
+		if sum.TenantID != "ws-shared" {
+			t.Fatalf("create summary tenant: %+v", sum)
+		}
+	}
+	if w := do(t, hMember, http.MethodPost, "/api/v1/companies", `{"company":"Wrong","tenant":"ws-other"}`, nil); w.Code != http.StatusBadRequest {
+		t.Fatalf("create into foreign workspace: %d, want 400", w.Code)
+	}
+	if w := do(t, hMember, http.MethodPost, "/api/v1/companies?tenant=ws-other", `{"company":"Wrong"}`, nil); w.Code != http.StatusBadRequest {
+		t.Fatalf("create into foreign workspace via query: %d, want 400", w.Code)
+	}
+	// Omitting the workspace uses the caller's only one.
+	if w := do(t, hMember, http.MethodPost, "/api/v1/companies", `{"company":"Defaulted"}`, nil); w.Code != http.StatusCreated {
+		t.Fatalf("member create without tenant: %d %s", w.Code, w.Body.String())
+	}
+
+	// Removing the membership takes effect on the next request, not the next login.
+	store.docs[testID] = Doc{Rev: 3, Company: "Shared Co Renamed", Accounts: []Account{{ID: "1000"}}}
+	memberAuth.memberships = nil
+	if w := do(t, hMember, http.MethodGet, base, "", nil); w.Code != http.StatusNotFound {
+		t.Fatalf("removed member get: %d, want 404", w.Code)
 	}
 }

@@ -164,6 +164,8 @@ func TestCSRFAndOriginOnEveryUnsafeRoute(t *testing.T) {
 		{"accept", b, "/api/v1/invitations/inv/accept", nil},
 		{"invite", ab, invitePath("t1"), map[string]string{"email": "x@example.test", "role": RoleMember}},
 		{"revoke", ab, invitePath("t1") + "/inv/revoke", nil},
+		{"member role", ab, memberRolePath("t1", admin.ID), map[string]string{"role": RoleMember}},
+		{"member remove", ab, memberRemovePath("t1", admin.ID), nil},
 	}
 	for _, rt := range routes {
 		rt.b.csrf() // ensure the browser has a binding

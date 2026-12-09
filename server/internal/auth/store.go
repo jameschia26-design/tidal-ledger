@@ -71,11 +71,19 @@ type Store interface {
 	RemoveMembership(ctx context.Context, userID, tenantID string) error
 	Membership(ctx context.Context, userID, tenantID string) (Membership, error)
 	Memberships(ctx context.Context, userID string) ([]Membership, error)
+	// ListMembers returns the tenant's active memberships, joined to email.
+	ListMembers(ctx context.Context, tenantID string) ([]MemberInfo, error)
+	// SetMemberRole and DeactivateMember require an active target of that tenant (ErrNotFound)
+	// and refuse to remove the tenant's last active admin (ErrLastAdmin), atomically.
+	SetMemberRole(ctx context.Context, tenantID, userID, role string) error
+	DeactivateMember(ctx context.Context, tenantID, userID string) error
 
 	CreateInvitation(ctx context.Context, inv Invitation) error
 	InvitationByID(ctx context.Context, id string) (Invitation, error)
 	RevokeInvitation(ctx context.Context, id string) error
 	PendingInvitations(ctx context.Context, email string, now time.Time) ([]Invitation, error)
+	// PendingTenantInvitations returns the tenant's live (unrevoked, unaccepted, unexpired) invitations.
+	PendingTenantInvitations(ctx context.Context, tenantID string, now time.Time) ([]Invitation, error)
 	// AcceptInvitation is atomic: the invitation must be live and match the verified, enabled user's
 	// email. Creates (or reactivates) a membership; never changes an active membership
 	// (ErrAlreadyMember) and never grants twice. Other failures are ErrNotFound.

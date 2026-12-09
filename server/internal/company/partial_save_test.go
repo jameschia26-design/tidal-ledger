@@ -54,7 +54,7 @@ func createFullCompany(t *testing.T, s *PG) string {
 		PayChecks:    []PayCheck{{ID: "E1", Name: "Employee One", CheckNo: "0001", Date: "2026-01-31", Gross: 100, Net: 80}},
 		Records:      map[string]json.RawMessage{"sales.invoices": json.RawMessage(`[{"id":"INV1","total":10}]`)},
 	}
-	sum, err := s.Create(context.Background(), "owner-a", doc)
+	sum, err := s.Create(context.Background(), acc("owner-a"), "owner-a", doc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,12 +68,12 @@ func TestPGSaveRecordsLeavesUnsentSectionsByteIdentical(t *testing.T) {
 	ctx := context.Background()
 	id := createFullCompany(t, s)
 	before := rawDoc(t, s, id)
-	got, err := s.Get(ctx, "owner-a", id)
+	got, err := s.Get(ctx, acc("owner-a"), id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	rev := got.Rev
-	if _, err := s.SaveRecords(ctx, "owner-a", id, RecordsDoc{Rev: &rev,
+	if _, err := s.SaveRecords(ctx, acc("owner-a"), id, RecordsDoc{Rev: &rev,
 		Accounts: &[]Account{{ID: "1000", Desc: "Cash (edited)"}, {ID: "2000", Desc: "Revenue"}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -102,14 +102,14 @@ func TestPGSaveRecordsEntryPatchTouchesOnlyNamedEntries(t *testing.T) {
 	ctx := context.Background()
 	id := createFullCompany(t, s)
 	before := rawDoc(t, s, id)
-	got, err := s.Get(ctx, "owner-a", id)
+	got, err := s.Get(ctx, acc("owner-a"), id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	rev := got.Rev
 	edit := patchEntry(2, "second (edited)")
 	added := patchEntry(4, "fourth")
-	if _, err := s.SaveRecords(ctx, "owner-a", id, RecordsDoc{Rev: &rev, EntryPatch: &EntryPatch{
+	if _, err := s.SaveRecords(ctx, acc("owner-a"), id, RecordsDoc{Rev: &rev, EntryPatch: &EntryPatch{
 		Upsert: []Entry{edit, added},
 		Delete: []string{"guid-3", "not-a-stored-key"},
 	}}); err != nil {
@@ -152,12 +152,12 @@ func TestPGSaveRecordsRefusesPatchWithEntries(t *testing.T) {
 	ctx := context.Background()
 	id := createFullCompany(t, s)
 	before := rawDoc(t, s, id)
-	got, err := s.Get(ctx, "owner-a", id)
+	got, err := s.Get(ctx, acc("owner-a"), id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	rev := got.Rev
-	_, err = s.SaveRecords(ctx, "owner-a", id, RecordsDoc{Rev: &rev,
+	_, err = s.SaveRecords(ctx, acc("owner-a"), id, RecordsDoc{Rev: &rev,
 		Entries:    &[]Entry{patchEntry(9, "replace everything")},
 		EntryPatch: &EntryPatch{Upsert: []Entry{patchEntry(8, "patch")}}})
 	if err == nil {
@@ -174,14 +174,14 @@ func TestPGSaveRecordsRefusesUnkeyedPatchUpsert(t *testing.T) {
 	s := testPG(t)
 	ctx := context.Background()
 	id := createFullCompany(t, s)
-	got, err := s.Get(ctx, "owner-a", id)
+	got, err := s.Get(ctx, acc("owner-a"), id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	rev := got.Rev
 	bare := patchEntry(7, "no key")
 	bare.Key = ""
-	if _, err := s.SaveRecords(ctx, "owner-a", id, RecordsDoc{Rev: &rev, EntryPatch: &EntryPatch{Upsert: []Entry{bare}}}); err == nil {
+	if _, err := s.SaveRecords(ctx, acc("owner-a"), id, RecordsDoc{Rev: &rev, EntryPatch: &EntryPatch{Upsert: []Entry{bare}}}); err == nil {
 		t.Fatal("unkeyed patch upsert accepted")
 	}
 }
@@ -191,17 +191,17 @@ func TestPGSaveRecordsEntryPatchHistoryOnlyForChangedEntry(t *testing.T) {
 	s := testPG(t)
 	ctx := context.Background()
 	id := createFullCompany(t, s)
-	got, err := s.Get(ctx, "owner-a", id)
+	got, err := s.Get(ctx, acc("owner-a"), id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	rev := got.Rev
-	if _, err := s.SaveRecords(ctx, "owner-a", id, RecordsDoc{Rev: &rev, EntryPatch: &EntryPatch{
+	if _, err := s.SaveRecords(ctx, acc("owner-a"), id, RecordsDoc{Rev: &rev, EntryPatch: &EntryPatch{
 		Upsert: []Entry{patchEntry(2, "second (edited)")},
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	changes, err := s.ListChanges(ctx, "owner-a", id, 50, 0)
+	changes, err := s.ListChanges(ctx, acc("owner-a"), id, 50, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,25 +239,25 @@ func TestPGSaveRecordsEntryPatchValidatesOnlyChangedEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := "0123456789abcdef0123456789abcdef"
-	if _, err := s.pool.Exec(ctx, `INSERT INTO companies (id, owner_user_id, name, data) VALUES ($1,'owner-a',$2,$3)`, id, doc.Company, raw); err != nil {
+	if _, err := s.pool.Exec(ctx, `INSERT INTO companies (id, owner_user_id, tenant_id, name, data) VALUES ($1,'owner-a','owner-a',$2,$3)`, id, doc.Company, raw); err != nil {
 		t.Fatal(err)
 	}
-	stored, err := s.Get(ctx, "owner-a", id)
+	stored, err := s.Get(ctx, acc("owner-a"), id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	rev := stored.Rev
-	if _, err := s.SaveRecords(ctx, "owner-a", id, RecordsDoc{Rev: &rev,
+	if _, err := s.SaveRecords(ctx, acc("owner-a"), id, RecordsDoc{Rev: &rev,
 		EntryPatch: &EntryPatch{Upsert: []Entry{patchEntry(2, "second (edited)")}}}); err != nil {
 		t.Fatalf("unchanged legacy entry blocked a patch: %v", err)
 	}
-	after, err := s.Get(ctx, "owner-a", id)
+	after, err := s.Get(ctx, acc("owner-a"), id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	bad := patchEntry(3, "bad")
 	bad.Lines[1].Credit = 1
-	if _, err := s.SaveRecords(ctx, "owner-a", id, RecordsDoc{Rev: &after.Rev, EntryPatch: &EntryPatch{Upsert: []Entry{bad}}}); err == nil {
+	if _, err := s.SaveRecords(ctx, acc("owner-a"), id, RecordsDoc{Rev: &after.Rev, EntryPatch: &EntryPatch{Upsert: []Entry{bad}}}); err == nil {
 		t.Fatal("invalid patched entry accepted")
 	}
 }
@@ -275,7 +275,7 @@ func TestPGSaveRecordsPartialSaveCost(t *testing.T) {
 		for i := range entries {
 			entries[i] = patchEntry(i+1, fmt.Sprintf("entry %d", i+1))
 		}
-		sum, err := s.Create(ctx, "owner-a", Doc{Company: fmt.Sprintf("Synthetic %dk", n/1000),
+		sum, err := s.Create(ctx, acc("owner-a"), "owner-a", Doc{Company: fmt.Sprintf("Synthetic %dk", n/1000),
 			Accounts: []Account{{ID: "1000", Desc: "Cash"}, {ID: "2000", Desc: "Revenue"}}, Entries: entries})
 		if err != nil {
 			t.Fatal(err)
@@ -289,7 +289,7 @@ func TestPGSaveRecordsPartialSaveCost(t *testing.T) {
 			t.Fatalf("%d entries: single-entry patch is %d bytes, want under 50 KiB", n, len(body))
 		}
 		start := time.Now()
-		if _, err := s.SaveRecords(ctx, "owner-a", sum.ID, RecordsDoc{Rev: &sum.Rev, EntryPatch: &patch}); err != nil {
+		if _, err := s.SaveRecords(ctx, acc("owner-a"), sum.ID, RecordsDoc{Rev: &sum.Rev, EntryPatch: &patch}); err != nil {
 			t.Fatal(err)
 		}
 		t.Logf("%d entries: patch request %d bytes, save took %v", n, len(body), time.Since(start))
