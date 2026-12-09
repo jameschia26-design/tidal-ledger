@@ -48,6 +48,8 @@ class FakeApi:
                 {'email': 'synthetic@example.test', 'session_binding': BINDING, 'memberships': []}))
         if route_path == '/auth/csrf':
             return route.fulfill(status=200, content_type='application/json', body=json.dumps({'csrf': 'tok'}))
+        if route_path == '/companies/deleted' and method == 'GET':
+            return route.fulfill(status=200, content_type='application/json', body='{"companies":[]}')
         if route_path == '/companies' and method == 'GET':
             rows = [{'id': r['id'], 'name': r['name'], 'updatedAt': '2026-12-08T00:00:00Z', 'accounts': r['accounts'], 'entries': r['entries']} for r in self.rows.values()]
             return route.fulfill(status=200, content_type='application/json', body=json.dumps({'companies': rows}))
@@ -112,7 +114,7 @@ def cell_success_and_confirm_wording(browser):
     ctx, page = signed_in(browser, api)
     dlg = open_delete(page)
     expect(dlg).to_be_visible()
-    expect(dlg).to_contain_text('This permanently deletes Synthetic Alpha Co and all its entries (3 accounts, 2 entries). Type DELETE to confirm.')
+    expect(dlg).to_contain_text('This moves Synthetic Alpha Co and all its entries (3 accounts, 2 entries) to Recently Deleted. You can restore it for 30 days, after which it is permanently deleted. Type DELETE to confirm.')
     delete_btn = dlg.get_by_role('button', name='Delete', exact=True)
     expect(delete_btn).to_be_disabled()
     dlg.get_by_label('Type DELETE to confirm').fill('delete-me')

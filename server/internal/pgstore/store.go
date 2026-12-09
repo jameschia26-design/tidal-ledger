@@ -640,13 +640,15 @@ func (s *Store) AppendAudit(ctx context.Context, e auth.AuditEvent) error {
 // ---- TTL eviction ----
 
 // Evict deletes rows that can never be read again: elapsed rate windows, expired OIDC states and
-// challenges, and sessions expired for over a day. Idempotent and safe to run on every instance.
+// challenges, sessions expired for over a day, and companies deleted over 30 days ago (their
+// owner can restore them inside that window). Idempotent and safe to run on every instance.
 func (s *Store) Evict(ctx context.Context, now time.Time) error {
 	for _, q := range []string{
 		`DELETE FROM rate_limits WHERE window_end <= $1`,
 		`DELETE FROM oidc_states WHERE expires_at <= $1`,
 		`DELETE FROM challenges WHERE expires_at <= $1`,
 		`DELETE FROM sessions WHERE expires_at <= $1::timestamptz - interval '1 day'`,
+		`DELETE FROM companies WHERE deleted_at IS NOT NULL AND deleted_at <= $1::timestamptz - interval '30 days'`,
 	} {
 		if _, err := s.pool.Exec(ctx, q, now); err != nil {
 			return err

@@ -163,6 +163,8 @@ def scenario_legacy_spaced_id(browser):
             return route.fulfill(status=200, content_type='application/json', body=json.dumps({'csrf': 'synthetic-csrf'}))
         if path == '/auth/me':
             return route.fulfill(status=200, content_type='application/json', body=json.dumps(user))
+        if path == '/companies/deleted' and request.method == 'GET':
+            return route.fulfill(status=200, content_type='application/json', body='{"companies":[]}')
         if path == '/companies' and request.method == 'GET':
             return route.fulfill(status=200, content_type='application/json', body=json.dumps({'companies': [
                 {'id': 'SPACE-1', 'name': 'LEGACY SPACE CO', 'updatedAt': '2026-12-07T00:00:00Z', 'accounts': 3, 'entries': 1}]}))
@@ -222,6 +224,8 @@ def scenario_legacy_duplicates(browser):
             return route.fulfill(status=200, content_type='application/json', body=json.dumps({'csrf': 'synthetic-csrf'}))
         if path == '/auth/me':
             return route.fulfill(status=200, content_type='application/json', body=json.dumps(user))
+        if path == '/companies/deleted' and request.method == 'GET':
+            return route.fulfill(status=200, content_type='application/json', body='{"companies":[]}')
         if path == '/companies' and request.method == 'GET':
             return route.fulfill(status=200, content_type='application/json', body=json.dumps({'companies': [
                 {'id': 'LEGACY-1', 'name': 'LEGACY DUP CO', 'updatedAt': '2026-12-07T00:00:00Z', 'accounts': 3, 'entries': 0}]}))
@@ -311,6 +315,8 @@ def scenario_legacy_duplicates_depreciated(browser):
             return route.fulfill(status=200, content_type='application/json', body=json.dumps({'csrf': 'synthetic-csrf'}))
         if path == '/auth/me':
             return route.fulfill(status=200, content_type='application/json', body=json.dumps(user))
+        if path == '/companies/deleted' and request.method == 'GET':
+            return route.fulfill(status=200, content_type='application/json', body='{"companies":[]}')
         if path == '/companies' and request.method == 'GET':
             return route.fulfill(status=200, content_type='application/json', body=json.dumps({'companies': [
                 {'id': 'PAID-1', 'name': 'LEGACY PAID CO', 'updatedAt': '2026-12-07T00:00:00Z', 'accounts': 3, 'entries': 1}]}))

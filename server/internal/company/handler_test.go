@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"sage/server/internal/auth"
 )
@@ -15,18 +16,24 @@ import (
 type fakeStore struct {
 	docs     map[string]Doc
 	owners   map[string]string
+	deleted  map[string]time.Time
 	lastUser string
 }
 
 func newFakeStore() *fakeStore {
-	return &fakeStore{docs: map[string]Doc{}, owners: map[string]string{}}
+	return &fakeStore{docs: map[string]Doc{}, owners: map[string]string{}, deleted: map[string]time.Time{}}
+}
+
+func (f *fakeStore) live(id string) bool {
+	_, gone := f.deleted[id]
+	return !gone
 }
 
 func (f *fakeStore) List(_ context.Context, owner string) ([]Summary, error) {
 	f.lastUser = owner
 	out := []Summary{}
 	for id, doc := range f.docs {
-		if f.owners[id] == owner {
+		if f.owners[id] == owner && f.live(id) {
 			out = append(out, Summary{ID: id, Name: doc.Company, Accounts: len(doc.Accounts), Entries: len(doc.Entries)})
 		}
 	}
@@ -44,7 +51,7 @@ func (f *fakeStore) Create(_ context.Context, owner string, doc Doc) (Summary, e
 func (f *fakeStore) Get(_ context.Context, owner, id string) (Doc, error) {
 	f.lastUser = owner
 	doc, ok := f.docs[id]
-	if !ok || f.owners[id] != owner {
+	if !ok || f.owners[id] != owner || !f.live(id) {
 		return Doc{}, auth.ErrNotFound
 	}
 	return doc, nil
@@ -53,7 +60,7 @@ func (f *fakeStore) Get(_ context.Context, owner, id string) (Doc, error) {
 func (f *fakeStore) Update(_ context.Context, owner, id string, doc Doc) (Summary, error) {
 	f.lastUser = owner
 	stored, ok := f.docs[id]
-	if !ok || f.owners[id] != owner {
+	if !ok || f.owners[id] != owner || !f.live(id) {
 		return Summary{}, auth.ErrNotFound
 	}
 	name, info, err := validateInfo(doc)
@@ -68,7 +75,7 @@ func (f *fakeStore) Update(_ context.Context, owner, id string, doc Doc) (Summar
 func (f *fakeStore) SaveRecords(_ context.Context, owner, id string, in RecordsDoc) (Summary, error) {
 	f.lastUser = owner
 	stored, ok := f.docs[id]
-	if !ok || f.owners[id] != owner {
+	if !ok || f.owners[id] != owner || !f.live(id) {
 		return Summary{}, auth.ErrNotFound
 	}
 	if err := validateRecords(in.Records); err != nil {
@@ -86,7 +93,7 @@ func (f *fakeStore) SaveRecords(_ context.Context, owner, id string, in RecordsD
 func (f *fakeStore) Merge(_ context.Context, owner, id string, incoming Doc) (Doc, MergeStats, error) {
 	f.lastUser = owner
 	doc, ok := f.docs[id]
-	if !ok || f.owners[id] != owner {
+	if !ok || f.owners[id] != owner || !f.live(id) {
 		return Doc{}, MergeStats{}, auth.ErrNotFound
 	}
 	stats := merge(&doc, incoming)
@@ -97,12 +104,32 @@ func (f *fakeStore) Merge(_ context.Context, owner, id string, incoming Doc) (Do
 
 func (f *fakeStore) Delete(_ context.Context, owner, id string) error {
 	f.lastUser = owner
-	if _, ok := f.docs[id]; !ok || f.owners[id] != owner {
+	if _, ok := f.docs[id]; !ok || f.owners[id] != owner || !f.live(id) {
 		return auth.ErrNotFound
 	}
-	delete(f.docs, id)
-	delete(f.owners, id)
+	f.deleted[id] = time.Now()
 	return nil
+}
+
+func (f *fakeStore) ListDeleted(_ context.Context, owner string) ([]Summary, error) {
+	out := []Summary{}
+	for id, doc := range f.docs {
+		if f.owners[id] == owner {
+			if at, gone := f.deleted[id]; gone {
+				out = append(out, Summary{ID: id, Name: doc.Company, Accounts: len(doc.Accounts), Entries: len(doc.Entries), DeletedAt: &at})
+			}
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeStore) Restore(_ context.Context, owner, id string) (Summary, error) {
+	doc, ok := f.docs[id]
+	if _, gone := f.deleted[id]; !ok || f.owners[id] != owner || !gone {
+		return Summary{}, auth.ErrNotFound
+	}
+	delete(f.deleted, id)
+	return Summary{ID: id, Rev: doc.Rev, Name: doc.Company, Accounts: len(doc.Accounts), Entries: len(doc.Entries)}, nil
 }
 
 type fakeAuth struct {

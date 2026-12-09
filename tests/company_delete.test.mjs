@@ -41,7 +41,7 @@ test('deleteCompany rejects a response that does not confirm the delete', async 
 test('delete confirmation names the company and its counts exactly', async () => {
   const company = await load('src/company.ts');
   const text = company.deleteWarning({ id: 'x', name: 'Synthetic Co', updatedAt: '', accounts: 12, entries: 340 });
-  assert.equal(text, 'This permanently deletes Synthetic Co and all its entries (12 accounts, 340 entries). Type DELETE to confirm.');
+  assert.equal(text, 'This moves Synthetic Co and all its entries (12 accounts, 340 entries) to Recently Deleted. You can restore it for 30 days, after which it is permanently deleted. Type DELETE to confirm.');
 });
 
 test('a stale session on delete (401) says the session changed, not a generic failure', async () => {

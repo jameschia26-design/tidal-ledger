@@ -57,6 +57,8 @@ class Backend:
                 return route.fulfill(status=200, content_type='application/json', body='{"status":"signed_out"}')
             if path == '/auth/invitations':
                 return route.fulfill(status=200, content_type='application/json', body='{"invitations":[]}')
+            if path == '/companies/deleted' and route.request.method == 'GET':
+                return route.fulfill(status=200, content_type='application/json', body='{"companies":[]}')
             if path == '/companies' and route.request.method == 'GET':
                 rows = [{'id': c['id'], 'name': c['name'], 'updatedAt': c['updatedAt'], 'accounts': 1, 'entries': 0} for c in self.companies]
                 return route.fulfill(status=200, content_type='application/json', body=json.dumps({'companies': rows}))
@@ -276,7 +278,7 @@ def main():
         # The menu item sets the picker mode; without clicking it the dialog would open as an Import.
         item(page, 'Restore…').click()
         page.wait_for_timeout(120)
-        page.locator('input[aria-label="Choose a .ptb backup"]').set_input_files(RESTORE_FIXTURE)
+        page.locator('input[aria-label="Choose a .ptb backup or Fig Tree company file"]').set_input_files(RESTORE_FIXTURE)
         # The dialog's accessible name includes the glyphs in its title bar, so match the visible title text.
         dlg = page.locator('[role="dialog"]', has_text='Restore from backup')
         try:

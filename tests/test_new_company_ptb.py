@@ -136,7 +136,7 @@ class NewCompanyAndImport(unittest.TestCase):
         make_forged_ptb(forged)
         self.page.get_by_role('button', name='File', exact=True).click()
         self.page.get_by_role('menuitem', name='Import Backup (.ptb)…').click()
-        self.page.set_input_files('input[aria-label="Choose a .ptb backup"]', forged)
+        self.page.set_input_files('input[aria-label="Choose a .ptb backup or Fig Tree company file"]', forged)
         self.page.wait_for_timeout(1500)
         text = self.page.locator('.alert').first.inner_text()
         self.assertTrue('size does not match' in text or 'beyond its declared size' in text, text)
@@ -154,7 +154,7 @@ class NewCompanyAndImport(unittest.TestCase):
         make_junk_ptb(junk)
         self.page.get_by_role('button', name='File', exact=True).click()
         self.page.get_by_role('menuitem', name='Import Backup (.ptb)…').click()
-        self.page.set_input_files('input[aria-label="Choose a .ptb backup"]', junk)
+        self.page.set_input_files('input[aria-label="Choose a .ptb backup or Fig Tree company file"]', junk)
         self.page.get_by_role('dialog', name='Import Company Backup').wait_for(timeout=30000)
         # The junk runs are dropped before the counts are shown.
         note = self.page.get_by_role('dialog', name='Import Company Backup').inner_text()
@@ -173,7 +173,7 @@ class NewCompanyAndImport(unittest.TestCase):
     def test_ptb_import_fills_chart_and_parties(self):
         self.page.get_by_role('button', name='File', exact=True).click()
         self.page.get_by_role('menuitem', name='Import Backup (.ptb)…').click()
-        self.page.set_input_files('input[aria-label="Choose a .ptb backup"]', self.ptb)
+        self.page.set_input_files('input[aria-label="Choose a .ptb backup or Fig Tree company file"]', self.ptb)
         self.page.get_by_role('dialog', name='Import Company Backup').wait_for(timeout=30000)
         self.page.get_by_role('button', name='Open in This Session').click()
         self.page.wait_for_timeout(500)

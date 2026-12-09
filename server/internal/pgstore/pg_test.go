@@ -153,7 +153,7 @@ func TestMigrateIdempotentAndConcurrent(t *testing.T) {
 	}
 	wg.Wait()
 	var n int
-	if err := p.QueryRow(ctx, `SELECT count(*) FROM schema_migrations`).Scan(&n); err != nil || n != 5 {
+	if err := p.QueryRow(ctx, `SELECT count(*) FROM schema_migrations`).Scan(&n); err != nil || n != 6 {
 		t.Fatalf("n=%d err=%v", n, err)
 	}
 }
@@ -432,7 +432,7 @@ func TestSessionFamilyUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkSession("explicit-null", "u1", "explicit-null", now.Add(time.Hour), false)
-	if err := p.QueryRow(ctx, `SELECT count(*) FROM schema_migrations`).Scan(&migrations); err != nil || migrations != 5 {
+	if err := p.QueryRow(ctx, `SELECT count(*) FROM schema_migrations`).Scan(&migrations); err != nil || migrations != 6 {
 		t.Fatalf("migration records after rerun: %d, %v", migrations, err)
 	}
 	if err := s.RevokeSession(ctx, "live"); err != nil {

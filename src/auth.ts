@@ -38,11 +38,30 @@ async function serialized<T>(run: () => Promise<T>): Promise<T> {
   return locks.request(AUTH_LOCK, run);
 }
 
+// A normal unsafe request still reads a fresh token. The cache is primed while the page
+// is alive so pagehide can send one keepalive PUT without a preflight that the browser
+// is free to cancel. A cached token is only used for that keepalive request.
+let csrfCache = '';
+export function primeCsrf(): Promise<void> {
+  return request('csrf').then(csrf => {
+    if (typeof csrf.csrf !== 'string' || !csrf.csrf) throw new AuthError('Unexpected authentication response. Please try again.');
+    csrfCache = csrf.csrf;
+  });
+}
+
 async function post(path: string, body?: object, headers: Record<string, string> = {}, method = 'POST', keepalive = false) {
-  // Fetch each time: session cookies can change in another tab or after a redirect.
-  const csrf = await request('csrf', keepalive ? { keepalive: true } : {});
-  if (typeof csrf.csrf !== 'string' || !csrf.csrf) throw new AuthError('Unexpected authentication response. Please try again.');
-  return request(path, { method, keepalive, headers: { 'X-CSRF-Token': csrf.csrf, ...headers, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  let token: string;
+  if (keepalive) {
+    if (!csrfCache) throw new AuthError('No cached CSRF token. The page could not be saved on unload.');
+    token = csrfCache;
+  } else {
+    // Fetch each time: session cookies can change in another tab or after a redirect.
+    const csrf = await request('csrf');
+    if (typeof csrf.csrf !== 'string' || !csrf.csrf) throw new AuthError('Unexpected authentication response. Please try again.');
+    csrfCache = csrf.csrf;
+    token = csrfCache;
+  }
+  return request(path, { method, keepalive, headers: { 'X-CSRF-Token': token, ...headers, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
 }
 
 // Low-level helpers for other authenticated APIs. Session binding is sent as a

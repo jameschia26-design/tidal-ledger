@@ -419,7 +419,7 @@ func (s *PG) SaveRecords(ctx context.Context, owner, id string, in RecordsDoc) (
 	var sum Summary
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var raw []byte
-		if err := tx.QueryRow(ctx, `SELECT data FROM companies WHERE id = $1 AND owner_user_id = $2 FOR UPDATE`, id, owner).Scan(&raw); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT data FROM companies WHERE id = $1 AND owner_user_id = $2 AND deleted_at IS NULL FOR UPDATE`, id, owner).Scan(&raw); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return auth.ErrNotFound
 			}
@@ -452,12 +452,13 @@ func (s *PG) SaveRecords(ctx context.Context, owner, id string, in RecordsDoc) (
 }
 
 type Summary struct {
-	ID        string    `json:"id"`
-	Rev       int64     `json:"rev"`
-	Name      string    `json:"name"`
-	UpdatedAt time.Time `json:"updatedAt"`
-	Accounts  int       `json:"accounts"`
-	Entries   int       `json:"entries"`
+	ID        string     `json:"id"`
+	Rev       int64      `json:"rev"`
+	Name      string     `json:"name"`
+	UpdatedAt time.Time  `json:"updatedAt"`
+	DeletedAt *time.Time `json:"deletedAt,omitempty"`
+	Accounts  int        `json:"accounts"`
+	Entries   int        `json:"entries"`
 }
 
 type MergeStats struct {
@@ -653,7 +654,7 @@ func (s *PG) Update(ctx context.Context, owner, id string, doc Doc) (Summary, er
 	var sum Summary
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var raw []byte
-		if err := tx.QueryRow(ctx, `SELECT data FROM companies WHERE id = $1 AND owner_user_id = $2 FOR UPDATE`, id, owner).Scan(&raw); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT data FROM companies WHERE id = $1 AND owner_user_id = $2 AND deleted_at IS NULL FOR UPDATE`, id, owner).Scan(&raw); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return auth.ErrNotFound
 			}
@@ -687,7 +688,7 @@ func (s *PG) List(ctx context.Context, owner string) ([]Summary, error) {
 	rows, err := s.pool.Query(ctx, `SELECT id, name, updated_at,
 		COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof(data->'accounts') = 'array' THEN data->'accounts' END), 0),
 		COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof(data->'entries') = 'array' THEN data->'entries' END), 0)
-		FROM companies WHERE owner_user_id = $1 ORDER BY updated_at DESC`, owner)
+		FROM companies WHERE owner_user_id = $1 AND deleted_at IS NULL ORDER BY updated_at DESC`, owner)
 	if err != nil {
 		return nil, err
 	}
@@ -703,12 +704,12 @@ func (s *PG) List(ctx context.Context, owner string) ([]Summary, error) {
 	return out, rows.Err()
 }
 
-// Delete is a hard delete of the row. The document is the caller's own data and
-// nothing else references the row, so no retention copy is kept here. A missing
-// row, including another owner's, is auth.ErrNotFound, so a late autosave cannot
-// recreate it: SaveRecords and Update only ever UPDATE an existing row.
+// Delete marks the row deleted instead of removing it, so the owner can restore
+// it for 30 days; the eviction job hard-deletes older rows. A missing row, another
+// owner's row, or one already deleted is auth.ErrNotFound, so a late autosave cannot
+// recreate it: SaveRecords and Update only ever UPDATE a live row.
 func (s *PG) Delete(ctx context.Context, owner, id string) error {
-	tag, err := s.pool.Exec(ctx, `DELETE FROM companies WHERE id = $1 AND owner_user_id = $2`, id, owner)
+	tag, err := s.pool.Exec(ctx, `UPDATE companies SET deleted_at = now(), updated_at = now() WHERE id = $1 AND owner_user_id = $2 AND deleted_at IS NULL`, id, owner)
 	if err != nil {
 		return err
 	}
@@ -718,9 +719,66 @@ func (s *PG) Delete(ctx context.Context, owner, id string) error {
 	return nil
 }
 
+// ListDeleted returns the owner's companies deleted in the last 30 days, newest first.
+func (s *PG) ListDeleted(ctx context.Context, owner string) ([]Summary, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id, name, updated_at, deleted_at,
+		COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof(data->'accounts') = 'array' THEN data->'accounts' END), 0),
+		COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof(data->'entries') = 'array' THEN data->'entries' END), 0)
+		FROM companies WHERE owner_user_id = $1 AND deleted_at IS NOT NULL AND deleted_at > now() - interval '30 days'
+		ORDER BY deleted_at DESC`, owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Summary{}
+	for rows.Next() {
+		var v Summary
+		if err := rows.Scan(&v.ID, &v.Name, &v.UpdatedAt, &v.DeletedAt, &v.Accounts, &v.Entries); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// Restore brings back a company deleted in the last 30 days. Older or already
+// live rows are auth.ErrNotFound; the original id is kept so no copy is made.
+func (s *PG) Restore(ctx context.Context, owner, id string) (Summary, error) {
+	var sum Summary
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var raw []byte
+		err := tx.QueryRow(ctx, `SELECT data FROM companies WHERE id = $1 AND owner_user_id = $2 AND deleted_at IS NOT NULL AND deleted_at > now() - interval '30 days' FOR UPDATE`, id, owner).Scan(&raw)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return auth.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		var doc Doc
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			return err
+		}
+		// A tab that was open before the delete still holds the old revision. Raising
+		// it here, in the same transaction as the data update, makes that tab's next
+		// save stale instead of letting it overwrite the restored company.
+		doc.Rev++
+		updated, err := json.Marshal(doc)
+		if err != nil {
+			return err
+		}
+		var at time.Time
+		if err := tx.QueryRow(ctx, `UPDATE companies SET deleted_at = NULL, data = $2, updated_at = now() WHERE id = $1 RETURNING updated_at`, id, updated).Scan(&at); err != nil {
+			return err
+		}
+		sum = Summary{ID: id, Rev: doc.Rev, Name: doc.Company, UpdatedAt: at, Accounts: len(doc.Accounts), Entries: len(doc.Entries)}
+		return nil
+	})
+	return sum, err
+}
+
 func (s *PG) Get(ctx context.Context, owner, id string) (Doc, error) {
 	var raw []byte
-	err := s.pool.QueryRow(ctx, `SELECT data FROM companies WHERE id = $1 AND owner_user_id = $2`, id, owner).Scan(&raw)
+	err := s.pool.QueryRow(ctx, `SELECT data FROM companies WHERE id = $1 AND owner_user_id = $2 AND deleted_at IS NULL`, id, owner).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Doc{}, auth.ErrNotFound
 	}
@@ -742,7 +800,7 @@ func (s *PG) Merge(ctx context.Context, owner, id string, incoming Doc) (Doc, Me
 	var stats MergeStats
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var raw []byte
-		if err := tx.QueryRow(ctx, `SELECT data FROM companies WHERE id = $1 AND owner_user_id = $2 FOR UPDATE`, id, owner).Scan(&raw); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT data FROM companies WHERE id = $1 AND owner_user_id = $2 AND deleted_at IS NULL FOR UPDATE`, id, owner).Scan(&raw); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return auth.ErrNotFound
 			}

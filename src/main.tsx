@@ -30,7 +30,7 @@ import { DEFAULTS_KEY, demoDefaults, emptyDefaults, mergeDefaults } from './defa
 import { NewCompanyDialog } from './NewCompany';
 import { DeleteCompanyDialog } from './DeleteCompany';
 import { ImportCompanyDialog } from './ImportCompany';
-import { createCompany as saveCompany, getCompany, listCompanies, saveRecords, tooLargeMessage } from './company';
+import { companyFileSizeError, createCompany as saveCompany, getCompany, listCompanies, parseCompanyFile, restoreTarget, saveRecords, tooLargeMessage } from './company';
 import type { CompanyDefaults, CompanyDoc, CompanyFixedAsset, CompanyInfo, CompanyMemorized, CompanyPayCheck, CompanyPayrollTax, RecordsEdit } from './company';
 import { createSaveQueue } from './save-queue';
 import type { SaveOutcome, SaveQueue, SaveStatus } from './save-queue';
@@ -152,13 +152,18 @@ function App() {
   // Success reads as information; only failures use the error palette (card 217).
   const [importErr, setImportErr] = useState(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
+  // Set before the autosave debounce, so a download opened in the gap cannot miss an edit.
+  const [editsPending, setEditsPending] = useState(false);
+  // Unload handlers run outside React, so the same dirty flag also lives in a ref.
+  const editsPendingRef = useRef(false);
+  const markEditsPending = (pending: boolean) => { editsPendingRef.current = pending; setEditsPending(pending); };
   // Success is a one-time notice; failures stay until the next action replaces them.
   useEffect(() => {
     if (!importMsg || importErr) return;
     const timer = setTimeout(() => setImportMsg(''), 5000);
     return () => clearTimeout(timer);
   }, [importMsg, importErr]);
-  const [pendingImport, setPendingImport] = useState<{ doc: CompanyDoc; suggestedName: string; title?: string } | null>(null);
+  const [pendingImport, setPendingImport] = useState<{ doc: CompanyDoc; suggestedName: string; title?: string; createOnly?: boolean } | null>(null);
   const backupInput = useRef<HTMLInputElement>(null);
   // Which menu item opened the file picker: Import Backup or Restore. Restore relabels the dialog.
   const backupMode = useRef<'import' | 'restore'>('import');
@@ -263,7 +268,10 @@ function App() {
       docRev.current = typeof saved.rev === 'number' ? saved.rev : docRev.current + 1;
       retryDelay.current = 1000;
       if (retryTimer.current) { clearTimeout(retryTimer.current); retryTimer.current = null; }
-      setSaveStatus('saved');
+      // A queued request, or an edit still inside the 400 ms debounce, is not saved yet.
+      const stillPending = (saveQueue.current?.pending() ?? false) || !!saveTimer.current || !!retryTimer.current;
+      markEditsPending(stillPending);
+      setSaveStatus(stillPending ? 'saving' : 'saved');
       setImportErr(false);
       setImportMsg(m => (m.startsWith('Changes could not be saved') || m.startsWith('This company was changed') ? '' : m));
       return 'saved';
@@ -272,13 +280,15 @@ function App() {
       // Another tab saved first. Keep this screen's copy; the footer offers Retry,
       // which rechecks the saved revision and sends the edits again on purpose.
       if (err instanceof auth.AuthError && err.status === 409) {
+        markEditsPending(true);
         setSaveStatus('conflict');
         setImportErr(true);
         setImportMsg('This company was changed in another tab or on another device. Your changes are still on screen. Choose Retry to save them over the saved version, or close and reopen to keep the other changes.');
         return 'stop';
       }
       const tooLarge = tooLargeMessage(err);
-      if (tooLarge) { setSaveStatus('failed'); setImportErr(true); setImportMsg(tooLarge); return 'stop'; }
+      if (tooLarge) { markEditsPending(true); setSaveStatus('failed'); setImportErr(true); setImportMsg(tooLarge); return 'stop'; }
+      markEditsPending(true);
       setSaveStatus('failed');
       setImportErr(true);
       setImportMsg(`Changes could not be saved: ${err instanceof Error ? err.message : 'unknown error'}. They are still on screen; retrying automatically.`);
@@ -309,6 +319,7 @@ function App() {
       if (saveTarget.current !== target) return;
       docRev.current = fresh.rev ?? docRev.current;
     } catch (err) {
+      markEditsPending(true);
       setSaveStatus('failed'); setImportErr(true);
       setImportMsg(`Could not recheck the saved company: ${err instanceof Error ? err.message : 'unknown error'}. Your changes are still on screen.`);
       return;
@@ -321,13 +332,14 @@ function App() {
   const retryRef = useRef(retrySave);
   retryRef.current = retrySave;
   // A final keepalive save at pagehide only when no save is already in flight and
-  // the request is under the browser's 64 KiB keepalive budget.
+  // the request is under the browser's 64 KiB keepalive budget. The dirty flag covers
+  // an edit still inside the debounce, which the save queue does not know about yet.
   const keepaliveRef = useRef<() => void>(() => undefined);
   keepaliveRef.current = () => {
     const target = saveTarget.current;
     if (!target || saveStatusRef.current === 'conflict') return;
     if (saveQueue.current?.busy()) return;
-    if (!saveQueue.current?.pending()) return;
+    if (!(editsPendingRef.current || saveQueue.current?.pending() || saveTimer.current || retryTimer.current)) return;
     const edit = buildEdit();
     const body = JSON.stringify(edit);
     if (new Blob([body]).size > 60 * 1024) return;
@@ -335,7 +347,7 @@ function App() {
   };
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
-      if (!saveTarget.current || !(saveQueue.current?.pending() || saveQueue.current?.busy() || retryTimer.current)) return;
+      if (!saveTarget.current || !(editsPendingRef.current || saveQueue.current?.pending() || saveQueue.current?.busy() || saveTimer.current || retryTimer.current)) return;
       e.preventDefault();
       e.returnValue = '';
     };
@@ -350,10 +362,17 @@ function App() {
     saveQueue.current?.reset();
     if (retryTimer.current) { clearTimeout(retryTimer.current); retryTimer.current = null; }
     retryDelay.current = 1000;
+    markEditsPending(false);
     setSaveStatus(live ? 'saved' : 'idle');
     setPersisting(!!live);
+    if (live) void auth.primeCsrf().catch(() => undefined);
     setBeforeClear(() => flushRef.current(true));
     onRecordsChanged(live ? () => {
+      // Synchronous with the edit, before the 400 ms debounce: the download button and
+      // the status must both stop claiming the company is saved.
+      markEditsPending(true);
+      void auth.primeCsrf().catch(() => undefined);
+      setSaveStatus(s => (s === 'conflict' ? s : 'saving'));
       if (saveTimer.current) clearTimeout(saveTimer.current);
       saveTimer.current = setTimeout(() => flushRef.current(), 400);
     } : undefined);
@@ -434,22 +453,45 @@ function App() {
   const importBackup = async (file: File, mode: 'import' | 'restore') => {
     setImportErr(false); setImportMsg('Reading backup…');
     try {
-      const data = await readPtb(file);
-      const suggestedName = file.name.replace(/\.ptb$/i, '').replace(/_/g, ' ').trim() || 'Imported company';
-      const doc: CompanyDoc = {
-        company: suggestedName,
-        accounts: data.accounts.map(a => ({ id: a.id, desc: a.desc, type: a.type, typeCode: a.typeCode })),
-        customers: data.customers.map(c => ({ id: c.id, name: c.name, balance: 0 })),
-        vendors: data.vendors.map(v => ({ id: v.id, name: v.name, balance: 0 })),
-        employees: [], items: [],
-        entries: data.entries.map(e => ({
-          key: e.key, date: e.date, ref: e.ref ?? '', memo: e.memo ?? '', posted: true,
-          lines: e.lines.map(l => ({ account: l.account, desc: l.desc, debit: l.debit, credit: l.credit })),
-        })),
-        balances: 'none',
-      };
-      setPendingImport({ doc, suggestedName, title: mode === 'restore' ? 'Restore from backup' : undefined });
-      setImportErr(false); setImportMsg(data.note);
+      let doc: CompanyDoc;
+      let suggestedName: string;
+      let note = '';
+      let createOnly = false;
+      if (/\.json$/i.test(file.name)) {
+        const sizeError = companyFileSizeError(file.size);
+        if (sizeError) throw new Error(sizeError);
+        let raw: unknown;
+        try { raw = JSON.parse(await file.text()); }
+        catch { throw new Error('That file is not a Fig Tree company file. Choose a file downloaded with Download company file.'); }
+        const parsed = parseCompanyFile(raw);
+        if (!parsed.ok) throw new Error(parsed.error);
+        const target = restoreTarget(parsed.doc.company, mode);
+        doc = parsed.doc;
+        suggestedName = target.name;
+        createOnly = target.createOnly;
+        note = createOnly ? 'Company file read. Restore creates a new company and never overwrites a saved one.' : 'Company file read. Choose where to save it.';
+      } else {
+        const data = await readPtb(file);
+        const baseName = file.name.replace(/\.ptb$/i, '').replace(/_/g, ' ').trim() || 'Imported company';
+        const target = restoreTarget(baseName, mode);
+        suggestedName = target.name;
+        createOnly = target.createOnly;
+        doc = {
+          company: suggestedName,
+          accounts: data.accounts.map(a => ({ id: a.id, desc: a.desc, type: a.type, typeCode: a.typeCode })),
+          customers: data.customers.map(c => ({ id: c.id, name: c.name, balance: 0 })),
+          vendors: data.vendors.map(v => ({ id: v.id, name: v.name, balance: 0 })),
+          employees: [], items: [],
+          entries: data.entries.map(e => ({
+            key: e.key, date: e.date, ref: e.ref ?? '', memo: e.memo ?? '', posted: true,
+            lines: e.lines.map(l => ({ account: l.account, desc: l.desc, debit: l.debit, credit: l.credit })),
+          })),
+          balances: 'none',
+        };
+        note = createOnly ? 'Backup read. Restore creates a new company and never overwrites a saved one.' : data.note;
+      }
+      setPendingImport({ doc, suggestedName, title: mode === 'restore' ? 'Restore from backup' : undefined, createOnly });
+      setImportErr(false); setImportMsg(note);
     } catch (err) {
       setImportErr(true); setImportMsg(err instanceof Error ? err.message : 'That backup could not be read.');
     }
@@ -1006,7 +1048,7 @@ function App() {
     if (view.name === 'jobs') return <JobWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
     if (view.name === 'payroll') return <EmployeeWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onReports={r => go(openSelector('Payroll', r ?? ''))} onJournal={addEntry} onVoidCheck={voidPayCheck} />;
     if (view.name === 'banking') return <ReconcileWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onReceiveMoney={() => go({ name: 'sales', tab: 'Receive Money' })} />;
-    if (view.name === 'company') return <CompanyWorkspace key={`${view.tab ?? 'default'}-${seedVersion}`} initialTab={view.tab} savedId={companyId} binding={binding} onInfoSaved={applyCompanyInfo} memberships={typeof identity === 'object' ? identity.memberships : undefined} />;
+    if (view.name === 'company') return <CompanyWorkspace key={`${view.tab ?? 'default'}-${seedVersion}`} initialTab={view.tab} savedId={companyId} binding={binding} saveStatus={saveStatus} editsPending={editsPending} onInfoSaved={applyCompanyInfo} memberships={typeof identity === 'object' ? identity.memberships : undefined} />;
     if (view.name === 'customer-defaults') return <CustomerDefaultsDialog />;
     if (view.name === 'vendor-defaults') return <VendorDefaultsDialog />;
     if (view.name === 'employee-defaults') return <EmployeeDefaultsDialog />;
@@ -1057,7 +1099,7 @@ function App() {
     return <AboutPanel />;
   }
 
-  const backupField = <input ref={backupInput} type="file" accept=".ptb" hidden aria-label="Choose a .ptb backup" onChange={e => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (f) void importBackup(f, backupMode.current); }} />;
+  const backupField = <input ref={backupInput} type="file" accept=".ptb,.json" hidden aria-label="Choose a .ptb backup or Fig Tree company file" onChange={e => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (f) void importBackup(f, backupMode.current); }} />;
 
   if (identity === 'checking') return <main className="auth-page"><p>Checking session…</p></main>;
   if (identity === 'signed-out') return <SignIn message={authMessage} onOperation={active => { operation.current = active; if (active) checks.current?.begin(); else checks.current?.end(); }} onRecheck={() => checks.current?.request(true)} onEnter={user => { checks.current?.invalidate(); setAuthMessage(''); changeIdentity(user); }} onDemo={() => { checks.current?.invalidate(); setAuthMessage(''); changeIdentity('demo'); }} />;
@@ -1096,7 +1138,7 @@ function App() {
         {importMsg && <div className={importErr ? 'alert' : 'notice'} role={importErr ? 'alert' : 'status'} style={{ margin: '10px 16px' }}>{importMsg}</div>}
         {newCompany && <NewCompanyDialog onClose={() => setNewCompany(false)} onCreate={createCompany} />}
         {deleteDlg && binding && <DeleteCompanyDialog binding={binding} onClose={() => setDeleteDlg(false)} onDeleted={companyDeleted} />}
-        {pendingImport && <ImportCompanyDialog doc={pendingImport.doc} suggestedName={pendingImport.suggestedName} title={pendingImport.title} binding={binding} onClose={() => setPendingImport(null)} onDone={(doc, message, id) => { setPendingImport(null); applyCompanyDoc(doc, message, id); }} />}
+        {pendingImport && <ImportCompanyDialog doc={pendingImport.doc} suggestedName={pendingImport.suggestedName} title={pendingImport.title} binding={binding} createOnly={pendingImport.createOnly} onClose={() => setPendingImport(null)} onDone={(doc, message, id) => { setPendingImport(null); applyCompanyDoc(doc, message, id); }} />}
         {backupField}
         <HelpHost />
       </div>
@@ -1199,7 +1241,7 @@ function App() {
       {openDlg && <OpenDialog binding={binding} onPickSaved={id => void openSavedCompany(id)} onClose={() => setOpenDlg(false)} onPick={name => { clearSessionState(); restoreSyntheticCompany(); setSessionValue(DEFAULTS_KEY, demoDefaults()); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
       {newCompany && <NewCompanyDialog onClose={() => setNewCompany(false)} onCreate={createCompany} />}
       {deleteDlg && binding && <DeleteCompanyDialog binding={binding} onClose={() => setDeleteDlg(false)} onDeleted={companyDeleted} />}
-      {pendingImport && <ImportCompanyDialog doc={pendingImport.doc} suggestedName={pendingImport.suggestedName} title={pendingImport.title} binding={binding} onClose={() => setPendingImport(null)} onDone={(doc, message, id) => { setPendingImport(null); applyCompanyDoc(doc, message, id); }} />}
+      {pendingImport && <ImportCompanyDialog doc={pendingImport.doc} suggestedName={pendingImport.suggestedName} title={pendingImport.title} binding={binding} createOnly={pendingImport.createOnly} onClose={() => setPendingImport(null)} onDone={(doc, message, id) => { setPendingImport(null); applyCompanyDoc(doc, message, id); }} />}
       {backupField}
       <HelpHost />
       <div className="statusbar" role="contentinfo">

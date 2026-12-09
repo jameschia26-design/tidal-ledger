@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
+	"time"
 
 	"sage/server/internal/auth"
 )
@@ -17,6 +19,8 @@ type Store interface {
 	SaveRecords(ctx context.Context, owner, id string, in RecordsDoc) (Summary, error)
 	Merge(ctx context.Context, owner, id string, doc Doc) (Doc, MergeStats, error)
 	Delete(ctx context.Context, owner, id string) error
+	ListDeleted(ctx context.Context, owner string) ([]Summary, error)
+	Restore(ctx context.Context, owner, id string) (Summary, error)
 }
 
 type Authenticator interface {
@@ -38,10 +42,13 @@ func NewHandler(store Store, a Authenticator) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/companies", h.list)
 	mux.HandleFunc("POST /api/v1/companies", h.create)
+	mux.HandleFunc("GET /api/v1/companies/deleted", h.listDeleted)
 	mux.HandleFunc("GET /api/v1/companies/{id}", h.get)
+	mux.HandleFunc("GET /api/v1/companies/{id}/export", h.export)
 	mux.HandleFunc("PUT /api/v1/companies/{id}", h.update)
 	mux.HandleFunc("PUT /api/v1/companies/{id}/records", h.saveRecords)
 	mux.HandleFunc("POST /api/v1/companies/{id}/import", h.merge)
+	mux.HandleFunc("POST /api/v1/companies/{id}/restore", h.restore)
 	mux.HandleFunc("DELETE /api/v1/companies/{id}", h.remove)
 	return mux
 }
@@ -243,9 +250,129 @@ func (h *Handler) merge(w http.ResponseWriter, r *http.Request) {
 	write(w, http.StatusOK, map[string]any{"company": merged, "stats": stats})
 }
 
-// remove permanently deletes one company and its document. Same guards as update:
-// origin + CSRF, a bound session, and the company must belong to the caller. A
-// second delete, or a company that is not the caller's, answers 404.
+// export writes the stored document as a downloadable company file. It is a read:
+// same auth and session binding as get, no CSRF guard. The filename is built from
+// the company name with every character outside a safe set replaced.
+func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	if len(id) < 16 || len(id) > 64 {
+		fail(w, http.StatusNotFound, "not_found")
+		return
+	}
+	doc, err := h.store.Get(r.Context(), p.User.ID, id)
+	if errors.Is(err, auth.ErrNotFound) {
+		fail(w, http.StatusNotFound, "not_found")
+		return
+	}
+	if err != nil {
+		fail(w, http.StatusServiceUnavailable, "unavailable")
+		return
+	}
+	now := time.Now().UTC()
+	w.Header().Set("Content-Disposition", `attachment; filename="`+exportFileName(doc.Company, now)+`"`)
+	write(w, http.StatusOK, companyFile{Format: "figtree-company", Version: 1, ExportedAt: now, Company: withEmptyLists(doc)})
+}
+
+// withEmptyLists copies the document with its six required list sections present
+// as empty JSON arrays. Documents saved without them must still export a readable
+// file, and a read must not rewrite the stored document.
+func withEmptyLists(doc Doc) Doc {
+	if doc.Accounts == nil {
+		doc.Accounts = []Account{}
+	}
+	if doc.Customers == nil {
+		doc.Customers = []Party{}
+	}
+	if doc.Vendors == nil {
+		doc.Vendors = []Party{}
+	}
+	if doc.Employees == nil {
+		doc.Employees = []Employee{}
+	}
+	if doc.Items == nil {
+		doc.Items = []Item{}
+	}
+	if doc.Entries == nil {
+		doc.Entries = []Entry{}
+	}
+	return doc
+}
+
+// companyFile is the restore format. format and version let File > Restore refuse
+// anything that is not a Fig Tree company file before it creates a company.
+type companyFile struct {
+	Format     string    `json:"format"`
+	Version    int       `json:"version"`
+	ExportedAt time.Time `json:"exportedAt"`
+	Company    Doc       `json:"company"`
+}
+
+func exportFileName(name string, at time.Time) string {
+	safe := strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_', r == '.', r == ' ':
+			return r
+		}
+		return '-'
+	}, name)
+	safe = strings.Trim(strings.ReplaceAll(safe, " ", "-"), "-.")
+	if safe == "" {
+		safe = "company"
+	}
+	return "figtree-" + safe + "-" + at.Format("2006-01-02") + ".json"
+}
+
+// listDeleted returns the companies deleted in the last 30 days so File > Open can
+// offer Restore. Like list it is a read and needs no CSRF guard.
+func (h *Handler) listDeleted(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	rows, err := h.store.ListDeleted(r.Context(), p.User.ID)
+	if err != nil {
+		fail(w, http.StatusServiceUnavailable, "unavailable")
+		return
+	}
+	write(w, http.StatusOK, map[string]any{"companies": rows})
+}
+
+// restore undoes a delete inside the 30-day window. It is an unsafe method, so it
+// carries the same origin, CSRF and session binding checks as update.
+func (h *Handler) restore(w http.ResponseWriter, r *http.Request) {
+	if err := h.auth.Guard(r); err != nil {
+		fail(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	if len(id) < 16 || len(id) > 64 {
+		fail(w, http.StatusNotFound, "not_found")
+		return
+	}
+	summary, err := h.store.Restore(r.Context(), p.User.ID, id)
+	if errors.Is(err, auth.ErrNotFound) {
+		fail(w, http.StatusNotFound, "not_found")
+		return
+	}
+	if err != nil {
+		fail(w, http.StatusServiceUnavailable, "unavailable")
+		return
+	}
+	write(w, http.StatusOK, summary)
+}
+
+// remove deletes one company. The row is marked deleted, not removed, so the owner
+// can restore it for 30 days; the eviction job purges older rows. Same guards as
+// update: origin + CSRF, a bound session, and the company must belong to the caller.
+// A second delete, or a company that is not the caller's, answers 404.
 func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {
 	if err := h.auth.Guard(r); err != nil {
 		fail(w, http.StatusForbidden, "forbidden")

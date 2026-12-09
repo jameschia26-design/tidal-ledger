@@ -3,8 +3,9 @@ import {
   COMPANY_INFO, DEMO_USERS, PERIODS, SEEDED, USER_ROLES, buildDemoBackup, download, fmtDate, periodCsv, userCsv,
 } from '../demo';
 import type { DemoCompany, DemoRole, DemoUser, JEntry, Period } from '../demo';
-import { updateCompany } from '../company';
+import { backupReadiness, companyFileName, exportCompany, updateCompany } from '../company';
 import type { CompanyInfo } from '../company';
+import type { SaveStatus } from '../save-queue';
 
 
 import { CompanySession } from './ar';
@@ -17,7 +18,7 @@ const TASKS = [
   { tab: 'Company Information', sub: 'Name, address, methods' },
   { tab: 'Accounting Periods', sub: 'Current period, open and close' },
   { tab: 'Users & Roles', sub: 'Company users and their roles' },
-  { tab: 'Back Up / Restore', sub: 'Demo JSON snapshot — not a .ptb file' },
+  { tab: 'Back Up / Restore', sub: 'Download a company file; restore for 30 days after delete' },
   { tab: 'Year-End Wizard', sub: 'Close the fiscal year (not available)' },
   { tab: 'Purge Wizard', sub: 'Remove old data (not available)' },
 ] as const;
@@ -29,7 +30,7 @@ const TASK_INTRO: Record<TaskTab, string> = {
   'Company Information': 'Fig Tree keeps this on Maintain ▸ Company Information. Accounting method and fiscal year are fixed; posting method is changeable in Fig Tree.',
   'Accounting Periods': 'Fig Tree opens this from Tasks ▸ System ▸ Change Accounting Period. At most two fiscal years stay open at once.',
   'Users & Roles': 'Fig Tree opens this from Maintain ▸ Users ▸ Set Up Security. Users get roles; roles carry access levels.',
-  'Back Up / Restore': 'Fig Tree uses File ▸ Back Up and File ▸ Restore with .ptb files. Back Up writes a labelled demo JSON snapshot.',
+  'Back Up / Restore': 'Fig Tree uses File ▸ Back Up and File ▸ Restore with .ptb files. A saved company can also download a company file that File ▸ Restore opens.',
   'Year-End Wizard': 'Fig Tree runs the Year-End Wizard from Tasks ▸ System. Close the fiscal year, then open the next one.',
   'Purge Wizard': 'Fig Tree runs the Purge Wizard from Tasks ▸ System. It removes old transactions and inactive records, and never the current period.',
 };
@@ -235,10 +236,11 @@ export function useCompanySession(entries: JEntry[]): CompanySession & { updateC
   };
 }
 
-export function CompanyWorkspace({ session, entries, onOpenReport, initialTab, savedId, binding, onInfoSaved, memberships }: {
+export function CompanyWorkspace({ session, entries, onOpenReport, initialTab, savedId, binding, onInfoSaved, memberships, saveStatus, editsPending = false }: {
   onOpenReport?: (name: string) => void; initialTab?: string; entries?: JEntry[];
   // The saved company the workspace is editing, when this company came from the server.
   savedId?: string | null; binding?: string; onInfoSaved?: (info: CompanyInfo) => void;
+  saveStatus?: SaveStatus; editsPending?: boolean;
   memberships?: { tenant: string; role: string }[];
   session?: CompanySession & { updateCompany: (c: DemoCompany) => void; periodsApi: { list: Period[]; setCurrent: (n: number) => void; setStatus: (n: number, s: string) => void; toggle: (n: number) => void }; usersApi: { list: DemoUser[]; setRole: (id: string, r: DemoRole) => void } };
 }) {
@@ -286,7 +288,7 @@ export function CompanyWorkspace({ session, entries, onOpenReport, initialTab, s
             savedId={savedId} binding={binding} onInfoSaved={onInfoSaved} />}
           {tab === 'Accounting Periods' && <CompanyPeriods api={s.periodsApi} />}
           {tab === 'Users & Roles' && <CompanyUsers api={s.usersApi} memberships={memberships} />}
-          {tab === 'Back Up / Restore' && <BackupPane company={s.company} periods={s.periods} users={s.users} entries={es} />}
+          {tab === 'Back Up / Restore' && <BackupPane company={s.company} periods={s.periods} users={s.users} entries={es} savedId={savedId} binding={binding} saveStatus={saveStatus} editsPending={editsPending} />}
           {tab === 'Year-End Wizard' && <YearEndStub />}
           {tab === 'Purge Wizard' && <PurgeStub />}
         </>
@@ -587,17 +589,52 @@ export function CompanyUsers({ api, memberships }: { api: { list: DemoUser[]; se
 
 /* ---------- Back Up / Restore Company Data ---------- */
 
-export function BackupPane({ company, periods, users, entries }: { company: DemoCompany; periods: Period[]; users: DemoUser[]; entries: JEntry[] }) {
+export function BackupPane({ company, periods, users, entries, savedId, binding, saveStatus, editsPending = false }: { company: DemoCompany; periods: Period[]; users: DemoUser[]; entries: JEntry[]; savedId?: string | null; binding?: string; saveStatus?: SaveStatus; editsPending?: boolean }) {
   const [ok, setOk] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const readiness = backupReadiness(editsPending, saveStatus);
   function backup() {
     setOk('');
     const snap = buildDemoBackup(company, periods, users, []);
     download('figtree-demo-backup.json', JSON.stringify(snap, null, 2));
     setOk('Demo snapshot downloaded to your browser. Labelled demo-only; it is not a .ptb backup and cannot be restored into Fig Tree.');
   }
+  async function downloadSaved() {
+    if (!savedId || !binding || !readiness.ready) return;
+    setOk(''); setErr(''); setBusy(true);
+    try {
+      const file = await exportCompany(binding, savedId);
+      download(companyFileName(company.name, new Date(file.exportedAt)), JSON.stringify(file, null, 2));
+      setOk('Company file downloaded. File ▸ Restore opens it as a new company and never overwrites this one.');
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'The company file could not be downloaded.');
+    } finally { setBusy(false); }
+  }
+  if (savedId) return (
+    <div>
+      {ok && <p className="ok" role="status">{ok}</p>}
+      {err && <p role="alert">{err}</p>}
+      {!readiness.ready && <p role="status">{readiness.reason}</p>}
+      <div className="entry-card">
+        <h2 className="h2">Back Up Company Data</h2>
+        <p>Download a company file, then open it with File ▸ Restore. Restore always creates a new company, so this saved company is never overwritten.</p>
+        <div className="form">
+          <label className="fld"><span>File name</span><input value={companyFileName(company.name)} readOnly /></label>
+          <label className="fld"><span>Save in</span><input value="Browser downloads" readOnly /></label>
+          <label className="fld"><span>Include</span><input value="Company information, records, journal entries" readOnly /></label>
+        </div>
+        <div className="row-end">
+          <span className="spacer" />
+          <button className="btn primary" onClick={() => void downloadSaved()} disabled={busy || !binding || !readiness.ready}>{busy ? 'Downloading…' : 'Download company file'}</button>
+        </div>
+      </div>
+    </div>
+  );
   return (
     <div>
       {ok && <p className="ok" role="status">{ok}</p>}
+      {err && <p role="alert">{err}</p>}
       <div className="entry-card">
         <h2 className="h2">Back Up Company Data</h2>
         <p>Fig Tree writes a <code>.ptb</code> backup and can include customized forms. Back Up writes a labelled demo JSON snapshot instead.</p>

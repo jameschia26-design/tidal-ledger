@@ -45,6 +45,8 @@ def api(route):
         return send({'email': 'tester@example.invalid', 'session_binding': 'bound'})
     if path == '/auth/csrf':
         return send({'csrf': 'token'})
+    if path == '/companies/deleted':
+        return send({'companies': []})
     if path == '/companies':
         return send({'companies': [{'id': CID, 'name': doc['company'], 'updatedAt': '2026-12-07T00:00:00Z',
                                     'accounts': len(ACCOUNTS), 'entries': 0}]})

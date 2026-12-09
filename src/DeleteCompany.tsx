@@ -4,7 +4,7 @@ import type { SavedCompany } from './company';
 
 // File > Delete Company…: pick a saved company, then type DELETE to confirm. One short
 // word, not the company name: the server checks it in the request's own query string.
-// The delete is permanent on the server; a failed request keeps this dialog open.
+// The company stays restorable for 30 days; a failed request keeps this dialog open.
 export function DeleteCompanyDialog({ binding, onClose, onDeleted }: {
   binding: string;
   onClose: () => void;

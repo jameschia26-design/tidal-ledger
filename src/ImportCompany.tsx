@@ -4,6 +4,12 @@ import type { CompanyDoc, MergeStats, SavedCompany } from './company';
 
 function count(n: number, one: string, many = `${one}s`) { return `${n} ${n === 1 ? one : many}`; }
 
+// The dialog opens the company it just created, so it must carry that company's revision.
+// Without it the first edit is sent as revision 0 and the server answers 409.
+export function savedImportDoc(doc: CompanyDoc, company: string, saved: SavedCompany): CompanyDoc {
+  return { ...doc, company, rev: saved.rev };
+}
+
 // The server caps the list at 50; anything longer is not expected but is trimmed here anyway.
 // A keyed backup row that matches a browser-made entry is added, not skipped, so the result has
 // to say so: the user reviews the pair instead of money quietly doubling.
@@ -24,12 +30,14 @@ export function mergeResultMessage(st: MergeStats): string {
   return message;
 }
 
-export function ImportCompanyDialog({ doc, suggestedName, title = 'Import Company Backup', binding, onClose, onDone }: {
+export function ImportCompanyDialog({ doc, suggestedName, title = 'Import Company Backup', binding, createOnly = false, onClose, onDone }: {
   doc: CompanyDoc;
   suggestedName: string;
   // File > Restore opens this same dialog under its own title.
   title?: string;
   binding?: string;
+  // A restored company file always becomes a new company; it never merges into an existing one.
+  createOnly?: boolean;
   onClose: () => void;
   onDone: (doc: CompanyDoc, message: string, savedId?: string) => void;
 }) {
@@ -62,10 +70,10 @@ export function ImportCompanyDialog({ doc, suggestedName, title = 'Import Compan
     }
     setBusy(true);
     try {
-      if (mode === 'new') {
+      if (mode === 'new' || createOnly) {
         const company = name.trim();
         const saved = await createCompany(binding, { ...doc, company });
-        onDone({ ...doc, company }, `Company “${company}” was saved with ${count(doc.entries.length, 'journal entry', 'journal entries')}.`, saved.id);
+        onDone(savedImportDoc(doc, company, saved), `Company “${company}” was saved with ${count(doc.entries.length, 'journal entry', 'journal entries')}.`, saved.id);
       } else {
         const result = await mergeCompany(binding, target, doc);
         onDone(result.company, mergeResultMessage(result.stats), target);
@@ -86,12 +94,12 @@ export function ImportCompanyDialog({ doc, suggestedName, title = 'Import Compan
         </div>
         {!binding && <p role="status">You are in the demo workspace. This import can be opened in this browser; sign in to save it to your account. <button type="button" className="link" onClick={onClose}>Cancel</button></p>}
         {binding && <>
-          <fieldset className="fld">
+          {!createOnly && <fieldset className="fld">
             <legend>Save as</legend>
             <label><input type="radio" name="import-mode" checked={mode === 'new'} onChange={() => setMode('new')} /> New company</label>
             <label><input type="radio" name="import-mode" checked={mode === 'existing'} onChange={() => setMode('existing')} disabled={saved.length === 0} /> Add to an existing company</label>
-          </fieldset>
-          {mode === 'new'
+          </fieldset>}
+          {mode === 'new' || createOnly
             ? <label className="fld"><span>Company name (from the backup file; edit if needed)</span><input value={name} onChange={e => setName(e.target.value)} maxLength={200} autoFocus required /></label>
             : <label className="fld"><span>Existing company</span>
                 <select value={target} onChange={e => setTarget(e.target.value)} disabled={loading}>
@@ -107,7 +115,7 @@ export function ImportCompanyDialog({ doc, suggestedName, title = 'Import Compan
         </>}
         {error && <p role="alert">{error}</p>}
         <div className="row-end">
-          <button className="btn primary" type="submit" disabled={!ready}>{busy ? 'Saving…' : mode === 'existing' && binding ? 'Merge Backup' : binding ? 'Create & Import' : 'Open in This Session'}</button>
+          <button className="btn primary" type="submit" disabled={!ready}>{busy ? 'Saving…' : mode === 'existing' && binding && !createOnly ? 'Merge Backup' : binding ? 'Create & Import' : 'Open in This Session'}</button>
           <button className="btn" type="button" onClick={onClose} disabled={busy}>Cancel</button>
         </div>
       </form>

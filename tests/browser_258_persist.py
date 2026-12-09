@@ -37,6 +37,8 @@ class FakeApi:
                 {'email': 'synthetic@example.test', 'session_binding': BINDING, 'memberships': []}))
         if path == '/auth/csrf':
             return route.fulfill(status=200, content_type='application/json', body=json.dumps({'csrf': 'tok'}))
+        if path == '/companies/deleted' and method == 'GET':
+            return route.fulfill(status=200, content_type='application/json', body='{"companies":[]}')
         if path == '/companies' and method == 'GET':
             return route.fulfill(status=200, content_type='application/json', body=json.dumps({'companies': [
                 {'id': CID, 'name': self.doc['company'], 'updatedAt': '2026-12-08T00:00:00Z', 'accounts': 3, 'entries': 0}]}))

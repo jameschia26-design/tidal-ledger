@@ -71,9 +71,9 @@ class Persistence(unittest.TestCase):
         cls.httpd.shutdown()
         cls.httpd.server_close()
 
-    def signed_in_page(self, doc):
+    def signed_in_page(self, doc, deleted=None):
         """A page whose /api/v1 calls are answered by an in-memory company store."""
-        store = {'doc': doc, 'puts': 0, 'fail_next': False}
+        store = {'doc': doc, 'puts': 0, 'fail_next': False, 'deleted': deleted or []}
         page = self.browser.new_page(viewport={'width': 1280, 'height': 900})
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
@@ -92,6 +92,8 @@ class Persistence(unittest.TestCase):
                 return send({'csrf': 'token'})
             summary = {'id': CID, 'name': store['doc']['company'], 'updatedAt': '2026-12-07T00:00:00Z',
                        'accounts': len(store['doc']['accounts']), 'entries': len(store['doc']['entries'])}
+            if path == '/companies/deleted' and req.method == 'GET':
+                return send({'companies': store['deleted']})
             if path == '/companies' and req.method == 'GET':
                 return send({'companies': [summary]})
             if path == '/companies' and req.method == 'POST':
@@ -142,6 +144,22 @@ class Persistence(unittest.TestCase):
         page.wait_for_timeout(200)
         page.get_by_role('tab', name=tab, exact=True).click()
         page.wait_for_timeout(200)
+
+    def test_deleted_list_does_not_block_active_companies(self):
+        """Card 279: recently deleted companies load beside the active list, not instead of it."""
+        page, errors, store = self.signed_in_page(seed_doc(ACCOUNTS), deleted=[{
+            'id': 'fedcba9876543210fedcba9876543210', 'name': 'Synthetic Gone Co',
+            'updatedAt': '2026-12-07T00:00:00Z', 'accounts': 2, 'entries': 3,
+            'deletedAt': '2026-12-08T00:00:00Z'}])
+        page.get_by_role('button', name='Open an existing company').click()
+        dialog = page.get_by_role('dialog', name='Open an Existing Company')
+        dialog.locator('select').select_option(f'saved:{CID}')
+        self.assertIn('Persist Test Co', dialog.locator('select').inner_text())
+        self.assertIn('Synthetic Gone Co', dialog.inner_text())
+        dialog.get_by_role('button', name='OK', exact=True).click()
+        page.locator('aside[aria-label="Modules"]').wait_for()
+        self.assertEqual(errors, [])
+        page.close()
 
     def test_rep_and_tax_edits_survive_navigation_and_reopen(self):
         page, errors, store = self.signed_in_page(seed_doc(ACCOUNTS))

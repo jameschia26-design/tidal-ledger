@@ -1,4 +1,5 @@
 import { AuthError, apiDelete, apiGet, apiPost, apiPut } from './auth';
+import type { SaveStatus } from './save-queue';
 
 export type CompanyLine = { account: string; desc: string; debit: number; credit: number };
 export type CompanyEntry = { key?: string; date: string; ref: string; memo: string; posted: boolean; void?: boolean; lines: CompanyLine[] };
@@ -121,6 +122,10 @@ export type CompanyDoc = {
   records?: Record<string, unknown[]>;
 };
 export type SavedCompany = { id: string; rev?: number; name: string; updatedAt: string; accounts: number; entries: number };
+export type DeletedCompany = SavedCompany & { deletedAt?: string };
+// The file File > Restore writes and reads. format and version let the reader refuse
+// anything that is not a Fig Tree company file before it creates a company.
+export type CompanyFile = { format: 'figtree-company'; version: 1; exportedAt: string; company: CompanyDoc };
 // A keyed backup row that looks like an entry this browser made without a backup
 // key. It was added, not matched, so the import result lists it for review.
 export type PossibleDuplicate = { date: string; ref: string; memo: string; amount: number };
@@ -152,6 +157,124 @@ export async function getCompany(binding: string, id: string): Promise<CompanyDo
     throw new Error('That company record is incomplete and was not opened.');
   }
   return doc;
+}
+
+// Reads the stored company as a downloadable file. The server owns the stored
+// document, so the download is a read and another tab's unsaved edits are not included.
+export async function exportCompany(binding: string, id: string): Promise<CompanyFile> {
+  const file = await apiGet<CompanyFile>(`/companies/${encodeURIComponent(id)}/export`, binding);
+  if (!file || file.format !== 'figtree-company' || file.version !== 1 || !file.company || typeof file.company.company !== 'string') {
+    throw new Error('The company file could not be read. Nothing was downloaded.');
+  }
+  return file;
+}
+
+function fileDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+// The server refuses a document over this size; refuse a JSON file before reading it all.
+export const COMPANY_FILE_MAX_BYTES = 32 * 1024 * 1024;
+export function companyFileSizeError(size: number): string {
+  return size > COMPANY_FILE_MAX_BYTES ? 'This company file is larger than 32 MiB and cannot be opened.' : '';
+}
+
+// File > Restore is always a create. Import may create or merge, so only restore is forced.
+// Both the .ptb and .json readers go through this, so neither can offer a merge.
+export function restoreTarget(name: string, mode: 'import' | 'restore', date = new Date()): { name: string; createOnly: boolean } {
+  return mode === 'restore' ? { name: restoredCompanyName(name, date), createOnly: true } : { name, createOnly: false };
+}
+
+// A saved company download is only safe when every edit on screen has reached the server.
+// The pending flag is set before the autosave debounce, so a download cannot skip a fresh edit.
+export function backupReadiness(editsPending: boolean, status: SaveStatus = 'idle'): { ready: boolean; reason: string } {
+  if (status === 'conflict') return { ready: false, reason: 'This company was changed elsewhere. Resolve the conflict with Retry before downloading.' };
+  if (status === 'failed') return { ready: false, reason: 'Changes have not been saved. Retry saving before downloading the company file.' };
+  if (editsPending || status === 'saving') return { ready: false, reason: 'Changes are still being saved. Download is available once the status says all changes are saved.' };
+  return { ready: true, reason: '' };
+}
+
+// The download keeps only characters that are safe in a header and a file name.
+export function companyFileName(name: string, date = new Date()): string {
+  const mapped = name.replace(/[^A-Za-z0-9._ -]/g, '-');
+  const safe = mapped.replace(/ /g, '-').replace(/^[-.]+|[-.]+$/g, '') || 'company';
+  return `figtree-${safe}-${fileDate(date)}.json`;
+}
+
+// A restore never overwrites: the file becomes a new company with a dated name.
+export function restoredCompanyName(name: string, date = new Date()): string {
+  return `${name.trim()} (restored ${fileDate(date)})`;
+}
+
+// Validates a parsed JSON value as a company file. A .ptb backup is binary and is
+// handled by the .ptb reader instead; this only accepts the File > Restore format.
+export function parseCompanyFile(raw: unknown): { ok: true; doc: CompanyDoc } | { ok: false; error: string } {
+  const file = raw as Partial<CompanyFile> | null;
+  if (!file || typeof file !== 'object' || Array.isArray(file)) return { ok: false, error: 'That file is not a Fig Tree company file.' };
+  if (file.format !== 'figtree-company') return { ok: false, error: 'Not a Fig Tree company file. Choose a file downloaded with Download company file.' };
+  if (file.version !== 1) return { ok: false, error: 'Unsupported company file version. Expected version 1.' };
+  if (typeof file.exportedAt !== 'string') return { ok: false, error: 'The company file has no export date.' };
+  const doc = file.company as Partial<CompanyDoc> | null;
+  if (!doc || typeof doc !== 'object') return { ok: false, error: 'The company file has no company data.' };
+  if (typeof doc.company !== 'string' || !doc.company.trim()) return { ok: false, error: 'Company name is required.' };
+  const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+  for (const key of ['accounts', 'customers', 'vendors', 'employees', 'items', 'entries'] as const) {
+    const list = doc[key];
+    if (!Array.isArray(list)) return { ok: false, error: `The company file is missing its ${key} list.` };
+    for (let i = 0; i < list.length; i++) {
+      if (!isRecord(list[i])) return { ok: false, error: `The ${key} list has a malformed record at row ${i + 1}.` };
+    }
+  }
+  for (let i = 0; i < doc.entries!.length; i++) {
+    const lines = (doc.entries![i] as Record<string, unknown>).lines;
+    if (!Array.isArray(lines)) return { ok: false, error: `Journal entry ${i + 1} has no lines and cannot be restored.` };
+    for (let j = 0; j < lines.length; j++) {
+      if (!isRecord(lines[j])) return { ok: false, error: `Journal entry ${i + 1} has a malformed line at row ${j + 1}.` };
+    }
+  }
+  for (const key of ['salesTaxes', 'taxAgencies', 'creditMemos', 'vendorCreditMemos', 'memorized', 'fixedAssets', 'payrollTaxes', 'payChecks'] as const) {
+    const list = doc[key];
+    if (list === undefined || list === null) continue;
+    if (!Array.isArray(list)) return { ok: false, error: `The company file has a malformed ${key} list.` };
+    for (let i = 0; i < list.length; i++) {
+      if (!isRecord(list[i])) return { ok: false, error: `The ${key} list has a malformed record at row ${i + 1}.` };
+    }
+  }
+  const records = doc.records;
+  if (records !== undefined && records !== null) {
+    if (!isRecord(records)) return { ok: false, error: 'The company file has a malformed records list.' };
+    for (const [key, list] of Object.entries(records)) {
+      if (!Array.isArray(list)) return { ok: false, error: `The saved ${key} records are malformed.` };
+      for (let i = 0; i < list.length; i++) {
+        if (!isRecord(list[i])) return { ok: false, error: `The saved ${key} records have a malformed row ${i + 1}.` };
+      }
+    }
+  }
+  return { ok: true, doc: doc as CompanyDoc };
+}
+
+// Recently deleted companies. The server only returns those from the last 30 days,
+// older rows are purged by the eviction job, so this list is the restore window.
+export async function listDeletedCompanies(binding: string): Promise<DeletedCompany[]> {
+  const result = await apiGet<{ companies?: unknown }>('/companies/deleted', binding);
+  if (!Array.isArray(result.companies)) throw new Error('Recently deleted companies could not be read.');
+  return result.companies.map((row) => {
+    const c = row as Partial<DeletedCompany>;
+    if (typeof c?.id !== 'string' || !c.id || typeof c.name !== 'string' || !c.name) throw new Error('Recently deleted companies could not be read.');
+    return {
+      id: c.id, name: c.name,
+      updatedAt: typeof c.updatedAt === 'string' ? c.updatedAt : '',
+      accounts: Number(c.accounts) || 0, entries: Number(c.entries) || 0,
+      deletedAt: typeof c.deletedAt === 'string' ? c.deletedAt : undefined,
+    };
+  });
+}
+
+// Brings back a company deleted in the last 30 days, keeping its id and records.
+export async function restoreCompany(binding: string, id: string): Promise<SavedCompany> {
+  const saved = await apiPost<SavedCompany>(`/companies/${encodeURIComponent(id)}/restore`, {}, binding);
+  if (typeof saved?.id !== 'string' || !saved.id) throw new Error('The company could not be restored.');
+  return saved;
 }
 
 export async function createCompany(binding: string, doc: CompanyDoc): Promise<SavedCompany> {
@@ -198,8 +321,8 @@ export async function updateCompany(binding: string, id: string, edit: { company
   return saved;
 }
 
-// Permanently deletes one saved company and its document. The server answers 404 for
-// a company that is not the caller's or was already deleted, which surfaces as an error.
+// Moves one saved company and its document to Recently Deleted. The server answers
+// 404 for a company that is not the caller's or was already deleted, which surfaces as an error.
 export async function deleteCompany(binding: string, id: string): Promise<void> {
   let result: { deleted?: unknown };
   try {
@@ -217,5 +340,5 @@ export async function deleteCompany(binding: string, id: string): Promise<void> 
 // One word, sent in the query so the request itself carries the confirmation.
 export const DELETE_WORD = 'DELETE';
 export function deleteWarning(c: SavedCompany): string {
-  return `This permanently deletes ${c.name} and all its entries (${c.accounts} accounts, ${c.entries} entries). Type ${DELETE_WORD} to confirm.`;
+  return `This moves ${c.name} and all its entries (${c.accounts} accounts, ${c.entries} entries) to Recently Deleted. You can restore it for 30 days, after which it is permanently deleted. Type ${DELETE_WORD} to confirm.`;
 }

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { listCompanies } from '../company';
-import type { SavedCompany } from '../company';
+import { listCompanies, listDeletedCompanies, restoreCompany } from '../company';
+import type { DeletedCompany, SavedCompany } from '../company';
 import {
   ACCOUNTS, ASSEMBLY_COMPONENTS, BANK_TXNS, COMPANY_INFO, COST_CODES, CUSTOMER_DETAILS, CUSTOMERS, DEMO_USERS, EMPLOYEES,
   GOODS_RECEIPTS, INVOICES, ITEM_CLASSES, ITEMS, JOB_PHASES, JOBS, PAYROLL_TAX_ROWS, PAY_CHECKS, PERIODS, PURCHASE_ORDERS, QUOTES,
@@ -141,6 +141,30 @@ export function StartupScreen({ onOpen, onSample, onCreate }: { onOpen: () => vo
 
 export const SAMPLE = 'Synthetic Demo Co. — Dec 2026 (synthetic data only)';
 
+export type OpenListsSink = {
+  saved: (rows: SavedCompany[]) => void;
+  deleted: (rows: DeletedCompany[]) => void;
+  savedError: (message: string) => void;
+  deletedError: (message: string) => void;
+};
+
+// Loads the active and recently deleted lists independently: a failure in one
+// never hides the other. Returns a cancel function; done runs once both settle.
+export function loadOpenLists(binding: string, sink: OpenListsSink, done?: () => void): () => void {
+  let live = true;
+  let pending = 2;
+  const settle = () => { if (--pending === 0 && live) done?.(); };
+  listCompanies(binding).then(
+    rows => { if (live) sink.saved(rows); },
+    err => { if (live) sink.savedError(err instanceof Error ? err.message : 'Saved companies could not be loaded.'); },
+  ).finally(settle);
+  listDeletedCompanies(binding).then(
+    rows => { if (live) sink.deleted(rows); },
+    err => { if (live) sink.deletedError(err instanceof Error ? err.message : 'Recently deleted companies could not be loaded.'); },
+  ).finally(settle);
+  return () => { live = false; };
+}
+
 export function OpenDialog({ onClose, onPick, onPickSaved, binding }: {
   onClose: () => void;
   onPick: (name: string) => void;
@@ -149,18 +173,37 @@ export function OpenDialog({ onClose, onPick, onPickSaved, binding }: {
 }) {
   const [sel, setSel] = useState(SAMPLE);
   const [saved, setSaved] = useState<SavedCompany[]>([]);
+  const [deleted, setDeleted] = useState<DeletedCompany[]>([]);
   const [loading, setLoading] = useState(Boolean(binding));
   const [error, setError] = useState('');
+  const [deletedError, setDeletedError] = useState('');
   const [busy, setBusy] = useState(false);
+  const sink: OpenListsSink = {
+    saved: rows => { setSaved(rows); setLoading(false); },
+    deleted: setDeleted,
+    savedError: message => { setError(message); setLoading(false); },
+    deletedError: setDeletedError,
+  };
   useEffect(() => {
     if (!binding) return;
-    let live = true;
-    listCompanies(binding)
-      .then(rows => { if (live) setSaved(rows); })
-      .catch(err => { if (live) setError(err instanceof Error ? err.message : 'Saved companies could not be loaded.'); })
-      .finally(() => { if (live) setLoading(false); });
-    return () => { live = false; };
+    setLoading(true); setError(''); setDeletedError('');
+    return loadOpenLists(binding, sink);
   }, [binding]);
+  const restore = async (id: string) => {
+    if (!binding || busy) return;
+    setBusy(true); setError(''); setDeletedError('');
+    try {
+      await restoreCompany(binding, id);
+      setSel(`saved:${id}`);
+      setLoading(true);
+      // Reload both lists the same independent way, so a deleted-list failure
+      // cannot hide the company that was just restored.
+      loadOpenLists(binding, sink, () => setBusy(false));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The company could not be restored.');
+      setBusy(false);
+    }
+  };
   const open = () => {
     if (sel.startsWith('saved:')) {
       const id = sel.slice(6);
@@ -183,8 +226,13 @@ export function OpenDialog({ onClose, onPick, onPickSaved, binding }: {
             return picked ? <span className="muted">{picked.entries} journal {picked.entries === 1 ? 'entry' : 'entries'} in this company</span> : null;
           })()}
         </label>
+        {binding && deleted.length > 0 && <div className="entry-card">
+          <p><strong>Recently deleted</strong> — restorable for 30 days.</p>
+          <ul>{deleted.map(c => <li key={c.id}>{c.name} <span className="muted">deleted {c.deletedAt?.slice(0, 10) ?? ''}</span> <button type="button" className="link" onClick={() => void restore(c.id)} disabled={busy}>Restore</button></li>)}</ul>
+        </div>}
         {loading && <p className="muted">Loading saved companies…</p>}
         {error && <p role="alert">{error}</p>}
+        {deletedError && <p role="alert">Recently deleted companies could not be loaded. {deletedError}</p>}
         {binding && !loading && !error && saved.length === 0 && <p className="muted">No companies have been saved to this account yet. Import a backup or create a new company.</p>}
         {!binding && <p className="muted">Sign in to see companies saved to your account.</p>}
         <div className="row-end">
