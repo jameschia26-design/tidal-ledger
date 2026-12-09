@@ -179,8 +179,8 @@ export type RecordsEdit = {
   entries?: CompanyEntry[]; records?: Record<string, unknown[]>; defaults?: CompanyDefaults; memorized?: CompanyMemorized[]; fixedAssets?: CompanyFixedAsset[]; payrollTaxes?: CompanyPayrollTax[]; payChecks?: CompanyPayCheck[];
   customers?: CompanyParty[]; vendors?: CompanyParty[]; items?: CompanyItem[];
 };
-export async function saveRecords(binding: string, id: string, edit: RecordsEdit): Promise<SavedCompany> {
-  const saved = await apiPut<SavedCompany>(`/companies/${encodeURIComponent(id)}/records`, edit, binding);
+export async function saveRecords(binding: string, id: string, edit: RecordsEdit, keepalive = false): Promise<SavedCompany> {
+  const saved = await apiPut<SavedCompany>(`/companies/${encodeURIComponent(id)}/records`, edit, binding, keepalive);
   if (typeof saved?.id !== 'string' || !saved.id) throw new Error('The changes could not be saved.');
   return saved;
 }

@@ -190,6 +190,12 @@ func (h *Handler) saveRecords(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "bad_request")
 		return
 	}
+	// Every client sends the revision it loaded; a save without one could clobber
+	// a newer save from another tab.
+	if in.Rev == nil {
+		fail(w, http.StatusBadRequest, "bad_request")
+		return
+	}
 	summary, err := h.store.SaveRecords(r.Context(), p.User.ID, id, in)
 	if errors.Is(err, auth.ErrNotFound) {
 		fail(w, http.StatusNotFound, "not_found")

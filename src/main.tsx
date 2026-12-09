@@ -31,7 +31,9 @@ import { NewCompanyDialog } from './NewCompany';
 import { DeleteCompanyDialog } from './DeleteCompany';
 import { ImportCompanyDialog } from './ImportCompany';
 import { createCompany as saveCompany, getCompany, listCompanies, saveRecords, tooLargeMessage } from './company';
-import type { CompanyDefaults, CompanyDoc, CompanyFixedAsset, CompanyInfo, CompanyMemorized, CompanyPayCheck, CompanyPayrollTax } from './company';
+import type { CompanyDefaults, CompanyDoc, CompanyFixedAsset, CompanyInfo, CompanyMemorized, CompanyPayCheck, CompanyPayrollTax, RecordsEdit } from './company';
+import { createSaveQueue } from './save-queue';
+import type { SaveOutcome, SaveQueue, SaveStatus } from './save-queue';
 import { PERSISTED_KEYS, clearSessionState, notifyRecordsChanged, onRecordsChanged, sessionSnapshot, sessionValue, setBeforeClear, setPersisting, setSessionValue } from './session';
 import { readPtb } from './ptb';
 import { HelpHost } from './ui/HelpDialog';
@@ -149,6 +151,7 @@ function App() {
   const [importMsg, setImportMsg] = useState('');
   // Success reads as information; only failures use the error palette (card 217).
   const [importErr, setImportErr] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   // Success is a one-time notice; failures stay until the next action replaces them.
   useEffect(() => {
     if (!importMsg || importErr) return;
@@ -206,18 +209,19 @@ function App() {
   const entriesRef = useRef(entries);
   entriesRef.current = entries;
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryDelay = useRef(1000);
   const saveTarget = useRef<{ id: string; binding: string } | null>(null);
   // The saved revision this screen was built from. The server refuses a save from
   // an older one, so a second tab can never undo another tab's work.
   const docRev = useRef(0);
-  const flushSave = () => {
-    if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
-    const target = saveTarget.current;
-    if (!target) return;
+  const saveStatusRef = useRef<SaveStatus>('idle');
+  saveStatusRef.current = saveStatus;
+  const buildEdit = (): RecordsEdit => {
     const snap = sessionSnapshot();
     const records: Record<string, unknown[]> = {};
     for (const [k, v] of Object.entries(snap)) if (!['sales.credits', 'purchase.vendorCredits', 'memorized', 'fixedAssets', 'payrollTaxes', 'payChecks'].includes(k)) records[k] = v as unknown[];
-    saveRecords(target.binding, target.id, {
+    return {
       rev: docRev.current,
       accounts: liveChart().map(a => ({ id: a.id, desc: a.desc, type: a.type, typeCode: a.typeCode })),
       employees: EMPLOYEES.map(e => ({ id: e.id, name: e.name, payMethod: e.payMethod, frequency: e.frequency, rate: e.rate, phone: e.phone, kind: e.kind, commission: e.commission, inactive: e.inactive, address: e.address, taxStatus: e.taxStatus, allowances: e.allowances, dob: e.dob, citizenship: e.citizenship, race: e.race, religion: e.religion, prFullCpf: e.prFullCpf, shgOverride: e.shgOverride })),
@@ -234,31 +238,121 @@ function App() {
       customers: CUSTOMERS.map(p => ({ id: p.id, name: p.name, phone: p.phone, balance: p.balance })),
       vendors: VENDORS.map(p => ({ id: p.id, name: p.name, phone: p.phone, balance: p.balance })),
       items: ITEMS.map(i => ({ id: i.id, desc: i.desc, cls: i.cls, price: i.price, cost: i.cost, onHand: i.onHand, reorder: i.reorder, inactive: i.inactive })),
-    }).then(saved => {
+    };
+  };
+  const saveQueue = useRef<SaveQueue | null>(null);
+  const sendRef = useRef<() => Promise<SaveOutcome>>(async () => 'saved');
+  if (!saveQueue.current) saveQueue.current = createSaveQueue(() => sendRef.current());
+  const scheduleRetry = (target: { id: string; binding: string }) => {
+    if (retryTimer.current) clearTimeout(retryTimer.current);
+    const wait = retryDelay.current;
+    retryDelay.current = Math.min(retryDelay.current * 2, 30000);
+    retryTimer.current = setTimeout(() => {
+      retryTimer.current = null;
+      if (saveTarget.current === target) saveQueue.current?.request();
+    }, wait);
+  };
+  const sendSave = async (): Promise<SaveOutcome> => {
+    const target = saveTarget.current;
+    if (!target) return 'saved';
+    setSaveStatus('saving');
+    try {
+      const saved = await saveRecords(target.binding, target.id, buildEdit());
+      // A company change abandons the old request; it must not touch the new one.
+      if (saveTarget.current !== target) return 'saved';
       docRev.current = typeof saved.rev === 'number' ? saved.rev : docRev.current + 1;
-      if (saveTarget.current === target) { setImportErr(false); setImportMsg(m => (m.startsWith('Changes could not be saved') ? '' : m)); }
-    }).catch(err => {
-      // Another tab saved first. Reopening the stored version is the only safe move:
-      // writing this screen's older copy would undo that tab's work.
+      retryDelay.current = 1000;
+      if (retryTimer.current) { clearTimeout(retryTimer.current); retryTimer.current = null; }
+      setSaveStatus('saved');
+      setImportErr(false);
+      setImportMsg(m => (m.startsWith('Changes could not be saved') || m.startsWith('This company was changed') ? '' : m));
+      return 'saved';
+    } catch (err) {
+      if (saveTarget.current !== target) return 'saved';
+      // Another tab saved first. Keep this screen's copy; the footer offers Retry,
+      // which rechecks the saved revision and sends the edits again on purpose.
       if (err instanceof auth.AuthError && err.status === 409) {
-        const said = 'This company was changed in another tab or on another device. The saved version is open again; repeat the edit you just made.';
-        setImportErr(true); setImportMsg(said);
-        // Reopening sets its own "opened" note, so say this again once it lands.
-        if (saveTarget.current === target) void loadSaved(target.binding, target.id).then(() => { setImportErr(true); setImportMsg(said); });
-        return;
+        setSaveStatus('conflict');
+        setImportErr(true);
+        setImportMsg('This company was changed in another tab or on another device. Your changes are still on screen. Choose Retry to save them over the saved version, or close and reopen to keep the other changes.');
+        return 'stop';
       }
       const tooLarge = tooLargeMessage(err);
-      if (tooLarge) { setImportErr(true); setImportMsg(tooLarge); return; }
-      setImportErr(true); setImportMsg(`Changes could not be saved: ${err instanceof Error ? err.message : 'unknown error'}. They are still on screen; the next edit tries again.`);
-    });
+      if (tooLarge) { setSaveStatus('failed'); setImportErr(true); setImportMsg(tooLarge); return 'stop'; }
+      setSaveStatus('failed');
+      setImportErr(true);
+      setImportMsg(`Changes could not be saved: ${err instanceof Error ? err.message : 'unknown error'}. They are still on screen; retrying automatically.`);
+      scheduleRetry(target);
+      return 'retry';
+    }
+  };
+  sendRef.current = sendSave;
+  const flushSave = (keepalive = false) => {
+    if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
+    if (!saveTarget.current || saveStatusRef.current === 'conflict') return;
+    // A retry backoff is just a scheduled autosave; re-arm it instead of silently
+    // dropping one save path's edits. Conflict means the user takes over.
+    if (retryTimer.current) {
+      clearTimeout(retryTimer.current); retryTimer.current = null;
+      if (!keepalive) { saveQueue.current?.request(); return; }
+    }
+    if (keepalive) { keepaliveRef.current(); return; }
+    saveQueue.current?.request();
+  };
+  const retrySave = async () => {
+    const target = saveTarget.current;
+    if (!target) return;
+    if (retryTimer.current) { clearTimeout(retryTimer.current); retryTimer.current = null; }
+    retryDelay.current = 1000;
+    try {
+      const fresh = await getCompany(target.binding, target.id);
+      if (saveTarget.current !== target) return;
+      docRev.current = fresh.rev ?? docRev.current;
+    } catch (err) {
+      setSaveStatus('failed'); setImportErr(true);
+      setImportMsg(`Could not recheck the saved company: ${err instanceof Error ? err.message : 'unknown error'}. Your changes are still on screen.`);
+      return;
+    }
+    setImportErr(false); setImportMsg('');
+    saveQueue.current?.request();
   };
   const flushRef = useRef(flushSave);
   flushRef.current = flushSave;
+  const retryRef = useRef(retrySave);
+  retryRef.current = retrySave;
+  // A final keepalive save at pagehide only when no save is already in flight and
+  // the request is under the browser's 64 KiB keepalive budget.
+  const keepaliveRef = useRef<() => void>(() => undefined);
+  keepaliveRef.current = () => {
+    const target = saveTarget.current;
+    if (!target || saveStatusRef.current === 'conflict') return;
+    if (saveQueue.current?.busy()) return;
+    if (!saveQueue.current?.pending()) return;
+    const edit = buildEdit();
+    const body = JSON.stringify(edit);
+    if (new Blob([body]).size > 60 * 1024) return;
+    void saveRecords(target.binding, target.id, edit, true).catch(() => undefined);
+  };
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (!saveTarget.current || !(saveQueue.current?.pending() || saveQueue.current?.busy() || retryTimer.current)) return;
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    const flush = () => flushSave(true);
+    window.addEventListener('beforeunload', warn);
+    window.addEventListener('pagehide', flush);
+    return () => { window.removeEventListener('beforeunload', warn); window.removeEventListener('pagehide', flush); };
+  }, []);
   useEffect(() => {
     const live = typeof identity === 'object' && companyId ? { id: companyId, binding: identity.sessionBinding } : null;
     saveTarget.current = live;
+    saveQueue.current?.reset();
+    if (retryTimer.current) { clearTimeout(retryTimer.current); retryTimer.current = null; }
+    retryDelay.current = 1000;
+    setSaveStatus(live ? 'saved' : 'idle');
     setPersisting(!!live);
-    setBeforeClear(() => flushRef.current());
+    setBeforeClear(() => flushRef.current(true));
     onRecordsChanged(live ? () => {
       if (saveTimer.current) clearTimeout(saveTimer.current);
       saveTimer.current = setTimeout(() => flushRef.current(), 400);
@@ -1109,7 +1203,9 @@ function App() {
       {backupField}
       <HelpHost />
       <div className="statusbar" role="contentinfo">
-        <span>{seed ? seed.company : company}</span><span className="spacer" /><span>{sessionLabel}</span><button className="link" onClick={() => go({ name: 'settings' })}>Settings</button><button className="link" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}<span>Accounting period {PERIODS.find(p => p.status === 'Current')?.n ?? 12} — {PERIODS.find(p => p.status === 'Current') ? `${PERIODS.find(p => p.status === 'Current')!.start} to ${PERIODS.find(p => p.status === 'Current')!.end}` : '12/01/26–12/31/26'}</span>
+        <span>{seed ? seed.company : company}</span><span className="spacer" />
+        {saveStatus !== 'idle' && <span role="status">{saveStatus === 'saving' ? 'Saving…' : saveStatus === 'saved' ? 'All changes saved' : saveStatus === 'conflict' ? 'Not saved — changed elsewhere' : 'Not saved'}{(saveStatus === 'failed' || saveStatus === 'conflict') && <button className="link" onClick={() => void retryRef.current()}>Retry</button>}</span>}
+        <span>{sessionLabel}</span><button className="link" onClick={() => go({ name: 'settings' })}>Settings</button><button className="link" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}<span>Accounting period {PERIODS.find(p => p.status === 'Current')?.n ?? 12} — {PERIODS.find(p => p.status === 'Current') ? `${PERIODS.find(p => p.status === 'Current')!.start} to ${PERIODS.find(p => p.status === 'Current')!.end}` : '12/01/26–12/31/26'}</span>
       </div>
       <PrintHost />
     </div>

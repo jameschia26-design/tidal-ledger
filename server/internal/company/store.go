@@ -293,8 +293,8 @@ func validateRecords(records map[string]json.RawMessage) error {
 // Records is what the browser autosaves after every edit. A nil section is left
 // as stored, so a client that does not know a section can never wipe it.
 type RecordsDoc struct {
-	// Rev is the revision the browser loaded. Nil means a caller that predates
-	// revisions; those saves are still accepted.
+	// Rev is the revision the browser loaded. PUT /records requires it; nil is
+	// refused at the handler so an older browser cannot overwrite a newer save.
 	Rev               *int64                     `json:"rev"`
 	Accounts          *[]Account                 `json:"accounts"`
 	Employees         *[]Employee                `json:"employees"`
@@ -662,7 +662,7 @@ func (s *PG) Update(ctx context.Context, owner, id string, doc Doc) (Summary, er
 		if err := tx.QueryRow(ctx, `UPDATE companies SET name = $2, data = $3, updated_at = now() WHERE id = $1 RETURNING updated_at`, id, name, updated).Scan(&at); err != nil {
 			return err
 		}
-		sum = Summary{ID: id, Name: name, UpdatedAt: at, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}
+		sum = Summary{ID: id, Rev: stored.Rev, Name: name, UpdatedAt: at, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}
 		return nil
 	})
 	if err != nil {
@@ -742,6 +742,9 @@ func (s *PG) Merge(ctx context.Context, owner, id string, incoming Doc) (Doc, Me
 			return err
 		}
 		stats = merge(&merged, incoming)
+		// An import changes the document too, so a screen that loaded the old
+		// revision must be refused rather than silently undoing it.
+		merged.Rev++
 		if err := validate(merged); err != nil {
 			return err
 		}

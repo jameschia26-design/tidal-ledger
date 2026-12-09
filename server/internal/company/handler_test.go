@@ -62,7 +62,7 @@ func (f *fakeStore) Update(_ context.Context, owner, id string, doc Doc) (Summar
 	}
 	stored.Company, stored.CompanyInfo = name, info
 	f.docs[id] = stored
-	return Summary{ID: id, Name: name, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}, nil
+	return Summary{ID: id, Rev: stored.Rev, Name: name, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}, nil
 }
 
 func (f *fakeStore) SaveRecords(_ context.Context, owner, id string, in RecordsDoc) (Summary, error) {
@@ -74,9 +74,13 @@ func (f *fakeStore) SaveRecords(_ context.Context, owner, id string, in RecordsD
 	if err := validateRecords(in.Records); err != nil {
 		return Summary{}, err
 	}
+	if in.Rev != nil && *in.Rev != stored.Rev {
+		return Summary{}, ErrStale
+	}
 	applyRecords(&stored, in)
+	stored.Rev++
 	f.docs[id] = stored
-	return Summary{ID: id, Name: stored.Company, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}, nil
+	return Summary{ID: id, Rev: stored.Rev, Name: stored.Company, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}, nil
 }
 
 func (f *fakeStore) Merge(_ context.Context, owner, id string, incoming Doc) (Doc, MergeStats, error) {
@@ -86,6 +90,7 @@ func (f *fakeStore) Merge(_ context.Context, owner, id string, incoming Doc) (Do
 		return Doc{}, MergeStats{}, auth.ErrNotFound
 	}
 	stats := merge(&doc, incoming)
+	doc.Rev++
 	f.docs[id] = doc
 	return doc, stats, nil
 }
@@ -229,7 +234,7 @@ func TestHandlerListAndCreate(t *testing.T) {
 
 func TestHandlerGetAndMerge(t *testing.T) {
 	store := newFakeStore()
-	store.docs[testID] = Doc{Company: "One", Accounts: []Account{{ID: "1000"}}}
+	store.docs[testID] = Doc{Rev: 1, Company: "One", Accounts: []Account{{ID: "1000"}}}
 	store.owners[testID] = "owner-a"
 	h := NewHandler(store, &fakeAuth{principal: owner("owner-a")})
 	path := "/api/v1/companies/" + testID
@@ -264,6 +269,9 @@ func TestHandlerGetAndMerge(t *testing.T) {
 	decodeBody(t, w, &merged)
 	if merged.Company.Company != "One" || len(merged.Company.Accounts) != 2 || merged.Stats.AddedAccounts != 1 {
 		t.Fatalf("merge: %+v", merged)
+	}
+	if merged.Company.Rev != 2 {
+		t.Fatalf("merge rev = %d, want 2", merged.Company.Rev)
 	}
 
 	w = do(t, h, http.MethodPost, "/api/v1/companies/ffffffffffffffffffffffffffffffff/import", `{"company":"X"}`, nil)
@@ -386,12 +394,12 @@ func TestHandlerUpdateAllowsDuplicateNames(t *testing.T) {
 
 func TestHandlerSaveRecordsKeepsUntouchedSections(t *testing.T) {
 	store := newFakeStore()
-	store.docs[testID] = Doc{Company: "Synthetic Co", Accounts: []Account{{ID: "1000"}}, Employees: []Employee{{ID: "E1", Name: "Old"}}, Entries: []Entry{{Date: "2026-01-01"}}}
+	store.docs[testID] = Doc{Rev: 1, Company: "Synthetic Co", Accounts: []Account{{ID: "1000"}}, Employees: []Employee{{ID: "E1", Name: "Old"}}, Entries: []Entry{{Date: "2026-01-01"}}}
 	store.owners[testID] = "owner-a"
 	h := NewHandler(store, &fakeAuth{principal: owner("owner-a")})
 	path := "/api/v1/companies/" + testID + "/records"
 
-	body := `{"employees":[{"id":"E1","name":"Rep","kind":"Sales Rep","commission":12.34,"inactive":true,"address":"1 Test Way"}],` +
+	body := `{"rev":1,"employees":[{"id":"E1","name":"Rep","kind":"Sales Rep","commission":12.34,"inactive":true,"address":"1 Test Way"}],` +
 		`"creditMemos":[{"id":"CM001","customer":"C1","date":"2026-12-05","creditNo":"CM001","lines":[{"item":"I1","qty":1,"price":25}],"tax":0,"appliedTo":"INV1"}],` +
 		`"records":{"sales.invoices":[{"id":"INV1","credits":[{"id":"CM001","amount":25}]}]}}`
 	if w := do(t, h, http.MethodPut, path, body, nil); w.Code != http.StatusOK {
@@ -408,20 +416,20 @@ func TestHandlerSaveRecordsKeepsUntouchedSections(t *testing.T) {
 		t.Fatalf("credits/records not stored: %+v", got)
 	}
 	// An explicitly empty list clears that section; an unknown list or a non-array is refused.
-	if w := do(t, h, http.MethodPut, path, `{"entries":[]}`, nil); w.Code != http.StatusOK || len(store.docs[testID].Entries) != 0 {
+	if w := do(t, h, http.MethodPut, path, `{"rev":2,"entries":[]}`, nil); w.Code != http.StatusOK || len(store.docs[testID].Entries) != 0 {
 		t.Fatalf("empty entries: %d", w.Code)
 	}
-	for _, bad := range []string{`{"records":{"evil":[]}}`, `{"records":{"sales.invoices":{"a":1}}}`, `{"records":{"sales.invoices":[1]}}`} {
+	for _, bad := range []string{`{"rev":3,"records":{"evil":[]}}`, `{"rev":3,"records":{"sales.invoices":{"a":1}}}`, `{"rev":3,"records":{"sales.invoices":[1]}}`} {
 		if w := do(t, h, http.MethodPut, path, bad, nil); w.Code != http.StatusBadRequest {
 			t.Errorf("%s: %d, want 400", bad, w.Code)
 		}
 	}
 	other := NewHandler(store, &fakeAuth{principal: owner("owner-b")})
-	if w := do(t, other, http.MethodPut, path, `{}`, nil); w.Code != http.StatusNotFound {
+	if w := do(t, other, http.MethodPut, path, `{"rev":3}`, nil); w.Code != http.StatusNotFound {
 		t.Fatalf("other owner: %d, want 404", w.Code)
 	}
 	blocked := NewHandler(store, &fakeAuth{principal: owner("owner-a"), guardErr: errors.New("csrf")})
-	if w := do(t, blocked, http.MethodPut, path, `{}`, nil); w.Code != http.StatusForbidden {
+	if w := do(t, blocked, http.MethodPut, path, `{"rev":3}`, nil); w.Code != http.StatusForbidden {
 		t.Fatalf("guard: %d, want 403", w.Code)
 	}
 }
@@ -434,7 +442,7 @@ func TestHandlerMemorizedTemplateRoundTrip(t *testing.T) {
 	store.owners[testID] = "owner-a"
 	h := NewHandler(store, &fakeAuth{principal: owner("owner-a")})
 	path := "/api/v1/companies/" + testID + "/records"
-	body := `{"memorized":[{"id":"MEM001","name":"Monthly stock invoice","kind":"invoice","frequency":"monthly",` +
+	body := `{"rev":0,"memorized":[{"id":"MEM001","name":"Monthly stock invoice","kind":"invoice","frequency":"monthly",` +
 		`"nextDate":"2027-02-28","lastRun":"2027-01-31","body":{"customer":"C001","taxCode":"TAX001","lines":[{"item":"I001","qty":4,"price":25}]}}]}`
 	if w := do(t, h, http.MethodPut, path, body, nil); w.Code != http.StatusOK {
 		t.Fatalf("save memorized: %d %s", w.Code, w.Body.String())

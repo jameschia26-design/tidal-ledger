@@ -44,7 +44,7 @@ class _Quiet(http.server.SimpleHTTPRequestHandler):
 
 def seed_doc(accounts):
     return {
-        'company': 'Persist Test Co', 'accounts': accounts,
+        'company': 'Persist Test Co', 'rev': 1, 'accounts': accounts,
         'customers': [{'id': 'C1', 'name': 'Synthetic Customer', 'balance': 0}],
         'vendors': [{'id': 'V1', 'name': 'Synthetic Vendor', 'balance': 0}],
         'employees': [], 'items': [{'id': 'I1', 'desc': 'Synthetic Item', 'price': 25, 'cost': 10}],
@@ -103,11 +103,18 @@ class Persistence(unittest.TestCase):
                 if store['fail_next']:
                     store['fail_next'] = False
                     return send({'error': 'unavailable'}, 503)
+                rev = body.get('rev')
+                if rev is None:
+                    return send({'error': 'bad_request'}, 400)
+                if rev != store['doc'].get('rev', 0):
+                    return send({'error': 'stale'}, 409)
                 store['puts'] += 1
                 for key in ('accounts', 'employees', 'salesTaxes', 'taxAgencies', 'creditMemos', 'vendorCreditMemos', 'entries', 'defaults', 'payChecks'):
                     if body.get(key) is not None:
                         store['doc'][key] = body[key]
                 store['doc'].setdefault('records', {}).update(body.get('records') or {})
+                store['doc']['rev'] = store['doc'].get('rev', 0) + 1
+                summary['rev'] = store['doc']['rev']
                 return send(summary)
             return send({'error': 'not_found'}, 404)
 
@@ -126,7 +133,7 @@ class Persistence(unittest.TestCase):
     def close_and_reopen(self, page):
         page.get_by_role('button', name='File', exact=True).click()
         page.get_by_role('menuitem', name='Close Company', exact=True).click()
-        page.wait_for_timeout(500)
+        page.wait_for_timeout(1500)
         self.open_saved(page)
 
     def go_sales(self, page, tab):
@@ -499,6 +506,44 @@ class Persistence(unittest.TestCase):
         page.wait_for_timeout(700)
         self.assertFalse(store['doc'].get('creditMemos'))
         self.assertFalse(store['doc'].get('vendorCreditMemos'))
+        self.assertEqual(errors, [])
+        page.close()
+
+    def test_quick_edits_coalesce_and_all_survive(self):
+        """Card 273: three fast edits send ordered revisioned saves; all three land."""
+        page, errors, store = self.signed_in_page(seed_doc(ACCOUNTS))
+        self.open_saved(page)
+        store['doc']['rev'] = 1
+        self.go_sales(page, 'Sales Invoices')
+        for i in range(3):
+            page.get_by_role('button', name='Save invoice', exact=True).click()
+            page.wait_for_timeout(600)
+        page.wait_for_timeout(2500)
+        self.assertEqual(len(store['doc']['records']['sales.invoices']), 3, store['doc']['records'].get('sales.invoices'))
+        self.assertEqual(store['doc']['rev'], 4, store['doc'].get('rev'))
+        self.close_and_reopen(page)
+        names = [r['id'] for r in store['doc']['records']['sales.invoices']]
+        self.assertEqual(len(names), 3, 'all three quick edits are still there after reopen')
+        self.assertEqual(errors, [])
+        page.close()
+
+    def test_conflict_keeps_edits_and_retry_saves_over(self):
+        """Card 273: a save refused as stale keeps the edits; Retry saves them."""
+        page, errors, store = self.signed_in_page(seed_doc(ACCOUNTS))
+        self.open_saved(page)
+        store['doc']['rev'] = 9  # another tab saved while this screen was open
+        self.go_sales(page, 'Sales Invoices')
+        page.get_by_role('button', name='Save invoice', exact=True).click()
+        page.wait_for_timeout(1500)
+        self.assertEqual(len(store['doc'].get('records', {}).get('sales.invoices', [])), 0, 'the refused save wrote nothing')
+        body = page.locator('body').inner_text()
+        self.assertIn('changed in another tab', body)
+        self.assertIn('Retry', body)
+        page.get_by_role('button', name='Retry', exact=True).click()
+        page.wait_for_timeout(1500)
+        self.assertEqual(len(store['doc']['records']['sales.invoices']), 1, 'retry saves the pending edit at the fresh revision')
+        self.assertEqual(store['doc']['rev'], 10)
+        self.assertIn('All changes saved', page.locator('.statusbar').inner_text())
         self.assertEqual(errors, [])
         page.close()
 
