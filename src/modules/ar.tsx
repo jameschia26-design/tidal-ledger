@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import {
-  ACCOUNTS, CUSTOMER_DETAILS, CUSTOMERS, SEEDED, VENDOR_DETAILS, VENDORS, setParties,
+  CUSTOMER_DETAILS, CUSTOMERS, SEEDED, VENDOR_DETAILS, VENDORS, setParties,
   customerLedgerCsv, customerLedgerRows, deleteRecord, download, fmtDate, liveChart, referencesTo, renameReferences, vendorLedgerCsv, vendorLedgerRows,
 } from '../demo';
 import type { DemoCompany, DemoUser, Party, Period, SalesPurchDocs } from '../demo';

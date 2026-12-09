@@ -2,12 +2,12 @@ import { Fragment, useMemo, useState } from 'react';
 import { checkPage, formContext, showForm } from './forms';
 import { useSessionState } from '../session';
 import {
-  ACCOUNTS, ASSEMBLY_COMPONENTS, BANK_TXNS, COMPANY_INFO, COST_CODES, CUSTOMER_DETAILS, CUSTOMERS, DEMO_USERS, EMPLOYEES,
+  ASSEMBLY_COMPONENTS, BANK_TXNS, COMPANY_INFO, COST_CODES, CUSTOMER_DETAILS, CUSTOMERS, DEMO_USERS, EMPLOYEES,
   GOODS_RECEIPTS, INVOICES, ITEM_CLASSES, ITEMS, JOB_PHASES, JOBS, PAYROLL_TAX_ROWS, PAY_CHECKS, PERIODS, PURCHASE_ORDERS, QUOTES,
   RECEIPTS, REPORT_GROUPS, SALES_ORDERS, TIME_TICKETS, USER_ROLES, VENDOR_BILLS, VENDOR_DETAILS, VENDOR_PAYMENTS, VENDORS,
   addDays, agedPayables, agedReceivables, agingCsv, adjustmentCsv, balances, bankTxnCsv, billBalance, billListCsv, buildCsv, buildDemoBackup, cashDisbursementsCsv, cashReceiptsCsv, chartCsv,
   costCodeCsv, customerLedgerCsv, customerLedgerRows, depositSlipCsv, docSource, docTotal, download, employeeCsv, fmtCell, fmtDate,
-  companyInfoCsv, goodsReceiptListCsv, inventoryValuationCsv, invoiceBalance, invoiceRegisterCsv, invoiceTotal, itemCsv, itemValue, jobCostCsv,
+  companyInfoCsv, goodsReceiptListCsv, inventoryValuationCsv, invoiceBalance, invoiceRegisterCsv, invoiceTotal, itemCsv, itemValue, jobCostCsv, liveChart,
   jobCostRows, jobCsv, journalCsv, maxDate, parseDemoBackup, partyCsv, payCheckCsv, paymentListCsv, payrollEarningsCsv, payrollTaxCsv,
   periodCsv, phaseCsv, poListCsv, purchaseJournalCsv, quoteRegisterCsv, receiptListCsv, salesJournalCsv, salesOrderListCsv,
   serialCsv, stockStatus, stockStatusCsv, timeTicketCsv, trialCsv, userCsv, vendorLedgerCsv, vendorLedgerRows,
@@ -18,10 +18,17 @@ import { WIN } from '../ui/win-theme';
 
 
 
-// Local synthetic offset accounts for layout parity; not in the shared chart.
-const EXPENSE_ACCOUNTS = ['6100 — Synthetic Office Expense', '6200 — Synthetic Bank Charges', '6300 — Synthetic Interest Income'];
-const INTEREST_ACCOUNTS = ['6300 — Synthetic Interest Income', '3000 — Synthetic Capital'];
-const CHARGE_ACCOUNTS = ['6200 — Synthetic Bank Charges', '3100 — Synthetic Retained Earnings'];
+// Offset-account pickers read the open company's chart at render time. The sample
+// fixture's 6100/6200/6300 rows exist in no other company, so nothing is invented.
+const EXPENSE_TYPES = ['Expense', 'Other Expense'];
+const INCOME_TYPES = ['Income', 'Other Income'];
+function liveAccounts(types: string[]): string[] {
+  return liveChart().filter(a => !a.inactive && types.includes(a.type)).map(a => `${a.id} — ${a.desc}`);
+}
+function firstAccount(types: string[]): string {
+  const a = liveChart().find(x => !x.inactive && types.includes(x.type));
+  return a ? `${a.id} — ${a.desc}` : '—';
+}
 
 export function ReconcileWorkspace({ initialTab, onReceiveMoney }: { initialTab?: string; onReceiveMoney?: () => void } = {}) {
   const [tab, setTab] = useState(initialTab ?? 'Banking Tasks');
@@ -95,15 +102,17 @@ function BankToolBtn({ icon, label, onClick, disabled, title, chevron }: {
 
 // The fixture only carries a description, so Type and GL Account are derived for the capture's columns.
 function bankType(r: BankTxn) { return r.payment > 0 ? 'Payment' : /^JE/i.test(r.ref) ? 'Journal Entry' : 'Receipt'; }
-function bankGl(r: BankTxn) { return r.payment > 0 ? EXPENSE_ACCOUNTS[0] : /^JE/i.test(r.ref) ? INTEREST_ACCOUNTS[1] : '1100 — Synthetic Receivables'; }
+function bankGl(r: BankTxn) { return r.payment > 0 ? firstAccount(EXPENSE_TYPES) : /^JE/i.test(r.ref) ? firstAccount(INCOME_TYPES) : firstAccount(['Accounts Receivable']); }
 
 const BLANK_ENTRY = { date: '12/25/26', type: 'Payment', ref: '', payee: '', gl: '', memo: '', payment: '', receipt: '' };
 
-export function BankRegister({ rows, onToggleClear, onToggleVoid, account = '1000', show = 'This Period', sort = 'Date' }: {
+export function BankRegister({ rows, onToggleClear, onToggleVoid, account, show = 'This Period', sort = 'Date' }: {
   rows: BankTxn[]; onToggleClear: (i: number) => void; onToggleVoid: (i: number) => void;
   account?: string; show?: string; sort?: string;
 }) {
-  const [acct, setAcct] = useState(account);
+  // Default to a cash account the open company actually has, not the sample seed's 1000.
+  const defaultAcct = account ?? liveChart().find(a => a.type === 'Cash')?.id ?? '';
+  const [acct, setAcct] = useState(defaultAcct);
   const [showFor, setShowFor] = useState(show);
   const [sortBy, setSortBy] = useState(sort);
   const [closed, setClosed] = useState(false);
@@ -127,7 +136,7 @@ export function BankRegister({ rows, onToggleClear, onToggleVoid, account = '100
   const balances = listed.map(({ r }) => { if (!r.void) running += r.deposit - r.payment; return running; });
 
   function refresh() {
-    setAcct(account); setShowFor(show); setSortBy(sort); setEntry(BLANK_ENTRY);
+    setAcct(defaultAcct); setShowFor(show); setSortBy(sort); setEntry(BLANK_ENTRY);
     setNote('Refresh: redrew this register from the session rows; nothing was reloaded from disk.');
   }
   function newEntry() {
@@ -176,7 +185,7 @@ export function BankRegister({ rows, onToggleClear, onToggleVoid, account = '100
               <div style={BR.topbar}>
                 <span>Cash Account:</span>
                 <select style={{ ...BR.inp, width: 150 }} value={acct} onChange={e => { setAcct(e.target.value); setNote(''); }} aria-label="Cash Account">
-                  {ACCOUNTS.filter(a => a.type === 'Cash').map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
+                  {liveChart().filter(a => a.type === 'Cash').map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
                 </select>
                 <span style={{ flex: 1 }} />
                 <span>Show transactions for:</span>
@@ -288,10 +297,10 @@ function DepToolBtn({ icon, label, onClick, disabled, title }: {
 const DEP_METHODS = ['Check', 'Cash', 'Check', 'Other'];
 
 export function DepositList({ deposits, onAdd }: { deposits: DepositSlip[]; onAdd: (d: DepositSlip) => void }) {
-  const cashAccounts = ACCOUNTS.filter(a => a.type === 'Cash');
+  const cashAccounts = liveChart().filter(a => a.type === 'Cash');
   const [date, setDate] = useState('2026-12-05');
   const [ticket, setTicket] = useState(() => String(103 + deposits.length));
-  const [account, setAccount] = useState('1000');
+  const [account, setAccount] = useState(() => cashAccounts[0]?.id ?? '');
   const [sel, setSel] = useState<string[]>([]);
   const [errs, setErrs] = useState<string[]>([]);
   const [note, setNote] = useState('');
@@ -314,7 +323,7 @@ export function DepositList({ deposits, onAdd }: { deposits: DepositSlip[]; onAd
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Deposit Ticket Date must be YYYY-MM-DD.');
     if (!ticket.trim()) e.push('Deposit Ticket ID is required.');
     if (deposits.some(d => d.id === ticket.trim())) e.push('Deposit Ticket ID is already used this session.');
-    if (!cashAccounts.some(a => a.id === account.trim())) e.push('Account ID must be a cash account in the shared chart (1000).');
+    if (!cashAccounts.some(a => a.id === account.trim())) e.push("Account ID must be a cash account in this company's chart.");
     if (sel.length === 0) e.push('Select at least one receipt in the Deposit column.');
     setErrs(e);
     if (e.length) return;
@@ -450,7 +459,7 @@ export function WriteChecks({ rows, onAdd }: { rows: BankTxn[]; onAdd: (t: BankT
   const [amount, setAmount] = useState('');
   const [memo, setMemo] = useState('');
   const [lineDesc, setLineDesc] = useState('');
-  const [expense, setExpense] = useState(EXPENSE_ACCOUNTS[0]);
+  const [expense, setExpense] = useState(() => liveAccounts(EXPENSE_TYPES)[0] ?? '');
   const [errs, setErrs] = useState<string[]>([]);
   const [saved, setSaved] = useState('');
   const [lastRef, setLastRef] = useState('');
@@ -483,7 +492,7 @@ export function WriteChecks({ rows, onAdd }: { rows: BankTxn[]; onAdd: (t: BankT
         <label className="fld"><span>Check Amount</span><input className="num" type="number" min="0" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} /></label>
         <label className="fld"><span>Pay to the Order of</span><input value={payee} onChange={e => setPayee(e.target.value)} placeholder="Synthetic payee" /></label>
         <label className="fld"><span>Memo</span><input value={memo} onChange={e => setMemo(e.target.value)} placeholder="Synthetic memo" /></label>
-        <label className="fld"><span>Expense Account</span><select value={expense} onChange={e => setExpense(e.target.value)}>{EXPENSE_ACCOUNTS.map(a => <option key={a} value={a}>{a}</option>)}</select></label>
+        <label className="fld"><span>Expense Account</span><select value={expense} onChange={e => setExpense(e.target.value)}>{liveAccounts(EXPENSE_TYPES).map(a => <option key={a} value={a}>{a}</option>)}</select></label>
         <label className="fld"><span>Description</span><input value={lineDesc} onChange={e => setLineDesc(e.target.value)} placeholder="Synthetic expense" /></label>
       </div>
       <div className="row-end wrap">
@@ -522,7 +531,7 @@ function RecToolBtn({ icon, label, onClick, disabled, title }: {
 }
 
 export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onAdjust }: { rows: BankTxn[]; onToggleClear: (i: number) => void; onClearRange: (a: number, b: number) => void; onSetAll: (cleared: boolean) => void; onAdjust: (t: BankTxn) => void }) {
-  const [acct, setAcct] = useState('1000');
+  const [acct, setAcct] = useState(() => liveChart().find(a => a.type === 'Cash')?.id ?? '');
   const [stmtDate, setStmtDate] = useState('2026-12-31');
   const [ending, setEnding] = useState('1325.00');
   const [show, setShow] = useState('All');
@@ -533,10 +542,10 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
   const [rangeOpen, setRangeOpen] = useState(false);
   const [interest, setInterest] = useState('');
   const [interestDate, setInterestDate] = useState('2026-12-31');
-  const [interestAcct, setInterestAcct] = useState(INTEREST_ACCOUNTS[0]);
+  const [interestAcct, setInterestAcct] = useState(() => liveAccounts(INCOME_TYPES)[0] ?? '');
   const [charge, setCharge] = useState('');
   const [chargeDate, setChargeDate] = useState('2026-12-31');
-  const [chargeAcct, setChargeAcct] = useState(CHARGE_ACCOUNTS[0]);
+  const [chargeAcct, setChargeAcct] = useState(() => liveAccounts(EXPENSE_TYPES)[0] ?? '');
   const [note, setNote] = useState('');
 
   const live = rows.filter(r => !r.void);
@@ -619,7 +628,7 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
           <div style={RC.row}>
             <span>Account to Reconcile:</span>
             <select style={{ ...RC.inp, width: 186 }} value={acct} onChange={e => { setAcct(e.target.value); setNote(''); }} aria-label="Account to Reconcile">
-              {ACCOUNTS.filter(a => a.type === 'Cash').map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
+              {liveChart().filter(a => a.type === 'Cash').map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
             </select>
           </div>
           <span style={{ flex: 1 }} />
@@ -698,13 +707,13 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
           <div style={{ display: 'grid', gap: 4, justifyItems: 'start' }}>
             <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Interest Income:</span><input className="num" type="number" min="0" step="0.01" style={{ ...RC.inp, width: 78, textAlign: 'right' }} value={interest} onChange={e => setInterest(e.target.value)} placeholder="0.00" aria-label="Interest Income" /></div>
             <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Date:</span><input type="date" style={{ ...RC.inp, width: 108 }} value={interestDate} min="2026-12-01" max="2026-12-31" onChange={e => setInterestDate(e.target.value)} aria-label="Interest Date" /></div>
-            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Account:</span><select style={{ ...RC.inp, width: 120 }} value={interestAcct} onChange={e => setInterestAcct(e.target.value)} aria-label="Interest Account">{INTEREST_ACCOUNTS.map(a => <option key={a}>{a}</option>)}</select></div>
+            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Account:</span><select style={{ ...RC.inp, width: 120 }} value={interestAcct} onChange={e => setInterestAcct(e.target.value)} aria-label="Interest Account">{liveAccounts(INCOME_TYPES).map(a => <option key={a}>{a}</option>)}</select></div>
             <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Imported Interest:</span><input className="num" style={{ ...RC.inp, width: 78, textAlign: 'right', background: '#e9e4d2' }} value="0.00" readOnly aria-label="Imported Interest" /></div>
           </div>
           <div style={{ display: 'grid', gap: 4, justifyItems: 'start' }}>
             <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Service Charges:</span><input className="num" type="number" min="0" step="0.01" style={{ ...RC.inp, width: 78, textAlign: 'right' }} value={charge} onChange={e => setCharge(e.target.value)} placeholder="0.00" aria-label="Service Charges" /></div>
             <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Date:</span><input type="date" style={{ ...RC.inp, width: 108 }} value={chargeDate} min="2026-12-01" max="2026-12-31" onChange={e => setChargeDate(e.target.value)} aria-label="Service Charges Date" /></div>
-            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Account:</span><select style={{ ...RC.inp, width: 120 }} value={chargeAcct} onChange={e => setChargeAcct(e.target.value)} aria-label="Service Charges Account">{CHARGE_ACCOUNTS.map(a => <option key={a}>{a}</option>)}</select></div>
+            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Account:</span><select style={{ ...RC.inp, width: 120 }} value={chargeAcct} onChange={e => setChargeAcct(e.target.value)} aria-label="Service Charges Account">{liveAccounts(EXPENSE_TYPES).map(a => <option key={a}>{a}</option>)}</select></div>
             <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Imported Charges:</span><input className="num" style={{ ...RC.inp, width: 78, textAlign: 'right', background: '#e9e4d2' }} value="0.00" readOnly aria-label="Imported Charges" /></div>
           </div>
           <div style={{ display: 'grid', gap: 4 }}>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
-import { ACCOUNTS, CUSTOMERS, CUSTOMER_DETAILS, VENDORS, VENDOR_DETAILS, balances, cashFlowCsv, download, seedEntries } from '../demo';
+import { CUSTOMERS, CUSTOMER_DETAILS, VENDORS, VENDOR_DETAILS, balances, cashFlowCsv, download, liveChart, seedEntries } from '../demo';
 import { openHelp } from '../ui/help';
 import { WIN } from '../ui/win-theme';
 
@@ -88,14 +88,15 @@ const money = (n: number, cents = true) => n.toLocaleString('en-US', {
   minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: cents ? 2 : 0,
 });
 
-// Asset rows come from the synthetic chart: cash and receivable style accounts.
-const ASSETS = ACCOUNTS.filter(a => /cash|receivable|asset|inventory/i.test(a.type));
+// Asset rows come from the open company's live chart: cash and receivable style
+// accounts. Built per call so Account List edits apply without a reload.
+const assetRows = () => liveChart().filter(a => /cash|receivable|asset|inventory/i.test(a.type));
 const OPENING = balances(seedEntries(), DEMO_DATE, true);
 const creditOf = (list: { id: string; credit: number }[], id: string) => list.find(d => d.id === id)?.credit ?? 0;
 
 function baseRows(tab: TabName): Row[] {
   if (tab === 'Starting Cash') {
-    return ASSETS.map(a => ({ key: a.id, account: a.id, desc: a.desc, amount: String(OPENING.get(a.id) ?? 0) }));
+    return assetRows().map(a => ({ key: a.id, account: a.id, desc: a.desc, amount: String(OPENING.get(a.id) ?? 0) }));
   }
   if (tab === 'Expected Incoming Cash') {
     return CUSTOMERS.map(c => ({ key: c.id, account: c.id, desc: c.name, amount: String(Math.round(creditOf(CUSTOMER_DETAILS, c.id) / 10)) }));

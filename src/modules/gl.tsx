@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useRef, useState } from 'react';
 import {
-  ACCOUNTS, ASSEMBLY_COMPONENTS, BANK_TXNS, COMPANY_INFO, COST_CODES, CREDIT_MEMOS, CUSTOMER_DETAILS, CUSTOMERS, DEMO_USERS, EMPLOYEES,
+  ASSEMBLY_COMPONENTS, BANK_TXNS, COMPANY_INFO, COST_CODES, CREDIT_MEMOS, CUSTOMER_DETAILS, CUSTOMERS, DEMO_USERS, EMPLOYEES,
   FIXED_ASSETS, GOODS_RECEIPTS, INVOICES, ITEM_CLASSES, ITEMS, JOB_PHASES, JOBS, PAYROLL_TAX_ROWS, PAY_CHECKS, PERIODS, PURCHASE_ORDERS, QUOTES,
   OPENING_BALANCES, RECEIPTS, REPORT_GROUPS, SALES_ORDERS, SEEDED, TAX_AGENCIES, TIME_TICKETS, USER_ROLES, VENDOR_BILLS, VENDOR_CREDIT_MEMOS, VENDOR_DETAILS, VENDOR_PAYMENTS, VENDORS,
   addDays, auditTrailCsv, auditTrailRows, agedPayables, agedReceivables, agingCsv, adjustmentCsv, balances, bankTxnCsv, nextDocNo, billBalance, billListCsv, buildCsv, buildDemoBackup, cashDisbursementsCsv, cashReceiptsCsv, chartCsv,
@@ -9,7 +9,7 @@ import {
   jobCostRows, jobCsv, journalCsv, maxDate, parseDemoBackup, partyCsv, payCheckCsv, paymentListCsv, payrollEarningsCsv, payrollTaxCsv,
   periodCsv, phaseCsv, poListCsv, purchaseJournalCsv, quoteRegisterCsv, receiptListCsv, reportEntries, salesJournalCsv, salesOrderListCsv,
   serialCsv, stockStatus, stockStatusCsv, timeTicketCsv, trialCsv, userCsv, vendorLedgerCsv, vendorLedgerRows,
-  chartAccountUses, deleteChartAccount, liveChart, resetChartEdits, saveChartAccount,
+  chartAccountUses, deleteChartAccount, liveChart, saveChartAccount,
 } from '../demo';
 import type { Account, AssemblyBuild, BankTxn, CostCode, DemoBackup, DemoCompany, DemoRole, DemoUser, DepositSlip, DocLine, Employee, FixedAsset, GoodsReceipt, Invoice, Item, JEntry, JLine, Job, JobPhase, LedgerRow, Party, PayCheck, PayrollTaxRow, Period, PurchaseOrder, Quote, Receipt, ReportDef, ReportPreset, SalesOrder, SalesPurchDocs, SerialEntry, StockAdjustment, TimeTicket, TrialRow, VendorBill, VendorPayment } from '../demo';
 
@@ -97,7 +97,7 @@ function MaintainChart({ accounts, entries, initial, canDelete, onSave, onDelete
     setErrors(errs);
     setNote('');
     if (errs.length) return;
-    const acct: Account = { id: nextId, desc: desc.trim(), type, typeCode: anchor && anchor.type === type ? anchor.typeCode : '', inactive };
+    const acct: Account = { id: nextId, desc: desc.trim(), type, typeCode: anchor && anchor.type === type ? anchor.typeCode : '', inactive, balance: anchor?.balance };
     const oldId = anchor?.id;
     onSave(acct);
     // A changed ID must not leave the old account behind beside the new one.
@@ -281,7 +281,9 @@ export function ChartList({ entries, onClose }: { entries: JEntry[]; onClose?: (
   const saveAccount = (a: Account) => { saveChartAccount(a); setRev(r => r + 1); };
   const deleteAccount = (id: string) => { deleteChartAccount(id); setRev(r => r + 1); };
 
-  function refresh() { setQ(''); setApplied(''); setField(ACCOUNT_SEARCH_FIELDS[0]); setSel(null); setAsc(true); resetChartEdits(); setRev(r => r + 1); setDlg(null); }
+  // Refresh redraws the chart this company already has. Clearing the edit overlay
+  // here used to throw a saved company back to the accounts it was opened with.
+  function refresh() { setQ(''); setApplied(''); setField(ACCOUNT_SEARCH_FIELDS[0]); setSel(null); setAsc(true); setRev(r => r + 1); setDlg(null); }
 
   return (
     <>
@@ -605,6 +607,7 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
   const [, setMemorized] = useMemorized();
   const [rowMenu, setRowMenu] = useState(false);
   const dateRef = useRef<HTMLInputElement>(null);
+  const chart = liveChart();
 
   const totals = useMemo(() => {
     let d = 0, c = 0;
@@ -734,7 +737,7 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
                 <td><select value={l.account} onChange={e => setLine(i, { account: e.target.value })} aria-label={`Line ${i + 1} account`}
                   title="Look up an account" style={{ width: '100%', maxWidth: 250 }}>
                   <option value="">—</option>
-                  {ACCOUNTS.map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
+                  {chart.map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
                 </select></td>
                 <td><input value={l.desc} onChange={e => setLine(i, { desc: e.target.value })} aria-label={`Line ${i + 1} description`} style={{ width: '100%' }} /></td>
                 <td><input className="num" type="number" min="0" step="0.01" value={l.debit} onChange={e => setLine(i, { debit: e.target.value })} aria-label={`Line ${i + 1} debit`} style={{ width: '100%' }} /></td>
@@ -1056,8 +1059,9 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
   const vendDet = useMemo(() => new Map(VENDOR_DETAILS.map(d => [d.id, d])), []);
 
   const kind = report.run ?? null;
-
-  const accDesc = useMemo(() => new Map(ACCOUNTS.map(a => [a.id, a.desc])), []);
+  // Read the open company's chart at render time; a useMemo here pinned the seed.
+  const chart = liveChart();
+  const accDesc = new Map(chart.map(a => [a.id, a.desc]));
 
   const filtered = useMemo(() => reportEntries(entries).filter(e =>
     e.date >= from && e.date <= to &&
@@ -1092,7 +1096,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
     criteria += ` Filter: ${scope} Sort by ${sortTxt}.`;
   } else if (kind === 'chart') {
     const b = bal(asOf);
-    let list = ACCOUNTS.filter(a => zero || (b.get(a.id) ?? 0) !== 0);
+    let list = chart.filter(a => zero || (b.get(a.id) ?? 0) !== 0);
     list = [...list].sort((x, y) => sort === 'desc' ? x.desc.localeCompare(y.desc) : x.id.localeCompare(y.id));
     headers = ['Account ID', 'Account Description', 'Account Type', 'Balance'];
     rows = list.map(a => ({ cells: [a.id, a.desc, a.type, (b.get(a.id) ?? 0).toFixed(2)], numIdx: [3], acct: a.id }));
@@ -1118,7 +1122,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
     criteria = `Date range ${fmtDate(from)}–${fmtDate(to)}. Reference contains “${ref || '—'}”. ${posted === 'all' ? 'Posted and unposted.' : posted + '.'} ${account === 'ALL' ? 'All accounts.' : 'Account ' + account + '.'} Sort by ${sort}. ${summary ? 'Summary.' : 'Detail.'} Void rows excluded.`;
   } else if (kind === 'ledger') {
     headers = ['Date', 'Reference', 'Description', 'Debit', 'Credit'];
-    const ids = (account === 'ALL' ? ACCOUNTS.map(a => a.id) : [account])
+    const ids = (account === 'ALL' ? chart.map(a => a.id) : [account])
       .sort((x, y) => sort === 'desc' ? (accDesc.get(x) ?? '').localeCompare(accDesc.get(y) ?? '') : x.localeCompare(y));
     const at: { at: number; label: string }[] = [];
     const out: FlatRow[] = [];
@@ -1139,7 +1143,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
     criteria = `Date range ${fmtDate(from)}–${fmtDate(to)}. ${account === 'ALL' ? 'All accounts.' : 'Account ' + account + '.'} ${posted === 'all' ? 'Posted and unposted.' : posted + '.'} Void rows excluded.`;
   } else if (kind === 'trial') {
     const b = bal(asOf);
-    let list: TrialRow[] = ACCOUNTS.filter(a => zero || (b.get(a.id) ?? 0) !== 0)
+    let list: TrialRow[] = chart.filter(a => zero || (b.get(a.id) ?? 0) !== 0)
       .map(a => { const v = b.get(a.id) ?? 0; return { id: a.id, desc: a.desc, debit: v > 0 ? v : 0, credit: v < 0 ? -v : 0 }; });
     list = list.sort((x, y) => sort === 'desc' ? x.desc.localeCompare(y.desc) : x.id.localeCompare(y.id));
     const td = list.reduce((a, r) => a + r.debit, 0), tc = list.reduce((a, r) => a + r.credit, 0);
@@ -1377,7 +1381,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
       return v;
     };
     const section = (types: string[], sign: 1 | -1): FinSection => {
-      const lines = ACCOUNTS.filter(a => types.includes(a.type))
+      const lines = chart.filter(a => types.includes(a.type))
         .map(a => ({ desc: a.desc, cur: sign * net(a.id, last.start, last.end), ytd: sign * net(a.id, fyStart, last.end) }));
       return { lines, cur: lines.reduce((s, l) => s + l.cur, 0), ytd: lines.reduce((s, l) => s + l.ytd, 0) };
     };
@@ -1386,7 +1390,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
     const exp = section(['Expense', 'Other Expense'], 1);
     const gross = { cur: rev.cur - cos.cur, ytd: rev.ytd - cos.ytd };
     fin = { rev, cos, exp, gross, net: { cur: gross.cur - exp.cur, ytd: gross.ytd - exp.ytd } };
-    const unclassified = ACCOUNTS.filter(a => a.type === 'Unclassified' && net(a.id, last.start, last.end) !== 0).length;
+    const unclassified = chart.filter(a => a.type === 'Unclassified' && net(a.id, last.start, last.end) !== 0).length;
     criteria = (SEEDED
       ? 'Income Statement. Imported balances where the export supplied them; accounts absent when the chart has none.'
       : 'Income Statement. Journal entries; accounts absent when the chart has none.')
@@ -1400,7 +1404,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
       return v;
     };
     const bsGroup = (label: string, types: string[], sign: 1 | -1): BsGroup => {
-      const lines = ACCOUNTS.filter(a => types.includes(a.type))
+      const lines = chart.filter(a => types.includes(a.type))
         .map(a => ({ desc: a.desc, amt: sign * balOf(a.id) })).filter(l => l.amt !== 0);
       return { label, lines, total: lines.reduce((s, l) => s + l.amt, 0) };
     };
@@ -1416,7 +1420,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
     const capital = bsGroup('Capital', ['Equity', 'Equity-does not close', 'Equity-gets closed'], -1);
     // Profit not yet closed to equity belongs in capital; otherwise an ordinary
     // profitable period makes the statement fail to balance.
-    const earnings = ACCOUNTS.reduce((n, a) => {
+    const earnings = chart.reduce((n, a) => {
       const sign = ['Income', 'Other Income', 'Expense', 'Other Expense', 'Cost of Sales'].includes(a.type) ? -1 : 0;
       return sign ? n + sign * balOf(a.id) : n;
     }, 0);
@@ -1427,7 +1431,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
     const totalAssets = assets.reduce((s, g) => s + g.total, 0);
     const totalLiabs = liabs.reduce((s, g) => s + g.total, 0);
     bs = { assets, totalAssets, liabs, totalLiabs, capital, totalLiabCapital: totalLiabs + capital.total };
-    const unclassified = ACCOUNTS.filter(a => a.type === 'Unclassified' && balOf(a.id) !== 0).length;
+    const unclassified = chart.filter(a => a.type === 'Unclassified' && balOf(a.id) !== 0).length;
     criteria = (SEEDED
       ? 'Balance Sheet. Imported balances where the export supplied them; accounts absent when the chart has none.'
       : 'Balance Sheet. Journal entries; accounts absent when the chart has none.')
@@ -1807,14 +1811,14 @@ function DrillCell({ row, kind, onDrill }: { row: FlatRow; kind: string; onDrill
                 <label className="fld"><span>Account</span>
                   <select value={account} onChange={e => setAccount(e.target.value)}>
                     <option value="ALL">All accounts</option>
-                    {ACCOUNTS.map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
+                    {chart.map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
                   </select>
                 </label>
               ) : kind === 'journal' ? (
                 <label className="fld"><span>Account (filters detail lines)</span>
                   <select value={account} onChange={e => setAccount(e.target.value)}>
                     <option value="ALL">All accounts</option>
-                    {ACCOUNTS.map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
+                    {chart.map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
                   </select>
                 </label>
               ) : null}

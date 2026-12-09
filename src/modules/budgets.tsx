@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
-import { ACCOUNTS, budgetCsv, download } from '../demo';
+import { budgetCsv, download, liveChart } from '../demo';
 import { openHelp } from '../ui/help';
 import { WIN } from '../ui/win-theme';
 
@@ -33,7 +33,8 @@ const BAND = ['#ffffff', '#eef6e2'];
 // Income-statement types in the synthetic chart. The reference chart has no
 // income-statement accounts, so the captured grid starts empty here too.
 const INCOME_TYPES = new Set(['Income', 'Revenue', 'Expense', 'Cost of Sales', 'Other Income', 'Other Expense']);
-const ACCOUNT_ROWS = ACCOUNTS.filter(a => INCOME_TYPES.has(a.type)).map(a => ({ id: a.id, name: a.desc }));
+// Built at render time: the open company's chart, with this session's Account List edits.
+const accountRows = () => liveChart().filter(a => INCOME_TYPES.has(a.type)).map(a => ({ id: a.id, name: a.desc }));
 
 const NOT_SAVED = 'Budgets are not stored; nothing is written to a company file.';
 
@@ -71,7 +72,8 @@ export function BudgetsWindow({ onClose, onReports }: { onClose?: () => void; on
     return { ...cs, [id]: next };
   });
 
-  const exportCsv = () => download('budgets.csv', budgetCsv(MONTHS, ACCOUNT_ROWS.map(a => ({ id: a.id, name: a.name, total: total(a.id), cells: MONTHS.map((_, j) => row(a.id)[j] || '0') }))));
+  const rows = accountRows();
+  const exportCsv = () => download('budgets.csv', budgetCsv(MONTHS, rows.map(a => ({ id: a.id, name: a.name, total: total(a.id), cells: MONTHS.map((_, j) => row(a.id)[j] || '0') }))));
 
   // Captured File menu: Open Note, Import and Print work; saving and file
   // transfer commands are greyed, as captured.
@@ -197,7 +199,7 @@ export function BudgetsWindow({ onClose, onReports }: { onClose?: () => void; on
               </tr>
             </thead>
             <tbody>
-              {ACCOUNT_ROWS.length === 0 ? (
+              {rows.length === 0 ? (
                 // The captured company has no income statement accounts either; blank ruled rows match it.
                 Array.from({ length: 12 }, (_, i) => (
                   <tr key={`blank-${i}`} style={{ background: BAND[i % 2] }}>
@@ -206,7 +208,7 @@ export function BudgetsWindow({ onClose, onReports }: { onClose?: () => void; on
                     ))}
                   </tr>
                 ))
-              ) : ACCOUNT_ROWS.map((a, i) => (
+              ) : rows.map((a, i) => (
                 <tr key={a.id} style={{ background: BAND[i % 2] }}>
                   <td style={S.td}>{a.id}</td>
                   <td style={S.td}>{a.name}</td>

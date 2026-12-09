@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
-  ACCOUNTS, CUSTOMERS, EMPLOYEES, INVOICES, ITEMS, MEMORIZED, SALES_TAXES, VENDOR_BILLS, VENDORS,
-  docTotal, documentEntry, fmtDate, isActiveSalesRep, nextDocNo, salesDocLists, taxAmount,
+  CUSTOMERS, EMPLOYEES, INVOICES, ITEMS, MEMORIZED, SALES_TAXES, VENDOR_BILLS, VENDORS,
+  docTotal, documentEntry, fmtDate, isActiveSalesRep, liveChart, nextDocNo, salesDocLists, taxAmount,
 } from '../demo';
 import type { DocLine, Invoice, JLine, Memorized, PostResult, VendorBill } from '../demo';
 import type { MemorizedKind } from '../company';
@@ -118,7 +118,8 @@ export function MemorizedList({ onPost, onJournal, onClose, journalEntries = [] 
     } else {
       const b = m.body as { ref?: string; memo?: string; lines?: JLine[] };
       const lines = b.lines ?? [];
-      const gone = lines.find(l => !ACCOUNTS.some(a => a.id === l.account));
+      const chart = liveChart();
+      const gone = lines.find(l => !chart.some(a => a.id === l.account));
       if (gone) { setMsg(`${m.name}: account ${gone.account} is no longer in this company, so nothing was posted.`); setBad(true); return; }
       const debit = lines.reduce((n, l) => n + (Number(l.debit) || 0), 0);
       const credit = lines.reduce((n, l) => n + (Number(l.credit) || 0), 0);

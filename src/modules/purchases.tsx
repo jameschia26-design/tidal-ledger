@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
-import { ACCOUNTS, CREDIT_MEMOS, GOODS_RECEIPTS, JOBS, PURCHASE_ORDERS, VENDOR_BILLS, VENDOR_DETAILS, VENDOR_PAYMENTS, VENDOR_CREDIT_MEMOS, VENDORS, ITEMS, addDays, referencesTo, deleteRecord, renameReferences, billBalance, billListCsv, creditApplyAmount, creditMemoApplied, docTotal, documentEntryFor, nextDocNo, download, fmtDate, goodsReceiptListCsv, paymentListCsv, poListCsv, vendorCreditMemoListCsv, vendorCreditMemoTotal } from '../demo';
+import { CREDIT_MEMOS, GOODS_RECEIPTS, JOBS, PURCHASE_ORDERS, VENDOR_BILLS, VENDOR_DETAILS, VENDOR_PAYMENTS, VENDOR_CREDIT_MEMOS, VENDORS, ITEMS, addDays, referencesTo, deleteRecord, renameReferences, billBalance, billListCsv, creditApplyAmount, creditMemoApplied, docTotal, documentEntryFor, nextDocNo, download, fmtDate, goodsReceiptListCsv, liveChart, paymentListCsv, poListCsv, vendorCreditMemoListCsv, vendorCreditMemoTotal } from '../demo';
 import type { DocLine, GoodsReceipt, JEntry, PostResult, PurchaseOrder, SalesPurchDocs, VendorBill, VendorCreditMemo, VendorPayment } from '../demo';
 import { VendorLedgerView } from './ar';
 import { LineDraft, LineEditor, blankDocLine, docLinesOf, postText } from './sales';
@@ -308,7 +308,7 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
                 <td className="num" style={{ width: 60, background: '#e2ded0', color: '#5c5950', ...edge(1) }}>{l.item ? receivedOn(l.item) : ''}</td>
                 <td style={{ width: 110, ...edge(2) }}><select value={l.item} aria-label={`Item line ${i + 1}`} onChange={e => pickItem(i, e.target.value)}><option value=""></option>{ITEMS.filter(it => !it.inactive).map(it => <option key={it.id} value={it.id}>{it.id}</option>)}</select></td>
                 <td style={edge(3)}><input value={l.desc} aria-label={`Description line ${i + 1}`} onChange={e => setLine(i, { desc: e.target.value })} /></td>
-                <td style={{ width: 110, ...edge(4) }}><select value={l.gl} aria-label={`GL Account line ${i + 1}`} onChange={e => setLine(i, { gl: e.target.value })}><option value=""></option>{ACCOUNTS.map(a => <option key={a.id} value={a.id}>{a.id}</option>)}</select></td>
+                <td style={{ width: 110, ...edge(4) }}><select value={l.gl} aria-label={`GL Account line ${i + 1}`} onChange={e => setLine(i, { gl: e.target.value })}><option value=""></option>{liveChart().map(a => <option key={a.id} value={a.id}>{a.id}</option>)}</select></td>
                 <td style={{ width: 90, ...edge(5) }}><input className="num" type="number" min="0" step="0.01" value={l.price} aria-label={`Unit Price line ${i + 1}`} onChange={e => setLine(i, { price: e.target.value })} /></td>
                 <td className="num" style={{ width: 90, ...edge(6) }}>{((Number(l.qty) || 0) * (Number(l.price) || 0)).toFixed(2)}</td>
                 <td style={{ width: 90, ...edge(7) }}><select value={l.job} aria-label={`Job line ${i + 1}`} onChange={e => setLine(i, { job: e.target.value })}><option value=""></option>{JOBS.map(j => <option key={j.id} value={j.id}>{j.id}</option>)}</select></td>
@@ -405,7 +405,7 @@ function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, on
   const [terms, setTerms] = useState(VENDOR_DETAILS.find(v => v.id === VENDORS[0]?.id)?.terms ?? 'Net 30');
   const [shipVia, setShipVia] = useState(SHIP_VIA[0]);
   // Fig Tree defaults A/P to the vendor's payables account; this chart has no 2100, so blank.
-  const [ap, setAp] = useState(ACCOUNTS.find(a => a.id === '2100')?.id ?? '');
+  const [ap, setAp] = useState(() => liveChart().find(a => a.id === '2100')?.id ?? '');
   const [dropShip, setDropShip] = useState(false); const [waiting, setWaiting] = useState(false);
   const [ship, setShip] = useState({ name: VENDORS[0]?.name ?? '', line1: VENDOR_DETAILS[0]?.address ?? '', line2: '', city: '', state: '', zip: '', country: 'United States' });
   const [lines, setLines] = useState<RcvLine[]>(() => linesForPo(firstPo)); const [paid, setPaid] = useState('0');
@@ -574,7 +574,7 @@ function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, on
             <td style={{ width: 70 }}><input className="num" type="number" min="0" step="1" value={l.qty} aria-label={`Quantity line ${i + 1}`} onChange={e => setLine(i, { qty: e.target.value })} /></td>
             <td style={{ width: 110 }}><select value={l.item} aria-label={`Item line ${i + 1}`} onChange={e => pickItem(i, e.target.value)}><option value=""></option>{ITEMS.filter(it => !it.inactive).map(it => <option key={it.id} value={it.id}>{it.id}</option>)}</select></td>
             <td><input value={l.desc} aria-label={`Description line ${i + 1}`} onChange={e => setLine(i, { desc: e.target.value })} /></td>
-            <td style={{ width: 110 }}><select value={l.gl} aria-label={`GL Account line ${i + 1}`} onChange={e => setLine(i, { gl: e.target.value })}><option value=""></option>{ACCOUNTS.map(a => <option key={a.id} value={a.id}>{a.id}</option>)}</select></td>
+            <td style={{ width: 110 }}><select value={l.gl} aria-label={`GL Account line ${i + 1}`} onChange={e => setLine(i, { gl: e.target.value })}><option value=""></option>{liveChart().map(a => <option key={a.id} value={a.id}>{a.id}</option>)}</select></td>
             <td style={{ width: 90 }}><input className="num" type="number" min="0" step="0.01" value={l.price} aria-label={`Unit Price line ${i + 1}`} onChange={e => setLine(i, { price: e.target.value })} /></td>
             <td className="num" style={{ width: 90 }}>{((Number(l.qty) || 0) * (Number(l.price) || 0)).toFixed(2)}</td>
             <td style={{ width: 90 }}><select value={l.job} aria-label={`Job line ${i + 1}`} onChange={e => setLine(i, { job: e.target.value })}><option value=""></option>{JOBS.map(j => <option key={j.id} value={j.id}>{j.id}</option>)}</select></td>
@@ -731,7 +731,7 @@ function VendorCreditPane({ credits, bills, payments, entries, onOpenEntry, onAd
   const [terms, setTerms] = useState(VENDOR_DETAILS[0]?.terms ?? 'Net 30');
   const [returnAuth, setReturnAuth] = useState('');
   const [reason, setReason] = useState('');
-  const [ap, setAp] = useState(ACCOUNTS.find(a => a.type === 'Accounts Payable')?.id ?? '');
+  const [ap, setAp] = useState(() => liveChart().find(a => a.type === 'Accounts Payable')?.id ?? '');
   const [mode, setMode] = useState<'invoice' | 'purchases'>('invoice');
   const [billId, setBillId] = useState('');
   const [lines, setLines] = useState<VCreditDraft[]>([blankVCredit()]);
@@ -814,7 +814,7 @@ function VendorCreditPane({ credits, bills, payments, entries, onOpenEntry, onAd
                   {ITEMS.filter(x => !x.inactive).map(x => <option key={x.id} value={x.id}>{x.id}</option>)}
                 </select></td>
                 <td><input value={l.desc} onChange={e => setLine(i, { desc: e.target.value })} aria-label={`Vendor credit line ${i + 1} description`} /></td>
-                <td><select value={l.gl} onChange={e => setLine(i, { gl: e.target.value })} aria-label={`Vendor credit line ${i + 1} GL account`}><option value=""></option>{ACCOUNTS.map(a => <option key={a.id} value={a.id}>{a.id}</option>)}</select></td>
+                <td><select value={l.gl} onChange={e => setLine(i, { gl: e.target.value })} aria-label={`Vendor credit line ${i + 1} GL account`}><option value=""></option>{liveChart().map(a => <option key={a.id} value={a.id}>{a.id}</option>)}</select></td>
                 <td><input className="num" type="number" min="0" step="0.01" value={l.price} onChange={e => setLine(i, { price: e.target.value })} aria-label={`Vendor credit line ${i + 1} unit price`} /></td>
                 <td className="num">{((Number(l.qty) || 0) * (Number(l.price) || 0)).toFixed(2)}</td>
                 <td><select value={l.job} onChange={e => setLine(i, { job: e.target.value })} aria-label={`Vendor credit line ${i + 1} job`}><option value=""></option>{JOBS.map(j => <option key={j.id} value={j.id}>{j.id}</option>)}</select></td>

@@ -1,8 +1,8 @@
 // Synthetic demo fixtures, report catalog, and CSV builders for the Fig Tree preview.
 // Everything here is invented demo data. No real company values.
-import type { CompanyFixedAsset, CompanyInfo, CompanyMemorized, CompanyPayrollTax } from './company';
+import type { CompanyAccount, CompanyDefaults, CompanyFixedAsset, CompanyInfo, CompanyMemorized, CompanyPayrollTax } from './company';
 import { notifyRecordsChanged, sessionValue, setSessionValue } from './session';
-export type Account = { id: string; desc: string; type: string; typeCode: string; inactive?: boolean };
+export type Account = { id: string; desc: string; type: string; typeCode: string; inactive?: boolean; balance?: number };
 
 // Heading hints mirror seed_import.py. Used only when an import carries no type;
 // anything unrecognised stays Unclassified rather than being invented.
@@ -281,9 +281,26 @@ export function liveChart(): Account[] {
   return ACCOUNTS.filter(a => !chartDeletes.has(a.id)).map(a => chartEdits.get(a.id) ?? a)
     .concat([...chartEdits.values()].filter(a => !chartDeletes.has(a.id) && !ACCOUNTS.some(b => b.id === a.id)));
 }
-export function saveChartAccount(a: Account): void { chartDeletes.delete(a.id); chartEdits.set(a.id, a); notifyRecordsChanged(); }
+export function saveChartAccount(a: Account): void {
+  // The dialog edits every field except the opening balance, so keep the balance
+  // this account already had rather than dropping it on an ordinary rename.
+  const previous = liveChart().find(x => x.id === a.id);
+  const next: Account = { ...a };
+  if (next.balance === undefined && previous?.balance !== undefined) next.balance = previous.balance;
+  chartDeletes.delete(a.id); chartEdits.set(a.id, next); notifyRecordsChanged();
+}
 export function deleteChartAccount(id: string): void { chartEdits.delete(id); chartDeletes.add(id); notifyRecordsChanged(); }
 export function resetChartEdits(): void { chartEdits.clear(); chartDeletes.clear(); }
+/** The chart exactly as RecordsDoc.Accounts stores it: every editable field plus the
+ *  opening balance the account was loaded with, so a save cannot silently drop one. */
+export function chartAccountsForSave(): CompanyAccount[] {
+  return liveChart().map(a => {
+    const out: CompanyAccount = { id: a.id, desc: a.desc, type: a.type, typeCode: a.typeCode };
+    if (a.inactive) out.inactive = true;
+    if (a.balance !== undefined) out.balance = a.balance;
+    return out;
+  });
+}
 export let CUSTOMERS: Party[] = CUSTOMER_DATA;
 export let VENDORS: Party[] = VENDOR_DATA;
 export let COMPANY_INFO = COMPANY_DATA;
@@ -294,7 +311,7 @@ export let SEEDED = false;
 
 export type LocalSeed = {
   company: string;
-  accounts: { id: string; desc: string; type?: string; typeCode?: string; balance?: number }[];
+  accounts: { id: string; desc: string; type?: string; typeCode?: string; inactive?: boolean; balance?: number }[];
   customers: { name: string; id?: string; balance?: number }[];
   vendors: { name: string; id?: string; balance?: number }[];
   employees?: { id?: string; name: string; payMethod?: string; frequency?: string; rate?: number; phone?: string; address?: string; taxStatus?: string; allowances?: number; kind?: EmployeeKind; commission?: number; inactive?: boolean }[];
@@ -311,7 +328,12 @@ export function applySeed(seed: LocalSeed): void {
   SEEDED = true;
   // An import replaces the whole company, never merges with the previous one.
   clearCompanyRecords();
-  ACCOUNTS = seed.accounts.map(a => ({ id: a.id, desc: a.desc, type: a.type ? canonicalAccountType(a.type) : inferAccountType(a.desc), typeCode: a.typeCode ?? '' }));
+  ACCOUNTS = seed.accounts.map(a => {
+    const account: Account = { id: a.id, desc: a.desc, type: a.type ? canonicalAccountType(a.type) : inferAccountType(a.desc), typeCode: a.typeCode ?? '' };
+    if (a.inactive) account.inactive = true;
+    if (typeof a.balance === 'number') account.balance = a.balance;
+    return account;
+  });
   // List-export balances already include every posted transaction, so imported
   // entries are subtracted to leave a true balance forward. Otherwise the same
   // movements would count twice. ponytail: one cut-off for the whole import; a
@@ -679,7 +701,7 @@ export const CHART_HEADER =
   'Account ID,Account Description,Account Type,Inactive,Tax Code,Next Check Number,Current Balance,1099 Settings';
 
 export function chartCsv(bals: Map<string, number>): string {
-  const rows = ACCOUNTS.map(a =>
+  const rows = liveChart().map(a =>
     [a.id, a.desc, a.typeCode, 'FALSE', '', '', (bals.get(a.id) ?? 0).toFixed(2), '0'].join(','));
   return CHART_HEADER + '\n' + rows.join('\n') + '\n';
 }
@@ -1156,21 +1178,22 @@ export type PostOutcome = { entry: Omit<JEntry, 'id'> } | { reason: string };
 /** What the posting callback reports back to the screen that saved the document. */
 export type PostResult = { ok: true; message: string } | { ok: false; reason: string };
 
-const byType = (...types: string[]): Account | undefined =>
-  ACCOUNTS.find(a => !a.inactive && types.some(t => a.type.toLowerCase() === t.toLowerCase()));
+const byType = (chart: Account[], ...types: string[]): Account | undefined =>
+  chart.find(a => !a.inactive && types.some(t => a.type.toLowerCase() === t.toLowerCase()));
 
+/** Cash accounts in the chart as it stands now, including this company's chart edits. */
 export function cashAccounts(): Account[] {
-  return ACCOUNTS.filter(a => !a.inactive && ['Cash', 'Bank', 'Checking'].includes(a.type));
+  return liveChart().filter(a => !a.inactive && ['Cash', 'Bank', 'Checking'].includes(a.type));
 }
 
-export function postingAccounts() {
+export function postingAccounts(chart: Account[] = liveChart()) {
   return {
-    cash: byType('Cash', 'Bank', 'Checking'),
-    ar: byType('Accounts Receivable'),
-    ap: byType('Accounts Payable'),
-    income: byType('Income', 'Sales', 'Revenue'),
-    expense: byType('Cost of Sales', 'Expenses', 'Expense', 'Purchases'),
-    tax: byType('Sales Tax', 'Tax Payable', 'Sales Taxes'),
+    cash: byType(chart, 'Cash', 'Bank', 'Checking'),
+    ar: byType(chart, 'Accounts Receivable'),
+    ap: byType(chart, 'Accounts Payable'),
+    income: byType(chart, 'Income', 'Sales', 'Revenue'),
+    expense: byType(chart, 'Cost of Sales', 'Expenses', 'Expense', 'Purchases'),
+    tax: byType(chart, 'Sales Tax', 'Tax Payable', 'Sales Taxes'),
   };
 }
 
@@ -1222,7 +1245,8 @@ function taxShares(tax: number, taxCode: string | undefined, label: string): Tax
     agencies.push(agency);
   }
   if (!agencies.length) throw new Error(`Sales tax ${taxRec.name} has no agencies, so nothing posted.`);
-  const missing = agencies.find(x => !ACCOUNTS.some(a => a.id === x.account));
+  const chart = liveChart();
+  const missing = agencies.find(x => !chart.some(a => a.id === x.account));
   if (missing) throw new Error(`Sales tax agency ${missing.name} has no payable account in this company's chart, so nothing posted.`);
   // Allocate whole cents by largest remainder, so the agency shares always add
   // back to the tax and no share can come out negative.
@@ -1252,7 +1276,9 @@ export function documentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBil
 }
 
 function buildDocumentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBill | VendorPayment | CreditMemo | VendorCreditMemo | PayCheck, cashId?: string): PostOutcome {
-  const a = postingAccounts();
+  // Built per call: a chart edit made after the company opened must be what posts.
+  const chart = liveChart();
+  const a = postingAccounts(chart);
   const need = (acct: Account | undefined, what: string) => acct ?? (() => { throw new Error(`No ${what} account in this company's chart, so nothing posted.`); })();
   try {
     if (kind === 'invoice') {
@@ -1283,7 +1309,7 @@ function buildDocumentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBill 
       const r = doc as Receipt;
       const amount = money(r.amount);
       if (amount <= 0) return { reason: 'Receipt amount is zero, so nothing posted.' };
-      const cash = need(cashId ? ACCOUNTS.find(x => x.id === cashId) : a.cash, 'cash');
+      const cash = need(cashId ? chart.find(x => x.id === cashId) : a.cash, 'cash');
       const ar = need(a.ar, 'accounts receivable');
       return { entry: { date: r.date, ref: r.id, memo: `Receipt ${r.id}, invoice ${r.invoice}`, posted: true, lines: [
         { account: cash.id, desc: `Receipt ${r.id}`, debit: amount, credit: 0 },
@@ -1334,14 +1360,14 @@ function buildDocumentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBill 
       const gross = money(p.gross);
       const net = money(p.net);
       if (gross <= 0) return { reason: 'Gross pay is zero, so nothing posted.' };
-      const wages = ACCOUNTS.find(x => x.id === '7000');
+      const wages = chart.find(x => x.id === '7000');
       if (!wages) return { reason: 'No salaries expense account (7000) in this chart, so nothing posted.' };
-      const cash = need(cashId ? ACCOUNTS.find(x => x.id === cashId) : a.cash, 'cash');
+      const cash = need(cashId ? chart.find(x => x.id === cashId) : a.cash, 'cash');
       const lines: JLine[] = [{ account: wages.id, desc: `Pay ${p.name}`, debit: gross, credit: 0 }];
       for (const t of p.taxes ?? []) {
-        if (!ACCOUNTS.some(x => x.id === t.liability)) return { reason: `The ${t.name} liability account is missing from the chart, so nothing posted.` };
+        if (!chart.some(x => x.id === t.liability)) return { reason: `The ${t.name} liability account is missing from the chart, so nothing posted.` };
         if (t.employer > 0) {
-          const expense = ACCOUNTS.find(x => x.id === t.expense);
+          const expense = chart.find(x => x.id === t.expense);
           if (!expense) return { reason: `The ${t.name} employer expense account is missing from the chart, so nothing posted.` };
           lines.push({ account: expense.id, desc: `Employer ${t.name}`, debit: money(t.employer), credit: 0 });
         }
@@ -1371,7 +1397,7 @@ function buildDocumentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBill 
     const amount = money(p.amount);
     if (amount <= 0) return { reason: 'Payment amount is zero, so nothing posted.' };
     const ap = need(a.ap, 'accounts payable');
-    const cash = need(cashId ? ACCOUNTS.find(x => x.id === cashId) : a.cash, 'cash');
+    const cash = need(cashId ? chart.find(x => x.id === cashId) : a.cash, 'cash');
     return { entry: { date: p.date, ref: p.id, memo: `Payment ${p.id}, bill ${p.bill}`, posted: true, lines: [
       { account: ap.id, desc: `Bill ${p.bill}`, debit: amount, credit: 0 },
       { account: cash.id, desc: `Payment ${p.id}`, debit: 0, credit: amount },
@@ -1587,18 +1613,48 @@ export function referencesTo(kind: RefKind, id: string, entries?: JEntry[]): Ref
   return uses.filter(([, n]) => n > 0).map(([where, count]) => ({ where, count }));
 }
 
-/** Journal lines and memorized journal templates that name an account. An empty
- *  result means nothing uses it, so Delete is allowed. */
+/** An account value saved by a defaults dialog may be the plain id (vendor, item,
+ *  GL defaults) or "id · description" (customer defaults, record pickers). */
+const accountIdOf = (value?: string): string => (value ?? '').split(/\s+[·—]\s+/)[0]?.trim() ?? '';
+const refsAccount = (values: (string | undefined)[], id: string): boolean =>
+  values.some(value => accountIdOf(value) === id);
+
+/** Every stored place that names an account: journal lines, memorized journal
+ *  templates, defaults, fixed assets, sales tax agencies, payroll taxes, pay
+ *  checks and the bank register. An empty result means Delete is allowed. */
 export function chartAccountUses(id: string, entries?: JEntry[], templates?: Memorized[]): RefUse[] {
   const journal = entries ?? sessionValue<JEntry[]>('journal.entries', []);
   const memos = templates ?? sessionValue<Memorized[]>('memorized', MEMORIZED);
+  const defaults = sessionValue<CompanyDefaults | undefined>('company.defaults', undefined);
+  const assets = sessionValue<FixedAsset[]>('fixedAssets', FIXED_ASSETS);
+  const payrollTaxes = sessionValue<PayrollTax[]>('payrollTaxes', PAYROLL_TAXES);
+  const checks = sessionValue<PayCheck[]>('payChecks', PAY_CHECKS);
+  const bank = sessionValue<BankTxn[]>('bank.rows', BANK_TXNS);
   const lines = journal.reduce((n, e) => n + e.lines.filter(l => l.account === id).length, 0);
   const memoLines = memos.filter(m => m.kind === 'journal').reduce((n, m) => {
     const body = memoBody(m);
     const rows = (body.lines ?? []) as unknown as { account?: string }[];
     return n + rows.filter(l => l.account === id).length;
   }, 0);
-  const uses: [string, number][] = [['journal lines', lines], ['memorized journal templates', memoLines]];
+  const customerDefaults = defaults?.customers ?? {};
+  const vendorDefaults = defaults?.vendors;
+  const itemDefaults = defaults?.items;
+  const itemClassAccounts = Object.values(itemDefaults?.gl ?? {}).flatMap(g => [g.sales, g.inventory, g.cogs]);
+  const uses: [string, number][] = [
+    ['journal lines', lines],
+    ['memorized journal templates', memoLines],
+    ['customer defaults', [customerDefaults.glSales, customerDefaults.glDiscount, customerDefaults.fcAccount].filter(v => accountIdOf(v) === id).length],
+    ['vendor defaults', [vendorDefaults?.expenseAccount, vendorDefaults?.discountAccount].filter(v => accountIdOf(v) === id).length],
+    ['item defaults', [...itemClassAccounts, itemDefaults?.freightAccount].filter(v => accountIdOf(v) === id).length],
+    ['GL defaults', accountIdOf(defaults?.gl?.roundingAccount) === id ? 1 : 0],
+    ['fixed assets', assets.filter(a => refsAccount([a.assetAccount, a.accumDepAccount, a.expenseAccount], id)).length],
+    ['sales tax agencies', TAX_AGENCIES.filter(a => accountIdOf(a.account) === id).length],
+    ['payroll taxes', payrollTaxes.filter(t => refsAccount([t.liabilityAccount, t.expenseAccount], id)).length],
+    ['pay checks', checks.filter(c => accountIdOf(c.cash) === id || (c.taxes ?? []).some(t => refsAccount([t.liability, t.expense], id))).length],
+    ['bank register', bank.filter(r => accountIdOf(r.account) === id).length],
+    // A nonzero balance is money on that account, not a preference.
+    ['opening balances', Math.abs(OPENING_BALANCES.get(id) ?? 0) > 0.004 ? 1 : 0],
+  ];
   return uses.filter(([, n]) => n > 0).map(([where, count]) => ({ where, count }));
 }
 

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ACCOUNTS, EMPLOYEES, PAY_CHECKS, PAYROLL_TAXES, SEEDED, deleteRecord, documentEntry, download, employeeCsv, fmtDate, isSalesRep, normCheckNo, payCheckCsv, referencesTo, renameReferences, repUsage, setEmployeeRecords } from '../demo';
+import { EMPLOYEES, PAY_CHECKS, PAYROLL_TAXES, SEEDED, deleteRecord, documentEntry, download, employeeCsv, fmtDate, isSalesRep, liveChart, normCheckNo, payCheckCsv, referencesTo, renameReferences, repUsage, setEmployeeRecords } from '../demo';
 import type { Employee, JEntry, PayCheck, PayrollTax } from '../demo';
 import { isPersisting, useSessionState } from '../session';
 import { calculateCPF, calculateSDL, calculateSHG } from '../payroll-sg';
@@ -655,7 +655,7 @@ export function CheckRegister({ checks, onToggleVoid }: { checks: PayCheck[]; on
 export function PayEntry({ checks, onAdd, onPost }: { checks: PayCheck[]; onAdd: (c: PayCheck) => void; onPost?: (entry: Omit<JEntry, 'id'>) => void }) {
   const [emp, setEmp] = useState(EMPLOYEES[0]?.id ?? '');
   const [checkDate, setCheckDate] = useState('2026-12-05');
-  const [cash, setCash] = useState('1000');
+  const [cash, setCash] = useState(() => liveChart().find(a => a.type === 'Cash')?.id ?? '');
   const [payEnd, setPayEnd] = useState('2026-12-05');
   const [manualNo, setManualNo] = useState('');
   const [earns, setEarns] = useState<EarnRow[]>([{ level: 'Regular', hours: '40', rate: String(EMPLOYEES[0]?.rate ?? 0) }]);
@@ -737,7 +737,7 @@ export function PayEntry({ checks, onAdd, onPost }: { checks: PayCheck[]; onAdd:
       <div className="form">
         <label className="fld"><span>Employee</span><select value={emp} onChange={e => pick(e.target.value)}>{EMPLOYEES.map(x => <option key={x.id} value={x.id}>{x.id} — {x.name}</option>)}</select></label>
         <label className="fld"><span>Check date</span><input type="date" value={checkDate} min="2026-01-01" max="2026-12-31" onChange={e => setCheckDate(e.target.value)} /></label>
-        <label className="fld"><span>Cash account</span><select value={cash} onChange={e => setCash(e.target.value)}>{ACCOUNTS.filter(a => a.type === 'Cash').map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}</select></label>
+        <label className="fld"><span>Cash account</span><select value={cash} onChange={e => setCash(e.target.value)}>{liveChart().filter(a => a.type === 'Cash').map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}</select></label>
         <label className="fld"><span>Pay-period end</span><input type="date" value={payEnd} min="2026-01-01" max="2026-12-31" onChange={e => setPayEnd(e.target.value)} /></label>
         <label className="fld"><span>Check number (blank = assign)</span><input className="num" inputMode="numeric" value={manualNo} onChange={e => setManualNo(e.target.value.trim())} placeholder={`Next ${nextNo}`} /></label>
       </div>
@@ -856,8 +856,8 @@ export function PayrollTaxTables() {
               <td><input className="num" type="number" min="0" step="0.01" disabled={r.kind !== 'sdl'} value={r.minAmount} onChange={e => update(r.id, { minAmount: Number(e.target.value) })} aria-label={`${r.id} minimum`} /></td>
               <td><input className="num" type="number" min="0" step="0.01" disabled={r.kind !== 'sdl'} value={r.maxAmount} onChange={e => update(r.id, { maxAmount: Number(e.target.value) })} aria-label={`${r.id} maximum`} /></td>
               <td><select value={r.paidBy} disabled={r.kind === 'cpf' || r.kind === 'shg'} onChange={e => update(r.id, { paidBy: e.target.value as PayrollTax['paidBy'] })} aria-label={`${r.id} paid by`}><option>Employee</option><option>Employer</option><option>Both</option></select></td>
-              <td><select value={r.liabilityAccount} onChange={e => update(r.id, { liabilityAccount: e.target.value })} aria-label={`${r.id} liability account`}><option value=""> </option>{ACCOUNTS.map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}</select></td>
-              <td><select value={r.expenseAccount ?? ''} onChange={e => update(r.id, { expenseAccount: e.target.value })} aria-label={`${r.id} expense account`}><option value=""> </option>{ACCOUNTS.filter(a => /expense/i.test(a.type)).map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}</select></td>
+              <td><select value={r.liabilityAccount} onChange={e => update(r.id, { liabilityAccount: e.target.value })} aria-label={`${r.id} liability account`}><option value=""> </option>{liveChart().map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}</select></td>
+              <td><select value={r.expenseAccount ?? ''} onChange={e => update(r.id, { expenseAccount: e.target.value })} aria-label={`${r.id} expense account`}><option value=""> </option>{liveChart().filter(a => /expense/i.test(a.type)).map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}</select></td>
               <td><input type="checkbox" checked={!r.inactive} onChange={e => update(r.id, { inactive: !e.target.checked })} aria-label={`${r.id} active`} /></td>
               <td><button className="btn sm" onClick={() => remove(r.id)} aria-label={`Remove ${r.id}`}>✕</button></td>
             </tr>

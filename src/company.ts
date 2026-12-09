@@ -3,7 +3,7 @@ import type { SaveStatus } from './save-queue';
 
 export type CompanyLine = { account: string; desc: string; debit: number; credit: number };
 export type CompanyEntry = { key?: string; date: string; ref: string; memo: string; posted: boolean; void?: boolean; lines: CompanyLine[] };
-export type CompanyAccount = { id: string; desc: string; type?: string; typeCode?: string; balance?: number };
+export type CompanyAccount = { id: string; desc: string; type?: string; typeCode?: string; inactive?: boolean; balance?: number };
 export type CompanyParty = { id: string; name: string; phone?: string; balance: number };
 export type CompanyEmployee = { id: string; name: string; payMethod?: string; frequency?: string; rate?: number; phone?: string; kind?: 'Employee' | 'Sales Rep' | 'Both'; commission?: number; inactive?: boolean; address?: string; taxStatus?: string; allowances?: number; dob?: string; citizenship?: string; race?: string; religion?: string; prFullCpf?: boolean; shgOverride?: string };
 export type CompanyItem = { id: string; desc: string; cls?: string; price?: number; cost?: number; onHand?: number; reorder?: number; inactive?: boolean };

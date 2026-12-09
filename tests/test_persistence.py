@@ -12,6 +12,7 @@ import json
 import os
 import socketserver
 import threading
+import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -53,6 +54,48 @@ def seed_doc(accounts):
     }
 
 
+def invoice(ident, **extra):
+    doc = {
+        'id': ident, 'customer': 'C1', 'date': '2026-12-01', 'quote': '', 'order': '',
+        'tax': 0, 'lines': [{'item': 'I1', 'qty': 1, 'price': 25}], 'credits': [], 'po': '',
+    }
+    doc.update(extra)
+    return doc
+
+
+def merge_pay_checks(stored, incoming):
+    key = lambda c: (str(c.get('checkNo') or '').strip().upper().lstrip('0') + '|' + str(c.get('date') or '')
+                     + '|' + str(c.get('id') or '') + '|' + str(c.get('gross') or '') + '|' + str(c.get('net') or ''))
+    out = list(stored or [])
+    used = [False] * len(out)
+    for check in incoming or []:
+        want = key(check)
+        matched = False
+        for i, old in enumerate(out):
+            if not used[i] and key(old) == want:
+                used[i] = True
+                out[i] = {**old, 'void': check.get('void')}
+                matched = True
+                break
+        if not matched:
+            out.append(check)
+            used.append(True)
+    return out
+
+
+def apply_records(doc, body):
+    """Mirror Go applyRecords: a missing section is kept, a sent one replaces it."""
+    for key in ('accounts', 'employees', 'salesTaxes', 'taxAgencies', 'creditMemos', 'vendorCreditMemos',
+                'entries', 'defaults', 'memorized', 'fixedAssets', 'payrollTaxes',
+                'customers', 'vendors', 'items'):
+        if body.get(key) is not None:
+            doc[key] = body[key]
+    if body.get('payChecks') is not None:
+        doc['payChecks'] = merge_pay_checks(doc.get('payChecks'), body['payChecks'])
+    if body.get('records'):
+        doc.setdefault('records', {}).update(body['records'])
+
+
 @unittest.skipUnless(os.path.isdir(DIST), 'dist/ not built')
 @unittest.skipUnless(sync_playwright, 'playwright not installed')
 class Persistence(unittest.TestCase):
@@ -73,7 +116,8 @@ class Persistence(unittest.TestCase):
 
     def signed_in_page(self, doc, deleted=None):
         """A page whose /api/v1 calls are answered by an in-memory company store."""
-        store = {'doc': doc, 'puts': 0, 'fail_next': False, 'deleted': deleted or []}
+        store = {'doc': doc, 'puts': 0, 'fail_next': False, 'deleted': deleted or [],
+                 'delay_put': 0, 'last_put_rev': None}
         page = self.browser.new_page(viewport={'width': 1280, 'height': 900})
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
@@ -102,19 +146,19 @@ class Persistence(unittest.TestCase):
             if path == f'/companies/{CID}' and req.method == 'GET':
                 return send(store['doc'])
             if path == f'/companies/{CID}/records' and req.method == 'PUT':
+                if store['delay_put']:
+                    time.sleep(store['delay_put'])
                 if store['fail_next']:
                     store['fail_next'] = False
                     return send({'error': 'unavailable'}, 503)
                 rev = body.get('rev')
+                store['last_put_rev'] = rev
                 if rev is None:
                     return send({'error': 'bad_request'}, 400)
                 if rev != store['doc'].get('rev', 0):
                     return send({'error': 'stale'}, 409)
                 store['puts'] += 1
-                for key in ('accounts', 'employees', 'salesTaxes', 'taxAgencies', 'creditMemos', 'vendorCreditMemos', 'entries', 'defaults', 'payChecks'):
-                    if body.get(key) is not None:
-                        store['doc'][key] = body[key]
-                store['doc'].setdefault('records', {}).update(body.get('records') or {})
+                apply_records(store['doc'], body)
                 store['doc']['rev'] = store['doc'].get('rev', 0) + 1
                 summary['rev'] = store['doc']['rev']
                 return send(summary)
@@ -545,23 +589,133 @@ class Persistence(unittest.TestCase):
         self.assertEqual(errors, [])
         page.close()
 
-    def test_conflict_keeps_edits_and_retry_saves_over(self):
-        """Card 273: a save refused as stale keeps the edits; Retry saves them."""
+    def test_retry_merges_remote_addition_with_local_edit(self):
+        """Card 273: Retry merges instead of overwriting another device's new invoice."""
         page, errors, store = self.signed_in_page(seed_doc(ACCOUNTS))
         self.open_saved(page)
-        store['doc']['rev'] = 9  # another tab saved while this screen was open
+        store['doc'].setdefault('records', {})['sales.invoices'] = [invoice('INV900')]
+        store['doc']['rev'] = 2  # another tab saved after this screen opened
         self.go_sales(page, 'Sales Invoices')
         page.get_by_role('button', name='Save invoice', exact=True).click()
-        page.wait_for_timeout(1500)
-        self.assertEqual(len(store['doc'].get('records', {}).get('sales.invoices', [])), 0, 'the refused save wrote nothing')
+        page.wait_for_timeout(1200)
         body = page.locator('body').inner_text()
         self.assertIn('changed in another tab', body)
-        self.assertIn('Retry', body)
+        self.assertIn('Retry to merge them with the saved version', body)
         page.get_by_role('button', name='Retry', exact=True).click()
-        page.wait_for_timeout(1500)
-        self.assertEqual(len(store['doc']['records']['sales.invoices']), 1, 'retry saves the pending edit at the fresh revision')
-        self.assertEqual(store['doc']['rev'], 10)
+        page.wait_for_timeout(2000)
+        ids = [r['id'] for r in store['doc']['records']['sales.invoices']]
+        self.assertIn('INV900', ids, 'the other device addition is preserved')
+        self.assertEqual(len(ids), 2, ids)
+        self.assertTrue(any(i.startswith('INV') and i != 'INV900' for i in ids), 'the local invoice is saved too')
+        self.assertEqual(store['doc']['rev'], 3)
+        table = page.locator('table.grid').last.inner_text()
+        self.assertIn('INV900', table, 'the merged remote row reaches the open screen')
         self.assertIn('All changes saved', page.locator('.statusbar').inner_text())
+        self.assertEqual(errors, [])
+        page.close()
+
+    def test_retry_merges_different_fields_on_the_same_invoice(self):
+        """Card 273: one side changes PO, the other applies a credit; both survive."""
+        doc = seed_doc(ACCOUNTS)
+        doc['records'] = {'sales.invoices': [invoice('INV001')]}
+        page, errors, store = self.signed_in_page(doc)
+        self.open_saved(page)
+        store['doc']['records']['sales.invoices'][0]['po'] = 'REMOTE-PO'
+        store['doc']['rev'] = 2
+        self.go_sales(page, 'Credit Memos')
+        page.get_by_label('Credit line 1 quantity').fill('1')
+        page.get_by_label('Invoice to apply the credit to').select_option('INV001')
+        page.get_by_role('button', name='Save credit memo', exact=True).click()
+        page.wait_for_timeout(1200)
+        page.get_by_role('button', name='Retry', exact=True).click()
+        page.wait_for_timeout(2000)
+        saved = store['doc']['records']['sales.invoices'][0]
+        self.assertEqual(saved['po'], 'REMOTE-PO', 'the other device field is kept')
+        self.assertEqual(saved['credits'][0]['amount'], 25, 'the local credit application is kept')
+        self.assertEqual(len(store['doc']['creditMemos']), 1)
+        self.assertIn('All changes saved', page.locator('.statusbar').inner_text())
+        self.assertEqual(errors, [])
+        page.close()
+
+    def test_same_field_conflict_refuses_and_keeps_the_local_copy(self):
+        """Card 273: both sides changed the same field. Nothing is sent; Retry stays available."""
+        doc = seed_doc(ACCOUNTS)
+        doc['records'] = {'sales.invoices': [invoice('INV001')]}
+        page, errors, store = self.signed_in_page(doc)
+        self.open_saved(page)
+        store['doc']['records']['sales.invoices'][0]['credits'] = [{'id': 'CMREMOTE', 'amount': 5}]
+        store['doc']['rev'] = 2
+        self.go_sales(page, 'Credit Memos')
+        page.get_by_label('Credit line 1 quantity').fill('1')
+        page.get_by_label('Invoice to apply the credit to').select_option('INV001')
+        page.get_by_role('button', name='Save credit memo', exact=True).click()
+        page.wait_for_timeout(1200)
+        page.get_by_role('button', name='Retry', exact=True).click()
+        page.wait_for_timeout(1800)
+        self.assertEqual(store['puts'], 0, 'a conflict sends no PUT at all')
+        self.assertEqual(store['doc']['records']['sales.invoices'][0]['credits'], [{'id': 'CMREMOTE', 'amount': 5}],
+                         'the saved invoice is untouched')
+        body = page.locator('body').inner_text()
+        for expected in ('records.sales.invoices', 'INV001', 'credits', 'Nothing was overwritten',
+                         'Retry to merge them with the saved version'):
+            self.assertIn(expected, body)
+        self.assertIn('CM001', body, 'the local credit memo is still on screen')
+        self.assertEqual(page.get_by_role('button', name='Retry', exact=True).count(), 1,
+                         'Retry remains available for the kept copy')
+        self.assertEqual(errors, [])
+        page.close()
+
+    def test_close_company_refuses_while_a_save_is_in_flight(self):
+        """Card 273: leaving waits for the save, then goes through."""
+        page, errors, store = self.signed_in_page(seed_doc(ACCOUNTS))
+        self.open_saved(page)
+        self.go_sales(page, 'Sales Invoices')
+        store['delay_put'] = 1.5
+        page.evaluate("""() => {
+          const save = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Save invoice');
+          save.click();
+          setTimeout(() => {
+            const file = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'File');
+            file.click();
+            setTimeout(() => {
+              const item = [...document.querySelectorAll('[role=\"menuitem\"]')].find(b => b.textContent.trim() === 'Close Company');
+              item.click();
+            }, 100);
+          }, 250);
+        }""")
+        page.wait_for_timeout(2600)
+        self.assertIn('Changes are still being saved', page.locator('body').inner_text())
+        self.assertTrue(page.locator('aside[aria-label=\"Modules\"]').is_visible(), 'the company stays open')
+        self.assertIn('Persist Test Co', page.locator('.statusbar').inner_text())
+        self.assertIn('All changes saved', page.locator('.statusbar').inner_text())
+        page.get_by_role('button', name='File', exact=True).click()
+        page.get_by_role('menuitem', name='Close Company', exact=True).click()
+        page.get_by_role('button', name='Open an existing company').wait_for()
+        self.assertEqual(errors, [])
+        page.close()
+
+    def test_page_show_ack_uses_the_saved_revision_for_the_next_edit(self):
+        """Card 273: a keepalive save records its revision; the next edit starts from it."""
+        page, errors, store = self.signed_in_page(seed_doc(ACCOUNTS))
+        self.open_saved(page)
+        self.go_sales(page, 'Sales Invoices')
+        ack_key = f'figtree.save-ack:bound:{CID}'
+        page.evaluate("""() => {
+          const save = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Save invoice');
+          save.click();
+          setTimeout(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })), 100);
+        }""")
+        page.wait_for_function('k => sessionStorage.getItem(k) !== null', arg=ack_key)
+        ack = json.loads(page.evaluate('k => sessionStorage.getItem(k)', ack_key))
+        self.assertEqual(store['puts'], 1, 'the keepalive save reached the store')
+        self.assertEqual(ack['rev'], store['doc']['rev'])
+        page.evaluate("() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))")
+        page.wait_for_timeout(300)
+        self.assertIn('All changes saved', page.locator('.statusbar').inner_text())
+        page.get_by_role('button', name='Save invoice', exact=True).click()
+        page.wait_for_timeout(1200)
+        self.assertEqual(store['last_put_rev'], ack['rev'], 'the next edit sends the acknowledged revision')
+        self.assertEqual(store['doc']['rev'], ack['rev'] + 1)
         self.assertEqual(errors, [])
         page.close()
 

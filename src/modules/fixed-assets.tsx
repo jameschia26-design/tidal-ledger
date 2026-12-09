@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { ACCOUNTS, FIXED_ASSETS, PERIODS, fmtDate } from '../demo';
-import type { FixedAsset, JEntry, JLine } from '../demo';
+import { FIXED_ASSETS, PERIODS, fmtDate, liveChart } from '../demo';
+import type { Account, FixedAsset, JEntry, JLine } from '../demo';
 import { useSessionState } from '../session';
 
 const lastDay = (month: string) => {
@@ -112,7 +112,9 @@ export function saveAsset(assets: FixedAsset[], _entries: { key?: string }[], ta
 }
 
 // Decide what a run posts. Re-running a month is a no-op: a posted month is never reposted or re-amounted.
-export function planRun(assetsIn: FixedAsset[], entries: { key?: string }[], month: string) {
+// The chart defaults to the open company's live chart at call time, so an account
+// added or deleted on the Account List is honoured by the next run.
+export function planRun(assetsIn: FixedAsset[], entries: { key?: string }[], month: string, chart: Account[] = liveChart()) {
   const assets = withAssetKeys(assetsIn);
   const dups = duplicateIds(assets);
   const posts: { index: number; asset: FixedAsset; key: string; amount: number }[] = [];
@@ -128,10 +130,10 @@ export function planRun(assetsIn: FixedAsset[], entries: { key?: string }[], mon
     if (depPosted(entries, a, month)) { skipped.push(`${a.id}: ${month} already posted`); return; }
     const amount = Math.round(depFor(a) * 100) / 100;
     if (amount <= 0.004) { skipped.push(`${a.id}: fully depreciated`); return; }
-    if (!a.expenseAccount || !a.accumDepAccount || !ACCOUNTS.some(x => x.id === a.expenseAccount) || !ACCOUNTS.some(x => x.id === a.accumDepAccount)) {
+    if (!a.expenseAccount || !a.accumDepAccount || !chart.some(x => x.id === a.expenseAccount) || !chart.some(x => x.id === a.accumDepAccount)) {
       skipped.push(`${a.id}: depreciation expense or accumulated-depreciation account is missing`); return;
     }
-    if (a.assetAccount && !ACCOUNTS.some(x => x.id === a.assetAccount)) { skipped.push(`${a.id}: asset account is missing`); return; }
+    if (a.assetAccount && !chart.some(x => x.id === a.assetAccount)) { skipped.push(`${a.id}: asset account is missing`); return; }
     posts.push({ index, asset: a, key: depKey(a, month), amount });
   });
   return { posts, skipped };
@@ -148,9 +150,10 @@ export function FixedAssets({ entries, onJournal, onClose }: {
   const [draft, setDraft] = useState<FixedAsset | null>(null);
   const [msg, setMsg] = useState('');
   const [bad, setBad] = useState(false);
-  const assetAccounts = ACCOUNTS.filter(a => a.type === 'Fixed Assets');
-  const accumAccounts = ACCOUNTS.filter(a => a.type === 'Accumulated Depreciation');
-  const expenseAccounts = ACCOUNTS.filter(a => a.type === 'Expense');
+  const chart = liveChart();
+  const assetAccounts = chart.filter(a => a.type === 'Fixed Assets');
+  const accumAccounts = chart.filter(a => a.type === 'Accumulated Depreciation');
+  const expenseAccounts = chart.filter(a => a.type === 'Expense');
   const dups = duplicateIds(assets);
   const editingRow = editing === null || editing === 'new' ? undefined : assets.find(a => a.assetKey === editing);
 
@@ -215,7 +218,7 @@ export function FixedAssets({ entries, onJournal, onClose }: {
     <table className="grid">
       <thead><tr><th scope="col">Asset ID</th><th scope="col">Description</th><th scope="col">Account</th><th scope="col">Acquired</th><th scope="col" className="num">Cost</th><th scope="col" className="num">Accumulated</th><th scope="col" className="num">Net book value</th><th scope="col">Status</th><th scope="col">Maintain</th></tr></thead>
       <tbody>{assets.map((a, i) => <tr key={a.assetKey ?? i}>
-        <td>{a.id}{dups.has(canonId(a.id)) && <span className="muted"> (duplicate ID)</span>}</td><td>{a.description}</td><td>{a.assetAccount} {ACCOUNTS.find(x => x.id === a.assetAccount)?.desc ?? ''}</td><td>{fmtDate(a.dateAcquired)}</td>
+        <td>{a.id}{dups.has(canonId(a.id)) && <span className="muted"> (duplicate ID)</span>}</td><td>{a.description}</td><td>{a.assetAccount} {chart.find(x => x.id === a.assetAccount)?.desc ?? ''}</td><td>{fmtDate(a.dateAcquired)}</td>
         <td className="num">{money(a.cost)}</td><td className="num">{money(a.accumulated)}</td><td className="num">{money(nbv(a))}</td>
         <td>{a.disposed ? 'Disposed' : a.inactive ? 'Inactive' : 'Active'}</td><td><button className="btn sm" aria-label={`Edit ${a.id} row ${i + 1}`} onClick={() => edit(a)}>Edit</button></td>
       </tr>)}{assets.length === 0 && <tr><td colSpan={9}>No fixed assets in this company yet. Use New asset.</td></tr>}</tbody>

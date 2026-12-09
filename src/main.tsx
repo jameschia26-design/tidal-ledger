@@ -5,7 +5,7 @@ import Inspector from './Inspector';
 import SignIn from './SignIn';
 import * as auth from './auth';
 import { sessionChecks } from './session-check';
-import { ACCOUNTS, CUSTOMERS, EMPLOYEES, ITEMS, PERIODS, VENDORS, REPORT_GROUPS, SALES_TAXES, SEEDED, TAX_AGENCIES, applyPayVoid, applySeed, balances, createBlankCompany, documentEntry, liveChart, migrateLegacyPayVoids, onJournalRefRename, restoreSyntheticCompany, seedEntries, setCompanyInfo, togglePosted, isPayrollRow, PAYROLL_OWNED } from './demo';
+import { CUSTOMERS, EMPLOYEES, ITEMS, PERIODS, VENDORS, REPORT_GROUPS, SALES_TAXES, SEEDED, TAX_AGENCIES, applyPayVoid, applySeed, balances, chartAccountsForSave, createBlankCompany, deleteChartAccount, documentEntry, liveChart, migrateLegacyPayVoids, onJournalRefRename, restoreSyntheticCompany, saveChartAccount, seedEntries, setCompanyInfo, setEmployeeRecords, setItemRecords, setParties, setTaxRecords, togglePosted, isPayrollRow, PAYROLL_OWNED } from './demo';
 import type { JEntry, JLine, LocalSeed, PayCheck, PostResult, ReportDef, ReportPreset } from './demo';
 import {
   AboutPanel, ChartList, CompanyWorkspace, CustomerDefaultsDialog, CustomerWorkspace, EmployeeWorkspace,
@@ -31,7 +31,7 @@ import { NewCompanyDialog } from './NewCompany';
 import { DeleteCompanyDialog } from './DeleteCompany';
 import { ImportCompanyDialog } from './ImportCompany';
 import { companyFileSizeError, createCompany as saveCompany, getCompany, listCompanies, parseCompanyFile, restoreTarget, saveRecords, tooLargeMessage } from './company';
-import type { CompanyDefaults, CompanyDoc, CompanyFixedAsset, CompanyInfo, CompanyMemorized, CompanyPayCheck, CompanyPayrollTax, RecordsEdit } from './company';
+import type { CompanyDefaults, CompanyDoc, CompanyEntry, CompanyFixedAsset, CompanyInfo, CompanyMemorized, CompanyPayCheck, CompanyPayrollTax, RecordsEdit } from './company';
 import { createSaveQueue } from './save-queue';
 import type { SaveOutcome, SaveQueue, SaveStatus } from './save-queue';
 import { PERSISTED_KEYS, clearSessionState, notifyRecordsChanged, onRecordsChanged, sessionSnapshot, sessionValue, setBeforeClear, setPersisting, setSessionValue } from './session';
@@ -39,9 +39,34 @@ import { readPtb } from './ptb';
 import { HelpHost } from './ui/HelpDialog';
 import { openHelp } from './ui/help';
 import { mostRecent, readLastCompany, readStartWithLast, startupCompany, writeLastCompany, writeStartWithLast } from './last-company';
+import { RECORD_KEYS, docToEdit, mergeCompanyEdit } from './reconcile';
+import type { MergeConflict } from './reconcile';
+import { canSwitchCompany, readSaveAck, writeSaveAck } from './save-lifecycle';
 
 type MenuItem = { label: string; hint?: string; go?: () => void; sub?: MenuItem[]; sep?: boolean };
 const MENUS: { label: string; items: MenuItem[] }[] = [];
+
+function safeSessionStorage(): Storage | null {
+  try { return window.sessionStorage; } catch { return null; }
+}
+
+function stableValue(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableValue).join(',')}]`;
+  if (value && typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    return `{${Object.keys(obj).filter(key => obj[key] !== undefined).sort().map(key => `${JSON.stringify(key)}:${stableValue(obj[key])}`).join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
+function sameEdit(a: unknown, b: unknown): boolean {
+  return stableValue(a) === stableValue(b);
+}
+
+function conflictMessage(conflicts: MergeConflict[]): string {
+  const where = conflicts.slice(0, 3).map(c => `${c.section}${c.id ? ` ${c.id}` : ''}${c.field ? ` → ${c.field}` : ''} (${c.reason})`).join('; ');
+  return `This company changed elsewhere and on this screen. Nothing was overwritten and nothing was sent. Conflicting: ${where}. Your version is still on screen; compare it with the saved company, then Retry to merge them with the saved version.`;
+}
 
 type View =
   | { name: 'business' }
@@ -220,15 +245,25 @@ function App() {
   // The saved revision this screen was built from. The server refuses a save from
   // an older one, so a second tab can never undo another tab's work.
   const docRev = useRef(0);
+  // What the server held when this screen last applied a company. A merge needs it
+  // to tell an edit from an unchanged row; it is captured after the document renders.
+  const baselineRef = useRef<RecordsEdit | null>(null);
+  const baselinePending = useRef(false);
+  // Counts edits so a save acknowledgement cannot clear a newer edit.
+  const editSeqRef = useRef(0);
+  const resolvingRef = useRef(false);
+  const applyingRemoteRef = useRef(false);
+  const companyRef = useRef(company);
+  companyRef.current = company;
   const saveStatusRef = useRef<SaveStatus>('idle');
   saveStatusRef.current = saveStatus;
   const buildEdit = (): RecordsEdit => {
     const snap = sessionSnapshot();
     const records: Record<string, unknown[]> = {};
-    for (const [k, v] of Object.entries(snap)) if (!['sales.credits', 'purchase.vendorCredits', 'memorized', 'fixedAssets', 'payrollTaxes', 'payChecks'].includes(k)) records[k] = v as unknown[];
+    for (const key of RECORD_KEYS) if (Array.isArray(snap[key])) records[key] = snap[key] as unknown[];
     return {
       rev: docRev.current,
-      accounts: liveChart().map(a => ({ id: a.id, desc: a.desc, type: a.type, typeCode: a.typeCode })),
+      accounts: chartAccountsForSave(),
       employees: EMPLOYEES.map(e => ({ id: e.id, name: e.name, payMethod: e.payMethod, frequency: e.frequency, rate: e.rate, phone: e.phone, kind: e.kind, commission: e.commission, inactive: e.inactive, address: e.address, taxStatus: e.taxStatus, allowances: e.allowances, dob: e.dob, citizenship: e.citizenship, race: e.race, religion: e.religion, prFullCpf: e.prFullCpf, shgOverride: e.shgOverride })),
       salesTaxes: SALES_TAXES.map(t => ({ ...t, agencies: [...t.agencies] })),
       taxAgencies: TAX_AGENCIES.map(a => ({ ...a })),
@@ -257,15 +292,121 @@ function App() {
       if (saveTarget.current === target) saveQueue.current?.request();
     }, wait);
   };
+  const switchReason = (): string => {
+    const check = canSwitchCompany({
+      busy: saveQueue.current?.busy() ?? false,
+      pending: saveQueue.current?.pending() ?? false,
+      editsPending: editsPendingRef.current,
+      debounceArmed: !!saveTimer.current,
+      retryArmed: !!retryTimer.current,
+      status: saveStatusRef.current,
+      resolving: resolvingRef.current,
+    });
+    return check.ok ? '' : check.reason;
+  };
+  // Closing, signing out or opening another company all leave this one. Refuse while
+  // an edit has not reached the server instead of silently clearing its queue.
+  const guardSwitch = (): boolean => {
+    const reason = switchReason();
+    if (!reason) return true;
+    setMenu(null);
+    setImportErr(true);
+    setImportMsg(reason);
+    return false;
+  };
+  const liveEntriesFrom = (list: CompanyEntry[]): JEntry[] => {
+    const current = entriesRef.current;
+    const byKey = new Map<string, JEntry>();
+    for (const entry of current) if (entry.key) byKey.set(entry.key, entry);
+    const used = new Set<number>();
+    let nextId = current.reduce((max, entry) => Math.max(max, entry.id), 0) + 1;
+    const identity = (entry: { date: string; ref?: string; memo?: string; lines: JLine[] }) =>
+      `${entry.date}|${entry.ref ?? ''}|${entry.memo ?? ''}|${JSON.stringify(entry.lines)}`;
+    return list.map(entry => {
+      const row = {
+        key: entry.key, date: entry.date, ref: entry.ref ?? '', memo: entry.memo ?? '',
+        posted: entry.posted !== false, void: entry.void,
+        lines: entry.lines.map(line => ({ account: line.account, desc: line.desc, debit: line.debit ?? 0, credit: line.credit ?? 0 })),
+      };
+      let old = row.key ? byKey.get(row.key) : undefined;
+      if (old && used.has(old.id)) old = undefined;
+      if (!old) {
+        const wanted = identity(row);
+        old = current.find(candidate => !used.has(candidate.id) && identity(candidate) === wanted);
+      }
+      const id = old ? old.id : nextId++;
+      used.add(id);
+      return { ...row, id };
+    });
+  };
+  // Apply a merged document to the open screen without reloading it or arming
+  // another autosave: every setter here reports as a remote application, not an edit.
+  const applyRecordsEdit = (edit: RecordsEdit): void => {
+    applyingRemoteRef.current = true;
+    try {
+      if (edit.accounts) {
+        const ids = new Set(edit.accounts.map(account => account.id));
+        for (const account of liveChart()) if (!ids.has(account.id)) deleteChartAccount(account.id);
+        for (const account of edit.accounts) {
+          saveChartAccount({ id: account.id, desc: account.desc, type: account.type ?? '', typeCode: account.typeCode ?? '', inactive: account.inactive, balance: account.balance });
+        }
+      }
+      if (edit.employees) setEmployeeRecords(edit.employees.map(employee => ({
+        id: employee.id, name: employee.name, payMethod: employee.payMethod ?? 'Hourly', frequency: employee.frequency ?? '',
+        rate: employee.rate ?? 0, phone: employee.phone ?? '', kind: employee.kind ?? 'Employee', commission: employee.commission ?? 0,
+        inactive: employee.inactive ?? false, address: employee.address, taxStatus: employee.taxStatus, allowances: employee.allowances,
+        dob: employee.dob, citizenship: employee.citizenship, race: employee.race, religion: employee.religion,
+        prFullCpf: employee.prFullCpf, shgOverride: employee.shgOverride,
+      })));
+      if (edit.salesTaxes && edit.taxAgencies) {
+        setTaxRecords(edit.salesTaxes.map(tax => ({ ...tax, agencies: [...tax.agencies] })), edit.taxAgencies.map(agency => ({ ...agency })));
+      }
+      if (edit.customers) setParties('customer', edit.customers.map(party => ({ id: party.id, name: party.name, phone: party.phone ?? '', balance: party.balance })));
+      if (edit.vendors) setParties('vendor', edit.vendors.map(party => ({ id: party.id, name: party.name, phone: party.phone ?? '', balance: party.balance })));
+      if (edit.items) setItemRecords(edit.items.map(item => ({
+        id: item.id, desc: item.desc, cls: item.cls ?? '', price: item.price ?? 0, cost: item.cost ?? 0,
+        onHand: item.onHand ?? 0, reorder: item.reorder ?? 0, inactive: item.inactive ?? false,
+      })));
+      if (edit.creditMemos) setSessionValue('sales.credits', edit.creditMemos);
+      if (edit.vendorCreditMemos) setSessionValue('purchase.vendorCredits', edit.vendorCreditMemos);
+      if (edit.defaults) setSessionValue(DEFAULTS_KEY, mergeDefaults(edit.defaults));
+      if (edit.memorized) setSessionValue('memorized', edit.memorized);
+      if (edit.payrollTaxes) setSessionValue('payrollTaxes', edit.payrollTaxes);
+      if (edit.payChecks) setSessionValue('payChecks', edit.payChecks);
+      for (const key of RECORD_KEYS) {
+        const list = edit.records?.[key];
+        if (Array.isArray(list)) setSessionValue(key, list);
+      }
+      if (edit.entries) {
+        const loaded = liveEntriesFrom(edit.entries);
+        const assets = withAssetKeys(edit.fixedAssets ?? sessionValue<CompanyFixedAsset[]>('fixedAssets', []));
+        setSessionValue('fixedAssets', holdSharedHistory(assets, loaded));
+        setSessionValue('journal.entries', loaded);
+        entriesLoaded.current = true;
+        setEntries(migrateLegacyPayVoids(reattributeDepKeys(assets, loaded), edit.payChecks ?? sessionValue<CompanyPayCheck[]>('payChecks', [])));
+      } else if (edit.fixedAssets) {
+        setSessionValue('fixedAssets', withAssetKeys(edit.fixedAssets));
+      }
+      // Mounted screens read their list once from session storage; remount them so
+      // the merged document is what they show, without reloading the company.
+      setSeedVersion(v => v + 1);
+    } finally {
+      applyingRemoteRef.current = false;
+    }
+  };
   const sendSave = async (): Promise<SaveOutcome> => {
     const target = saveTarget.current;
     if (!target) return 'saved';
+    const edit = buildEdit();
+    const seq = editSeqRef.current;
     setSaveStatus('saving');
     try {
-      const saved = await saveRecords(target.binding, target.id, buildEdit());
+      const saved = await saveRecords(target.binding, target.id, edit);
       // A company change abandons the old request; it must not touch the new one.
       if (saveTarget.current !== target) return 'saved';
       docRev.current = typeof saved.rev === 'number' ? saved.rev : docRev.current + 1;
+      baselineRef.current = structuredClone(edit);
+      writeSaveAck(safeSessionStorage(), target.binding, target.id, docRev.current, seq);
       retryDelay.current = 1000;
       if (retryTimer.current) { clearTimeout(retryTimer.current); retryTimer.current = null; }
       // A queued request, or an edit still inside the 400 ms debounce, is not saved yet.
@@ -278,12 +419,12 @@ function App() {
     } catch (err) {
       if (saveTarget.current !== target) return 'saved';
       // Another tab saved first. Keep this screen's copy; the footer offers Retry,
-      // which rechecks the saved revision and sends the edits again on purpose.
+      // which merges the two versions instead of overwriting either.
       if (err instanceof auth.AuthError && err.status === 409) {
         markEditsPending(true);
         setSaveStatus('conflict');
         setImportErr(true);
-        setImportMsg('This company was changed in another tab or on another device. Your changes are still on screen. Choose Retry to save them over the saved version, or close and reopen to keep the other changes.');
+        setImportMsg('This company was changed in another tab or on another device. Nothing was overwritten and your changes are still on screen. Choose Retry to merge them with the saved version, or close and reopen to keep the other changes.');
         return 'stop';
       }
       const tooLarge = tooLargeMessage(err);
@@ -311,21 +452,80 @@ function App() {
   };
   const retrySave = async () => {
     const target = saveTarget.current;
-    if (!target) return;
+    if (!target || resolvingRef.current) return;
+    resolvingRef.current = true;
     if (retryTimer.current) { clearTimeout(retryTimer.current); retryTimer.current = null; }
     retryDelay.current = 1000;
+    setSaveStatus('saving');
     try {
-      const fresh = await getCompany(target.binding, target.id);
-      if (saveTarget.current !== target) return;
-      docRev.current = fresh.rev ?? docRev.current;
-    } catch (err) {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const local = buildEdit();
+        const seq = editSeqRef.current;
+        let fresh: CompanyDoc;
+        try {
+          fresh = await getCompany(target.binding, target.id);
+        } catch (err) {
+          if (saveTarget.current !== target) return;
+          markEditsPending(true);
+          setSaveStatus('failed'); setImportErr(true);
+          setImportMsg(`Could not recheck the saved company: ${err instanceof Error ? err.message : 'unknown error'}. Your changes are still on screen.`);
+          return;
+        }
+        if (saveTarget.current !== target) return;
+        const remote = docToEdit(fresh);
+        const merged = mergeCompanyEdit(baselineRef.current, local, remote);
+        if (!merged.ok) {
+          // Another device and this screen changed the same thing. Send nothing,
+          // keep the local copy and let the operator compare before trying again.
+          markEditsPending(true);
+          setSaveStatus('conflict'); setImportErr(true);
+          setImportMsg(conflictMessage(merged.conflicts));
+          return;
+        }
+        if (sameEdit(merged.edit, remote)) {
+          docRev.current = fresh.rev ?? docRev.current;
+          baselineRef.current = structuredClone(merged.edit);
+          if (editSeqRef.current !== seq) continue;
+          applyRecordsEdit(merged.edit);
+          markEditsPending(false);
+          setSaveStatus('saved'); setImportErr(false); setImportMsg('');
+          writeSaveAck(safeSessionStorage(), target.binding, target.id, docRev.current, seq);
+          return;
+        }
+        try {
+          const saved = await saveRecords(target.binding, target.id, { ...merged.edit, rev: fresh.rev ?? docRev.current });
+          if (saveTarget.current !== target) return;
+          docRev.current = typeof saved.rev === 'number' ? saved.rev : (fresh.rev ?? docRev.current) + 1;
+          retryDelay.current = 1000;
+          if (editSeqRef.current !== seq) continue;
+          applyRecordsEdit(merged.edit);
+          baselineRef.current = structuredClone(merged.edit);
+          markEditsPending(false);
+          setSaveStatus('saved'); setImportErr(false);
+          setImportMsg('Changes merged with the saved version and saved.');
+          if (retryTimer.current) { clearTimeout(retryTimer.current); retryTimer.current = null; }
+          writeSaveAck(safeSessionStorage(), target.binding, target.id, docRev.current, seq);
+          return;
+        } catch (err) {
+          if (saveTarget.current !== target) return;
+          if (err instanceof auth.AuthError && err.status === 409) {
+            if (attempt === 2) break;
+            continue;
+          }
+          const tooLarge = tooLargeMessage(err);
+          markEditsPending(true);
+          setSaveStatus('failed'); setImportErr(true);
+          setImportMsg(tooLarge || `Changes could not be saved: ${err instanceof Error ? err.message : 'unknown error'}. They are still on screen; retrying automatically.`);
+          if (!tooLarge) scheduleRetry(target);
+          return;
+        }
+      }
       markEditsPending(true);
-      setSaveStatus('failed'); setImportErr(true);
-      setImportMsg(`Could not recheck the saved company: ${err instanceof Error ? err.message : 'unknown error'}. Your changes are still on screen.`);
-      return;
+      setSaveStatus('conflict'); setImportErr(true);
+      setImportMsg('The saved company kept changing while this page retried, so your changes were not sent. Nothing was overwritten and your changes are still on screen. Retry when your edits have stopped changing.');
+    } finally {
+      resolvingRef.current = false;
     }
-    setImportErr(false); setImportMsg('');
-    saveQueue.current?.request();
   };
   const flushRef = useRef(flushSave);
   flushRef.current = flushSave;
@@ -341,9 +541,13 @@ function App() {
     if (saveQueue.current?.busy()) return;
     if (!(editsPendingRef.current || saveQueue.current?.pending() || saveTimer.current || retryTimer.current)) return;
     const edit = buildEdit();
+    const seq = editSeqRef.current;
     const body = JSON.stringify(edit);
     if (new Blob([body]).size > 60 * 1024) return;
-    void saveRecords(target.binding, target.id, edit, true).catch(() => undefined);
+    void saveRecords(target.binding, target.id, edit, true).then(saved => {
+      const rev = typeof saved.rev === 'number' ? saved.rev : docRev.current;
+      writeSaveAck(safeSessionStorage(), target.binding, target.id, rev, seq);
+    }).catch(() => undefined);
   };
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
@@ -352,9 +556,22 @@ function App() {
       e.returnValue = '';
     };
     const flush = () => flushSave(true);
+    const resume = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      const target = saveTarget.current;
+      if (!target) return;
+      const ack = readSaveAck(safeSessionStorage(), target.binding, target.id);
+      if (!ack) return;
+      docRev.current = ack.rev;
+      if (ack.editSeq === editSeqRef.current && !(saveQueue.current?.busy() ?? false)) {
+        markEditsPending(false);
+        setSaveStatus('saved');
+      }
+    };
     window.addEventListener('beforeunload', warn);
     window.addEventListener('pagehide', flush);
-    return () => { window.removeEventListener('beforeunload', warn); window.removeEventListener('pagehide', flush); };
+    window.addEventListener('pageshow', resume);
+    return () => { window.removeEventListener('beforeunload', warn); window.removeEventListener('pagehide', flush); window.removeEventListener('pageshow', resume); };
   }, []);
   useEffect(() => {
     const live = typeof identity === 'object' && companyId ? { id: companyId, binding: identity.sessionBinding } : null;
@@ -365,9 +582,14 @@ function App() {
     markEditsPending(false);
     setSaveStatus(live ? 'saved' : 'idle');
     setPersisting(!!live);
+    if (!live) { baselineRef.current = null; baselinePending.current = false; editSeqRef.current = 0; }
     if (live) void auth.primeCsrf().catch(() => undefined);
     setBeforeClear(() => flushRef.current(true));
     onRecordsChanged(live ? () => {
+      // A merged document is applied through the same setters as a user edit; it is
+      // the new baseline, not another edit to send back.
+      if (applyingRemoteRef.current) return;
+      editSeqRef.current += 1;
       // Synchronous with the edit, before the 400 ms debounce: the download button and
       // the status must both stop claiming the company is saved.
       markEditsPending(true);
@@ -388,6 +610,13 @@ function App() {
     if (entriesLoaded.current) { entriesLoaded.current = false; return; }
     notifyRecordsChanged();
   }, [entries]);
+  // A company document sets its lists through several setters and the journal last,
+  // so the baseline is captured after that render, not from the stale entries state.
+  useEffect(() => {
+    if (!baselinePending.current) return;
+    baselinePending.current = false;
+    baselineRef.current = structuredClone(buildEdit());
+  }, [entries, seedVersion]);
   useEffect(() => {
     onJournalRefRename((from, to) => setEntries(es => es.map(e => (e.ref === from ? { ...e, ref: to } : e))));
     return () => onJournalRefRename(undefined);
@@ -397,8 +626,11 @@ function App() {
   const accountEmail = typeof identity === 'object' ? identity.email : '';
   const startLast = accountEmail ? readStartWithLast(accountEmail) : false;
   const applyCompanyDoc = (doc: CompanyDoc, message: string, savedId?: string | null) => {
+    if (!guardSwitch()) return;
     clearSessionState();
     docRev.current = doc.rev ?? 0;
+    editSeqRef.current = 0;
+    baselinePending.current = true;
     entriesLoaded.current = true;
     setCompanyId(savedId ?? null);
     applySeed({
@@ -436,6 +668,7 @@ function App() {
     setCompany(doc.company); setImportErr(false); setImportMsg(message); setOpenDlg(false); setSeedVersion(v => v + 1); go({ name: 'business' });
   };
   const createCompany = (info: { name: string; address: string; phone: string; fiscalYear: string; method: string; posting: string }) => {
+    if (!guardSwitch()) { setNewCompany(false); return; }
     createBlankCompany(info);
     const companyInfo: CompanyInfo = {
       name: info.name, address: info.address, phone: info.phone, city: '', st: '', zip: '', country: '',
@@ -498,6 +731,7 @@ function App() {
   };
   // The binding is passed in: sign-in runs from a session check whose closures predate the current binding.
   const loadSaved = async (b: string, id: string) => {
+    if (!guardSwitch()) { setOpenDlg(false); return; }
     setImportErr(false); setImportMsg('Opening saved company…');
     try {
       const doc = await getCompany(b, id);
@@ -554,6 +788,7 @@ function App() {
     const prev = identityRef.current;
     const key = (v: typeof identity) => typeof v === 'object' ? `user:${v.sessionBinding}` : v;
     const switched = key(prev) !== key(next);
+    if (switched && companyRef.current && !guardSwitch()) return;
     if (switched) {
       clearSessionState(); setCompany(null); setCompanyId(null); setOpenDlg(false); setEntries(seedEntries()); setSavedCount(null); go({ name: 'business' });
     }
@@ -594,6 +829,7 @@ function App() {
   }, []);
   const signOut = async () => {
     if (operation.current) return;
+    if (companyRef.current && !guardSwitch()) return;
     operation.current = true; checks.current?.begin(); setSigningOut(true); setAuthMessage('');
     try {
       if (typeof identityRef.current === 'object') await auth.logout(identityRef.current.sessionBinding);
@@ -616,19 +852,19 @@ function App() {
   MENUS.push(
     {
       label: 'File', items: [
-        { label: 'Open Previous Company', hint: !binding || savedCount === 0 ? 'No saved companies' : undefined, go: binding && savedCount !== 0 ? () => { setMenu(null); void openPrevious(binding); } : undefined },
-        { label: 'Open an Existing Company…', go: () => setOpenDlg(true) },
-        { label: 'New Company…', go: () => setNewCompany(true) },
+        { label: 'Open Previous Company', hint: !binding || savedCount === 0 ? 'No saved companies' : undefined, go: binding && savedCount !== 0 ? () => { if (!guardSwitch()) return; setMenu(null); void openPrevious(binding); } : undefined },
+        { label: 'Open an Existing Company…', go: () => { if (!guardSwitch()) return; setOpenDlg(true); } },
+        { label: 'New Company…', go: () => { if (!guardSwitch()) return; setNewCompany(true); } },
         { label: 'Import Backup (.ptb)…', go: () => { backupMode.current = 'import'; backupInput.current?.click(); } },
         { label: 'Restore…', go: () => { backupMode.current = 'restore'; backupInput.current?.click(); } },
         { label: 'Select Period…', go: () => go({ name: 'company' }) },
-        { label: 'Close Company', go: () => { flushSave(); setCompany(null); setCompanyId(null); go({ name: 'business' }); } },
+        { label: 'Close Company', go: () => { if (!guardSwitch()) return; flushSave(); setCompany(null); setCompanyId(null); go({ name: 'business' }); } },
         binding
-          ? { label: 'Delete Company…', go: () => setDeleteDlg(true) }
+          ? { label: 'Delete Company…', go: () => { if (!guardSwitch()) return; setDeleteDlg(true); } }
           : { label: 'Delete Company…', hint: 'Sign in to manage saved companies' },
         { label: 'Save Deposit Ticket', hint: 'Deposits are kept on this screen until you leave it' },
         { label: 'Print…', go: () => window.print() },
-        { label: 'Exit', go: () => { flushSave(); setCompany(null); setCompanyId(null); go({ name: 'business' }); } },
+        { label: 'Exit', go: () => { if (!guardSwitch()) return; flushSave(); setCompany(null); setCompanyId(null); go({ name: 'business' }); } },
       ],
     },
     {
@@ -885,7 +1121,7 @@ function App() {
   // The check's own journal row is left as posted; the void is a reversal dated then.
   // Returns the updated check, or the reason nothing changed, so the screen can say so.
   function voidPayCheck(check: PayCheck, voided: boolean, date: string): { check: PayCheck } | { reason: string } {
-    const out = applyPayVoid(entriesRef.current, check, voided, date, PERIODS, ACCOUNTS);
+    const out = applyPayVoid(entriesRef.current, check, voided, date, PERIODS, liveChart());
     if ('reason' in out) return out;
     setEntries(out.entries);
     return { check: out.check };
@@ -901,7 +1137,7 @@ function App() {
     go({ name: 'report', group, report, preset });
   }
 
-  const cashAccount = ACCOUNTS.find(a => /^cash/i.test(a.desc) || /^cash$/i.test(a.type));
+  const cashAccount = liveChart().find(a => /^cash/i.test(a.desc) || /^cash$/i.test(a.type));
   const cashValue = cashAccount ? (balances(entries, '9999-12-31', false).get(cashAccount.id) ?? 0) : 0;
   const cashLabel = cashAccount ? `${cashAccount.desc} (${cashAccount.id})` : 'Cash account not in chart';
   const cashAmount = cashAccount ? cashValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—';
@@ -925,7 +1161,7 @@ function App() {
               </div>
               <div className="hero-meta">
                 <span>{periodSummary}</span>
-                <span>{ACCOUNTS.length} accounts in chart</span>
+                <span>{liveChart().length} accounts in chart</span>
                 <span>{entries.length} journal {entries.length === 1 ? 'entry' : 'entries'}</span>
               </div>
             </div>
@@ -1134,7 +1370,7 @@ function App() {
         <div className="session-bar"><span className="user-chip">{sessionLabel}</span><button className="link" onClick={() => go({ name: 'settings' })}>Settings</button><button className="link" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}</div>
         <StartupScreen onOpen={() => setOpenDlg(true)} onCreate={() => setNewCompany(true)} onSample={() => { clearSessionState(); restoreSyntheticCompany(); setSessionValue(DEFAULTS_KEY, demoDefaults()); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany('Synthetic Demo Co. — Dec 2026 (synthetic data only)'); }} />
         <div className="statusbar" role="contentinfo"><span>No company open</span><span className="spacer" /><span>Open or create a company</span></div>
-        {openDlg && <OpenDialog binding={binding} onPickSaved={id => void openSavedCompany(id)} onClose={() => setOpenDlg(false)} onPick={name => { clearSessionState(); restoreSyntheticCompany(); setSessionValue(DEFAULTS_KEY, demoDefaults()); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
+        {openDlg && <OpenDialog binding={binding} onPickSaved={id => void openSavedCompany(id)} onClose={() => setOpenDlg(false)} onPick={name => { if (!guardSwitch()) { setOpenDlg(false); return; } clearSessionState(); restoreSyntheticCompany(); setSessionValue(DEFAULTS_KEY, demoDefaults()); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
         {importMsg && <div className={importErr ? 'alert' : 'notice'} role={importErr ? 'alert' : 'status'} style={{ margin: '10px 16px' }}>{importMsg}</div>}
         {newCompany && <NewCompanyDialog onClose={() => setNewCompany(false)} onCreate={createCompany} />}
         {deleteDlg && binding && <DeleteCompanyDialog binding={binding} onClose={() => setDeleteDlg(false)} onDeleted={companyDeleted} />}
@@ -1238,7 +1474,7 @@ function App() {
           </div>
         </aside>
       )}
-      {openDlg && <OpenDialog binding={binding} onPickSaved={id => void openSavedCompany(id)} onClose={() => setOpenDlg(false)} onPick={name => { clearSessionState(); restoreSyntheticCompany(); setSessionValue(DEFAULTS_KEY, demoDefaults()); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
+      {openDlg && <OpenDialog binding={binding} onPickSaved={id => void openSavedCompany(id)} onClose={() => setOpenDlg(false)} onPick={name => { if (!guardSwitch()) { setOpenDlg(false); return; } clearSessionState(); restoreSyntheticCompany(); setSessionValue(DEFAULTS_KEY, demoDefaults()); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
       {newCompany && <NewCompanyDialog onClose={() => setNewCompany(false)} onCreate={createCompany} />}
       {deleteDlg && binding && <DeleteCompanyDialog binding={binding} onClose={() => setDeleteDlg(false)} onDeleted={companyDeleted} />}
       {pendingImport && <ImportCompanyDialog doc={pendingImport.doc} suggestedName={pendingImport.suggestedName} title={pendingImport.title} binding={binding} createOnly={pendingImport.createOnly} onClose={() => setPendingImport(null)} onDone={(doc, message, id) => { setPendingImport(null); applyCompanyDoc(doc, message, id); }} />}

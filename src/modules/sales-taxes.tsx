@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
-import { ACCOUNTS, INVOICES, SALES_TAXES, TAX_AGENCIES, setTaxRecords } from '../demo';
+import { INVOICES, SALES_TAXES, TAX_AGENCIES, liveChart, setTaxRecords } from '../demo';
 import type { Invoice, SalesTax, TaxAgency } from '../demo';
 import { isPersisting, sessionValue } from '../session';
 import { openHelp } from '../ui/help';
@@ -45,7 +45,8 @@ const CHOICES = [
   'Close the sales tax wizard',
 ];
 
-const ACCOUNTS_FOR_TAX = () => ACCOUNTS.filter(a => !a.inactive);
+// The open company's chart at the moment the picker draws, not the sample seed.
+const ACCOUNTS_FOR_TAX = () => liveChart().filter(a => !a.inactive);
 
 type Page = 'choice' | 'new-rate' | 'new-agencies' | 'view';
 type Editor = { kind: 'tax'; id: string; name: string; taxId: string; freight: boolean; inactive: boolean }
@@ -133,7 +134,7 @@ export function SalesTaxWizard({ onClose, initialAction }: { onClose?: () => voi
       else if (agencies.some(a => same(a.id, d.id)) || seen.has(d.id.trim().toUpperCase())) e.push(`Agency ${i + 1}: ID ${d.id.trim()} is already used.`);
       if (!rateOk(r)) e.push(`Agency ${i + 1}: rate must be between 0 and 100.`);
       if (!d.account) e.push(`Agency ${i + 1}: payable account is required.`);
-      else if (!ACCOUNTS.some(a => a.id === d.account)) e.push(`Agency ${i + 1}: account ${d.account} is not in this company's chart.`);
+      else if (!liveChart().some(a => a.id === d.account)) e.push(`Agency ${i + 1}: account ${d.account} is not in this company's chart.`);
       seen.add(d.id.trim().toUpperCase());
       built.push({ id: d.id.trim(), name: d.name.trim(), rate: r, vendor: d.vendor.trim() || undefined, account: d.account });
     });
@@ -181,7 +182,7 @@ export function SalesTaxWizard({ onClose, initialAction }: { onClose?: () => voi
     else if (agencies.some(a => a.id !== editor.id && same(a.id, editor.agencyId))) e.push(`Agency ID ${editor.agencyId.trim()} is already used.`);
     if (!rateOk(r)) e.push('Agency rate must be between 0 and 100.');
     if (!editor.account) e.push('Payable account is required.');
-    else if (!ACCOUNTS.some(a => a.id === editor.account)) e.push(`Account ${editor.account} is not in this company's chart.`);
+    else if (!liveChart().some(a => a.id === editor.account)) e.push(`Account ${editor.account} is not in this company's chart.`);
     setErrs(e);
     if (e.length) return;
     const id = editor.agencyId.trim();
@@ -429,7 +430,7 @@ export function SalesTaxWizard({ onClose, initialAction }: { onClose?: () => voi
                 <td style={S.td}>{a.id}</td>
                 <td style={S.td}>{fmtRate(a.rate)}</td>
                 <td style={S.td}>{a.vendor || '—'}</td>
-                <td style={S.td}>{a.account} {ACCOUNTS.find(x => x.id === a.account)?.desc ?? ''}</td>
+                <td style={S.td}>{a.account} {liveChart().find(x => x.id === a.account)?.desc ?? ''}</td>
               </tr>
             ))}
             {taxAgencies.length === 0 && <tr><td style={S.td} colSpan={5}>{tax ? `${tax.name} has no agencies.` : 'Select a sales tax to see its agencies.'}</td></tr>}

@@ -1,79 +1,85 @@
+import { build } from 'esbuild';
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
+import { createRequire } from 'node:module';
 
-// Card 273: one autosave at a time. Edits made while a save is in flight coalesce
-// into the next request, sent only after the running one returns, so an older
-// snapshot can never land after a newer one.
-function createQueue(send) {
-  // Same algorithm as src/save-queue.ts, exercised standalone with fake timers:
-  // the committed test is the queue's contract (coalesce, never reorder, keep
-  // pending edits on failure), not the file it lives in.
-  let running = false;
-  let dirty = false;
-  const pump = async () => {
-    running = true;
-    try {
-      while (dirty) {
-        dirty = false;
-        if (await send() !== 'saved') { dirty = true; return; }
-      }
-    } finally {
-      running = false;
-    }
-  };
-  return {
-    request() { dirty = true; if (!running) void pump(); },
-    busy: () => running,
-    pending: () => dirty,
-    reset() { dirty = false; },
-  };
+// Card 273: the queue's contract is tested against the shipped module, not a copy
+// of its algorithm. Bundle it so node can run the TypeScript source directly.
+async function load(entry) {
+  const result = await build({
+    entryPoints: [entry],
+    bundle: true, platform: 'node', format: 'cjs', write: false, logLevel: 'silent',
+  });
+  const module = { exports: {} };
+  new Function('module', 'exports', 'require', result.outputFiles[0].text)(module, module.exports, createRequire(import.meta.url));
+  return module.exports;
 }
 
-const tick = (n = 10) => new Promise(r => setTimeout(r, n));
+const { createSaveQueue } = await load('src/save-queue.ts');
+
+async function waitFor(check, message) {
+  for (let i = 0; i < 200; i++) {
+    if (check()) return;
+    await new Promise(resolve => setTimeout(resolve, 1));
+  }
+  assert.ok(check(), message);
+}
 
 test('two quick edits send one save, then a second carrying both', async () => {
-  const sent = [];
+  let calls = 0;
   let release;
-  const gate = new Promise(r => { release = r; });
-  const q = createQueue(async () => { sent.push(sent.length); await gate; return 'saved'; });
+  const gate = new Promise(resolve => { release = resolve; });
+  const q = createSaveQueue(async () => { calls++; await gate; return 'saved'; });
   q.request(); q.request();
-  await tick();
-  assert.equal(sent.length, 1, 'second request waits for the first');
+  await waitFor(() => calls === 1, 'second request waits for the first');
+  assert.equal(calls, 1);
+  assert.equal(q.pending(), true);
   release();
-  await tick();
-  assert.equal(sent.length, 2, 'coalesced edit is sent after the first returns');
+  await waitFor(() => calls === 2, 'coalesced edit is sent after the first returns');
+  await waitFor(() => !q.busy(), 'pump drained');
   assert.equal(q.pending(), false);
 });
 
 test('a failed save keeps edits pending for the retry', async () => {
   let calls = 0;
-  const q = createQueue(async () => (++calls === 1 ? 'retry' : 'saved'));
+  const q = createSaveQueue(async () => (++calls === 1 ? 'retry' : 'saved'));
   q.request();
-  await tick(20);
-  assert.equal(calls, 1);
+  await waitFor(() => calls === 1);
+  await waitFor(() => !q.busy(), 'failed save released the pump');
   assert.equal(q.pending(), true, 'edits stay pending after failure');
   q.request();
-  await tick(20);
-  assert.equal(calls, 2);
+  await waitFor(() => calls === 2);
+  await waitFor(() => !q.busy());
   assert.equal(q.pending(), false);
 });
 
 test('a conflict stops the pump until the user retries', async () => {
   let calls = 0;
-  const q = createQueue(async () => { calls++; return 'stop'; });
+  const q = createSaveQueue(async () => { calls++; return 'stop'; });
   q.request();
-  await tick(20);
-  assert.equal(calls, 1);
-  assert.equal(q.busy(), false, 'pump stopped, nothing in flight');
+  await waitFor(() => calls === 1);
+  await waitFor(() => !q.busy(), 'pump stopped, nothing in flight');
+  assert.equal(q.pending(), true, 'conflicting edits stay pending');
   q.request(); // user pressed Retry
-  await tick(20);
-  assert.equal(calls, 2);
+  await waitFor(() => calls === 2);
+  await waitFor(() => !q.busy());
+  assert.equal(q.pending(), true);
 });
 
-test('the shipped queue matches this contract', async () => {
-  const { readFileSync } = await import('node:fs');
-  const src = readFileSync('src/save-queue.ts', 'utf8');
-  for (const line of ['while (dirty)', "if (await send() !== 'saved') { dirty = true; return; }", 'reset() { dirty = false; }']) {
-    assert.ok(src.includes(line), `save-queue.ts changed contract: missing ${line}`);
-  }
+test('reset during an in-flight save does not swallow a later request', async () => {
+  let calls = 0;
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const q = createSaveQueue(async () => { calls++; await gate; return 'saved'; });
+  q.request();
+  await waitFor(() => calls === 1, 'first save in flight');
+  q.reset();
+  assert.equal(q.pending(), false);
+  q.request();
+  release();
+  await waitFor(() => calls === 2, 'the request after reset is sent');
+  await waitFor(() => !q.busy());
+  assert.equal(q.pending(), false);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(calls, 2, 'nothing extra was sent');
 });

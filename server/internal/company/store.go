@@ -43,6 +43,7 @@ type Account struct {
 	Desc     string   `json:"desc"`
 	Type     string   `json:"type,omitempty"`
 	TypeCode string   `json:"typeCode,omitempty"`
+	Inactive bool     `json:"inactive,omitempty"`
 	Balance  *float64 `json:"balance,omitempty"`
 }
 

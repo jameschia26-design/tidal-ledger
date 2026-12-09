@@ -1,4 +1,4 @@
-import { ACCOUNTS, ITEM_CLASSES, liveChart, type Account } from './demo';
+import { ITEM_CLASSES, liveChart, type Account } from './demo';
 import { useSessionState } from './session';
 import type { CompanyDefaults, DefaultCustom, VendorDefaults } from './company';
 
@@ -139,7 +139,9 @@ export function emptyDefaults(): CompanyDefaults {
 /** The sample company's captured defaults, using this chart's account numbers. */
 export function demoDefaults(): CompanyDefaults {
   const d = emptyDefaults();
-  const has = (id: string) => ACCOUNTS.some(a => a.id === id);
+  // Built when the sample company is opened, from the chart it actually has.
+  const accounts = liveChart();
+  const has = (id: string) => accounts.some(a => a.id === id);
   const sales = has('4000') ? '4000' : '';
   const cogs = has('5000') ? '5000' : '';
   const equity = has('3100') ? '3100' : '';
@@ -148,7 +150,7 @@ export function demoDefaults(): CompanyDefaults {
     expenseAccount: has('5000') ? '5000' : '', discountAccount: '', purchaseDiscExpense: false,
     ageBy: 'Invoice Date', aging: ['30', '60', '90'],
     custom: custom(['Office Manager', 'Account Rep', 'Special Note', '', ''], [true, true, true, false, false]),
-    type1099: Object.fromEntries(ACCOUNTS.map(a => [a.id, 'INT Box 1 or MISC Box 7'])),
+    type1099: Object.fromEntries(accounts.map(a => [a.id, 'INT Box 1 or MISC Box 7'])),
   };
   d.employees = { payMethod: 'Hourly', payFrequency: 'Weekly' };
   d.items.defaultClass = ITEM_CLASSES[0] ?? '';
@@ -169,7 +171,7 @@ export function demoDefaults(): CompanyDefaults {
   d.customers = {
     ...emptyCustomerDefaults(), terms: 'Due in number of days', netDays: '30', discDays: '10',
     discPct: '0.00', creditLimit: '2,500.00', creditStatus: 'Notify Over Limit',
-    glSales: (() => { const a = ACCOUNTS.find(x => x.type === 'Accounts Receivable'); return a ? `${a.id}${ACCOUNT_SEP}${a.desc}` : ''; })(),
+    glSales: (() => { const a = accounts.find(x => x.type === 'Accounts Receivable'); return a ? `${a.id}${ACCOUNT_SEP}${a.desc}` : ''; })(),
     ageBy: 'Invoice Date', age1: '30', age2: '60', age3: '90',
     cf1: 'Second Contact', cf2: 'Reference', cf3: 'Mailing List?', cf4: 'Multiple Sites?',
     fcGrace: '30', fcUpTo: '0.00', fcRate: '0.00', fcMaxRate: '0.00', fcMin: '0.50',
