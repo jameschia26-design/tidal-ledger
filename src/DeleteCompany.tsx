@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { DELETE_WORD, deleteCompany, deleteWarning, listCompanies } from './company';
+import { canDeleteCompany, DELETE_WORD, deleteCompany, deleteWarning, listCompanies } from './company';
 import type { SavedCompany } from './company';
 import { companyLabel } from './company-label';
 
 // File > Delete Company…: pick a saved company, then type DELETE to confirm. One short
 // word, not the company name: the server checks it in the request's own query string.
 // The company stays restorable for 30 days; a failed request keeps this dialog open.
-export function DeleteCompanyDialog({ binding, onClose, onDeleted }: {
+export function DeleteCompanyDialog({ binding, memberships, onClose, onDeleted }: {
   binding: string;
+  memberships?: { tenant: string; role: string }[];
   onClose: () => void;
   onDeleted: (id: string, name: string) => void;
 }) {
@@ -29,7 +30,9 @@ export function DeleteCompanyDialog({ binding, onClose, onDeleted }: {
   }, [binding]);
 
   const picked = saved?.find(c => c.id === pickId);
-  const matches = !!picked && typed.trim().toUpperCase() === DELETE_WORD;
+  const allowed = !!picked && canDeleteCompany(memberships, picked.tenantId);
+  const matches = !!picked && allowed && typed.trim().toUpperCase() === DELETE_WORD;
+  const showWorkspace = (memberships?.length ?? 0) > 1;
 
   const remove = async () => {
     if (!picked || !matches || inFlight.current) return;
@@ -56,9 +59,10 @@ export function DeleteCompanyDialog({ binding, onClose, onDeleted }: {
         </>}
         {saved && picked && <>
           <p><strong>{deleteWarning(picked)}</strong></p>
+          {!allowed && <p role="alert">Only a workspace admin can do that. Ask an admin of this workspace to delete the company.</p>}
           <label className="fld"><span>Company</span>
             <select value={pickId} onChange={e => { setPickId(e.target.value); setTyped(''); setError(''); }}>
-              {saved.map(c => <option key={c.id} value={c.id}>{companyLabel(c)}</option>)}
+              {saved.map(c => <option key={c.id} value={c.id}>{companyLabel(c, showWorkspace ? c.tenantId : undefined)}</option>)}
             </select>
           </label>
           <label className="fld"><span>Type {DELETE_WORD}</span>

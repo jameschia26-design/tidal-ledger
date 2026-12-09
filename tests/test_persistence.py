@@ -24,6 +24,7 @@ except ImportError:  # pragma: no cover
     sync_playwright = None
 
 CID = '0123456789abcdef0123456789abcdef'
+TID = 'fedcba9876543210fedcba9876543210'
 
 ACCOUNTS = [
     {'id': '1000', 'desc': 'Synthetic Cash', 'type': 'Cash'},
@@ -131,11 +132,17 @@ class Persistence(unittest.TestCase):
             def send(data, status=200):
                 route.fulfill(status=status, content_type='application/json', body=json.dumps(data))
             if path == '/auth/me':
-                return send({'email': 'tester@example.invalid', 'session_binding': 'bound'})
+                return send({'email': 'tester@example.invalid', 'session_binding': 'bound',
+                             'memberships': [{'tenant': TID, 'role': 'admin'}]})
             if path == '/auth/csrf':
                 return send({'csrf': 'token'})
-            summary = {'id': CID, 'name': store['doc']['company'], 'updatedAt': '2026-12-07T00:00:00Z',
+            summary = {'id': CID, 'tenantId': TID, 'name': store['doc']['company'], 'updatedAt': '2026-12-07T00:00:00Z',
                        'accounts': len(store['doc']['accounts']), 'entries': len(store['doc']['entries'])}
+            if path == f'/tenants/{TID}/members' and req.method == 'GET':
+                return send({'members': [{'userId': 'user-1', 'email': 'tester@example.invalid', 'role': 'admin', 'active': True}],
+                             'invitations': []})
+            if path.startswith(f'/tenants/{TID}/members/') and req.method == 'POST':
+                return send({'status': 'removed' if path.endswith('/remove') else 'updated'})
             if path == '/companies/deleted' and req.method == 'GET':
                 return send({'companies': store['deleted']})
             if path == '/companies' and req.method == 'GET':

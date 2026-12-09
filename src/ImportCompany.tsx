@@ -31,16 +31,17 @@ export function mergeResultMessage(st: MergeStats): string {
   return message;
 }
 
-export function ImportCompanyDialog({ doc, suggestedName, title = 'Import Company Backup', binding, createOnly = false, onClose, onDone }: {
+export function ImportCompanyDialog({ doc, suggestedName, title = 'Import Company Backup', binding, memberships, createOnly = false, onClose, onDone }: {
   doc: CompanyDoc;
   suggestedName: string;
   // File > Restore opens this same dialog under its own title.
   title?: string;
   binding?: string;
+  memberships?: { tenant: string; role: string }[];
   // A restored company file always becomes a new company; it never merges into an existing one.
   createOnly?: boolean;
   onClose: () => void;
-  onDone: (doc: CompanyDoc, message: string, savedId?: string) => void;
+  onDone: (doc: CompanyDoc, message: string, savedId?: string, tenantId?: string) => void;
 }) {
   const [mode, setMode] = useState<'new' | 'existing'>('new');
   const [name, setName] = useState(suggestedName);
@@ -49,6 +50,7 @@ export function ImportCompanyDialog({ doc, suggestedName, title = 'Import Compan
   const [loading, setLoading] = useState(Boolean(binding));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const showWorkspace = (memberships?.length ?? 0) > 1;
 
   useEffect(() => {
     if (!binding) return;
@@ -74,10 +76,10 @@ export function ImportCompanyDialog({ doc, suggestedName, title = 'Import Compan
       if (mode === 'new' || createOnly) {
         const company = name.trim();
         const saved = await createCompany(binding, { ...doc, company });
-        onDone(savedImportDoc(doc, company, saved), `Company “${company}” was saved with ${count(doc.entries.length, 'journal entry', 'journal entries')}.`, saved.id);
+        onDone(savedImportDoc(doc, company, saved), `Company “${company}” was saved with ${count(doc.entries.length, 'journal entry', 'journal entries')}.`, saved.id, saved.tenantId);
       } else {
         const result = await mergeCompany(binding, target, doc);
-        onDone(result.company, mergeResultMessage(result.stats), target);
+        onDone(result.company, mergeResultMessage(result.stats), target, saved.find(c => c.id === target)?.tenantId);
       }
     } catch (err) {
       setError(tooLargeMessage(err) || (err instanceof Error ? err.message : 'The import could not be saved. No company data was changed.'));
@@ -110,7 +112,7 @@ export function ImportCompanyDialog({ doc, suggestedName, title = 'Import Compan
               </>
             : <label className="fld"><span>Existing company</span>
                 <select value={target} onChange={e => setTarget(e.target.value)} disabled={loading}>
-                  {saved.map(c => <option key={c.id} value={c.id}>{companyLabel(c)}</option>)}
+                  {saved.map(c => <option key={c.id} value={c.id}>{companyLabel(c, showWorkspace ? c.tenantId : undefined)}</option>)}
                 </select>
                 {(() => {
                   const picked = saved.find(c => c.id === target);

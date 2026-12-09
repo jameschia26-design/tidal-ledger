@@ -5,7 +5,8 @@ import {
 import type { DemoCompany, DemoRole, DemoUser, JEntry, Period } from '../demo';
 import { notifyRecordsChanged } from '../session';
 import { backupReadiness, companyFileName, exportCompany, updateCompany } from '../company';
-import { apiGet } from '../auth';
+import { AuthError, apiGet, listMembers, removeMember, revokeInvitation, setMemberRole } from '../auth';
+import type { WorkspaceInvitation, WorkspaceMember } from '../auth';
 import type { CompanyInfo } from '../company';
 import type { SaveStatus } from '../save-queue';
 
@@ -259,7 +260,7 @@ export function useCompanySession(entries: JEntry[]): CompanySession & { updateC
   };
 }
 
-export function CompanyWorkspace({ session, entries, onOpenReport, initialTab, savedId, binding, onInfoSaved, memberships, saveStatus, editsPending = false, onRefresh }: {
+export function CompanyWorkspace({ session, entries, onOpenReport, initialTab, savedId, binding, onInfoSaved, memberships, tenantId, currentEmail, onAccessLost, saveStatus, editsPending = false, onRefresh }: {
   onOpenReport?: (name: string) => void; initialTab?: string; entries?: JEntry[];
   // The saved company the workspace is editing, when this company came from the server.
   savedId?: string | null; binding?: string; onInfoSaved?: (info: CompanyInfo) => void;
@@ -267,6 +268,8 @@ export function CompanyWorkspace({ session, entries, onOpenReport, initialTab, s
   // Flushes a pending save, then reloads the saved company. Resolves with the reason when refused.
   onRefresh?: () => Promise<{ ok: boolean; message: string }>;
   memberships?: { tenant: string; role: string }[];
+  // The workspace that owns this saved company, so the Users screen reads its members.
+  tenantId?: string; currentEmail?: string; onAccessLost?: (message: string) => void;
   session?: CompanySession & { updateCompany: (c: DemoCompany) => void; periodsApi: { list: Period[]; setCurrent: (n: number) => void; setStatus: (n: number, s: string) => void; toggle: (n: number) => void; confirm: () => void; closeYear: () => void }; usersApi: { list: DemoUser[]; setRole: (id: string, r: DemoRole) => void } };
 }) {
   // Menu entries can open a specific Company view (Maintain ▸ Company Information, Tasks ▸ System).
@@ -329,7 +332,7 @@ export function CompanyWorkspace({ session, entries, onOpenReport, initialTab, s
           {tab === 'Company Information' && <CompanyGeneral company={s.company} onSave={s.updateCompany} onClose={() => setTab(null)}
             savedId={savedId} binding={binding} onInfoSaved={onInfoSaved} />}
           {tab === 'Accounting Periods' && <CompanyPeriods api={s.periodsApi} />}
-          {tab === 'Users & Roles' && <CompanyUsers api={s.usersApi} memberships={memberships} />}
+          {tab === 'Users & Roles' && <CompanyUsers api={s.usersApi} memberships={memberships} tenantId={tenantId} binding={binding} currentEmail={currentEmail} onAccessLost={onAccessLost} />}
           {tab === 'Back Up / Restore' && <BackupPane company={s.company} periods={s.periods} users={s.users} entries={es} savedId={savedId} binding={binding} saveStatus={saveStatus} editsPending={editsPending} />}
           {tab === 'History' && <HistoryPane savedId={savedId} binding={binding} />}
           {tab === 'Year-End Wizard' && <YearEndStub periods={s.periods} onCloseYear={s.periodsApi.closeYear} />}
@@ -583,20 +586,137 @@ const ROLE_RIGHTS: Record<DemoRole, string> = {
   Viewer: 'View Only — reports and lists, no entries',
 };
 
-export function CompanyUsers({ api, memberships }: { api: { list: DemoUser[]; setRole: (id: string, r: DemoRole) => void }; memberships?: { tenant: string; role: string }[] }) {
+function WorkspaceMembers({ memberships, tenantId, binding, currentEmail, onAccessLost }: {
+  memberships: { tenant: string; role: string }[];
+  tenantId?: string; binding?: string; currentEmail?: string; onAccessLost?: (message: string) => void;
+}) {
+  const own = tenantId ? memberships.find(m => m.tenant === tenantId) : undefined;
+  const isAdmin = own?.role === 'admin';
+  const [data, setData] = useState<{ members: WorkspaceMember[]; invitations: WorkspaceInvitation[] } | null>(null);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState('');
+  const [reload, setReload] = useState(0);
+  const lost = () => onAccessLost?.('You no longer have access to this workspace. Open another company or ask a workspace admin to invite you back.');
+  useEffect(() => {
+    if (!tenantId || !binding || !isAdmin) return;
+    let live = true;
+    setError('');
+    listMembers(tenantId, binding).then(
+      rows => { if (live) setData(rows); },
+      err => {
+        if (!live) return;
+        if (err instanceof AuthError && (err.status === 401 || err.status === 403)) { lost(); return; }
+        setError(err instanceof Error ? err.message : 'The workspace members could not be loaded.');
+      },
+    );
+    return () => { live = false; };
+  }, [tenantId, binding, isAdmin, reload]);
+
+  async function change(member: WorkspaceMember, role: 'admin' | 'member') {
+    if (!tenantId || !binding || busy || member.role === role) return;
+    setBusy(member.userId); setError(''); setNotice('');
+    try {
+      await setMemberRole(tenantId, member.userId, role, binding);
+      setNotice(`${member.email} is now ${role}.`);
+      setReload(n => n + 1);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The role could not be changed.');
+    } finally { setBusy(''); }
+  }
+
+  async function remove(member: WorkspaceMember) {
+    if (!tenantId || !binding || busy) return;
+    if (!window.confirm(`Remove ${member.email} from this workspace? They will lose access to its companies.`)) return;
+    setBusy(member.userId); setError(''); setNotice('');
+    try {
+      await removeMember(tenantId, member.userId, binding);
+      if (member.email.toLowerCase() === (currentEmail ?? '').toLowerCase()) {
+        onAccessLost?.('You removed yourself from this workspace. You no longer have access to its companies.');
+        return;
+      }
+      setNotice(`${member.email} was removed from this workspace.`);
+      setReload(n => n + 1);
+    } catch (err) {
+      if (err instanceof AuthError && (err.status === 401 || err.status === 403 || err.status === 404)) { lost(); return; }
+      setError(err instanceof Error ? err.message : 'That person could not be removed.');
+    } finally { setBusy(''); }
+  }
+
+  async function revoke(invitation: WorkspaceInvitation) {
+    if (!tenantId || !binding || busy) return;
+    setBusy(invitation.id); setError(''); setNotice('');
+    try {
+      await revokeInvitation(tenantId, invitation.id, binding);
+      setNotice(`The invitation for ${invitation.email} was revoked.`);
+      setReload(n => n + 1);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The invitation could not be revoked.');
+    } finally { setBusy(''); }
+  }
+
+  if (!tenantId) return (
+    <div className="entry-card">
+      <p><strong>Workspace roles.</strong> Companies are shared by everyone in the workspace. Open a company saved to a workspace to see who else can work in it.</p>
+    </div>
+  );
+
+  if (!isAdmin) return (
+    <div className="entry-card">
+      <p><strong>Workspace roles.</strong> Companies are shared by everyone in the workspace. Admins can invite, change roles, remove people and delete companies; members can open and edit.</p>
+      <table className="grid">
+        <thead><tr><th scope="col">Person</th><th scope="col">Role</th></tr></thead>
+        <tbody><tr><td>{currentEmail || 'You'}</td><td>{own?.role ?? 'member'}</td></tr></tbody>
+      </table>
+      <p>Only admins can change roles or remove people.</p>
+    </div>
+  );
+
+  return (
+    <div className="entry-card">
+      <p><strong>Workspace roles.</strong> Companies are shared by everyone in the workspace. Admins can invite, change roles, remove people and delete companies; members can open and edit.</p>
+      {!binding && <p role="alert">The member list needs the signed-in workspace.</p>}
+      {!data && !error && binding && <p className="muted">Loading workspace members…</p>}
+      {error && <p role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
+      {data && <>
+        <table className="grid">
+          <thead><tr><th scope="col">Email</th><th scope="col">Role</th><th scope="col"><span className="vh">Remove</span></th></tr></thead>
+          <tbody>
+            {data.members.map(m => (
+              <tr key={m.userId}>
+                <td>{m.email}{m.email.toLowerCase() === (currentEmail ?? '').toLowerCase() ? ' (you)' : ''}</td>
+                <td>
+                  <label className="vh" htmlFor={`member-role-${m.userId}`}>Role for {m.email}</label>
+                  <select id={`member-role-${m.userId}`} name={`member-role-${m.userId}`} value={m.role}
+                    disabled={!!busy} onChange={e => void change(m, e.target.value as 'admin' | 'member')}>
+                    <option value="admin">admin</option><option value="member">member</option>
+                  </select>
+                </td>
+                <td><button type="button" className="link" aria-label={`Remove ${m.email} from this workspace`} disabled={!!busy} onClick={() => void remove(m)}>Remove</button></td>
+              </tr>
+            ))}
+            {data.members.length === 0 && <tr><td colSpan={3}>No active members in this workspace.</td></tr>}
+          </tbody>
+        </table>
+        <h2 className="h2">Pending invitations</h2>
+        {data.invitations.length === 0 ? <p className="muted">No pending invitations. Invite people from Settings.</p> :
+          <ul>{data.invitations.map(i => (
+            <li key={i.id}>{i.email} — {i.role} <button type="button" className="link" aria-label={`Revoke invitation for ${i.email}`} disabled={!!busy} onClick={() => void revoke(i)}>Revoke</button></li>
+          ))}</ul>}
+      </>}
+    </div>
+  );
+}
+
+export function CompanyUsers({ api, memberships, tenantId, binding, currentEmail, onAccessLost }: {
+  api: { list: DemoUser[]; setRole: (id: string, r: DemoRole) => void };
+  memberships?: { tenant: string; role: string }[];
+  tenantId?: string; binding?: string; currentEmail?: string; onAccessLost?: (message: string) => void;
+}) {
   const [find, setFind] = useState('');
   if (memberships !== undefined) return (
-    <div className="entry-card">
-      <p><strong>Workspace roles.</strong> The server stores exactly two roles: <strong>admin</strong> and <strong>member</strong>. Admin can invite and revoke; member can work in the workspace but cannot change access.</p>
-      <table className="grid">
-        <thead><tr><th scope="col">Workspace</th><th scope="col">Your role</th></tr></thead>
-        <tbody>
-          {memberships.map(m => <tr key={m.tenant}><td>{m.tenant}</td><td>{m.role}</td></tr>)}
-          {memberships.length === 0 && <tr><td colSpan={2}>No workspace membership yet. Accept an invitation in Settings.</td></tr>}
-        </tbody>
-      </table>
-      <p className="muted">The server does not expose a company-wide member list yet, so this shows your own memberships rather than inventing other users. Invitations are created and accepted in Settings; a person gets no access until they accept.</p>
-    </div>
+    <WorkspaceMembers memberships={memberships} tenantId={tenantId} binding={binding} currentEmail={currentEmail} onAccessLost={onAccessLost} />
   );
   const shown = api.list.filter(u => !find || `${u.id} ${u.name} ${u.role}`.toLowerCase().includes(find.toLowerCase()));
   return (

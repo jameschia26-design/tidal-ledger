@@ -12,10 +12,13 @@ function updatedLabel(iso: string): string {
   return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export function companyLabel(c: Pick<SavedCompany, 'name' | 'entries' | 'updatedAt'>): string {
+export function companyLabel(c: Pick<SavedCompany, 'name' | 'entries' | 'updatedAt'>, tenant?: string): string {
   const count = `${c.entries} ${c.entries === 1 ? 'entry' : 'entries'}`;
   const at = updatedLabel(c.updatedAt);
-  return at ? `${c.name} — ${count}, updated ${at}` : `${c.name} — ${count}`;
+  const base = at ? `${c.name} — ${count}, updated ${at}` : `${c.name} — ${count}`;
+  // With several workspaces two companies can share a name; the short workspace id is
+  // enough to tell them apart. Callers pass it only when the account has more than one.
+  return tenant ? `${base} — workspace ${tenant.slice(0, 8)}` : base;
 }
 
 // Names stay non-unique on the server, so a new company may keep a clashing name.

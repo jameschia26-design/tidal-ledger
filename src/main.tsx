@@ -162,14 +162,14 @@ function InvitationsCard({ user, onRotated }: { user: auth.SessionUser; onRotate
     try {
       await auth.inviteMember(tenant, email.trim(), role, user.sessionBinding);
       setEmail('');
-      setMessage(`Invitation sent to ${email.trim()} for workspace ${tenant.slice(0, 8)}. It grants nothing until accepted.`);
+      setMessage(`Invitation sent to ${email.trim()} for workspace ${tenant.slice(0, 8)}. Once accepted, it gives access to that workspace's companies.`);
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Invitation could not be sent. Please try again.');
     } finally { setBusy(false); }
   }
   return <div className="entry-card">
     <h2 className="h2">Workspace access</h2>
-    <p>Roles are <strong>admin</strong> and <strong>member</strong>. Admin can invite; member cannot.</p>
+    <p>Roles are <strong>admin</strong> and <strong>member</strong>. Accepting an invitation gives access to the workspace's companies. Admins can invite people, change roles, remove people and delete companies; members can open and edit the companies.</p>
     {user.memberships.length === 0 ? <p>No workspace membership yet. Accept an invitation below.</p> :
       <ul>{user.memberships.map(m => <li key={m.tenant}>Workspace {m.tenant.slice(0, 8)} — {m.role}</li>)}</ul>}
     {admins.length > 0 && <form onSubmit={e => { e.preventDefault(); void invite(); }} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'end', margin: '12px 0' }}>
@@ -194,6 +194,8 @@ function App() {
   // The saved company behind the open company, when it came from the server. No id
   // means sample/unsaved: Company Information then stays session-only.
   const [companyId, setCompanyId] = useState<string | null>(null);
+  // The workspace that owns the open saved company; the Users screen reads its members.
+  const [companyTenant, setCompanyTenant] = useState<string | null>(null);
   const [openDlg, setOpenDlg] = useState(false);
   const [newCompany, setNewCompany] = useState(false);
   const [deleteDlg, setDeleteDlg] = useState(false);
@@ -665,7 +667,7 @@ function App() {
   // Device-local settings are keyed by account email; the demo identity has none.
   const accountEmail = typeof identity === 'object' ? identity.email : '';
   const startLast = accountEmail ? readStartWithLast(accountEmail) : false;
-  const applyCompanyDoc = (doc: CompanyDoc, message: string, savedId?: string | null) => {
+  const applyCompanyDoc = (doc: CompanyDoc, message: string, savedId?: string | null, tenantId?: string) => {
     if (!guardSwitch()) return;
     clearSessionState();
     docRev.current = doc.rev ?? 0;
@@ -673,6 +675,7 @@ function App() {
     baselinePending.current = true;
     entriesLoaded.current = true;
     setCompanyId(savedId ?? null);
+    setCompanyTenant(savedId ? tenantId ?? null : null);
     applySeed({
       company: doc.company, accounts: doc.accounts, customers: doc.customers, vendors: doc.vendors,
       employees: doc.employees, items: doc.items, entries: doc.entries, balances: doc.balances,
@@ -713,7 +716,7 @@ function App() {
       employees: doc.employees.length > 0, items: doc.items.length > 0, entries: doc.entries.length } : null);
     setCompany(doc.company); setImportErr(false); setImportMsg(message); setOpenDlg(false); setSeedVersion(v => v + 1); go({ name: 'business' });
   };
-  const createCompany = (info: { name: string; address: string; phone: string; fiscalYear: string; method: string; posting: string; fiscalYearStart?: string }) => {
+  const createCompany = (info: { name: string; address: string; phone: string; fiscalYear: string; method: string; posting: string; fiscalYearStart?: string }, tenant?: string) => {
     if (!guardSwitch()) { setNewCompany(false); return; }
     createBlankCompany(info);
     const companyInfo: CompanyInfo = {
@@ -725,8 +728,8 @@ function App() {
     applyCompanyDoc(blank, 'New blank company created.');
     setNewCompany(false);
     if (binding) {
-      saveCompany(binding, blank)
-        .then(saved => { setCompanyId(saved.id); docRev.current = saved.rev ?? 0; setImportErr(false); setImportMsg(`Company “${info.name}” was saved to your account.`); })
+      saveCompany(binding, blank, tenant)
+        .then(saved => { setCompanyId(saved.id); setCompanyTenant(saved.tenantId ?? tenant ?? null); docRev.current = saved.rev ?? 0; setImportErr(false); setImportMsg(`Company “${info.name}” was saved to your account.`); })
         .catch(err => { setImportErr(true); setImportMsg(`Company opened but could not be saved: ${err instanceof Error ? err.message : 'unknown error'}`); });
     }
   };
@@ -779,21 +782,21 @@ function App() {
     }
   };
   // The binding is passed in: sign-in runs from a session check whose closures predate the current binding.
-  const loadSaved = async (b: string, id: string) => {
+  const loadSaved = async (b: string, id: string, tenantId?: string) => {
     if (!guardSwitch()) { setOpenDlg(false); return; }
     setImportErr(false); setImportMsg('Opening saved company…');
     try {
       const doc = await getCompany(b, id);
       if (typeof identityRef.current !== 'object' || identityRef.current.sessionBinding !== b) return;
-      applyCompanyDoc(doc, `Opened “${doc.company}” from your saved companies.`, id);
+      applyCompanyDoc(doc, `Opened “${doc.company}” from your saved companies.`, id, tenantId);
     } catch (err) {
       setOpenDlg(false);
       setImportErr(true); setImportMsg(err instanceof Error ? err.message : 'That company could not be opened.');
     }
   };
-  const openSavedCompany = (id: string) => {
+  const openSavedCompany = (id: string, tenantId?: string) => {
     if (!binding) { setImportErr(false); setImportMsg('Sign in to open saved companies.'); return; }
-    void loadSaved(binding, id);
+    void loadSaved(binding, id, tenantId);
   };
   // Card 282: Company > Refresh reloads the saved copy. A pending edit is flushed
   // first so the reload cannot discard it; a conflict or failed save refuses.
@@ -823,7 +826,7 @@ function App() {
     try {
       const doc = await getCompany(target.binding, target.id);
       if (saveTarget.current !== target) return { ok: false, message: 'The open company changed while refreshing. Nothing was reloaded.' };
-      applyCompanyDoc(doc, `Reloaded “${doc.company}” from your saved company.`, target.id);
+      applyCompanyDoc(doc, `Reloaded “${doc.company}” from your saved company.`, target.id, companyTenant ?? undefined);
       return { ok: true, message: 'Reloaded from the saved company.' };
     } catch (err) {
       return { ok: false, message: `Could not reload the saved company: ${err instanceof Error ? err.message : 'unknown error'}. Nothing on screen changed.` };
@@ -835,7 +838,7 @@ function App() {
     try {
       const latest = mostRecent(await listCompanies(b));
       if (!latest) { setImportMsg('No saved companies'); return; }
-      await loadSaved(b, latest.id);
+      await loadSaved(b, latest.id, latest.tenantId);
     } catch (err) {
       setImportErr(true); setImportMsg(err instanceof Error ? err.message : 'Saved companies could not be loaded.');
     }
@@ -853,7 +856,7 @@ function App() {
         setImportErr(false); setImportMsg('The last opened company is no longer saved. Choose one from File > Open an Existing Company.');
         return;
       }
-      await loadSaved(user.sessionBinding, hit.id);
+      await loadSaved(user.sessionBinding, hit.id, hit.tenantId);
     } catch (err) {
       setImportErr(true); setImportMsg(err instanceof Error ? err.message : 'Saved companies could not be loaded.');
     }
@@ -867,13 +870,21 @@ function App() {
     }
     setImportErr(false); setImportMsg(`Company “${name}” and its entries were deleted.`);
   };
+  // A removed workspace member keeps a stale browser session; send them to the start screen
+  // with the reason instead of leaving a half-open company behind.
+  const loseAccess = (message: string) => {
+    if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
+    saveTarget.current = null;
+    clearSessionState(); setCompany(null); setCompanyId(null); setCompanyTenant(null); setSeed(null); setEntries(seedEntries()); setSavedCount(null);
+    setImportErr(true); setImportMsg(message); go({ name: 'business' });
+  };
   const changeIdentity = (next: typeof identity) => {
     const prev = identityRef.current;
     const key = (v: typeof identity) => typeof v === 'object' ? `user:${v.sessionBinding}` : v;
     const switched = key(prev) !== key(next);
     if (switched && companyRef.current && !guardSwitch()) return;
     if (switched) {
-      clearSessionState(); setCompany(null); setCompanyId(null); setOpenDlg(false); setEntries(seedEntries()); setSavedCount(null); go({ name: 'business' });
+      clearSessionState(); setCompany(null); setCompanyId(null); setCompanyTenant(null); setOpenDlg(false); setEntries(seedEntries()); setSavedCount(null); go({ name: 'business' });
     }
     identityRef.current = next;
     setIdentity(next);
@@ -1377,7 +1388,7 @@ function App() {
     if (view.name === 'jobs') return <JobWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
     if (view.name === 'payroll') return <EmployeeWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onReports={r => go(openSelector('Payroll', r ?? ''))} onJournal={addEntry} onVoidCheck={voidPayCheck} />;
     if (view.name === 'banking') return <ReconcileWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onReceiveMoney={() => go({ name: 'sales', tab: 'Receive Money' })} />;
-    if (view.name === 'company') return <CompanyWorkspace key={`${view.tab ?? 'default'}-${seedVersion}`} initialTab={view.tab} savedId={companyId} binding={binding} saveStatus={saveStatus} editsPending={editsPending} onInfoSaved={applyCompanyInfo} onRefresh={refreshSavedCompany} memberships={typeof identity === 'object' ? identity.memberships : undefined} />;
+    if (view.name === 'company') return <CompanyWorkspace key={`${view.tab ?? 'default'}-${seedVersion}`} initialTab={view.tab} savedId={companyId} binding={binding} saveStatus={saveStatus} editsPending={editsPending} onInfoSaved={applyCompanyInfo} onRefresh={refreshSavedCompany} memberships={typeof identity === 'object' ? identity.memberships : undefined} tenantId={companyTenant ?? undefined} currentEmail={accountEmail} onAccessLost={loseAccess} />;
     if (view.name === 'customer-defaults') return <CustomerDefaultsDialog />;
     if (view.name === 'vendor-defaults') return <VendorDefaultsDialog />;
     if (view.name === 'employee-defaults') return <EmployeeDefaultsDialog />;
@@ -1461,13 +1472,13 @@ function App() {
           ))}
         </div>
         <div className="session-bar"><span className="user-chip">{sessionLabel}</span><button className="link" onClick={() => go({ name: 'settings' })}>Settings</button><button className="link" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}</div>
-        <StartupScreen onOpen={() => setOpenDlg(true)} onCreate={() => setNewCompany(true)} onSample={() => { clearSessionState(); restoreSyntheticCompany(); setSessionValue(DEFAULTS_KEY, demoDefaults()); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany('Synthetic Demo Co. — Dec 2026 (synthetic data only)'); }} />
+        <StartupScreen onOpen={() => setOpenDlg(true)} onCreate={() => setNewCompany(true)} onSample={() => { clearSessionState(); restoreSyntheticCompany(); setSessionValue(DEFAULTS_KEY, demoDefaults()); setSeed(null); setCompanyId(null); setCompanyTenant(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany('Synthetic Demo Co. — Dec 2026 (synthetic data only)'); }} />
         <div className="statusbar" role="contentinfo"><span>No company open</span><span className="spacer" /><span>Open or create a company</span></div>
-        {openDlg && <OpenDialog binding={binding} email={accountEmail} onPickSaved={id => void openSavedCompany(id)} onClose={() => setOpenDlg(false)} onPick={name => { if (!guardSwitch()) { setOpenDlg(false); return; } clearSessionState(); restoreSyntheticCompany(); setSessionValue(DEFAULTS_KEY, demoDefaults()); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
+        {openDlg && <OpenDialog binding={binding} email={accountEmail} memberships={typeof identity === 'object' ? identity.memberships : undefined} onPickSaved={(id, tenantId) => void openSavedCompany(id, tenantId)} onClose={() => setOpenDlg(false)} onPick={name => { if (!guardSwitch()) { setOpenDlg(false); return; } clearSessionState(); restoreSyntheticCompany(); setSessionValue(DEFAULTS_KEY, demoDefaults()); setSeed(null); setCompanyId(null); setCompanyTenant(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
         {importMsg && <div className={importErr ? 'alert' : 'notice'} role={importErr ? 'alert' : 'status'} style={{ margin: '10px 16px' }}>{importMsg}</div>}
-        {newCompany && <NewCompanyDialog onClose={() => setNewCompany(false)} onCreate={createCompany} binding={binding} />}
-        {deleteDlg && binding && <DeleteCompanyDialog binding={binding} onClose={() => setDeleteDlg(false)} onDeleted={companyDeleted} />}
-        {pendingImport && <ImportCompanyDialog doc={pendingImport.doc} suggestedName={pendingImport.suggestedName} title={pendingImport.title} binding={binding} createOnly={pendingImport.createOnly} onClose={() => setPendingImport(null)} onDone={(doc, message, id) => { setPendingImport(null); applyCompanyDoc(doc, message, id); }} />}
+        {newCompany && <NewCompanyDialog onClose={() => setNewCompany(false)} onCreate={createCompany} binding={binding} memberships={typeof identity === 'object' ? identity.memberships : undefined} />}
+        {deleteDlg && binding && <DeleteCompanyDialog binding={binding} memberships={typeof identity === 'object' ? identity.memberships : undefined} onClose={() => setDeleteDlg(false)} onDeleted={companyDeleted} />}
+        {pendingImport && <ImportCompanyDialog doc={pendingImport.doc} suggestedName={pendingImport.suggestedName} title={pendingImport.title} binding={binding} memberships={typeof identity === 'object' ? identity.memberships : undefined} createOnly={pendingImport.createOnly} onClose={() => setPendingImport(null)} onDone={(doc, message, id, tenantId) => { setPendingImport(null); applyCompanyDoc(doc, message, id, tenantId); }} />}
         {backupField}
         <HelpHost />
       </div>
@@ -1567,10 +1578,10 @@ function App() {
           </div>
         </aside>
       )}
-      {openDlg && <OpenDialog binding={binding} email={accountEmail} onPickSaved={id => void openSavedCompany(id)} onClose={() => setOpenDlg(false)} onPick={name => { if (!guardSwitch()) { setOpenDlg(false); return; } clearSessionState(); restoreSyntheticCompany(); setSessionValue(DEFAULTS_KEY, demoDefaults()); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
-      {newCompany && <NewCompanyDialog onClose={() => setNewCompany(false)} onCreate={createCompany} binding={binding} />}
-      {deleteDlg && binding && <DeleteCompanyDialog binding={binding} onClose={() => setDeleteDlg(false)} onDeleted={companyDeleted} />}
-      {pendingImport && <ImportCompanyDialog doc={pendingImport.doc} suggestedName={pendingImport.suggestedName} title={pendingImport.title} binding={binding} createOnly={pendingImport.createOnly} onClose={() => setPendingImport(null)} onDone={(doc, message, id) => { setPendingImport(null); applyCompanyDoc(doc, message, id); }} />}
+      {openDlg && <OpenDialog binding={binding} email={accountEmail} memberships={typeof identity === 'object' ? identity.memberships : undefined} onPickSaved={(id, tenantId) => void openSavedCompany(id, tenantId)} onClose={() => setOpenDlg(false)} onPick={name => { if (!guardSwitch()) { setOpenDlg(false); return; } clearSessionState(); restoreSyntheticCompany(); setSessionValue(DEFAULTS_KEY, demoDefaults()); setSeed(null); setCompanyId(null); setCompanyTenant(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
+      {newCompany && <NewCompanyDialog onClose={() => setNewCompany(false)} onCreate={createCompany} binding={binding} memberships={typeof identity === 'object' ? identity.memberships : undefined} />}
+      {deleteDlg && binding && <DeleteCompanyDialog binding={binding} memberships={typeof identity === 'object' ? identity.memberships : undefined} onClose={() => setDeleteDlg(false)} onDeleted={companyDeleted} />}
+      {pendingImport && <ImportCompanyDialog doc={pendingImport.doc} suggestedName={pendingImport.suggestedName} title={pendingImport.title} binding={binding} memberships={typeof identity === 'object' ? identity.memberships : undefined} createOnly={pendingImport.createOnly} onClose={() => setPendingImport(null)} onDone={(doc, message, id, tenantId) => { setPendingImport(null); applyCompanyDoc(doc, message, id, tenantId); }} />}
       {backupField}
       <HelpHost />
       <div className="statusbar" role="contentinfo">

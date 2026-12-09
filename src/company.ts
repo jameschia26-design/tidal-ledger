@@ -123,7 +123,7 @@ export type CompanyDoc = {
   // live on the invoice or bill, so they only restore from here.
   records?: Record<string, unknown[]>;
 };
-export type SavedCompany = { id: string; rev?: number; name: string; updatedAt: string; accounts: number; entries: number };
+export type SavedCompany = { id: string; tenantId?: string; rev?: number; name: string; updatedAt: string; accounts: number; entries: number };
 export type DeletedCompany = SavedCompany & { deletedAt?: string };
 // The file File > Restore writes and reads. format and version let the reader refuse
 // anything that is not a Fig Tree company file before it creates a company.
@@ -146,7 +146,7 @@ export async function listCompanies(binding: string): Promise<SavedCompany[]> {
     const c = row as Partial<SavedCompany>;
     if (typeof c?.id !== 'string' || !c.id || typeof c.name !== 'string' || !c.name) throw new Error('Saved companies could not be read.');
     return {
-      id: c.id, name: c.name,
+      id: c.id, name: c.name, tenantId: typeof c.tenantId === 'string' && c.tenantId ? c.tenantId : undefined,
       updatedAt: typeof c.updatedAt === 'string' ? c.updatedAt : '',
       accounts: Number(c.accounts) || 0, entries: Number(c.entries) || 0,
     };
@@ -271,7 +271,7 @@ export async function listDeletedCompanies(binding: string): Promise<DeletedComp
     const c = row as Partial<DeletedCompany>;
     if (typeof c?.id !== 'string' || !c.id || typeof c.name !== 'string' || !c.name) throw new Error('Recently deleted companies could not be read.');
     return {
-      id: c.id, name: c.name,
+      id: c.id, name: c.name, tenantId: typeof c.tenantId === 'string' && c.tenantId ? c.tenantId : undefined,
       updatedAt: typeof c.updatedAt === 'string' ? c.updatedAt : '',
       accounts: Number(c.accounts) || 0, entries: Number(c.entries) || 0,
       deletedAt: typeof c.deletedAt === 'string' ? c.deletedAt : undefined,
@@ -286,10 +286,19 @@ export async function restoreCompany(binding: string, id: string): Promise<Saved
   return saved;
 }
 
-export async function createCompany(binding: string, doc: CompanyDoc): Promise<SavedCompany> {
-  const saved = await apiPost<SavedCompany>('/companies', doc, binding);
+export async function createCompany(binding: string, doc: CompanyDoc, tenant?: string): Promise<SavedCompany> {
+  const saved = await apiPost<SavedCompany>('/companies', tenant ? { ...doc, tenant } : doc, binding);
   if (typeof saved?.id !== 'string' || !saved.id) throw new Error('The company could not be saved.');
   return saved;
+}
+
+// Delete and restore belong to a workspace admin. The member list already says
+// which role the caller has, so the dialog can refuse before sending anything.
+// Unknown membership information (an older server or a fake API) is left to the server.
+export function canDeleteCompany(memberships: { tenant: string; role: string }[] | undefined, tenantId: string | undefined): boolean {
+  if (!tenantId || !memberships || memberships.length === 0) return true;
+  const own = memberships.find(m => m.tenant === tenantId);
+  return own?.role === 'admin';
 }
 
 export async function mergeCompany(binding: string, id: string, doc: CompanyDoc): Promise<{ company: CompanyDoc; stats: MergeStats }> {
@@ -355,6 +364,7 @@ export async function deleteCompany(binding: string, id: string): Promise<void> 
     result = await apiDelete<{ deleted?: unknown }>(`/companies/${encodeURIComponent(id)}?confirm=${DELETE_WORD}`, binding);
   } catch (err) {
     // The shared helper words every refusal as a sign-in problem; say what happened to this company.
+    if (err instanceof AuthError && err.code === 'admin_required') throw new Error(err.message);
     if (err instanceof AuthError && err.status === 404) throw new Error('That company was already deleted or is not in this account. Nothing was deleted.');
     if (err instanceof AuthError && (err.status === 403 || err.status === 401)) throw new Error('The delete was refused because the session changed. Nothing was deleted; recheck the session and try again.');
     throw err;

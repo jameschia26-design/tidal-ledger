@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useMemo, useState } from 'react';
-import { listCompanies, listDeletedCompanies, restoreCompany } from '../company';
+import { canDeleteCompany, listCompanies, listDeletedCompanies, restoreCompany } from '../company';
 import type { DeletedCompany, SavedCompany } from '../company';
 import {
   ASSEMBLY_COMPONENTS, BANK_TXNS, COMPANY_INFO, COST_CODES, CUSTOMER_DETAILS, CUSTOMERS, DEMO_USERS, EMPLOYEES,
@@ -167,12 +167,13 @@ export function loadOpenLists(binding: string, sink: OpenListsSink, done?: () =>
   return () => { live = false; };
 }
 
-export function OpenDialog({ onClose, onPick, onPickSaved, binding, email }: {
+export function OpenDialog({ onClose, onPick, onPickSaved, binding, email, memberships }: {
   onClose: () => void;
   onPick: (name: string) => void;
-  onPickSaved?: (id: string) => void;
+  onPickSaved?: (id: string, tenantId?: string) => void;
   binding?: string;
   email?: string;
+  memberships?: { tenant: string; role: string }[];
 }) {
   const [sel, setSel] = useState(SAMPLE_CHOICE);
   const [saved, setSaved] = useState<SavedCompany[]>([]);
@@ -182,6 +183,7 @@ export function OpenDialog({ onClose, onPick, onPickSaved, binding, email }: {
   const [deletedError, setDeletedError] = useState('');
   const [busy, setBusy] = useState(false);
   const lastId = email ? readLastCompany(email) : null;
+  const showWorkspace = (memberships?.length ?? 0) > 1;
   const sink: OpenListsSink = {
     saved: rows => {
       setSaved(rows); setLoading(false);
@@ -218,7 +220,8 @@ export function OpenDialog({ onClose, onPick, onPickSaved, binding, email }: {
     if (sel.startsWith('saved:')) {
       const id = sel.slice(6);
       if (!id || !onPickSaved) { setError('That company cannot be opened.'); return; }
-      setBusy(true); onPickSaved(id);
+      const picked = saved.find(c => c.id === id);
+      setBusy(true); onPickSaved(id, picked?.tenantId);
     } else onPick(SAMPLE);
   };
   return (
@@ -229,7 +232,7 @@ export function OpenDialog({ onClose, onPick, onPickSaved, binding, email }: {
         <label className="fld"><span>Company</span>
           <select value={sel} onChange={e => setSel(e.target.value)} disabled={busy || loading}>
             {saved.length > 0 && <optgroup label="Saved companies">
-              {saved.map(c => <option key={c.id} value={`saved:${c.id}`}>{companyLabel(c)}{c.id === lastId ? ' — last opened' : ''}</option>)}
+              {saved.map(c => <option key={c.id} value={`saved:${c.id}`}>{companyLabel(c, showWorkspace ? c.tenantId : undefined)}{c.id === lastId ? ' — last opened' : ''}</option>)}
             </optgroup>}
             <optgroup label="Sample"><option value={SAMPLE_CHOICE}>{SAMPLE}</option></optgroup>
           </select>
@@ -240,7 +243,12 @@ export function OpenDialog({ onClose, onPick, onPickSaved, binding, email }: {
         </label>
         {binding && deleted.length > 0 && <div className="entry-card">
           <p><strong>Recently deleted</strong> — restorable for 30 days.</p>
-          <ul>{deleted.map(c => <li key={c.id}>{c.name} <span className="muted">deleted {c.deletedAt?.slice(0, 10) ?? ''}</span> <button type="button" className="link" onClick={() => void restore(c.id)} disabled={busy}>Restore</button></li>)}</ul>
+          <ul>{deleted.map(c => {
+            const allowed = canDeleteCompany(memberships, c.tenantId);
+            return <li key={c.id}>{companyLabel(c, showWorkspace ? c.tenantId : undefined)} <span className="muted">deleted {c.deletedAt?.slice(0, 10) ?? ''}</span> {allowed
+              ? <button type="button" className="link" onClick={() => void restore(c.id)} disabled={busy}>Restore</button>
+              : <span className="muted">Only a workspace admin can restore this company.</span>}</li>;
+          })}</ul>
         </div>}
         {loading && <p className="muted">Loading saved companies…</p>}
         {error && <p role="alert">{error}</p>}

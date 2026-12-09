@@ -2,6 +2,12 @@ export class AuthError extends Error {
   constructor(message: string, public status = 0, public code = '') { super(message); }
 }
 
+// The server's membership refusals mean nothing to an operator by their code, so
+// every caller shows these same plain sentences.
+export const ADMIN_REQUIRED_MESSAGE = 'Only a workspace admin can do that.';
+export const LAST_ADMIN_MESSAGE = 'A workspace needs at least one admin. Make someone else an admin first.';
+export const BAD_TENANT_MESSAGE = 'That workspace is not available to this account.';
+
 async function request(path: string, options: RequestInit = {}) {
   let response: Response;
   try {
@@ -18,6 +24,9 @@ async function request(path: string, options: RequestInit = {}) {
     const detail = typeof body.message === 'string' ? body.message : '';
     const message = response.status === 429 ? `Too many requests. ${seconds > 0 && seconds <= 3600 ? `Try again in ${seconds} seconds.` : 'Please try again later.'}`
       : body.error === 'invalid_credentials' ? 'Invalid credentials or code, or code expired. Try again.'
+      : body.error === 'last_admin' ? LAST_ADMIN_MESSAGE
+      : body.error === 'admin_required' ? ADMIN_REQUIRED_MESSAGE
+      : body.error === 'bad_tenant' ? BAD_TENANT_MESSAGE
       : body.error === 'password_login_disabled' ? 'Password sign-in is unavailable.'
       : body.error === 'google_unavailable' ? 'Google sign-in is unavailable.'
       : response.status === 403 ? 'Sign-in request rejected. Please try again.'
@@ -139,6 +148,57 @@ export async function googleStart() {
 }
 
 export type PendingInvitation = { id: string; role: string };
+export type WorkspaceMember = { userId: string; email: string; role: string; active: boolean };
+export type WorkspaceInvitation = { id: string; email: string; role: string; expiresAt: string };
+
+const unexpected = () => new AuthError('Unexpected authentication response. Please try again.');
+
+function requiredTenant(tenant: string): string {
+  const clean = tenant.trim();
+  if (!clean) throw unexpected();
+  return encodeURIComponent(clean);
+}
+
+function requiredId(id: string): string {
+  const clean = id.trim();
+  if (!clean) throw unexpected();
+  return encodeURIComponent(clean);
+}
+
+// The member list is a read: the session binding travels in its header, like every
+// other authenticated read. A malformed row is refused rather than shown as a gap.
+export async function listMembers(tenant: string, sessionBinding: string): Promise<{ members: WorkspaceMember[]; invitations: WorkspaceInvitation[] }> {
+  const path = `/tenants/${requiredTenant(tenant)}/members`;
+  if (!sessionBinding) throw new AuthError('Session could not be confirmed. Please recheck it.');
+  const result = await apiGet<{ members?: unknown; invitations?: unknown }>(path, sessionBinding);
+  if (!Array.isArray(result?.members) || !Array.isArray(result.invitations)) throw unexpected();
+  const members = result.members.map((row: unknown) => {
+    const m = row as Partial<WorkspaceMember>;
+    if (typeof m?.userId !== 'string' || !m.userId || typeof m.email !== 'string' || typeof m.role !== 'string') throw unexpected();
+    return { userId: m.userId, email: m.email, role: m.role, active: m.active !== false };
+  });
+  const invitations = result.invitations.map((row: unknown) => {
+    const i = row as Partial<WorkspaceInvitation>;
+    if (typeof i?.id !== 'string' || !i.id || typeof i.email !== 'string' || typeof i.role !== 'string') throw unexpected();
+    return { id: i.id, email: i.email, role: i.role, expiresAt: typeof i.expiresAt === 'string' ? i.expiresAt : '' };
+  });
+  return { members, invitations };
+}
+
+export async function setMemberRole(tenant: string, userId: string, role: 'admin' | 'member', sessionBinding: string) {
+  const path = `/tenants/${requiredTenant(tenant)}/members/${requiredId(userId)}/role`;
+  if (!sessionBinding) throw new AuthError('Session could not be confirmed. Please recheck it.');
+  if (role !== 'admin' && role !== 'member') throw unexpected();
+  const result = await serialized(() => post(path, { role }, { 'X-Session-Binding': sessionBinding }));
+  if (result?.status !== 'updated') throw unexpected();
+}
+
+export async function removeMember(tenant: string, userId: string, sessionBinding: string) {
+  const path = `/tenants/${requiredTenant(tenant)}/members/${requiredId(userId)}/remove`;
+  if (!sessionBinding) throw new AuthError('Session could not be confirmed. Please recheck it.');
+  const result = await serialized(() => post(path, undefined, { 'X-Session-Binding': sessionBinding }));
+  if (result?.status !== 'removed') throw unexpected();
+}
 
 // Invitation acceptance changes privileges, so the server rotates the session and
 // requires the binding of the live session. Tabs race by nature; the rotation lock
