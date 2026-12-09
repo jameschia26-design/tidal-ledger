@@ -254,6 +254,11 @@ func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusNotFound, "not_found")
 		return
 	}
+	// Require explicit confirmation in the DELETE query itself.
+	if r.URL.Query().Get("confirm") != "DELETE" {
+		fail(w, http.StatusBadRequest, "confirmation_required")
+		return
+	}
 	err := h.store.Delete(r.Context(), p.User.ID, id)
 	if errors.Is(err, auth.ErrNotFound) {
 		fail(w, http.StatusNotFound, "not_found")

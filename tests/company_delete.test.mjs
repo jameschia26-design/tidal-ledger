@@ -11,8 +11,9 @@ async function load(entry) {
   return module.exports;
 }
 
-// Card 250: File > Delete Company sends one DELETE per company, with the session binding and
-// the CSRF token, and the confirmation names the company and its counts exactly.
+// Card 250: File > Delete Company sends one DELETE per company, with the session binding,
+// the CSRF token, and the confirmation word in the query string. The confirmation names the
+// company and its counts, and asks for one short word instead of the whole name.
 test('deleteCompany sends DELETE with CSRF and session binding to the company path', async () => {
   const company = await load('src/company.ts');
   const calls = [];
@@ -24,7 +25,7 @@ test('deleteCompany sends DELETE with CSRF and session binding to the company pa
   await company.deleteCompany('bind-1', '0123456789abcdef0123456789abcdef');
   const del = calls.find(c => c.method === 'DELETE');
   assert.ok(del, 'no DELETE request was sent');
-  assert.equal(del.url, '/api/v1/companies/0123456789abcdef0123456789abcdef');
+  assert.equal(del.url, '/api/v1/companies/0123456789abcdef0123456789abcdef?confirm=DELETE');
   assert.equal(del.headers['X-Session-Binding'], 'bind-1');
   assert.equal(del.headers['X-CSRF-Token'], 'tok');
 });
@@ -40,7 +41,7 @@ test('deleteCompany rejects a response that does not confirm the delete', async 
 test('delete confirmation names the company and its counts exactly', async () => {
   const company = await load('src/company.ts');
   const text = company.deleteWarning({ id: 'x', name: 'Synthetic Co', updatedAt: '', accounts: 12, entries: 340 });
-  assert.equal(text, 'This permanently deletes Synthetic Co and all its entries (12 accounts, 340 entries). Type the company name to confirm.');
+  assert.equal(text, 'This permanently deletes Synthetic Co and all its entries (12 accounts, 340 entries). Type DELETE to confirm.');
 });
 
 test('a stale session on delete (401) says the session changed, not a generic failure', async () => {

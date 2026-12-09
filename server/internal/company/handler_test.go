@@ -461,7 +461,7 @@ func TestHandlerMemorizedTemplateRoundTrip(t *testing.T) {
 // Card 250: deleting a company is owner-scoped, CSRF-guarded, bound to the session,
 // and a repeat delete is 404. Other owners' companies survive every attempt.
 func TestHandlerDeleteCompany(t *testing.T) {
-	path := "/api/v1/companies/" + testID
+	path := "/api/v1/companies/" + testID + "?confirm=DELETE"
 	other := "fedcba9876543210fedcba9876543210"
 	newStore := func() *fakeStore {
 		s := newFakeStore()
@@ -471,6 +471,19 @@ func TestHandlerDeleteCompany(t *testing.T) {
 		s.owners[other] = "owner-b"
 		return s
 	}
+
+	t.Run("confirmation is required and the company survives", func(t *testing.T) {
+		for _, p := range []string{"/api/v1/companies/" + testID, "/api/v1/companies/" + testID + "?confirm=yes-please", "/api/v1/companies/" + testID + "?confirm="} {
+			store := newStore()
+			h := NewHandler(store, &fakeAuth{principal: owner("owner-a")})
+			if w := do(t, h, http.MethodDelete, p, "", nil); w.Code != http.StatusBadRequest {
+				t.Fatalf("%s: %d, want 400", p, w.Code)
+			}
+			if _, ok := store.docs[testID]; !ok {
+				t.Fatalf("%s: unconfirmed delete removed the company", p)
+			}
+		}
+	})
 
 	t.Run("owner isolation", func(t *testing.T) {
 		store := newStore()
@@ -519,7 +532,7 @@ func TestHandlerDeleteCompany(t *testing.T) {
 	t.Run("unknown and short ids are 404", func(t *testing.T) {
 		store := newStore()
 		h := NewHandler(store, &fakeAuth{principal: owner("owner-a")})
-		for _, p := range []string{"/api/v1/companies/ffffffffffffffffffffffffffffffff", "/api/v1/companies/short"} {
+		for _, p := range []string{"/api/v1/companies/ffffffffffffffffffffffffffffffff?confirm=DELETE", "/api/v1/companies/short"} {
 			if w := do(t, h, http.MethodDelete, p, "", nil); w.Code != http.StatusNotFound {
 				t.Fatalf("%s: %d, want 404", p, w.Code)
 			}

@@ -38,18 +38,20 @@ class FakeApi:
     def handle(self, route, request):
         url = request.url
         path = url.split('/api/v1', 1)[1]
+        # Keep the query out of matching so a confirmed delete is routed like a plain one.
+        route_path = path.split('?', 1)[0]
         method = request.method
         self.requests.append((method, path))
         body = {}
-        if path == '/auth/me':
+        if route_path == '/auth/me':
             return route.fulfill(status=200, content_type='application/json', body=json.dumps(
                 {'email': 'synthetic@example.test', 'session_binding': BINDING, 'memberships': []}))
-        if path == '/auth/csrf':
+        if route_path == '/auth/csrf':
             return route.fulfill(status=200, content_type='application/json', body=json.dumps({'csrf': 'tok'}))
-        if path == '/companies' and method == 'GET':
+        if route_path == '/companies' and method == 'GET':
             rows = [{'id': r['id'], 'name': r['name'], 'updatedAt': '2026-12-08T00:00:00Z', 'accounts': r['accounts'], 'entries': r['entries']} for r in self.rows.values()]
             return route.fulfill(status=200, content_type='application/json', body=json.dumps({'companies': rows}))
-        m = re.match(r'^/companies/([0-9a-f]+)(/records)?$', path)
+        m = re.match(r'^/companies/([0-9a-f]+)(/records)?$', route_path)
         if m:
             cid = m.group(1)
             if not self.csrf_ok and method in ('DELETE', 'PUT'):
@@ -110,18 +112,17 @@ def cell_success_and_confirm_wording(browser):
     ctx, page = signed_in(browser, api)
     dlg = open_delete(page)
     expect(dlg).to_be_visible()
-    page.get_by_role('button', name='Continue…').click()
-    expect(dlg).to_contain_text('This permanently deletes Synthetic Alpha Co and all its entries (3 accounts, 2 entries). Type the company name to confirm.')
+    expect(dlg).to_contain_text('This permanently deletes Synthetic Alpha Co and all its entries (3 accounts, 2 entries). Type DELETE to confirm.')
     delete_btn = dlg.get_by_role('button', name='Delete', exact=True)
     expect(delete_btn).to_be_disabled()
-    dlg.get_by_label('Type the company name to confirm').fill('synthetic alpha co')
+    dlg.get_by_label('Type DELETE to confirm').fill('delete-me')
     expect(delete_btn).to_be_disabled()
-    dlg.get_by_label('Type the company name to confirm').fill('Synthetic Alpha Co')
+    dlg.get_by_label('Type DELETE to confirm').fill('delete')
     expect(delete_btn).to_be_enabled()
     delete_btn.click()
     expect(page.locator('[role=status]', has_text='were deleted')).to_be_visible()
     ok = api.count('DELETE', f'/companies/{ALPHA}') == 1 and ALPHA not in api.rows and BETA in api.rows
-    record('delete succeeds, list refreshes, confirm wording exact, Delete disabled until exact match', ok,
+    record('delete succeeds, list refreshes, confirm wording exact, Delete disabled until the word matches', ok,
            f"DELETE count={api.count('DELETE', '/companies/' + ALPHA)}, alpha in store={ALPHA in api.rows}, beta kept={BETA in api.rows}")
     ctx.close()
 
@@ -135,8 +136,7 @@ def cell_delete_open_company(browser):
     expect(page.get_by_role('status').filter(has_text='Opened')).to_be_visible()
     dlg = open_delete(page)
     expect(dlg).to_be_visible()
-    page.get_by_role('button', name='Continue…').click()
-    dlg.get_by_label('Type the company name to confirm').fill('Synthetic Alpha Co')
+    dlg.get_by_label('Type DELETE to confirm').fill('DELETE')
     dlg.get_by_role('button', name='Delete', exact=True).click()
     expect(page.get_by_role('button', name='Open an existing company')).to_be_visible(timeout=10000)
     ok = ALPHA not in api.rows and page.locator('.statusbar').first.inner_text().find('Synthetic Alpha Co') == -1
@@ -158,9 +158,10 @@ def cell_pending_autosave_no_resurrect(browser):
     page.get_by_role('menuitem', name='Default Information').hover()
     page.locator('.menu-has-sub', has=page.get_by_role('menuitem', name='Default Information')).get_by_role('menuitem', name='Vendors…').click()
     page.get_by_role('button', name='OK', exact=True).first.click()
+    # Let the 400 ms autosave land first, so the cell really has a flushed save behind it.
+    page.wait_for_timeout(700)
     dlg = open_delete(page)
-    page.get_by_role('button', name='Continue…').click()
-    dlg.get_by_label('Type the company name to confirm').fill('Synthetic Alpha Co')
+    dlg.get_by_label('Type DELETE to confirm').fill('DELETE')
     dlg.get_by_role('button', name='Delete', exact=True).click()
     expect(page.get_by_role('button', name='Open an existing company')).to_be_visible(timeout=10000)
     page.wait_for_timeout(1200)
@@ -173,8 +174,8 @@ def cell_pending_autosave_no_resurrect(browser):
             seen_delete = True
         elif seen_delete and p.startswith(f'/companies/{ALPHA}') and m == 'PUT':
             puts_after_delete += 1
-    ok = ALPHA not in api.rows and puts_after_delete == 0
-    record('pending autosave after delete does not recreate the row', ok,
+    ok = ALPHA not in api.rows and puts_before >= 1 and puts_after_delete == 0
+    record('Autosave landed, then delete: no save after the delete recreates the row', ok,
            f"autosave PUTs before delete={puts_before}, PUTs after delete={puts_after_delete}, alpha in store={ALPHA in api.rows}")
     ctx.close()
 
@@ -184,8 +185,7 @@ def cell_repeat_delete_and_reload(browser):
     ctx, page = signed_in(browser, api)
     dlg = open_delete(page)
     expect(dlg).to_be_visible()
-    page.get_by_role('button', name='Continue…').click()
-    dlg.get_by_label('Type the company name to confirm').fill('Synthetic Alpha Co')
+    dlg.get_by_label('Type DELETE to confirm').fill('DELETE')
     # Another tab deletes the company first: the server now says 404 for this id.
     api.rows.pop(ALPHA)
     dlg.get_by_role('button', name='Delete', exact=True).click()
@@ -205,8 +205,7 @@ def cell_csrf_missing(browser):
     api = FakeApi(ROWS, csrf_ok=False)
     ctx, page = signed_in(browser, api)
     dlg = open_delete(page)
-    page.get_by_role('button', name='Continue…').click()
-    dlg.get_by_label('Type the company name to confirm').fill('Synthetic Alpha Co')
+    dlg.get_by_label('Type DELETE to confirm').fill('DELETE')
     dlg.get_by_role('button', name='Delete', exact=True).click()
     expect(dlg.get_by_role('alert')).to_contain_text('session changed')
     ok = ALPHA in api.rows
@@ -249,8 +248,7 @@ def cell_double_click(browser):
     page.unroute('**/api/v1/**')
     page.route('**/api/v1/**', slow)
     dlg = open_delete(page)
-    page.get_by_role('button', name='Continue…').click()
-    dlg.get_by_label('Type the company name to confirm').fill('Synthetic Alpha Co')
+    dlg.get_by_label('Type DELETE to confirm').fill('DELETE')
     btn = dlg.get_by_role('button', name='Delete', exact=True)
     btn.dblclick()
     expect(page.locator('[role=status]', has_text='were deleted')).to_be_visible(timeout=10000)
@@ -265,8 +263,7 @@ def cell_owner_isolation_browser(browser):
     api = FakeApi(ROWS)
     ctx, page = signed_in(browser, api)
     dlg = open_delete(page)
-    page.get_by_role('button', name='Continue…').click()
-    dlg.get_by_label('Type the company name to confirm').fill('Synthetic Alpha Co')
+    dlg.get_by_label('Type DELETE to confirm').fill('DELETE')
     api.rows.pop(ALPHA)  # the row is gone from this owner's view, as if another owner's
     dlg.get_by_role('button', name='Delete', exact=True).click()
     expect(dlg.get_by_role('alert')).to_contain_text('already deleted')

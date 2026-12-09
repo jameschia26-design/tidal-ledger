@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { deleteCompany, deleteWarning, listCompanies } from './company';
+import { DELETE_WORD, deleteCompany, deleteWarning, listCompanies } from './company';
 import type { SavedCompany } from './company';
 
-// File > Delete Company…: pick a saved company, then type its exact name to confirm.
+// File > Delete Company…: pick a saved company, then type DELETE to confirm. One short
+// word, not the company name: the server checks it in the request's own query string.
 // The delete is permanent on the server; a failed request keeps this dialog open.
 export function DeleteCompanyDialog({ binding, onClose, onDeleted }: {
   binding: string;
@@ -12,7 +13,6 @@ export function DeleteCompanyDialog({ binding, onClose, onDeleted }: {
   const [saved, setSaved] = useState<SavedCompany[] | null>(null);
   const [loadError, setLoadError] = useState('');
   const [pickId, setPickId] = useState('');
-  const [confirming, setConfirming] = useState(false);
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -28,7 +28,7 @@ export function DeleteCompanyDialog({ binding, onClose, onDeleted }: {
   }, [binding]);
 
   const picked = saved?.find(c => c.id === pickId);
-  const matches = !!picked && typed === picked.name;
+  const matches = !!picked && typed.trim().toUpperCase() === DELETE_WORD;
 
   const remove = async () => {
     if (!picked || !matches || inFlight.current) return;
@@ -53,31 +53,22 @@ export function DeleteCompanyDialog({ binding, onClose, onDeleted }: {
           <p><strong>No saved companies to delete.</strong></p>
           <div className="row-end"><button type="button" className="btn" onClick={onClose}>Close</button></div>
         </>}
-        {saved && saved.length > 0 && !confirming && <>
-          <p><strong>Select the saved company to delete.</strong></p>
+        {saved && picked && <>
+          <p><strong>{deleteWarning(picked)}</strong></p>
           <label className="fld"><span>Company</span>
-            <select value={pickId} onChange={e => setPickId(e.target.value)}>
+            <select value={pickId} onChange={e => { setPickId(e.target.value); setTyped(''); setError(''); }}>
               {saved.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
-          <div className="row-end">
-            <button type="button" className="btn primary" disabled={!picked} onClick={() => { setTyped(''); setError(''); setConfirming(true); }}>Continue…</button>
-            <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          </div>
-        </>}
-        {saved && picked && confirming && <>
-          <p><strong>{deleteWarning(picked)}</strong></p>
-          <label className="fld"><span>Company name</span>
-            <input value={typed} onChange={e => setTyped(e.target.value)} disabled={busy} autoFocus autoComplete="off" aria-label="Type the company name to confirm" />
+          <label className="fld"><span>Type {DELETE_WORD}</span>
+            <input value={typed} onChange={e => setTyped(e.target.value)} disabled={busy} autoFocus autoComplete="off" aria-label="Type DELETE to confirm" />
           </label>
           {error && <p role="alert">{error}</p>}
           <div className="row-end">
             <button type="submit" className="btn primary" disabled={!matches || busy}>{busy ? 'Deleting…' : 'Delete'}</button>
-            <button type="button" className="btn" onClick={() => { setConfirming(false); setError(''); }} disabled={busy}>Back</button>
             <button type="button" className="btn" onClick={onClose} disabled={busy}>Cancel</button>
           </div>
         </>}
-        {error && !confirming && <p role="alert">{error}</p>}
       </form>
     </div>
   );

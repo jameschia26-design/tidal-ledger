@@ -190,7 +190,7 @@ export async function updateCompany(binding: string, id: string, edit: { company
 export async function deleteCompany(binding: string, id: string): Promise<void> {
   let result: { deleted?: unknown };
   try {
-    result = await apiDelete<{ deleted?: unknown }>(`/companies/${encodeURIComponent(id)}`, binding);
+    result = await apiDelete<{ deleted?: unknown }>(`/companies/${encodeURIComponent(id)}?confirm=${DELETE_WORD}`, binding);
   } catch (err) {
     // The shared helper words every refusal as a sign-in problem; say what happened to this company.
     if (err instanceof AuthError && err.status === 404) throw new Error('That company was already deleted or is not in this account. Nothing was deleted.');
@@ -201,6 +201,8 @@ export async function deleteCompany(binding: string, id: string): Promise<void> 
 }
 
 // The exact sentence the delete confirmation shows. The counts come from the saved summary.
+// One word, sent in the query so the request itself carries the confirmation.
+export const DELETE_WORD = 'DELETE';
 export function deleteWarning(c: SavedCompany): string {
-  return `This permanently deletes ${c.name} and all its entries (${c.accounts} accounts, ${c.entries} entries). Type the company name to confirm.`;
+  return `This permanently deletes ${c.name} and all its entries (${c.accounts} accounts, ${c.entries} entries). Type ${DELETE_WORD} to confirm.`;
 }
