@@ -303,6 +303,15 @@ func validateRecords(records map[string]json.RawMessage) error {
 	return nil
 }
 
+// EntryPatch changes only the named journal entries. A browser sends it instead
+// of a whole list when every entry it touched has a stable key, so a one-line
+// edit never uploads the company's journal. Upserts replace by key or append;
+// unknown delete keys are ignored. It and Entries are mutually exclusive.
+type EntryPatch struct {
+	Upsert []Entry  `json:"upsert"`
+	Delete []string `json:"delete"`
+}
+
 // Records is what the browser autosaves after every edit. A nil section is left
 // as stored, so a client that does not know a section can never wipe it.
 type RecordsDoc struct {
@@ -316,6 +325,7 @@ type RecordsDoc struct {
 	CreditMemos       *[]CreditMemo              `json:"creditMemos"`
 	VendorCreditMemos *[]VendorCreditMemo        `json:"vendorCreditMemos"`
 	Entries           *[]Entry                   `json:"entries"`
+	EntryPatch        *EntryPatch                `json:"entryPatch"`
 	Records           map[string]json.RawMessage `json:"records"`
 	Defaults          *json.RawMessage           `json:"defaults"`
 	Memorized         *[]Memorized               `json:"memorized"`
@@ -354,6 +364,9 @@ func applyRecords(doc *Doc, in RecordsDoc) {
 	}
 	if in.VendorCreditMemos != nil {
 		doc.VendorCreditMemos = *in.VendorCreditMemos
+	}
+	if in.EntryPatch != nil {
+		doc.Entries = applyEntryPatch(doc.Entries, *in.EntryPatch)
 	}
 	if in.Entries != nil {
 		doc.Entries = *in.Entries
@@ -401,6 +414,41 @@ func applyRecords(doc *Doc, in RecordsDoc) {
 	}
 }
 
+// applyEntryPatch applies a keyed journal patch to the stored entries. Deletes
+// run first, so an upsert of a key that is also deleted leaves the upsert stored.
+func applyEntryPatch(entries []Entry, p EntryPatch) []Entry {
+	remove := make(map[string]bool, len(p.Delete))
+	for _, key := range p.Delete {
+		if key = strings.TrimSpace(key); key != "" {
+			remove[key] = true
+		}
+	}
+	out := make([]Entry, 0, len(entries)+len(p.Upsert))
+	index := make(map[string]int, len(entries))
+	for _, e := range entries {
+		key := strings.TrimSpace(e.Key)
+		if key != "" && remove[key] {
+			continue
+		}
+		if key != "" {
+			index[key] = len(out)
+		}
+		out = append(out, e)
+	}
+	for _, e := range p.Upsert {
+		key := strings.TrimSpace(e.Key)
+		if at, ok := index[key]; ok && key != "" {
+			out[at] = e
+			continue
+		}
+		if key != "" {
+			index[key] = len(out)
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
 // mergePayChecks keeps every stored check. A save is a whole list from one browser
 // snapshot, and a save without a revision (or two overlapping saves) can carry an older
 // list, so it must not remove a check a newer save added. A check is never deleted from
@@ -443,6 +491,19 @@ func (s *PG) SaveRecords(ctx context.Context, owner, id string, in RecordsDoc) (
 	if err := validateRecords(in.Records); err != nil {
 		return Summary{}, err
 	}
+	// A whole journal and a journal patch cannot both describe the same save.
+	if in.Entries != nil && in.EntryPatch != nil {
+		return Summary{}, errors.New("send entries or an entry patch, not both")
+	}
+	if in.EntryPatch != nil {
+		for _, e := range in.EntryPatch.Upsert {
+			// Without a key a patch upsert has no identity and would append a
+			// duplicate on every save.
+			if strings.TrimSpace(e.Key) == "" {
+				return Summary{}, errors.New("entry patch upserts need a key")
+			}
+		}
+	}
 	var sum Summary
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var raw []byte
@@ -463,11 +524,9 @@ func (s *PG) SaveRecords(ctx context.Context, owner, id string, in RecordsDoc) (
 		applyRecords(&stored, in)
 		stored.Rev++
 		// A stored entry that predates the rule is grandfathered: only new or
-		// changed entries are validated on a records save.
-		if err := validateChange(stored, before.Entries); err != nil {
-			return err
-		}
-		updated, err := json.Marshal(stored)
+		// changed entries are validated on a records save. The marshal comes back
+		// from the same check, so the company is serialised once per save.
+		updated, err := validateChangeRaw(stored, before.Entries)
 		if err != nil {
 			return err
 		}
@@ -488,6 +547,7 @@ type Summary struct {
 	ID        string     `json:"id"`
 	Rev       int64      `json:"rev"`
 	Name      string     `json:"name"`
+	CreatedAt *time.Time `json:"createdAt,omitempty"`
 	UpdatedAt time.Time  `json:"updatedAt"`
 	DeletedAt *time.Time `json:"deletedAt,omitempty"`
 	Accounts  int        `json:"accounts"`
@@ -544,111 +604,124 @@ func validateChange(doc Doc, previous []Entry) error {
 	return validateDoc(doc, previous, true)
 }
 
+// validateChangeRaw is validateChange plus the document's JSON, so SaveRecords
+// does not marshal the same company a second time.
+func validateChangeRaw(doc Doc, previous []Entry) ([]byte, error) {
+	return validatedRaw(doc, previous, true)
+}
+
 // validateWithoutEntries checks the document shape for an import, which reports
 // legacy bad journal entries instead of refusing the whole file.
 func validateWithoutEntries(doc Doc) error {
 	return validateDoc(doc, nil, false)
 }
 
+// validateDoc is the one shape check every write path runs. It returns the
+// marshalled document too, so a records save never marshals the company twice.
 func validateDoc(doc Doc, previous []Entry, checkEntries bool) error {
+	_, err := validatedRaw(doc, previous, checkEntries)
+	return err
+}
+
+func validatedRaw(doc Doc, previous []Entry, checkEntries bool) ([]byte, error) {
 	if strings.TrimSpace(doc.Company) == "" || len(doc.Company) > 200 {
-		return errors.New("company name is required")
+		return nil, errors.New("company name is required")
 	}
 	if err := validatePeriodDates(doc.CompanyInfo); err != nil {
-		return err
+		return nil, err
 	}
 	if len(doc.Accounts) > 10000 || len(doc.Customers) > 100000 || len(doc.Vendors) > 100000 ||
 		len(doc.Employees) > 100000 || len(doc.Items) > 100000 || len(doc.Entries) > 500000 ||
 		len(doc.CreditMemos) > 100000 || len(doc.VendorCreditMemos) > 100000 {
-		return errors.New("company has too many records")
+		return nil, errors.New("company has too many records")
 	}
 	seenAccounts := make(map[string]bool, len(doc.Accounts))
 	for _, a := range doc.Accounts {
 		id := strings.TrimSpace(a.ID)
 		if id == "" || len(a.ID) > 64 || len(a.Desc) > 200 {
-			return errors.New("account needs an id of at most 64 characters and a description of at most 200 characters")
+			return nil, errors.New("account needs an id of at most 64 characters and a description of at most 200 characters")
 		}
 		key := strings.ToLower(id)
 		if seenAccounts[key] {
-			return errors.New("account ids must be unique")
+			return nil, errors.New("account ids must be unique")
 		}
 		seenAccounts[key] = true
 	}
 	if err := validateRecords(doc.Records); err != nil {
-		return err
+		return nil, err
 	}
 	if checkEntries {
 		if err := validateEntriesAgainst(doc.Entries, previous, doc.Accounts); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if len(doc.FixedAssets) > 100000 {
-		return errors.New("company has too many fixed assets")
+		return nil, errors.New("company has too many fixed assets")
 	}
 	for _, a := range doc.FixedAssets {
 		if strings.TrimSpace(a.ID) == "" || strings.TrimSpace(a.Description) == "" || len(a.ID) > 64 || len(a.AssetKey) > 64 || len(a.Description) > 200 || a.Cost < 0 || a.Salvage < 0 || a.LifeMonths < 0 || a.Accumulated < 0 || len(a.HeldMonths) > 1200 {
-			return errors.New("fixed asset needs an id, description and non-negative values")
+			return nil, errors.New("fixed asset needs an id, description and non-negative values")
 		}
 	}
 	if len(doc.PayrollTaxes) > 1000 {
-		return errors.New("company has too many payroll taxes")
+		return nil, errors.New("company has too many payroll taxes")
 	}
 	for _, t := range doc.PayrollTaxes {
 		if strings.TrimSpace(t.ID) == "" || strings.TrimSpace(t.Name) == "" || len(t.ID) > 64 || len(t.Name) > 200 {
-			return errors.New("payroll tax needs an id and name")
+			return nil, errors.New("payroll tax needs an id and name")
 		}
 		switch t.Kind {
 		case "cpf", "sdl", "shg", "percent":
 		default:
-			return errors.New("payroll tax kind must be cpf, sdl, shg or percent")
+			return nil, errors.New("payroll tax kind must be cpf, sdl, shg or percent")
 		}
 		if t.Kind != "cpf" && t.Kind != "shg" && t.PaidBy != "Employee" && t.PaidBy != "Employer" && t.PaidBy != "Both" {
-			return errors.New("payroll tax paidBy must be Employee, Employer or Both")
+			return nil, errors.New("payroll tax paidBy must be Employee, Employer or Both")
 		}
 		if strings.TrimSpace(t.LiabilityAccount) == "" || t.Rate < 0 || t.WageLimit < 0 || t.MinAmount < 0 || t.MaxAmount < 0 {
-			return errors.New("payroll tax needs a liability account and non-negative values")
+			return nil, errors.New("payroll tax needs a liability account and non-negative values")
 		}
 	}
 	if len(doc.PayChecks) > 200000 {
-		return errors.New("company has too many pay checks")
+		return nil, errors.New("company has too many pay checks")
 	}
 	for _, c := range doc.PayChecks {
 		if strings.TrimSpace(c.ID) == "" || strings.TrimSpace(c.Name) == "" || strings.TrimSpace(c.Date) == "" ||
 			len(c.ID) > 64 || len(c.Name) > 200 || c.Gross < 0 || c.Net < 0 || c.Deductions < 0 || c.EmployerTaxes < 0 {
-			return errors.New("pay check needs an employee id, name, date and non-negative amounts")
+			return nil, errors.New("pay check needs an employee id, name, date and non-negative amounts")
 		}
 		for _, t := range c.Taxes {
 			if strings.TrimSpace(t.ID) == "" || strings.TrimSpace(t.Liability) == "" || t.Employee < 0 || t.Employer < 0 {
-				return errors.New("pay check tax needs an id, liability account and non-negative amounts")
+				return nil, errors.New("pay check tax needs an id, liability account and non-negative amounts")
 			}
 		}
 	}
 	if len(doc.Memorized) > 100000 {
-		return errors.New("company has too many memorized transactions")
+		return nil, errors.New("company has too many memorized transactions")
 	}
 	for _, m := range doc.Memorized {
 		if strings.TrimSpace(m.ID) == "" || strings.TrimSpace(m.Name) == "" || len(m.ID) > 64 || len(m.Name) > 200 {
-			return errors.New("memorized transaction needs an id and name")
+			return nil, errors.New("memorized transaction needs an id and name")
 		}
 		text := strings.TrimSpace(string(m.Body))
 		if len(text) == 0 || text[0] != '{' || !json.Valid(m.Body) {
-			return errors.New("memorized transaction body must be a JSON object")
+			return nil, errors.New("memorized transaction body must be a JSON object")
 		}
 	}
 	if len(doc.Defaults) > 0 {
 		text := strings.TrimSpace(string(doc.Defaults))
 		if len(text) == 0 || text[0] != '{' || !json.Valid(doc.Defaults) {
-			return errors.New("defaults must be a JSON object")
+			return nil, errors.New("defaults must be a JSON object")
 		}
 	}
 	raw, err := json.Marshal(doc)
 	if err != nil {
-		return errors.New("company data is not valid JSON")
+		return nil, errors.New("company data is not valid JSON")
 	}
 	if len(raw) > MaxDocument {
-		return errors.New("company data is too large")
+		return nil, errors.New("company data is too large")
 	}
-	return nil
+	return raw, nil
 }
 
 func (s *PG) Create(ctx context.Context, owner string, doc Doc) (Summary, error) {
@@ -785,7 +858,7 @@ func (s *PG) Update(ctx context.Context, owner, id string, doc Doc) (Summary, er
 func (s *PG) List(ctx context.Context, owner string) ([]Summary, error) {
 	// jsonb_typeof guards documents saved without an accounts or entries array,
 	// where jsonb_array_length would raise instead of returning NULL.
-	rows, err := s.pool.Query(ctx, `SELECT id, name, updated_at,
+	rows, err := s.pool.Query(ctx, `SELECT id, name, created_at, updated_at,
 		COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof(data->'accounts') = 'array' THEN data->'accounts' END), 0),
 		COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof(data->'entries') = 'array' THEN data->'entries' END), 0)
 		FROM companies WHERE owner_user_id = $1 AND deleted_at IS NULL ORDER BY updated_at DESC`, owner)
@@ -796,9 +869,11 @@ func (s *PG) List(ctx context.Context, owner string) ([]Summary, error) {
 	out := []Summary{}
 	for rows.Next() {
 		var v Summary
-		if err := rows.Scan(&v.ID, &v.Name, &v.UpdatedAt, &v.Accounts, &v.Entries); err != nil {
+		var created time.Time
+		if err := rows.Scan(&v.ID, &v.Name, &created, &v.UpdatedAt, &v.Accounts, &v.Entries); err != nil {
 			return nil, err
 		}
+		v.CreatedAt = &created
 		out = append(out, v)
 	}
 	return out, rows.Err()

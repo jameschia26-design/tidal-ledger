@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { DELETE_WORD, deleteCompany, deleteWarning, listCompanies } from './company';
 import type { SavedCompany } from './company';
+import { companyLabel } from './company-label';
 
 // File > Delete Company…: pick a saved company, then type DELETE to confirm. One short
 // word, not the company name: the server checks it in the request's own query string.
@@ -57,7 +58,7 @@ export function DeleteCompanyDialog({ binding, onClose, onDeleted }: {
           <p><strong>{deleteWarning(picked)}</strong></p>
           <label className="fld"><span>Company</span>
             <select value={pickId} onChange={e => { setPickId(e.target.value); setTyped(''); setError(''); }}>
-              {saved.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              {saved.map(c => <option key={c.id} value={c.id}>{companyLabel(c)}</option>)}
             </select>
           </label>
           <label className="fld"><span>Type {DELETE_WORD}</span>

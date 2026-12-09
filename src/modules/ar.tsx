@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import {
-  CUSTOMER_DETAILS, CUSTOMERS, SEEDED, VENDOR_DETAILS, VENDORS, setParties,
+  CUSTOMER_DETAILS, CUSTOMERS, VENDOR_DETAILS, VENDORS, setParties,
   customerLedgerCsv, customerLedgerRows, deleteRecord, download, fmtDate, liveChart, referencesTo, renameReferences, vendorLedgerCsv, vendorLedgerRows,
 } from '../demo';
 import type { DemoCompany, DemoUser, Party, Period, SalesPurchDocs } from '../demo';
@@ -38,8 +38,8 @@ function TBtn({ icon, label, onClick, disabled, caret, title }: {
   );
 }
 
-function Win({ title, caption, bar, foot, children }: {
-  title: string; caption?: string; bar: React.ReactNode; foot?: React.ReactNode; children: React.ReactNode;
+function Win({ title, caption, bar, foot, onClose, children }: {
+  title: string; caption?: string; bar: React.ReactNode; foot?: React.ReactNode; onClose?: () => void; children: React.ReactNode;
 }) {
   return (
     <section style={S.win} aria-label={title}>
@@ -48,7 +48,7 @@ function Win({ title, caption, bar, foot, children }: {
         <span style={{ flex: 1 }} />
         <button data-window="min" style={S.tbBtn} aria-label="Minimize" >_</button>
         <button data-window="max" style={S.tbBtn} aria-label="Maximize" >▢</button>
-        <button data-window="close" style={S.tbBtn} aria-label="Close" >✕</button>
+        {onClose && <button data-window="close" style={S.tbBtn} onClick={onClose} aria-label={`Close ${title}`} title={`Close ${title}`}>✕</button>}
       </div>
       {caption && <div style={S.caption}>{caption}</div>}
       <div style={S.bar} role="toolbar" aria-label={`${title} toolbar`}>{bar}</div>
@@ -108,23 +108,20 @@ function ListWindow({ kind, rows, sel, onOpen, onNew, onClose }: {
   const shown = matches(rows, applied, field);
   const det = (id: string) => DETAILS[kind].find(d => d.id === id);
   return (
-    <Win title={`${kind} List`} bar={<>
-      <TBtn icon="✕" label="Close" onClick={onClose} disabled={!onClose}
-        title={onClose ? 'Close this list' : 'This list opened from the menu; there is no window here to close'} />
+    <Win title={`${kind} List`} onClose={onClose} bar={<>
       <TBtn icon="✚" label="New" onClick={onNew} />
       <TBtn icon="▤" label="Open" onClick={() => sel && onOpen(sel)} disabled={!sel}
         title={sel ? `Open ${sel} in Maintain` : 'Select a record in the grid to open it'} />
       <TBtn icon="⎙" label="Print" onClick={() => window.print()} />
-      <TBtn icon="⚙" label="Settings" disabled title="List view settings are not saved" />
       <TBtn icon="⟳" label="Refresh" onClick={() => { setFind(''); setApplied(''); setField(SEARCH_FIELDS[kind][0]); }}
-        title="Clear the search and show all synthetic records in this session" />
+        title={isPersisting() ? 'Clear the search and show all records in this company' : 'Clear the search and show all sample records in this session'} />
       <span style={{ flex: 1 }} />
     </>}>
       <div className="ph-wrap" style={S.search}>
         <span>Search for:</span>
-        <input style={{ ...S.inp, width: 150 }} value={find} onChange={e => setFind(e.target.value)} placeholder="Enter Search Text" aria-label={`Search ${kind.toLowerCase()}s`} />
+        <input id={`${kind.toLowerCase()}-list-find`} name={`${kind.toLowerCase()}-find`} style={{ ...S.inp, width: 150 }} value={find} onChange={e => setFind(e.target.value)} placeholder="Enter Search Text" aria-label={`Search ${kind.toLowerCase()}s`} />
         <span>in</span>
-        <select style={{ ...S.inp, width: 130 }} value={field} onChange={e => setField(e.target.value)} aria-label="Search field">
+        <select id={`${kind.toLowerCase()}-list-field`} name={`${kind.toLowerCase()}-find-field`} style={{ ...S.inp, width: 130 }} value={field} onChange={e => setField(e.target.value)} aria-label="Search field">
           {SEARCH_FIELDS[kind].map(f => <option key={f}>{f}</option>)}
         </select>
         <button className="btn sm" onClick={() => setApplied(find)} disabled={!find} title={find ? 'Filter the list' : 'Type text to search'}>Search</button>
@@ -173,9 +170,9 @@ function ListWindow({ kind, rows, sel, onOpen, onNew, onClose }: {
           </table>
         </div>
       </div>
-      <div style={S.foot}>{SEEDED
-        ? `Imported ${kind.toLowerCase()} records and balances. ${kind === 'Customer' ? 'Invoices' : 'Bills'} and party types are not imported, so the ageing report shows one balance-forward line per party.`
-        : `Synthetic ${kind.toLowerCase()} records that are not saved. Balances are zero: no ${kind === 'Customer' ? 'invoices' : 'bills'} exist in this demo. Type is blank because the fixture carries no party types.`}</div>
+      <div style={S.foot}>{isPersisting()
+        ? `${kind} records are saved with this company. The ageing report shows one balance-forward line per party unless ${kind === 'Customer' ? 'invoices' : 'bills'} are recorded.`
+        : `Sample ${kind.toLowerCase()} records that are not saved. Balances are zero: no ${kind === 'Customer' ? 'invoices' : 'bills'} exist in this demo. Type is blank because the sample records carry no party types.`}</div>
     </Win>
   );
 }
@@ -283,7 +280,7 @@ function Chk({ k, b, set, children }: { k: string; b: Record<string, boolean>; s
 }
 
 const CUSTOMER_TYPES = ['', 'Commercial', 'Individual', 'Retail', 'Wholesale'];
-const SALES_REPS = ['', 'Synthetic Rep A', 'Synthetic Rep B'];
+const SALES_REPS = ['', 'Sales Rep A', 'Sales Rep B'];
 const SHIP_VIA = ['Airborne', 'FedEx', 'UPS', 'US Mail', 'Customer pickup'];
 const PRICE_LEVELS = ['Price Level 1', 'Price Level 2', 'Price Level 3'];
 const VENDOR_TYPES = ['', 'Supplier', 'Subcontractor', 'Service'];
@@ -595,7 +592,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
       <div>
         {historyGrid(kind === 'customer' ? ['Sales', 'Receipts'] : ['Payments', 'Purchases'])}
         <div style={{ textAlign: 'center', marginTop: 10 }}>
-          <button className="btn sm" disabled title="Beginning balances are not stored; the history grid is synthetic">{kind === 'customer' ? 'Customer' : 'Vendor'} Beginning Balances</button>
+          <button className="btn sm" disabled title="Beginning balances are not stored; the history grid is read-only">{kind === 'customer' ? 'Customer' : 'Vendor'} Beginning Balances</button>
         </div>
       </div>
     </div>
@@ -723,7 +720,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
         <div style={S.group}>
           <span style={S.legend}>Purchase Defaults</span>
           <div style={{ display: 'grid', gridTemplateColumns: '96px 1fr auto', columnGap: 6, rowGap: 6, alignItems: 'center' }}>
-            <L>Purchase Rep:</L><Pick k="purchaseRep" v={v} set={set} options={['', 'Synthetic Buyer A', 'Synthetic Buyer B']} width={102} /><span />
+            <L>Purchase Rep:</L><Pick k="purchaseRep" v={v} set={set} options={['', 'Buyer A', 'Buyer B']} width={102} /><span />
             <L>Tax ID Number:</L><Text k="taxId" v={v} set={set} width={130} /><span />
             <L>Ship Via:</L><Pick k="shipVia" v={v} set={set} options={SHIP_VIA} width={102} />
             <span style={{ color: '#2c4632', textDecoration: 'underline', fontSize: 11 }} title="Ship method editing is not available yet">Customize the ship methods</span>
@@ -866,7 +863,7 @@ const CD_TABS = ['Terms and Credit', 'Account Aging', 'Custom Fields', 'Finance 
 const CD_TERMS = ['C.O.D.', 'Prepaid', 'Due in number of days', 'Due on day of next month', 'Due by end of month'];
 const CD_CREDIT = ['No Credit Limit', 'Notify Over Limit', 'Always Notify', 'Hold Over Limit', 'Always Hold'];
 const CD_MUTED: React.CSSProperties = { color: '#7a7666', fontSize: 11, lineHeight: '15px' };
-const CD_NOTE = 'The contents of this tab were not captured. Fields follow the Fig Tree help topic wording for this tab; their placement and values here are synthetic placeholders.';
+const CD_NOTE = 'The contents of this tab were not captured. Fields follow the Fig Tree help topic wording for this tab; their placement and values here are illustrative placeholders.';
 
 export function CustomerDefaultsDialog() {
   const [saved, setSaved] = useCompanyDefaults();
@@ -931,7 +928,7 @@ export function CustomerDefaultsDialog() {
           <L>Discount GL Account</L>
           <Pick k="glDiscount" v={draft} set={set} options={accountChoices} />
         </div>
-        <div style={{ ...CD_MUTED, marginTop: 6 }}>The synthetic chart has no discount account, so Discount GL Account stays &lt;Undefined Account&gt;. GL Sales defaults to the chart's receivable account when one exists.</div>
+        <div style={{ ...CD_MUTED, marginTop: 6 }}>This chart has no discount account, so Discount GL Account stays &lt;Undefined Account&gt;. GL Sales defaults to the chart's receivable account when one exists.</div>
       </div>
     </div>
   );

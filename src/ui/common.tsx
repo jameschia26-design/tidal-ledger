@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useId, useMemo, useState } from 'react';
 import { listCompanies, listDeletedCompanies, restoreCompany } from '../company';
 import type { DeletedCompany, SavedCompany } from '../company';
 import {
@@ -14,6 +14,8 @@ import {
 } from '../demo';
 import type { AssemblyBuild, BankTxn, CostCode, DemoBackup, DemoCompany, DemoRole, DemoUser, DepositSlip, DocLine, Employee, GoodsReceipt, Invoice, Item, JEntry, JLine, Job, JobPhase, LedgerRow, Party, PayCheck, PayrollTaxRow, Period, PurchaseOrder, Quote, Receipt, ReportDef, ReportPreset, SalesOrder, SalesPurchDocs, SerialEntry, StockAdjustment, TimeTicket, TrialRow, VendorBill, VendorPayment } from '../demo';
 import { FolderIcon, NavIcon, PlusDocIcon, TileIcon } from './icons';
+import { SAMPLE_CHOICE, companyLabel, openCompanyChoice } from '../company-label';
+import { readLastCompany } from '../last-company';
 
 export type PostFilter = 'all' | 'posted' | 'unposted';
 
@@ -165,21 +167,29 @@ export function loadOpenLists(binding: string, sink: OpenListsSink, done?: () =>
   return () => { live = false; };
 }
 
-export function OpenDialog({ onClose, onPick, onPickSaved, binding }: {
+export function OpenDialog({ onClose, onPick, onPickSaved, binding, email }: {
   onClose: () => void;
   onPick: (name: string) => void;
   onPickSaved?: (id: string) => void;
   binding?: string;
+  email?: string;
 }) {
-  const [sel, setSel] = useState(SAMPLE);
+  const [sel, setSel] = useState(SAMPLE_CHOICE);
   const [saved, setSaved] = useState<SavedCompany[]>([]);
   const [deleted, setDeleted] = useState<DeletedCompany[]>([]);
   const [loading, setLoading] = useState(Boolean(binding));
   const [error, setError] = useState('');
   const [deletedError, setDeletedError] = useState('');
   const [busy, setBusy] = useState(false);
+  const lastId = email ? readLastCompany(email) : null;
   const sink: OpenListsSink = {
-    saved: rows => { setSaved(rows); setLoading(false); },
+    saved: rows => {
+      setSaved(rows); setLoading(false);
+      // Keep a restored company selected; otherwise preselect the remembered
+      // company, then the most recently updated one, then the sample.
+      setSel(current => (current.startsWith('saved:') && rows.some(c => `saved:${c.id}` === current)
+        ? current : openCompanyChoice(rows, lastId)));
+    },
     deleted: setDeleted,
     savedError: message => { setError(message); setLoading(false); },
     deletedError: setDeletedError,
@@ -217,9 +227,11 @@ export function OpenDialog({ onClose, onPick, onPickSaved, binding }: {
         <div className="dialog-title" id="open-title"><span aria-hidden="true"><FolderIcon size={15} /></span>Open an Existing Company<button className="x" onClick={onClose} aria-label="Close">✕</button></div>
         <p><strong>Select a recently opened company from the list or choose another saved company.</strong></p>
         <label className="fld"><span>Company</span>
-          <select value={sel} onChange={e => setSel(e.target.value)} disabled={busy}>
-            <option value={SAMPLE}>{SAMPLE}</option>
-            {saved.map(c => <option key={c.id} value={`saved:${c.id}`}>{c.name}</option>)}
+          <select value={sel} onChange={e => setSel(e.target.value)} disabled={busy || loading}>
+            {saved.length > 0 && <optgroup label="Saved companies">
+              {saved.map(c => <option key={c.id} value={`saved:${c.id}`}>{companyLabel(c)}{c.id === lastId ? ' — last opened' : ''}</option>)}
+            </optgroup>}
+            <optgroup label="Sample"><option value={SAMPLE_CHOICE}>{SAMPLE}</option></optgroup>
           </select>
           {(() => {
             const picked = saved.find(c => `saved:${c.id}` === sel);
@@ -305,7 +317,9 @@ export function ModuleHome({ title, intro, tabs, children }: {
 /* ---------- lists ---------- */
 
 export function FindBox({ find, onFind }: { find: string; onFind: (v: string) => void }) {
+  // Several lists can be mounted together, so the id comes from useId rather than a constant.
+  const id = useId();
   return (
-    <label className="find">Find <input value={find} onChange={e => onFind(e.target.value)} placeholder="Type to filter…" /></label>
+    <label className="find" htmlFor={id}>Find <input id={id} name="find" value={find} onChange={e => onFind(e.target.value)} placeholder="Type to filter…" /></label>
   );
 }

@@ -313,6 +313,8 @@ export function saveRefusal(err: unknown): { status: 'failed'; message: string; 
   return { status: 'failed', message: err.message, retry: false };
 }
 
+export type EntryPatch = { upsert: CompanyEntry[]; delete: string[] };
+
 // Autosave of what the screens edit: staff, taxes, credits, journal and documents.
 // Sections left out are kept as stored; a save that carries no chart keeps the stored one.
 export type RecordsEdit = {
@@ -324,7 +326,11 @@ export type RecordsEdit = {
   accounts?: CompanyAccount[];
   employees?: CompanyEmployee[]; salesTaxes?: CompanySalesTax[]; taxAgencies?: CompanyTaxAgency[];
   creditMemos?: CompanyCreditMemo[]; vendorCreditMemos?: CompanyVendorCreditMemo[];
-  entries?: CompanyEntry[]; records?: Record<string, unknown[]>; defaults?: CompanyDefaults; memorized?: CompanyMemorized[]; fixedAssets?: CompanyFixedAsset[]; payrollTaxes?: CompanyPayrollTax[]; payChecks?: CompanyPayCheck[];
+  entries?: CompanyEntry[];
+  // A journal edit that only touches keyed entries travels as an upsert/delete
+  // patch. It is mutually exclusive with entries; the server refuses both at once.
+  entryPatch?: EntryPatch;
+  records?: Record<string, unknown[]>; defaults?: CompanyDefaults; memorized?: CompanyMemorized[]; fixedAssets?: CompanyFixedAsset[]; payrollTaxes?: CompanyPayrollTax[]; payChecks?: CompanyPayCheck[];
   customers?: CompanyParty[]; vendors?: CompanyParty[]; items?: CompanyItem[];
 };
 export async function saveRecords(binding: string, id: string, edit: RecordsEdit, keepalive = false): Promise<SavedCompany> {

@@ -38,7 +38,7 @@ func validateEntries(entries []Entry, chart []Account) error {
 // matched by backup key when it has one and by content fingerprint otherwise. Only
 // new or changed entries are validated.
 func validateEntriesAgainst(entries, previous []Entry, chart []Account) error {
-	byKey, fingerprints := indexEntries(previous)
+	byKey, fingerprints := indexEntries(previous, hasUnkeyed(entries))
 	accounts := chartSet(chart)
 	for i, e := range entries {
 		if entryUnchanged(e, byKey, fingerprints) {
@@ -54,7 +54,7 @@ func validateEntriesAgainst(entries, previous []Entry, chart []Account) error {
 // reportInvalidEntries counts imported entries that do not meet the rule and
 // returns the first few references. Imports still add them: old data must survive.
 func reportInvalidEntries(entries, previous []Entry, chart []Account, limit int) (int, []string) {
-	byKey, fingerprints := indexEntries(previous)
+	byKey, fingerprints := indexEntries(previous, hasUnkeyed(entries))
 	accounts := chartSet(chart)
 	count := 0
 	refs := []string{}
@@ -77,14 +77,30 @@ func reportInvalidEntries(entries, previous []Entry, chart []Account, limit int)
 	return count, refs
 }
 
-func indexEntries(entries []Entry) (map[string]Entry, map[string]bool) {
+// hasUnkeyed reports whether any incoming entry needs a content match, which is
+// the only reason a save builds fingerprints for the stored journal.
+func hasUnkeyed(entries []Entry) bool {
+	for _, e := range entries {
+		if entryKey(e) == "" {
+			return true
+		}
+	}
+	return false
+}
+
+func indexEntries(entries []Entry, withFingerprints bool) (map[string]Entry, map[string]bool) {
 	byKey := make(map[string]Entry, len(entries))
-	fingerprints := make(map[string]bool, len(entries))
+	var fingerprints map[string]bool
+	if withFingerprints {
+		fingerprints = make(map[string]bool, len(entries))
+	}
 	for _, e := range entries {
 		if key := entryKey(e); key != "" {
 			byKey[key] = e
 		}
-		fingerprints[fingerprint(e)] = true
+		if withFingerprints {
+			fingerprints[fingerprint(e)] = true
+		}
 	}
 	return byKey, fingerprints
 }

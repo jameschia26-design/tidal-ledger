@@ -294,27 +294,24 @@ export function ChartList({ entries, onClose }: { entries: JEntry[]; onClose?: (
         <span style={{ flex: 1 }} />
         <button data-window="min" style={S.tbBtn} aria-label="Minimize" >_</button>
         <button data-window="max" style={S.tbBtn} aria-label="Maximize" >▢</button>
-        <button data-window="close" style={S.tbBtn} onClick={onClose} disabled={!onClose} aria-label="Close"
-          title={onClose ? 'Close the Account List' : 'This list opened from the menu; there is no window here to close'}>✕</button>
+        {onClose && <button data-window="close" style={S.tbBtn} onClick={onClose} aria-label="Close Account List"
+          title="Close the Account List">✕</button>}
       </div>
       <div style={S.bar} role="toolbar" aria-label="Account List toolbar">
-        <TBtn icon="✕" label="Close" onClick={onClose} disabled={!onClose}
-          title={onClose ? 'Close the Account List' : 'This list opened from the menu; there is no window here to close'} />
         <TBtn icon="✚" label="New" onClick={() => setDlg({ a: null })} title={isPersisting() ? 'Maintain Chart of Accounts: add an account to this company' : 'Maintain Chart of Accounts: add an account for this session'} />
         <TBtn icon="▤" label="Open" onClick={() => setDlg({ a: shown.find(a => a.id === sel) ?? null })} disabled={!sel}
           title={sel ? `Open ${sel} in Maintain Chart of Accounts` : 'Select an account in the grid to open it'} />
         <TBtn icon="⎙" label="Print" onClick={() => window.print()} />
-        <TBtn icon="⚙" label="Settings" disabled title="View settings are not available yet." />
         <TBtn icon="⟳" label="Refresh" onClick={refresh} title="Reload the accounts and reset the filters" />
         <TBtn icon="⇩" label="Export CSV" onClick={() => download('chart-of-accounts.csv', chartCsv(bals))}
           title="Writes a CSV file that Excel opens" />
       </div>
       <div className="ph-wrap" style={S.search}>
         <span>Search for:</span>
-        <input style={{ ...S.inp, width: 150 }} value={q} onChange={e => setQ(e.target.value)}
+        <input id="account-list-find" name="account-find" style={{ ...S.inp, width: 150 }} value={q} onChange={e => setQ(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter') setApplied(q); }} placeholder="Enter Search Text" aria-label="Search accounts" />
         <span>in</span>
-        <select style={{ ...S.inp, width: 130 }} value={field} onChange={e => setField(e.target.value)} aria-label="Search field">
+        <select id="account-list-field" name="account-find-field" style={{ ...S.inp, width: 130 }} value={field} onChange={e => setField(e.target.value)} aria-label="Search field">
           {ACCOUNT_SEARCH_FIELDS.map(f => <option key={f}>{f}</option>)}
         </select>
         <button className="btn sm" onClick={() => setApplied(q)} disabled={!q} title={q ? 'Filter the grid' : 'Type text to search'}>Search</button>
@@ -477,23 +474,21 @@ function JournalList({ entries, onNew, onOpen, onClose, initialRef }: {
         <span style={{ flex: 1 }} />
         <button data-window="min" style={S.tbBtn} aria-label="Minimize" >_</button>
         <button data-window="max" style={S.tbBtn} aria-label="Maximize" >▢</button>
-        <button data-window="close" style={S.tbBtn} onClick={onClose} disabled={!onClose} aria-label="Close"
-          title={onClose ? 'Close the General Journal List' : 'This list opened from the menu; there is no window here to close'}>✕</button>
+        {onClose && <button data-window="close" style={S.tbBtn} onClick={onClose} aria-label="Close General Journal List"
+          title="Close the General Journal List">✕</button>}
       </div>
       <div style={S.bar} role="toolbar" aria-label="General Journal List toolbar">
-        <TBtn icon="✕" label="Close" onClick={onClose} disabled={!onClose} />
         <TBtn icon="✚" label="New" onClick={onNew} title="New general journal entry" />
         <TBtn icon="▤" label="Open" onClick={() => selected && onOpen(selected)} disabled={!selected}
           title={selected ? `Open ${selected.ref}` : 'Select an entry in the grid to open it'} />
         <TBtn icon="⎙" label="Print" onClick={() => window.print()} />
-        <TBtn icon="⚙" label="Settings" disabled title="List view settings are not available yet." />
         <TBtn icon="⟳" label="Refresh" onClick={refresh} title="Reload the entries and reset the filters" />
         <TBtn icon="⇩" label="Export CSV" onClick={() => download('general-journal.csv', journalCsv(entries))}
           title="Writes a CSV file that Excel opens" />
       </div>
       <div className="ph-wrap" style={S.search}>
-        <span>Date Range:</span>
-        <select style={{ ...S.inp, width: 130 }} value={range} onChange={e => setRange(e.target.value as DateRange)} aria-label="Date range">
+        <label htmlFor="journal-list-range">Date Range:</label>
+        <select id="journal-list-range" name="journal-date-range" style={{ ...S.inp, width: 130 }} value={range} onChange={e => setRange(e.target.value as DateRange)} aria-label="Date range">
           {DATE_RANGES.map(r => <option key={r}>{r}</option>)}
         </select>
         <span>{rangeText}</span>
@@ -501,11 +496,11 @@ function JournalList({ entries, onNew, onOpen, onClose, initialRef }: {
         <strong style={{ fontSize: 15 }}>General Journal List</strong>
       </div>
       <div className="ph-wrap" style={S.search}>
-        <span>Search for:</span>
-        <input style={{ ...S.inp, width: 150 }} value={q} onChange={e => setQ(e.target.value)}
+        <label htmlFor="journal-list-find">Search for:</label>
+        <input id="journal-list-find" name="journal-find" style={{ ...S.inp, width: 150 }} value={q} onChange={e => setQ(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter') setApplied(q); }} placeholder="Enter Search Text" aria-label="Search journal entries" />
         <span>in</span>
-        <select style={{ ...S.inp, width: 130 }} value={field} onChange={e => setField(e.target.value)} aria-label="Search field">
+        <select id="journal-list-field" name="journal-find-field" style={{ ...S.inp, width: 130 }} value={field} onChange={e => setField(e.target.value)} aria-label="Search field">
           {SEARCH_FIELDS.map(f => <option key={f}>{f}</option>)}
         </select>
         <button className="btn sm" onClick={() => setApplied(q)} disabled={!q} title={q ? 'Filter the grid' : 'Type text to search'}>Search</button>
@@ -642,7 +637,7 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
       if (!Number.isFinite(d) || !Number.isFinite(c) || d < 0 || c < 0) errs.push(`Line ${i + 1}: amounts must be zero or more.`);
       else if (d > 0 && c > 0) errs.push(`Line ${i + 1}: enter a debit or a credit, not both.`);
       else if (d === 0 && c === 0) errs.push(`Line ${i + 1}: enter a debit or a credit amount.`);
-      else parsed.push({ account: l.account, desc: l.desc || 'Synthetic entry', debit: d, credit: c });
+      else parsed.push({ account: l.account, desc: l.desc || 'Journal entry', debit: d, credit: c });
     });
     if (parsed.length < 2) errs.push('An entry needs at least two distribution lines.');
     const td = parsed.reduce((a, l) => a + l.debit, 0), tc = parsed.reduce((a, l) => a + l.credit, 0);
@@ -684,7 +679,6 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
         <TBtn icon="▤" label="List" onClick={onBack} title="Return to the General Journal List" />
         <TBtn icon="💾" label="Save" onClick={save} title="Check the entry and append it to this session's list" />
         <TBtn icon="▤" label="Memorize" onClick={memorize} title="Save this balanced entry as a template; nothing is posted" />
-        <TBtn icon="✖" label="Delete" disabled title="Deleting an entry is not available yet." />
         <div className="menu-wrap">
           <TBtn icon="⊞" label="Row" caret onClick={() => setRowMenu(v => !v)} title="Insert or remove a journal row" />
           {rowMenu && (

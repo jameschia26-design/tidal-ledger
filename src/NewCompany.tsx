@@ -1,12 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { listCompanies } from './company';
+import { duplicateCompanyNote } from './company-label';
 import type { DemoCompany } from './demo';
 
 // New Company, first page: the minimum Peachtree asks before creating files.
 // Signed-in operators get the company saved to their PostgreSQL account; the
 // demo workspace keeps it in this session only and says so.
-export function NewCompanyDialog({ onClose, onCreate }: {
+export function NewCompanyDialog({ onClose, onCreate, binding }: {
   onClose: () => void;
   onCreate: (company: DemoCompany) => void;
+  binding?: string;
 }) {
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
@@ -15,6 +18,16 @@ export function NewCompanyDialog({ onClose, onCreate }: {
   const [method, setMethod] = useState('Accrual');
   const [posting, setPosting] = useState('Real Time');
   const [error, setError] = useState('');
+  const [existingNames, setExistingNames] = useState<string[]>([]);
+  useEffect(() => {
+    if (!binding) return;
+    let live = true;
+    listCompanies(binding)
+      .then(rows => { if (live) setExistingNames(rows.map(c => c.name)); })
+      .catch(() => { /* the duplicate note is a hint; a failed list must not block creation */ });
+    return () => { live = false; };
+  }, [binding]);
+  const duplicateNote = duplicateCompanyNote(name, existingNames);
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) { setError('Company name is required.'); return; }
@@ -29,6 +42,7 @@ export function NewCompanyDialog({ onClose, onCreate }: {
         <div className="dialog-title" id="new-co-title"><span aria-hidden="true">▦</span>New Company<button type="button" className="x" onClick={onClose} aria-label="Close New Company">✕</button></div>
         <p><strong>Enter the company details.</strong> Signed-in companies are saved to your Fig Tree account. The sample workspace keeps this company open only until you leave it.</p>
         <label className="fld"><span>Company name</span><input value={name} onChange={e => setName(e.target.value)} maxLength={80} autoFocus required /></label>
+        {duplicateNote && <p className="muted" role="status">{duplicateNote}</p>}
         <label className="fld"><span>Address</span><input value={address} onChange={e => setAddress(e.target.value)} maxLength={120} /></label>
         <label className="fld"><span>Phone</span><input value={phone} onChange={e => setPhone(e.target.value)} maxLength={40} /></label>
         <label className="fld"><span>Fiscal year start</span><input type="date" value={start} onChange={e => setStart(e.target.value)} required /></label>

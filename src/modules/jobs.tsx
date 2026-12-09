@@ -65,8 +65,8 @@ function Win({ title, bar, caption, onClose, children }: {
         <span style={{ flex: 1 }} />
         <button data-window="min" type="button" style={JW.tbBtn} aria-label="Minimize" >_</button>
         <button data-window="max" type="button" style={JW.tbBtn} aria-label="Maximize" >▢</button>
-        <button data-window="close" type="button" style={JW.tbBtn} disabled={!onClose} onClick={onClose} aria-label="Close"
-          title={onClose ? 'Close: collapse this window on screen; nothing is stored' : 'Use the toolbar Close or the module tabs'}>✕</button>
+        {onClose && <button data-window="close" type="button" style={JW.tbBtn} onClick={onClose} aria-label={`Close ${title}`}
+          title="Close: collapse this window on screen; nothing is stored">✕</button>}
       </div>
       <div style={JW.menu} aria-hidden="true">
         {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} title="In-window menus are not available; use the menu bar above">{m}</span>)}
@@ -221,8 +221,6 @@ function TicketPane({ onClose }: { onClose?: () => void } = {}) {
   }
   return (
     <Win title="Time Tickets" caption="Time Tickets" onClose={onClose} bar={<>
-        <TBtn icon="✕" label="Close" onClick={onClose} disabled={!onClose}
-          title={onClose ? 'Close this window and go back to the Jobs tab' : 'This window is a tab; use the module tabs above to leave it'} />
         <TBtn icon="✚" label="New" onClick={blank} title="Start a blank ticket in this session" />
         <TBtn icon="▤" label="List" onClick={() => document.getElementById('ticket-list')?.scrollIntoView({ block: 'start' })} title="Scroll to the ticket list below" />
         <TBtn icon="🗓" label="Timesheet" disabled title="Weekly timesheets are not available yet; enter and list tickets on this tab" />

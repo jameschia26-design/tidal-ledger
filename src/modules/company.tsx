@@ -43,6 +43,14 @@ const TASK_INTRO: Record<TaskTab, string> = {
    Company Tasks; right column mirrors Recently Used Financial Stmts, Company Reports,
    Revenue: Year to Date and Company Information. Values are synthetic. */
 
+/* Card 282: one answer for what kind of company is open. `SEEDED` alone cannot
+   tell a blank saved company from an imported ledger, and the copy differs. */
+export type CompanyKind = 'sample' | 'blank' | 'imported';
+export function companyKind(input: { saved: boolean; imported: boolean; entries: number }): CompanyKind {
+  if (!input.saved) return input.imported ? 'imported' : 'sample';
+  return input.imported || input.entries > 0 ? 'imported' : 'blank';
+}
+
 type HomeTile = { label: string; icon: string; tab?: TaskTab; report?: string };
 type HomeTask = { title: string; sub: string; icon: string; tab?: TaskTab; report?: string };
 type HomeGroup = { group?: string; tasks: HomeTask[] };
@@ -119,8 +127,8 @@ function CompanyManagement({ onTab }: { onTab: (t: TaskTab) => void }) {
   );
 }
 
-function CompanyHome({ company, current, onTab, onOpen }: {
-  company: DemoCompany; current: Period; onTab: (t: TaskTab) => void; onOpen?: (name: string) => void;
+function CompanyHome({ company, current, onTab, onOpen, saved }: {
+  company: DemoCompany; current: Period; onTab: (t: TaskTab) => void; onOpen?: (name: string) => void; saved: boolean;
 }) {
   const off = 'Report output is not available yet.';
   const go = (t: { tab?: TaskTab; report?: string; label?: string; title?: string }) => () => {
@@ -206,19 +214,20 @@ function CompanyHome({ company, current, onTab, onOpen }: {
           <div className="side-head">Company Information <button className="link" onClick={() => onTab('Company Information')}>🖉 Edit Company Information</button></div>
           <div style={{ padding: '8px 10px 10px', fontSize: 12 }}>
             {[
-              ['State Employer ID:', company.details?.stateId || '00-0000000 (synthetic)'],
-              ['Fed Employer ID:', company.details?.fedId || '00-0000000 (synthetic)'],
-              ['State Unemployment ID:', company.details?.stateUnempId || '000000-0 (synthetic)'],
-              ['Form of Business:', company.details?.formOfBusiness || 'Corporation'],
+              ['State Employer ID:', company.details?.stateId || (saved ? 'Not set' : '00-0000000 (synthetic)')],
+              ['Fed Employer ID:', company.details?.fedId || (saved ? 'Not set' : '00-0000000 (synthetic)')],
+              ['State Unemployment ID:', company.details?.stateUnempId || (saved ? 'Not set' : '000000-0 (synthetic)')],
+              ['Form of Business:', company.details?.formOfBusiness || (saved ? 'Not set' : 'Corporation')],
               ['Posting Method:', company.posting],
-              ['Direct Deposit:', 'Inactive'],
-              ['Fig Tree Payroll Service:', 'Inactive'],
+              // Payroll service and direct deposit are placeholders. In a saved company
+              // they would claim a state the company never chose, so the rows are hidden.
+              ...(saved ? [] : [['Direct Deposit:', 'Inactive'], ['Fig Tree Payroll Service:', 'Inactive']]),
               ['Accounting Method:', company.method],
               ['Audit Trail:', AUDIT_TRAIL_STATUS],
             ].map(([k, v]) => (
               <div key={k} style={infoRow}><span style={{ textAlign: 'right' }}>{k}</span><span className="muted" style={{ color: '#333', overflowWrap: 'anywhere' }}>{v}</span></div>
             ))}
-            <p className="muted" style={{ margin: '8px 0 0' }}>{company.details ? 'Identifiers and form of business are the ones saved with this company.' : 'Synthetic identifiers. Fig Tree shows the real company here; placeholders show until the form is saved.'} Current period: {current.n} ({fmtDate(current.start)}–{fmtDate(current.end)}).</p>
+            <p className="muted" style={{ margin: '8px 0 0' }}>{saved ? 'Identifiers and form of business are the ones saved with this company; “Not set” means the form has not been filled in.' : 'Synthetic identifiers. Fig Tree shows the real company here; placeholders show until the form is saved.'} Current period: {current.n} ({fmtDate(current.start)}–{fmtDate(current.end)}).</p>
           </div>
         </div>
       </div>
@@ -253,17 +262,31 @@ export function useCompanySession(entries: JEntry[]): CompanySession & { updateC
   };
 }
 
-export function CompanyWorkspace({ session, entries, onOpenReport, initialTab, savedId, binding, onInfoSaved, memberships, saveStatus, editsPending = false }: {
+export function CompanyWorkspace({ session, entries, onOpenReport, initialTab, savedId, binding, onInfoSaved, memberships, saveStatus, editsPending = false, onRefresh }: {
   onOpenReport?: (name: string) => void; initialTab?: string; entries?: JEntry[];
   // The saved company the workspace is editing, when this company came from the server.
   savedId?: string | null; binding?: string; onInfoSaved?: (info: CompanyInfo) => void;
   saveStatus?: SaveStatus; editsPending?: boolean;
+  // Flushes a pending save, then reloads the saved company. Resolves with the reason when refused.
+  onRefresh?: () => Promise<{ ok: boolean; message: string }>;
   memberships?: { tenant: string; role: string }[];
   session?: CompanySession & { updateCompany: (c: DemoCompany) => void; periodsApi: { list: Period[]; setCurrent: (n: number) => void; setStatus: (n: number, s: string) => void; toggle: (n: number) => void; confirm: () => void; closeYear: () => void }; usersApi: { list: DemoUser[]; setRole: (id: string, r: DemoRole) => void } };
 }) {
   // Menu entries can open a specific Company view (Maintain ▸ Company Information, Tasks ▸ System).
   const [tab, setTab] = useState<CompanyView | null>((initialTab as CompanyView) ?? null);
   const [hidden, setHidden] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshNote, setRefreshNote] = useState('');
+  const refresh = async () => {
+    if (!onRefresh || refreshing) return;
+    setRefreshing(true); setRefreshNote('');
+    try {
+      const out = await onRefresh();
+      setRefreshNote(out.message);
+    } catch (err) {
+      setRefreshNote(`Could not refresh: ${err instanceof Error ? err.message : 'unknown error'}. Nothing on screen changed.`);
+    } finally { setRefreshing(false); }
+  };
   const fallback = useCompanySession(entries ?? []);
   const s = session ?? fallback;
   const es = entries ?? [];
@@ -276,14 +299,19 @@ export function CompanyWorkspace({ session, entries, onOpenReport, initialTab, s
       </div>
       <div className="modbanner">
         <button className="btn sm" onClick={() => setHidden(h => !h)}>{hidden ? 'Show' : 'Hide'}</button>
-        <button className="modbanner-btn" disabled style={{ background: 'none', border: 0, font: 'inherit', padding: 0, cursor: 'default' }} title="Refresh is not available yet: there is no server data to reload, every figure is synthetic.">← Refresh</button>
+        <button className="modbanner-btn" disabled={!savedId || !onRefresh || refreshing} onClick={() => void refresh()}
+          style={{ background: 'none', border: 0, font: 'inherit', padding: 0, cursor: savedId && onRefresh ? 'pointer' : 'default' }}
+          title={savedId
+            ? 'Refresh: save any pending changes, then reload this company from the server.'
+            : 'Refresh is available in a saved company. The sample company lives in this browser tab, so there is no saved copy to reload.'}>{refreshing ? 'Refreshing…' : '← Refresh'}</button>
         <span>System Date: {systemDate()}</span>
         <span>Period {current.n} — {fmtDate(current.start)}–{fmtDate(current.end)}</span>
         <span className="muted">{savedId ? 'ⓘ Company Information is saved with your company; other setup screens are temporary.' : 'ⓘ Sample company changes are not saved.'}</span>
+        {refreshNote && <span role="status" className="muted">{refreshNote}</span>}
       </div>
       {tab === null ? (
         <>
-          {!hidden && <CompanyHome company={s.company} current={current} onTab={setTab} onOpen={onOpenReport} />}
+          {!hidden && <CompanyHome company={s.company} current={current} onTab={setTab} onOpen={onOpenReport} saved={!!savedId} />}
           {hidden && <div className="tabs" role="tablist" aria-label="Company tasks">
             {TASKS.map(t => <button key={t.tab} role="tab" aria-selected={false} className="tab" onClick={() => setTab(t.tab)}>{t.tab}</button>)}
           </div>}
@@ -341,10 +369,10 @@ function companyForm(c: DemoCompany): CompanyInfoForm {
   const val = (v: string | undefined, fallback: string) => v ?? (s ? '' : fallback);
   return {
     name: c.name, address: c.address, phone: c.phone,
-    city: val(d?.city, 'Synthetic City'), st: val(d?.st, 'ST'), zip: val(d?.zip, '00000'),
+    city: val(d?.city, ''), st: val(d?.st, ''), zip: val(d?.zip, ''),
     country: val(d?.country, 'United States'),
     fax: val(d?.fax, '(555) 000-0001'), stateId: val(d?.stateId, '00-0000000'), stateUnempId: val(d?.stateUnempId, '000000-0'),
-    website: val(d?.website, 'https://example.invalid/synthetic'), email: val(d?.email, 'synthetic@example.invalid'),
+    website: val(d?.website, ''), email: val(d?.email, ''),
     fedId: val(d?.fedId, '00-0000000'), form: d?.formOfBusiness || 'Corporation',
     posting: /real/i.test(c.posting) ? 'Real-time' : 'Batch',
     method: c.method === 'Cash' ? 'Cash' : 'Accrual',
@@ -436,36 +464,36 @@ export function CompanyGeneral({ company, onSave, onClose, savedId, binding, onI
       {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
       {saved && <p className={savedId ? 'ok' : 'muted'} role="status">{saved}</p>}
       <div style={FORM_GRID}>
-        <CField label="Company Name"><input style={IN} value={form.name} onChange={set('name')} autoFocus /></CField>
-        <CField label="Address"><input style={IN} value={form.address} onChange={set('address')} /></CField>
+        <CField label="Company Name"><input id="company-info-name" name="company-name" aria-label="Company Name" style={IN} value={form.name} onChange={set('name')} autoFocus /></CField>
+        <CField label="Address"><input id="company-info-address" name="company-address" aria-label="Address" style={IN} value={form.address} onChange={set('address')} /></CField>
         <CField label="City, ST Zip">
-          <input style={IN} aria-label="City" value={form.city} onChange={set('city')} />
-          <input style={{ ...IN, flex: '0 0 48px' }} aria-label="ST" value={form.st} maxLength={2} onChange={set('st')} />
-          <input style={{ ...IN, flex: '0 0 84px' }} aria-label="Zip" value={form.zip} onChange={set('zip')} />
+          <input id="company-info-city" name="company-city" style={IN} aria-label="City" value={form.city} onChange={set('city')} />
+          <input id="company-info-st" name="company-state" style={{ ...IN, flex: '0 0 48px' }} aria-label="ST" value={form.st} maxLength={2} onChange={set('st')} />
+          <input id="company-info-zip" name="company-zip" style={{ ...IN, flex: '0 0 84px' }} aria-label="Zip" value={form.zip} onChange={set('zip')} />
         </CField>
-        <CField label="Country"><input style={{ ...IN, flex: '0 1 240px' }} value={form.country} onChange={set('country')} /></CField>
+        <CField label="Country"><input id="company-info-country" name="company-country" aria-label="Country" style={{ ...IN, flex: '0 1 240px' }} value={form.country} onChange={set('country')} /></CField>
       </div>
       <div className="ph-stack" style={{ ...FORM_GRID, gridTemplateColumns: '1fr 1fr', marginTop: 10 }}>
-        <CField label="Telephone"><input style={IN} value={form.phone} onChange={set('phone')} /></CField>
+        <CField label="Telephone"><input id="company-info-phone" name="company-phone" aria-label="Telephone" style={IN} value={form.phone} onChange={set('phone')} /></CField>
         <CField label="Web Site" nowrap>
-          <input style={IN} value={form.website} onChange={set('website')} />
+          <input id="company-info-website" name="company-website" aria-label="Web Site" style={IN} value={form.website} onChange={set('website')} />
         </CField>
-        <CField label="Fax"><input style={IN} value={form.fax} onChange={set('fax')} /></CField>
+        <CField label="Fax"><input id="company-info-fax" name="company-fax" aria-label="Fax" style={IN} value={form.fax} onChange={set('fax')} /></CField>
         <CField label="E-mail">
-          <input style={IN} value={form.email} onChange={set('email')} />
+          <input id="company-info-email" name="company-email" aria-label="E-mail" style={IN} value={form.email} onChange={set('email')} />
         </CField>
-        <CField label="State Employer ID"><input style={IN} value={form.stateId} onChange={set('stateId')} /></CField>
-        <CField label="Fed Employer ID"><input style={IN} value={form.fedId} onChange={set('fedId')} /></CField>
-        <CField label="State Unemployment ID"><input style={IN} value={form.stateUnempId} onChange={set('stateUnempId')} /></CField>
+        <CField label="State Employer ID"><input id="company-info-state-id" name="company-state-id" aria-label="State Employer ID" style={IN} value={form.stateId} onChange={set('stateId')} /></CField>
+        <CField label="Fed Employer ID"><input id="company-info-fed-id" name="company-fed-id" aria-label="Fed Employer ID" style={IN} value={form.fedId} onChange={set('fedId')} /></CField>
+        <CField label="State Unemployment ID"><input id="company-info-state-unemp-id" name="company-state-unemp-id" aria-label="State Unemployment ID" style={IN} value={form.stateUnempId} onChange={set('stateUnempId')} /></CField>
         <CField label="Form of Business">
-          <select style={{ ...IN, flex: '0 0 200px' }} value={form.form} onChange={set('form')}>
+          <select id="company-info-form" name="company-form" aria-label="Form of Business" style={{ ...IN, flex: '0 0 200px' }} value={form.form} onChange={set('form')}>
             {BIZ_FORMS.map(f => <option key={f}>{f}</option>)}
           </select>
         </CField>
       </div>
       <div className="ph-stack" style={{ ...FORM_GRID, gridTemplateColumns: '1fr 1fr', marginTop: 10 }}>
         <CField label="Posting Method">
-          <select style={{ ...IN, flex: '0 0 170px' }} value={form.posting} disabled
+          <select id="company-info-posting" name="company-posting" aria-label="Posting Method" style={{ ...IN, flex: '0 0 170px' }} value={form.posting} disabled
             title="Posting method is fixed. Saving keeps the other details on this company.">
             {POSTING_METHODS.map(m => <option key={m}>{m}</option>)}
           </select>
@@ -476,7 +504,7 @@ export function CompanyGeneral({ company, onSave, onClose, savedId, binding, onI
         </CField>
         <div style={wide}>
           <CField label="Direct Deposit">
-            <select style={{ ...IN, flex: '0 0 170px' }} value={form.directDeposit} disabled
+            <select id="company-info-direct-deposit" name="company-direct-deposit" aria-label="Direct Deposit" style={{ ...IN, flex: '0 0 170px' }} value={form.directDeposit} disabled
               title="Direct deposit is not available yet.">
               {PAYROLL_OPTIONS.map(o => <option key={o}>{o}</option>)}
             </select>
@@ -484,7 +512,7 @@ export function CompanyGeneral({ company, onSave, onClose, savedId, binding, onI
         </div>
         <div style={wide}>
           <CField label="Fig Tree Managed Payroll">
-            <select style={{ ...IN, flex: '0 0 170px' }} value={form.managedPayroll} disabled
+            <select id="company-info-managed-payroll" name="company-managed-payroll" aria-label="Fig Tree Managed Payroll" style={{ ...IN, flex: '0 0 170px' }} value={form.managedPayroll} disabled
               title="Payroll service is not available yet.">
               {PAYROLL_OPTIONS.map(o => <option key={o}>{o}</option>)}
             </select>

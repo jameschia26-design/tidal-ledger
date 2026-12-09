@@ -5,12 +5,12 @@ import Inspector from './Inspector';
 import SignIn from './SignIn';
 import * as auth from './auth';
 import { sessionChecks } from './session-check';
-import { CUSTOMERS, EMPLOYEES, ITEMS, PERIODS, VENDORS, REPORT_GROUPS, SALES_TAXES, SEEDED, TAX_AGENCIES, applyCompanyPeriods, applyPayVoid, applySeed, balances, chartAccountsForSave, createBlankCompany, deleteChartAccount, documentEntry, fiscalSetup, liveChart, migrateLegacyPayVoids, onJournalAccountRename, onJournalRefRename, periodProblem, restoreSyntheticCompany, saveChartAccount, seedEntries, setCompanyInfo, setEmployeeRecords, setItemRecords, setParties, setTaxRecords, togglePosted, isPayrollRow, PAYROLL_OWNED } from './demo';
+import { CUSTOMERS, EMPLOYEES, ITEMS, PERIODS, VENDORS, REPORT_GROUPS, SALES_TAXES, TAX_AGENCIES, applyCompanyPeriods, applyPayVoid, applySeed, balances, chartAccountsForSave, createBlankCompany, deleteChartAccount, documentEntry, fiscalSetup, liveChart, migrateLegacyPayVoids, onJournalAccountRename, onJournalRefRename, periodProblem, restoreSyntheticCompany, saveChartAccount, seedEntries, setCompanyInfo, setEmployeeRecords, setItemRecords, setParties, setTaxRecords, togglePosted, isPayrollRow, PAYROLL_OWNED } from './demo';
 import type { JEntry, JLine, LocalSeed, PayCheck, PostResult, ReportDef, ReportPreset } from './demo';
 import {
   AboutPanel, ChartList, CompanyWorkspace, CustomerDefaultsDialog, CustomerWorkspace, EmployeeWorkspace,
   HeroArtwork, ItemWorkspace, JobWorkspace, JournalScreen, ModuleHome, OpenDialog, PurchaseWorkspace,
-  BrandMark, ReconcileWorkspace, ReportSelector, ReportView, SalesWorkspace, StartupScreen, VendorWorkspace, Wordmark,
+  BrandMark, ReconcileWorkspace, ReportSelector, ReportView, SalesWorkspace, StartupScreen, VendorWorkspace, Wordmark, companyKind,
 } from './screens';
 import { NavIcon, TipIcon } from './ui/icons';
 import { ActionItems } from './modules/action-items';
@@ -39,7 +39,7 @@ import { readPtb } from './ptb';
 import { HelpHost } from './ui/HelpDialog';
 import { openHelp } from './ui/help';
 import { mostRecent, readLastCompany, readStartWithLast, startupCompany, writeLastCompany, writeStartWithLast } from './last-company';
-import { RECORD_KEYS, docToEdit, mergeCompanyEdit } from './reconcile';
+import { RECORD_KEYS, advanceBaseline, diffEdit, docToEdit, mergeCompanyEdit } from './reconcile';
 import type { MergeConflict } from './reconcile';
 import { canSwitchCompany, readSaveAck, writeSaveAck } from './save-lifecycle';
 
@@ -400,7 +400,9 @@ function App() {
   const sendSave = async (): Promise<SaveOutcome> => {
     const target = saveTarget.current;
     if (!target) return 'saved';
-    const edit = buildEdit();
+    // Only what differs from the last saved document travels; the server keeps
+    // the rest of the stored company as it is.
+    const edit = diffEdit(baselineRef.current, buildEdit());
     const seq = editSeqRef.current;
     setSaveStatus('saving');
     try {
@@ -408,7 +410,7 @@ function App() {
       // A company change abandons the old request; it must not touch the new one.
       if (saveTarget.current !== target) return 'saved';
       docRev.current = typeof saved.rev === 'number' ? saved.rev : docRev.current + 1;
-      baselineRef.current = structuredClone(edit);
+      baselineRef.current = advanceBaseline(baselineRef.current, edit);
       writeSaveAck(safeSessionStorage(), target.binding, target.id, docRev.current, seq);
       retryDelay.current = 1000;
       if (retryTimer.current) { clearTimeout(retryTimer.current); retryTimer.current = null; }
@@ -500,7 +502,10 @@ function App() {
           return;
         }
         try {
-          const saved = await saveRecords(target.binding, target.id, { ...merged.edit, rev: fresh.rev ?? docRev.current });
+          // The merge result is the whole document, so send only the parts the
+          // server does not already hold from that fresh revision.
+          const sendable = { ...diffEdit(remote, merged.edit), rev: fresh.rev ?? docRev.current };
+          const saved = await saveRecords(target.binding, target.id, sendable);
           if (saveTarget.current !== target) return;
           docRev.current = typeof saved.rev === 'number' ? saved.rev : (fresh.rev ?? docRev.current) + 1;
           retryDelay.current = 1000;
@@ -548,7 +553,7 @@ function App() {
     if (!target || saveStatusRef.current === 'conflict') return;
     if (saveQueue.current?.busy()) return;
     if (!(editsPendingRef.current || saveQueue.current?.pending() || saveTimer.current || retryTimer.current)) return;
-    const edit = buildEdit();
+    const edit = diffEdit(baselineRef.current, buildEdit());
     const seq = editSeqRef.current;
     const body = JSON.stringify(edit);
     if (new Blob([body]).size > 60 * 1024) return;
@@ -763,6 +768,40 @@ function App() {
   const openSavedCompany = (id: string) => {
     if (!binding) { setImportErr(false); setImportMsg('Sign in to open saved companies.'); return; }
     void loadSaved(binding, id);
+  };
+  // Card 282: Company > Refresh reloads the saved copy. A pending edit is flushed
+  // first so the reload cannot discard it; a conflict or failed save refuses.
+  const refreshSavedCompany = async (): Promise<{ ok: boolean; message: string }> => {
+    const target = saveTarget.current;
+    // The save queue changes the ref outside this closure, so read through a
+    // function; a narrowed field would make the later conflict checks unreachable.
+    const status = (): SaveStatus => saveStatusRef.current;
+    if (!target) return { ok: false, message: 'Refresh is only available for a saved company.' };
+    if (status() === 'conflict') {
+      return { ok: false, message: 'This company was changed elsewhere. Choose Retry to resolve the conflict before refreshing.' };
+    }
+    if (editsPendingRef.current || saveQueue.current?.busy() || saveQueue.current?.pending() || saveTimer.current || retryTimer.current) {
+      flushRef.current();
+      const started = Date.now();
+      while ((saveQueue.current?.busy() || saveQueue.current?.pending() || editsPendingRef.current)
+        && status() !== 'failed' && status() !== 'conflict' && Date.now() - started < 10000) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+    }
+    if (status() === 'conflict') {
+      return { ok: false, message: 'This company was changed elsewhere. Choose Retry to resolve the conflict before refreshing.' };
+    }
+    if (status() === 'failed' || editsPendingRef.current || saveQueue.current?.busy() || saveQueue.current?.pending()) {
+      return { ok: false, message: 'Your changes have not been saved, so refreshing would discard them. Retry saving first.' };
+    }
+    try {
+      const doc = await getCompany(target.binding, target.id);
+      if (saveTarget.current !== target) return { ok: false, message: 'The open company changed while refreshing. Nothing was reloaded.' };
+      applyCompanyDoc(doc, `Reloaded “${doc.company}” from your saved company.`, target.id);
+      return { ok: true, message: 'Reloaded from the saved company.' };
+    } catch (err) {
+      return { ok: false, message: `Could not reload the saved company: ${err instanceof Error ? err.message : 'unknown error'}. Nothing on screen changed.` };
+    }
   };
   // File > Open Previous Company: the most recently updated saved company on the account.
   const openPrevious = async (b: string) => {
@@ -1166,6 +1205,7 @@ function App() {
 
   const currentPeriod = PERIODS.find(p => p.status === 'Current');
   const periodSummary = currentPeriod ? `Period ${currentPeriod.n} · ${currentPeriod.start} – ${currentPeriod.end}` : 'Period 12 · Dec 2026';
+  const kind = companyKind({ saved: !!companyId, imported: !!seed, entries: entries.length });
 
   function body() {
     if (view.name === 'business') {
@@ -1175,9 +1215,11 @@ function App() {
             <div className="hero-copy">
               <div className="hero-badge"><span className="hero-dot" aria-hidden="true" />{seed ? seed.company : company}</div>
               <h1>Grow the books with one clear view.</h1>
-              <p>Customers, vendors, banking, payroll, and financial reporting structured in one calm accounting suite. {SEEDED ? 'Showing your imported company ledger.' : 'Manage transactions, reconcile accounts, and inspect reports in real time.'}</p>
+              <p>Customers, vendors, banking, payroll, and financial reporting structured in one calm accounting suite. {kind === 'blank' ? 'Start by setting up your chart of accounts.' : kind === 'imported' ? 'Showing your imported company ledger.' : 'Manage transactions, reconcile accounts, and inspect reports in real time.'}</p>
               <div className="hero-actions">
-                <button className="btn primary" onClick={() => go({ name: 'customers-home' })}>Start with Customers</button>
+                {kind === 'blank'
+                  ? <button className="btn primary" onClick={() => go({ name: 'chart' })}>Chart of Accounts</button>
+                  : <button className="btn primary" onClick={() => go({ name: 'customers-home' })}>Start with Customers</button>}
                 <button className="btn hero-ghost" onClick={() => go({ name: 'journal' })}>General Journal</button>
                 <button className="btn hero-ghost" onClick={() => go(openSelector('Financial Statements', '<Standard> Income Stmnt'))}>Financial Reports</button>
               </div>
@@ -1195,7 +1237,7 @@ function App() {
           <div className="page-heading compact">
             <div className="eyebrow">Financial Overview</div>
             <h2>Business Status</h2>
-            <p>{periodSummary}. {SEEDED ? 'Figures reflect the imported company ledger.' : 'Balances update live as you record invoices, bills, checks, and journal entries.'}</p>
+            <p>{periodSummary}. {kind === 'imported' ? 'Figures reflect the imported company ledger.' : kind === 'blank' ? 'No transactions yet. Set up the chart of accounts, then record the first entry.' : 'Balances update live as you record invoices, bills, checks, and journal entries.'}</p>
           </div>
 
           <div className="status-cards">
@@ -1306,7 +1348,7 @@ function App() {
     if (view.name === 'jobs') return <JobWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
     if (view.name === 'payroll') return <EmployeeWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onReports={r => go(openSelector('Payroll', r ?? ''))} onJournal={addEntry} onVoidCheck={voidPayCheck} />;
     if (view.name === 'banking') return <ReconcileWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onReceiveMoney={() => go({ name: 'sales', tab: 'Receive Money' })} />;
-    if (view.name === 'company') return <CompanyWorkspace key={`${view.tab ?? 'default'}-${seedVersion}`} initialTab={view.tab} savedId={companyId} binding={binding} saveStatus={saveStatus} editsPending={editsPending} onInfoSaved={applyCompanyInfo} memberships={typeof identity === 'object' ? identity.memberships : undefined} />;
+    if (view.name === 'company') return <CompanyWorkspace key={`${view.tab ?? 'default'}-${seedVersion}`} initialTab={view.tab} savedId={companyId} binding={binding} saveStatus={saveStatus} editsPending={editsPending} onInfoSaved={applyCompanyInfo} onRefresh={refreshSavedCompany} memberships={typeof identity === 'object' ? identity.memberships : undefined} />;
     if (view.name === 'customer-defaults') return <CustomerDefaultsDialog />;
     if (view.name === 'vendor-defaults') return <VendorDefaultsDialog />;
     if (view.name === 'employee-defaults') return <EmployeeDefaultsDialog />;
@@ -1392,9 +1434,9 @@ function App() {
         <div className="session-bar"><span className="user-chip">{sessionLabel}</span><button className="link" onClick={() => go({ name: 'settings' })}>Settings</button><button className="link" onClick={signOut} disabled={signingOut}>{exitLabel}</button>{sessionNotice}</div>
         <StartupScreen onOpen={() => setOpenDlg(true)} onCreate={() => setNewCompany(true)} onSample={() => { clearSessionState(); restoreSyntheticCompany(); setSessionValue(DEFAULTS_KEY, demoDefaults()); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany('Synthetic Demo Co. — Dec 2026 (synthetic data only)'); }} />
         <div className="statusbar" role="contentinfo"><span>No company open</span><span className="spacer" /><span>Open or create a company</span></div>
-        {openDlg && <OpenDialog binding={binding} onPickSaved={id => void openSavedCompany(id)} onClose={() => setOpenDlg(false)} onPick={name => { if (!guardSwitch()) { setOpenDlg(false); return; } clearSessionState(); restoreSyntheticCompany(); setSessionValue(DEFAULTS_KEY, demoDefaults()); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
+        {openDlg && <OpenDialog binding={binding} email={accountEmail} onPickSaved={id => void openSavedCompany(id)} onClose={() => setOpenDlg(false)} onPick={name => { if (!guardSwitch()) { setOpenDlg(false); return; } clearSessionState(); restoreSyntheticCompany(); setSessionValue(DEFAULTS_KEY, demoDefaults()); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
         {importMsg && <div className={importErr ? 'alert' : 'notice'} role={importErr ? 'alert' : 'status'} style={{ margin: '10px 16px' }}>{importMsg}</div>}
-        {newCompany && <NewCompanyDialog onClose={() => setNewCompany(false)} onCreate={createCompany} />}
+        {newCompany && <NewCompanyDialog onClose={() => setNewCompany(false)} onCreate={createCompany} binding={binding} />}
         {deleteDlg && binding && <DeleteCompanyDialog binding={binding} onClose={() => setDeleteDlg(false)} onDeleted={companyDeleted} />}
         {pendingImport && <ImportCompanyDialog doc={pendingImport.doc} suggestedName={pendingImport.suggestedName} title={pendingImport.title} binding={binding} createOnly={pendingImport.createOnly} onClose={() => setPendingImport(null)} onDone={(doc, message, id) => { setPendingImport(null); applyCompanyDoc(doc, message, id); }} />}
         {backupField}
@@ -1496,8 +1538,8 @@ function App() {
           </div>
         </aside>
       )}
-      {openDlg && <OpenDialog binding={binding} onPickSaved={id => void openSavedCompany(id)} onClose={() => setOpenDlg(false)} onPick={name => { if (!guardSwitch()) { setOpenDlg(false); return; } clearSessionState(); restoreSyntheticCompany(); setSessionValue(DEFAULTS_KEY, demoDefaults()); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
-      {newCompany && <NewCompanyDialog onClose={() => setNewCompany(false)} onCreate={createCompany} />}
+      {openDlg && <OpenDialog binding={binding} email={accountEmail} onPickSaved={id => void openSavedCompany(id)} onClose={() => setOpenDlg(false)} onPick={name => { if (!guardSwitch()) { setOpenDlg(false); return; } clearSessionState(); restoreSyntheticCompany(); setSessionValue(DEFAULTS_KEY, demoDefaults()); setSeed(null); setCompanyId(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
+      {newCompany && <NewCompanyDialog onClose={() => setNewCompany(false)} onCreate={createCompany} binding={binding} />}
       {deleteDlg && binding && <DeleteCompanyDialog binding={binding} onClose={() => setDeleteDlg(false)} onDeleted={companyDeleted} />}
       {pendingImport && <ImportCompanyDialog doc={pendingImport.doc} suggestedName={pendingImport.suggestedName} title={pendingImport.title} binding={binding} createOnly={pendingImport.createOnly} onClose={() => setPendingImport(null)} onDone={(doc, message, id) => { setPendingImport(null); applyCompanyDoc(doc, message, id); }} />}
       {backupField}

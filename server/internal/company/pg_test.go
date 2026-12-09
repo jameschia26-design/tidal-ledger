@@ -158,6 +158,9 @@ func TestPGCompanyLifecycle(t *testing.T) {
 	if err != nil || len(list) != 1 || list[0].ID != sum.ID || list[0].Accounts != 2 || list[0].Entries != 2 {
 		t.Fatalf("list: %d rows, err=%v", len(list), err)
 	}
+	if list[0].CreatedAt == nil || list[0].CreatedAt.IsZero() {
+		t.Fatalf("list summary is missing createdAt: %+v", list[0])
+	}
 	if other, err := s.List(ctx, "owner-b"); err != nil || len(other) != 0 {
 		t.Fatalf("other owner list: %d rows, err=%v", len(other), err)
 	}

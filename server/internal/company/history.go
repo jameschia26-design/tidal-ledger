@@ -92,11 +92,12 @@ func diffEntries(before, after []Entry) []Change {
 	for _, e := range after {
 		k := entryDiffKey(e)
 		bucket := buckets[k]
-		raw, _ := json.Marshal(e)
 		matched := -1
 		for i := range bucket {
-			braw, _ := json.Marshal(bucket[i])
-			if sameJSON(braw, raw) {
+			// Comparing the structs directly keeps an unchanged entry off the
+			// JSON path; a records save over a 20k journal used to marshal every
+			// entry twice just to prove nothing changed.
+			if reflect.DeepEqual(bucket[i], e) {
 				matched = i
 				break
 			}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createCompany, listCompanies, mergeCompany, tooLargeMessage } from './company';
 import type { CompanyDoc, MergeStats, SavedCompany } from './company';
+import { companyLabel, duplicateCompanyNote } from './company-label';
 
 function count(n: number, one: string, many = `${one}s`) { return `${n} ${n === 1 ? one : many}`; }
 
@@ -100,10 +101,16 @@ export function ImportCompanyDialog({ doc, suggestedName, title = 'Import Compan
             <label><input type="radio" name="import-mode" checked={mode === 'existing'} onChange={() => setMode('existing')} disabled={saved.length === 0} /> Add to an existing company</label>
           </fieldset>}
           {mode === 'new' || createOnly
-            ? <label className="fld"><span>Company name (from the backup file; edit if needed)</span><input value={name} onChange={e => setName(e.target.value)} maxLength={200} autoFocus required /></label>
+            ? <>
+                <label className="fld"><span>Company name (from the backup file; edit if needed)</span><input value={name} onChange={e => setName(e.target.value)} maxLength={200} autoFocus required /></label>
+                {(() => {
+                  const note = duplicateCompanyNote(name, saved.map(c => c.name));
+                  return note ? <p className="muted" role="status">{note}</p> : null;
+                })()}
+              </>
             : <label className="fld"><span>Existing company</span>
                 <select value={target} onChange={e => setTarget(e.target.value)} disabled={loading}>
-                  {saved.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  {saved.map(c => <option key={c.id} value={c.id}>{companyLabel(c)}</option>)}
                 </select>
                 {(() => {
                   const picked = saved.find(c => c.id === target);

@@ -1,6 +1,6 @@
 // Card 273: merge what this browser edited with what the server stored, without
 // letting one side silently overwrite the other. Pure data in, pure data out.
-import type { CompanyDoc, RecordsEdit } from './company';
+import type { CompanyDoc, CompanyEntry, EntryPatch, RecordsEdit } from './company';
 
 export type MergeConflict = {
   section: string;
@@ -407,4 +407,109 @@ export function docToEdit(doc: CompanyDoc): RecordsEdit {
     vendors: doc.vendors.map(p => ({ id: p.id, name: p.name, phone: p.phone, balance: p.balance })),
     items: doc.items.map(i => ({ id: i.id, desc: i.desc, cls: i.cls, price: i.price, cost: i.cost, onHand: i.onHand, reorder: i.reorder, inactive: i.inactive })),
   };
+}
+
+// Card 274: an autosave sends only the sections that differ from the last saved
+// document. Sending everything is what made a one-character edit upload the whole
+// company; sending less is only safe if the missing sections are known unchanged.
+const DIFF_KEYS = [...EDIT_KEYS, 'periods'] as const;
+
+function patchEntries(base: unknown, patch: EntryPatch): unknown[] {
+  const remove = new Set(patch.delete.filter(key => typeof key === 'string' && key !== ''));
+  const out: unknown[] = [];
+  const index = new Map<string, number>();
+  for (const entry of Array.isArray(base) ? base : []) {
+    const key = entryKey(entry);
+    if (key !== undefined && remove.has(key)) continue;
+    if (key !== undefined) index.set(key, out.length);
+    out.push(entry);
+  }
+  for (const entry of patch.upsert) {
+    const key = entryKey(entry);
+    const at = key === undefined ? undefined : index.get(key);
+    if (at === undefined) {
+      if (key !== undefined) index.set(key, out.length);
+      out.push(entry);
+    } else {
+      out[at] = entry;
+    }
+  }
+  return out;
+}
+
+// A keyed patch is worth sending only when applying it reproduces the screen's
+// journal exactly. Unkeyed rows, duplicates and reordering cannot be expressed,
+// so the caller sends the whole list instead.
+function entryPatchFor(base: unknown, local: unknown[]): EntryPatch | null {
+  const baseList = Array.isArray(base) ? base : [];
+  const baseByKey = new Map<string, unknown>();
+  for (const entry of baseList) {
+    const key = entryKey(entry);
+    if (key !== undefined && !baseByKey.has(key)) baseByKey.set(key, entry);
+  }
+  const upsert: CompanyEntry[] = [];
+  const present = new Set<string>();
+  for (const entry of local) {
+    const key = entryKey(entry);
+    if (key === undefined) continue;
+    present.add(key);
+    if (!baseByKey.has(key) || !deepEqual(baseByKey.get(key), entry)) upsert.push(entry as CompanyEntry);
+  }
+  const remove: string[] = [];
+  for (const key of baseByKey.keys()) if (!present.has(key)) remove.push(key);
+  if (upsert.length === 0 && remove.length === 0) return null;
+  const patch: EntryPatch = { upsert, delete: remove };
+  return deepEqual(patchEntries(baseList, patch), local) ? patch : null;
+}
+
+// What to PUT for the state the screen shows now. Sections equal to the baseline
+// are left out, so the server keeps its stored copy; records lists are compared
+// per key. With no baseline the whole edit travels, which is the old behaviour.
+export function diffEdit(base: RecordsEdit | null | undefined, local: RecordsEdit): RecordsEdit {
+  const l = local as Plain;
+  const b = isPlainObject(base) ? (base as Plain) : undefined;
+  if (!b) return local;
+  const out: Plain = { rev: l.rev };
+  for (const key of DIFF_KEYS) {
+    if (key === 'records' || !hasValue(l, key)) continue;
+    if (key === 'entries') {
+      // Only a baseline that already holds a journal can be patched against.
+      const patch = hasValue(b, key) && Array.isArray(b.entries) ? entryPatchFor(b.entries, l.entries as unknown[]) : null;
+      if (patch) { out.entryPatch = patch; continue; }
+    }
+    if (!hasValue(b, key) || !deepEqual(l[key], b[key])) out[key] = l[key];
+  }
+  if (isPlainObject(l.records)) {
+    const br = isPlainObject(b.records) ? b.records : {};
+    const changed: Plain = {};
+    for (const key of definedKeys(l.records)) {
+      if (!deepEqual(l.records[key], br[key])) changed[key] = l.records[key];
+    }
+    if (definedKeys(changed).length > 0) out.records = changed;
+  }
+  return out as RecordsEdit;
+}
+
+// After a save the baseline becomes what the server now holds: what was sent
+// merged into the old baseline, so a section edited while the save was in flight
+// still differs from it and is sent next time. A failed save never calls this.
+export function advanceBaseline(base: RecordsEdit | null | undefined, sent: RecordsEdit): RecordsEdit {
+  const b = isPlainObject(base) ? (base as Plain) : undefined;
+  if (!b) return structuredClone(sent);
+  const s = sent as Plain;
+  const out: Plain = structuredClone(b);
+  const patch = isPlainObject(s.entryPatch) ? (s.entryPatch as unknown as EntryPatch) : undefined;
+  if (patch) out.entries = patchEntries(out.entries ?? b.entries, patch);
+  else if (hasValue(s, 'entries')) out.entries = s.entries;
+  if (hasValue(s, 'rev')) out.rev = s.rev;
+  for (const key of DIFF_KEYS) {
+    if (key === 'entries' || key === 'records') continue;
+    if (hasValue(s, key)) out[key] = s[key];
+  }
+  if (isPlainObject(s.records)) {
+    const records: Plain = isPlainObject(out.records) ? { ...(out.records as Plain) } : {};
+    for (const key of definedKeys(s.records)) records[key] = (s.records as Plain)[key];
+    out.records = records;
+  }
+  return out as RecordsEdit;
 }
