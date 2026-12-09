@@ -493,7 +493,10 @@ func (s *Service) handleMe(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, errUnavailable)
 		return
 	}
-	type mo struct{ Tenant, Role string }
+	type mo struct {
+		Tenant string `json:"tenant"`
+		Role   string `json:"role"`
+	}
 	out := []mo{}
 	for _, m := range ms {
 		if m.Active {
