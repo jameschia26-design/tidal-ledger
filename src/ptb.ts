@@ -4,13 +4,13 @@
 // CUSTOMER.DAT / VENDOR.DAT. Balances, dates and transactions are not decoded;
 // callers must say so rather than show invented figures.
 
-import { decodeAccounts, decodeHeaders, decodeRows } from './btrieve';
+import { decodeAccounts, decodeHeaders, decodeParties, decodeRows } from './btrieve';
 
 export type PtbEntry = { key?: string; date: string; ref?: string; memo?: string; lines: { account: string; desc: string; debit: number; credit: number }[] };
 export type PtbCompany = {
   accounts: { id: string; desc: string; type?: string; typeCode?: string }[];
-  customers: { name: string }[];
-  vendors: { name: string }[];
+  customers: { id: string; name: string }[];
+  vendors: { id: string; name: string }[];
   entries: PtbEntry[];
   files: string[];
   note: string;
@@ -160,11 +160,18 @@ export async function readPtb(file: File): Promise<PtbCompany> {
   const customer = byName.get('CUSTOMER.DAT');
   const vendor = byName.get('VENDOR.DAT');
   if (!chart || !customer || !vendor) throw new Error('Backup lacks CHART.DAT, CUSTOMER.DAT or VENDOR.DAT.');
-  // Party files are still scraped, so count what the name filter removed and say so.
-  const customerRuns = runs(await inflate(buf, customer));
-  const vendorRuns = runs(await inflate(buf, vendor));
-  const customers = partyNames(customerRuns), vendors = partyNames(vendorRuns);
-  const dropped = Math.max(0, customerRuns.length - customers.length) + Math.max(0, vendorRuns.length - vendors.length);
+  // Party lists are decoded from the file's own index pages, so ids and names
+  // come from the backup rather than from list order. Old backups without those
+  // pages fall back to the filtered text runs and say so.
+  const customerBytes = await inflate(buf, customer), vendorBytes = await inflate(buf, vendor);
+  let customers = decodeParties(customerBytes, 1284), vendors = decodeParties(vendorBytes, 37);
+  let dropped = 0;
+  if (!customers.length || !vendors.length) {
+    const customerRuns = runs(customerBytes), vendorRuns = runs(vendorBytes);
+    customers = partyNames(customerRuns).map(p => ({ id: '', name: p.name }));
+    vendors = partyNames(vendorRuns).map(p => ({ id: '', name: p.name }));
+    dropped = Math.max(0, customerRuns.length - customers.length) + Math.max(0, vendorRuns.length - vendors.length);
+  }
   const chartBytes = await inflate(buf, chart);
   let accounts = pairAccounts(runs(chartBytes));
   let decodedAccounts: { id: string; desc: string; gl: number; type: string; typeCode: string }[] = [];
@@ -233,15 +240,16 @@ export async function readPtb(file: File): Promise<PtbCompany> {
 
   return {
     accounts,
-    customers: partyNames(customerRuns),
-    vendors: partyNames(vendorRuns),
+    customers,
+    vendors,
     entries: journal,
     files: list.map(e => e.name),
     note: [journal.length
-      ? `Chart headings, parties and ${journal.length} balanced journal entries read from the backup. Opening balances before the earliest entry are not decoded, so reports start from the imported entries.`
-      : 'Account headings and party names read from the backup. Journal rows were not found; balances stay zero rather than invented.',
+      ? `Chart headings, ${customers.length} customers, ${vendors.length} vendors and ${journal.length} balanced journal entries read from the backup. Opening balances before the earliest entry are not decoded, so reports start from the imported entries.`
+      : `Chart headings and ${customers.length + vendors.length} customer and vendor records read from the backup. Journal rows were not found; balances stay zero rather than invented.`,
     ...(dropped > 0 ? [`${dropped} scraped byte runs were not names and were skipped.`] : []),
-    // Party ids are positions in this list, not the file's vendor numbers.
-    'Party IDs follow list order here; a Vendor/Customer list export gives the real IDs.'].join(' '),
+    ...(customers.some(c => !c.id) || vendors.some(v => !v.id)
+      ? ['This backup carries no party index pages, so party IDs follow list order; a Vendor/Customer list export gives the real IDs.']
+      : [])].join(' '),
   };
 }

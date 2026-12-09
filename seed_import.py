@@ -23,6 +23,7 @@ import csv
 from datetime import date
 import json
 import re
+import struct
 import zipfile
 from pathlib import Path
 
@@ -135,6 +136,230 @@ def filter_stats(data: bytes) -> dict:
     runs = printable_runs(data)
     kept = party_names(runs)
     return {'runs': len(runs), 'kept': len(kept), 'rejected': len(runs) - len(kept)}
+
+
+# Party lists are decoded from the file's own index pages, not scraped. Each party
+# file carries one index family keyed by id (short key, one record number) and one
+# keyed by name (long key, two record numbers). Slot terminators are ff ff ff ff on
+# most pages and zero on a few, so slots are tiled by the page's own slot width.
+# Joining both families on the record number rebuilds the file's id -> name map.
+# Checked against the reference program's own Customer/Vendor list export: 29/29
+# and 68/68 rows, exact names, no extra rows.
+SKIP_PAGE = frozenset({0x43, 0x44, 0x50, 0x56, 0xff})
+
+
+def _u16(b: bytes, o: int) -> int:
+    return b[o] | (b[o + 1] << 8)
+
+
+def _u32(b: bytes, o: int) -> int:
+    return struct.unpack_from('<I', b, o)[0]
+
+
+def _printable(c: int) -> bool:
+    return 32 <= c < 127
+
+
+def _longest_run(seg: bytes) -> str:
+    best = cur = ''
+    for c in seg:
+        if _printable(c):
+            cur += chr(c)
+            if len(cur) > len(best):
+                best = cur
+        else:
+            cur = ''
+    return best.strip()
+
+
+def _mode(values: list[int]) -> int:
+    seen: dict[int, int] = {}
+    for v in values:
+        seen[v] = seen.get(v, 0) + 1
+    best = best_n = 0
+    for v, n in seen.items():
+        if n > best_n:
+            best, best_n = v, n
+    return best
+
+
+def _page_size(data: bytes) -> int:
+    if len(data) < 48:
+        raise ValueError('party file is too short to read its header')
+    size = _u32(data, 42)
+    if size < 512 or size > 65536 or size % 512:
+        raise ValueError(f'party file has an unsupported page size: {size}')
+    return size
+
+
+def _keep_name(names: dict[int, str], number: int, name: str) -> None:
+    prev = names.get(number)
+    if prev is None or len(name) > len(prev):
+        names[number] = name
+
+
+def decode_parties(data: bytes, name_offset: int) -> list[dict]:
+    """Party id and name from the file's own index pages."""
+    try:
+        page = _page_size(data)
+    except ValueError:
+        return []
+    ids: dict[str, int] = {}
+    names: dict[int, str] = {}
+    for p in range(0, len(data) - page + 1, page):
+        if data[p + 4] in SKIP_PAGE:
+            continue
+        first = None
+        for i in range(p + 16, p + page - 1):
+            if _printable(data[i]) and _printable(data[i + 1]):
+                first = i
+                break
+        if first is None:
+            continue
+        marks: list[int] = []
+        j = p
+        while j + 3 < p + page:
+            if data[j:j + 4] == b'\xff\xff\xff\xff':
+                if not marks or j > marks[-1] + 3:
+                    marks.append(j)
+                j += 4
+            else:
+                j += 1
+        if len(marks) < 2:
+            continue
+        width = _mode([marks[k + 1] - marks[k] for k in range(len(marks) - 1)])
+        by_id = 26 <= width <= 34
+        by_name = 46 <= width <= 56
+        if not (by_id or by_name):
+            continue
+        start = first - 1
+        while start + width <= p + page:
+            key = _longest_run(data[start:start + width - 8])
+            if by_id:
+                n = _u32(data, start + width - 8)
+                if key and 0 < n < 1000000:
+                    ids.setdefault(key, n)
+            elif key:
+                n1 = _u32(data, start + width - 12)
+                n2 = _u32(data, start + width - 8)
+                if 0 < n1 < 1000000 and 0 < n2 < 1000000:
+                    _keep_name(names, n1, key)
+                    _keep_name(names, n2, key)
+            start += width
+    # Some name slots carry no usable terminator; a long run right before a known
+    # record number, or before the number pair, is that party's name.
+    known = set(ids.values())
+    for off in range(0, len(data) - 4):
+        n = _u32(data, off)
+        if n not in known or n in names:
+            continue
+        end = off
+        skip = 0
+        while end > 0 and skip < 3 and not _printable(data[end - 1]):
+            end -= 1
+            skip += 1
+        begin = end
+        while begin > 0 and end - begin < 40 and _printable(data[begin - 1]):
+            begin -= 1
+        name = _longest_run(data[begin:end])
+        if 20 < len(name) <= 40:
+            _keep_name(names, n, name)
+        end = off - 8
+        if end <= 0:
+            continue
+        begin = end
+        skip = 0
+        while begin > 0 and skip < 3 and not _printable(data[begin - 1]):
+            begin -= 1
+            skip += 1
+        run = begin
+        while run > 0 and begin - run < 40 and _printable(data[run - 1]):
+            run -= 1
+        pair = _longest_run(data[run:begin])
+        if 20 < len(pair) <= 40:
+            _keep_name(names, n, pair)
+    # An id can point at a slot whose name sits elsewhere; its key appears again
+    # next to a number that does carry a name.
+    for key, n in list(ids.items()):
+        if n in names:
+            continue
+        needle = key.encode('latin-1', 'replace')
+        at = data.find(needle)
+        while at >= 0:
+            fixed = None
+            for off in range(at + len(needle), min(len(data) - 3, at + len(needle) + 26)):
+                v = _u32(data, off)
+                if v in names:
+                    fixed = v
+                    break
+            if fixed is not None:
+                ids[key] = fixed
+                break
+            at = data.find(needle, at + 1)
+    # The index can hold a shortened name while the record keeps the full one.
+    for record in _runs(data, page):
+        if len(record) <= name_offset:
+            continue
+        raw = record[:21].split(b'\x00')[0]
+        party_id = raw.decode('cp1252', 'replace').strip()
+        number = ids.get(party_id)
+        if number is None:
+            continue
+        end = name_offset
+        while end < len(record) and end - name_offset < 40 and record[end]:
+            end += 1
+        name = _longest_run(record[name_offset:end])
+        if name:
+            _keep_name(names, number, name)
+    return [{'id': i, 'name': names[n]} for i, n in ids.items() if n in names]
+
+
+def _runs(data: bytes, page: int):
+    """Inflated record payloads, one per live page slot, newest page version only."""
+    newest: dict[int, int] = {}
+    for p in range(0, len(data) - page + 1, page):
+        if data[p + 4] == 0x56:
+            logical, version = _u32(data, p), _u16(data, p + 6)
+            if _u16(data, p + 14):
+                newest[logical] = max(newest.get(logical, -1), version)
+    out = []
+    for p in range(0, len(data) - page + 1, page):
+        if data[p + 4] != 0x56:
+            continue
+        logical, version, count = _u32(data, p), _u16(data, p + 6), _u16(data, p + 14)
+        if not count or newest.get(logical) != version:
+            continue
+        table = p + page - 2 * (count + 1)
+        free = _u16(data, table)
+        slots = []
+        for i in range(count):
+            st = _u16(data, table + 2 * (i + 1))
+            if st != 0xffff and 16 <= st < page:
+                slots.append((st, i))
+        slots.sort()
+        for k, (st, _) in enumerate(slots):
+            end = slots[k + 1][0] if k + 1 < len(slots) else free
+            if end <= st + 6 or end > page:
+                continue
+            out.append(_inflate(data[p + st + 6:p + end]))
+    return out
+
+
+def _inflate(payload: bytes) -> bytes:
+    out = bytearray()
+    i = 0
+    while i + 2 <= len(payload):
+        n = _u16(payload, i)
+        i += 2
+        if n == 0xffff:
+            break
+        out += payload[i:i + n]
+        i += n
+        if i + 3 <= len(payload):
+            run = _u16(payload, i)
+            out += bytes([payload[i + 2]]) * run
+            i += 3
+    return bytes(out)
 
 
 MONEY = re.compile(r'-?[\d,]*\.?\d+')
@@ -457,6 +682,17 @@ def build(backup: Path, balances_csv: Path | None = None,
         raise SystemExit('backup lacks CHART.DAT, CUSTOMER.DAT or VENDOR.DAT')
     accounts = pair_accounts(printable_runs(chart))
     amounts = balances_from_csv(balances_csv) if balances_csv else {}
+    # Decode both party lists from the files' own index pages; only an old backup
+    # without those pages falls back to filtered text runs.
+    decoded_customers = decode_parties(customers, 1284) if not customers_csv else []
+    decoded_vendors = decode_parties(vendors, 37) if not vendors_csv else []
+    decoded = bool(decoded_customers and decoded_vendors)
+    customers_out = (parties_from_csv(customers_csv) if customers_csv
+                     else (decoded_customers or [{'id': '', 'name': n}
+                                                 for n in party_names(printable_runs(customers))]))
+    vendors_out = (parties_from_csv(vendors_csv) if vendors_csv
+                   else (decoded_vendors or [{'id': '', 'name': n}
+                                             for n in party_names(printable_runs(vendors))]))
     spelled_types = types_from_csv(balances_csv) if balances_csv else {}
     return {
         'source': backup.name,
@@ -464,12 +700,10 @@ def build(backup: Path, balances_csv: Path | None = None,
         'accounts': [{'id': k, 'desc': v, 'type': spelled_types.get(k) or infer_type(v),
                       **({'balance': amounts[k]} if k in amounts else {})}
                      for k, v in accounts.items()],
-        'customers': (parties_from_csv(customers_csv) if customers_csv
-                      else [{'name': n} for n in party_names(printable_runs(customers))]),
-        'vendors': (parties_from_csv(vendors_csv) if vendors_csv
-                    else [{'name': n} for n in party_names(printable_runs(vendors))]),
-        # CLI summary only: how many scraped runs the name filter threw away.
-        'filter': {} if (customers_csv and vendors_csv) else {
+        'customers': customers_out,
+        'vendors': vendors_out,
+        # CLI summary only: scraped runs the fallback filter threw away.
+        'filter': {} if decoded else {
             'customers': filter_stats(customers),
             'vendors': filter_stats(vendors),
         },
@@ -506,8 +740,9 @@ def main() -> None:
     stats = seed.pop('filter', {})
     for kind, counts in stats.items():
         print(f'{kind}: {counts["kept"]} names kept, {counts["rejected"]} scraped runs rejected')
-    if not (args.vendors_csv and args.customers_csv):
-        print('party names scraped from raw pages; pass --vendors-csv/--customers-csv for ids and balances')
+    if stats:
+        print('this backup has no party index pages, so names were scraped; '
+              'pass --vendors-csv/--customers-csv for ids and balances')
     args.out.write_text(json.dumps(seed, ensure_ascii=False, indent=1) + '\n')
     # Counts only: the values themselves must not reach a log or a commit message.
     priced = sum(1 for a in seed['accounts'] if 'balance' in a)

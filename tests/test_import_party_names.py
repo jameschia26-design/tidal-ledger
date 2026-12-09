@@ -14,8 +14,8 @@ import zipfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import seed_import as S
 
-REAL_BACKUP = os.environ.get(
-    'FIG_PTB', '/home/james/projects/peachtree-vm/shared/ROTI FUSION PTE_ LTD_-110126.ptb')
+# Opt-in: point FIG_PTB at a local .ptb copy; the path never enters the repo.
+REAL_BACKUP = os.environ.get('FIG_PTB') or ''
 
 CASES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures', 'party_names_cases.json'), encoding='utf-8'))
 JUNK, REAL, TRIM = CASES['junk'], CASES['real'], CASES['trim']
@@ -50,7 +50,7 @@ class PartyNameFilter(unittest.TestCase):
                 accepted += 1
         self.assertLess(accepted / 20000, 0.10, 'random byte runs passing as names')
 
-    @unittest.skipUnless(os.path.isfile(REAL_BACKUP), 'real backup not present')
+    @unittest.skipUnless(REAL_BACKUP and os.path.isfile(REAL_BACKUP), 'FIG_PTB not set')
     def test_real_backup_has_no_junk(self):
         with zipfile.ZipFile(REAL_BACKUP) as z:
             for member in ('VENDOR.DAT', 'CUSTOMER.DAT'):

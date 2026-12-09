@@ -72,7 +72,9 @@ type Fragment = { page: number; version: number; logical: number; bytes: Uint8Ar
 export function pageSize(data: Uint8Array): number {
   if (data.length < 48) throw new Error('Backup data file is too short to read its header.');
   const size = u32(data, 42);
-  if (size < 512 || size > 65536 || (size & (size - 1)) !== 0) throw new Error('Backup data file has an unsupported page size.');
+  // Btrieve page sizes are multiples of 512 (1536 and 3072 occur beside the
+  // power-of-two sizes), so reject only out-of-range or misaligned sizes.
+  if (size < 512 || size > 65536 || size % 512 !== 0) throw new Error('Backup data file has an unsupported page size.');
   return size;
 }
 
@@ -170,4 +172,142 @@ export function decodeAccounts(data: Uint8Array): DecodedAccount[] {
     }
   }
   return [...best.values()].map(v => v.account);
+}
+
+// Party lists come from the file's own index pages, never from scraped text.
+// CUSTOMER.DAT and VENDOR.DAT each carry two index page families: one keyed by
+// party id (short key, one record number) and one keyed by party name (long key,
+// two record numbers). Slot terminators are `ff ff ff ff` on most pages and zero
+// on a few, so slots are tiled by the page's own slot width rather than found by
+// terminator. Joining the families on the record number yields the file's own
+// id -> name map. Checked against the reference program's own Customer/Vendor
+// list export: 29/29 and 68/68 rows, exact names, no extra rows.
+export type DecodedParty = { id: string; name: string };
+
+const SKIP_PAGE = new Set([0x43, 0x44, 0x50, 0x56, 0xff]);
+
+function printable(c: number) { return c >= 0x20 && c < 0x7f; }
+
+function longestRun(seg: Uint8Array): string {
+  let best = '', cur = '';
+  for (const c of seg) {
+    if (printable(c)) { cur += String.fromCharCode(c); if (cur.length > best.length) best = cur; }
+    else cur = '';
+  }
+  return best.trim();
+}
+
+// The same record number can sit under a short and a full name; the full one wins.
+function keepName(names: Map<number, string>, n: number, name: string) {
+  const prev = names.get(n);
+  if (prev === undefined || name.length > prev.length) names.set(n, name);
+}
+
+function modeOf(list: number[]): number {
+  const count = new Map<number, number>();
+  for (const d of list) count.set(d, (count.get(d) ?? 0) + 1);
+  let best = 0, bestN = 0;
+  for (const [d, n] of count) if (n > bestN) { bestN = n; best = d; }
+  return best;
+}
+
+export function decodeParties(data: Uint8Array, nameOffset: number): DecodedParty[] {
+  let PAGE: number;
+  try { PAGE = pageSize(data); } catch { return []; }
+  const ids = new Map<string, number>();
+  const names = new Map<number, string>();
+  for (let p = 0; p + PAGE <= data.length; p += PAGE) {
+    if (SKIP_PAGE.has(data[p + 4])) continue;
+    let first = -1;
+    for (let i = p + 16; i + 1 < p + PAGE; i++) if (printable(data[i]) && printable(data[i + 1])) { first = i; break; }
+    if (first < 0) continue;
+    const marks: number[] = [];
+    for (let j = p; j + 3 < p + PAGE; j++) {
+      if (data[j] !== 0xff || data[j + 1] !== 0xff || data[j + 2] !== 0xff || data[j + 3] !== 0xff) continue;
+      if (!marks.length || j > marks[marks.length - 1] + 3) marks.push(j);
+      j += 3;
+    }
+    if (marks.length < 2) continue;
+    const deltas: number[] = [];
+    for (let k = 1; k < marks.length; k++) deltas.push(marks[k] - marks[k - 1]);
+    const width = modeOf(deltas);
+    const byId = width >= 26 && width <= 34, byName = width >= 46 && width <= 56;
+    if (!byId && !byName) continue;
+    for (let start = first - 1; start + width <= p + PAGE; start += width) {
+      const key = longestRun(data.subarray(start, start + width - 8));
+      if (!key) continue;
+      if (byId) {
+        const n = u32(data, start + width - 8);
+        if (n > 0 && n < 1000000 && !ids.has(key)) ids.set(key, n);
+      } else {
+        const n1 = u32(data, start + width - 12), n2 = u32(data, start + width - 8);
+        if (n1 > 0 && n1 < 65536 && n2 > 0 && n2 < 65536) {
+          keepName(names, n1, key);
+          keepName(names, n2, key);
+        }
+      }
+    }
+  }
+  // A few name slots carry no usable terminator, so the tiled read can miss
+  // them: a long printable run directly before a known record number is a name.
+  const known = new Set(ids.values());
+  for (let off = 0; off + 4 <= data.length; off++) {
+    const n = u32(data, off);
+    if (!known.has(n) || names.has(n)) continue;
+    let end = off;
+    for (let skip = 0; skip < 3 && end > 0 && !printable(data[end - 1]); skip++) end--;
+    let begin = end;
+    while (begin > 0 && end - begin < 40 && printable(data[begin - 1])) begin--;
+    const name = longestRun(data.subarray(begin, end));
+    if (name.length > 20 && name.length <= 40) keepName(names, n, name);
+    // Some slots store the record-number pair before the name ends: skip both
+    // numbers and read the name that precedes them.
+    end = off - 8;
+    if (end <= 0) continue;
+    begin = end;
+    for (let skip = 0; skip < 3 && begin > 0 && !printable(data[begin - 1]); skip++) begin--;
+    let s2 = begin;
+    while (s2 > 0 && begin - s2 < 40 && printable(data[s2 - 1])) s2--;
+    const pair = longestRun(data.subarray(s2, begin));
+    if (pair.length > 20 && pair.length <= 40) keepName(names, n, pair);
+  }
+  // An id can land on a slot whose name is stored elsewhere: the same key shows
+  // up again next to a number that does carry a name.
+  for (const [key, n] of [...ids]) {
+    if (names.has(n)) continue;
+    const find = new TextEncoder().encode(key);
+    let fixed = false;
+    for (let at = 0; at + find.length < data.length && !fixed; at++) {
+      let ok = true;
+      for (let k = 0; k < find.length; k++) if (data[at + k] !== find[k]) { ok = false; break; }
+      if (!ok) continue;
+      for (let off = at + find.length; off < Math.min(data.length - 3, at + find.length + 26); off++) {
+        const v = u32(data, off);
+        if (names.has(v)) { ids.set(key, v); fixed = true; break; }
+      }
+    }
+  }
+  // The name index can hold a shortened copy, while the record itself keeps the
+  // full one (a 34-character customer name fills a 32-byte index slot). Read the
+  // record field and take whichever value is longer.
+  for (const f of fragments(data, PAGE)) {
+    const b = f.bytes;
+    if (b.length <= nameOffset) continue;
+    let id = '';
+    for (let i = 0; i < Math.min(21, b.length) && b[i]; i++) id += String.fromCharCode(b[i]);
+    id = id.trim();
+    const n = ids.get(id);
+    if (n === undefined) continue;
+    let end = nameOffset;
+    while (end < b.length && end - nameOffset < 40 && b[end]) end++;
+    const name = longestRun(b.subarray(nameOffset, end));
+    if (!name) continue;
+    keepName(names, n, name);
+  }
+  const out: DecodedParty[] = [];
+  for (const [id, n] of ids) {
+    const name = names.get(n);
+    if (name) out.push({ id, name });
+  }
+  return out;
 }

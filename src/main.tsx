@@ -342,8 +342,8 @@ function App() {
       const doc: CompanyDoc = {
         company: suggestedName,
         accounts: data.accounts.map(a => ({ id: a.id, desc: a.desc, type: a.type, typeCode: a.typeCode })),
-        customers: data.customers.map(c => ({ id: '', name: c.name, balance: 0 })),
-        vendors: data.vendors.map(v => ({ id: '', name: v.name, balance: 0 })),
+        customers: data.customers.map(c => ({ id: c.id, name: c.name, balance: 0 })),
+        vendors: data.vendors.map(v => ({ id: v.id, name: v.name, balance: 0 })),
         employees: [], items: [],
         entries: data.entries.map(e => ({
           key: e.key, date: e.date, ref: e.ref ?? '', memo: e.memo ?? '', posted: true,
