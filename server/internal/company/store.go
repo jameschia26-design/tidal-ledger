@@ -296,6 +296,7 @@ type RecordsDoc struct {
 	// Rev is the revision the browser loaded. Nil means a caller that predates
 	// revisions; those saves are still accepted.
 	Rev               *int64                     `json:"rev"`
+	Accounts          *[]Account                 `json:"accounts"`
 	Employees         *[]Employee                `json:"employees"`
 	SalesTaxes        *[]SalesTax                `json:"salesTaxes"`
 	TaxAgencies       *[]TaxAgency               `json:"taxAgencies"`
@@ -318,6 +319,9 @@ type RecordsDoc struct {
 var ErrStale = errors.New("company changed since it was opened")
 
 func applyRecords(doc *Doc, in RecordsDoc) {
+	if in.Accounts != nil {
+		doc.Accounts = *in.Accounts
+	}
 	if in.Employees != nil {
 		doc.Employees = *in.Employees
 	}
@@ -405,9 +409,9 @@ func mergePayChecks(stored, incoming []PayCheck) []PayCheck {
 	return out
 }
 
-// SaveRecords replaces the sections the browser edits (staff, taxes, credits,
-// journal and documents) and leaves the chart, parties, items and company
-// details as stored.
+// SaveRecords replaces the sections the browser edits (chart, staff, taxes,
+// credits, journal, documents and record lists) and leaves a section the browser
+// did not send as stored.
 func (s *PG) SaveRecords(ctx context.Context, owner, id string, in RecordsDoc) (Summary, error) {
 	if err := validateRecords(in.Records); err != nil {
 		return Summary{}, err
@@ -490,6 +494,18 @@ func validate(doc Doc) error {
 		len(doc.Employees) > 100000 || len(doc.Items) > 100000 || len(doc.Entries) > 500000 ||
 		len(doc.CreditMemos) > 100000 || len(doc.VendorCreditMemos) > 100000 {
 		return errors.New("company has too many records")
+	}
+	seenAccounts := make(map[string]bool, len(doc.Accounts))
+	for _, a := range doc.Accounts {
+		id := strings.TrimSpace(a.ID)
+		if id == "" || len(a.ID) > 64 || len(a.Desc) > 200 {
+			return errors.New("account needs an id of at most 64 characters and a description of at most 200 characters")
+		}
+		key := strings.ToLower(id)
+		if seenAccounts[key] {
+			return errors.New("account ids must be unique")
+		}
+		seenAccounts[key] = true
 	}
 	if err := validateRecords(doc.Records); err != nil {
 		return err

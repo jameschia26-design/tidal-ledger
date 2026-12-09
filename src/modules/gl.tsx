@@ -9,7 +9,7 @@ import {
   jobCostRows, jobCsv, journalCsv, maxDate, parseDemoBackup, partyCsv, payCheckCsv, paymentListCsv, payrollEarningsCsv, payrollTaxCsv,
   periodCsv, phaseCsv, poListCsv, purchaseJournalCsv, quoteRegisterCsv, receiptListCsv, reportEntries, salesJournalCsv, salesOrderListCsv,
   serialCsv, stockStatus, stockStatusCsv, timeTicketCsv, trialCsv, userCsv, vendorLedgerCsv, vendorLedgerRows,
-  deleteChartAccount, liveChart, resetChartEdits, saveChartAccount,
+  chartAccountUses, deleteChartAccount, liveChart, resetChartEdits, saveChartAccount,
 } from '../demo';
 import type { Account, AssemblyBuild, BankTxn, CostCode, DemoBackup, DemoCompany, DemoRole, DemoUser, DepositSlip, DocLine, Employee, FixedAsset, GoodsReceipt, Invoice, Item, JEntry, JLine, Job, JobPhase, LedgerRow, Party, PayCheck, PayrollTaxRow, Period, PurchaseOrder, Quote, Receipt, ReportDef, ReportPreset, SalesOrder, SalesPurchDocs, SerialEntry, StockAdjustment, TimeTicket, TrialRow, VendorBill, VendorPayment } from '../demo';
 
@@ -17,7 +17,7 @@ import type { Account, AssemblyBuild, BankTxn, CostCode, DemoBackup, DemoCompany
 import { FindBox, type PostFilter } from '../ui/common';
 import { WIN } from '../ui/win-theme';
 import { advanceDate, nextJournalRef, useMemorized } from './memorized';
-import { sessionValue } from '../session';
+import { isPersisting, sessionValue } from '../session';
 import { openHelp } from '../ui/help';
 
 const ACCOUNT_TYPE_LABEL: Record<string, string> = {
@@ -98,18 +98,27 @@ function MaintainChart({ accounts, entries, initial, canDelete, onSave, onDelete
     setNote('');
     if (errs.length) return;
     const acct: Account = { id: nextId, desc: desc.trim(), type, typeCode: anchor && anchor.type === type ? anchor.typeCode : '', inactive };
+    const oldId = anchor?.id;
     onSave(acct);
+    // A changed ID must not leave the old account behind beside the new one.
+    if (oldId && oldId !== acct.id) onDelete(oldId);
     setAnchor(acct);
-    setNote(`Saved ${acct.id} in this session.`);
+    setNote(isPersisting() ? `Saved ${acct.id} to this company.` : `Saved ${acct.id} in this session.`);
     if (thenNew) blank();
   }
 
+  const deleteRefusal = (accountId: string) => {
+    const uses = chartAccountUses(accountId, entries);
+    return uses.length ? `${accountId} cannot be deleted: used by ${uses.map(u => `${u.count} ${u.where}`).join(', ')}. Mark it Inactive instead.` : '';
+  };
+
   function del() {
     const a = current;
-    if (!a || !canDelete(a.id)) return;
+    if (!a) return;
+    if (!canDelete(a.id)) { setErrors([deleteRefusal(a.id)]); return; }
     onDelete(a.id);
     blank();
-    setNote(`Removed ${a.id} from this session.`);
+    setNote(isPersisting() ? `Removed ${a.id} from this company.` : `Removed ${a.id} from this session.`);
   }
 
   const deletable = !!current && current.id === key && canDelete(key);
@@ -130,10 +139,10 @@ function MaintainChart({ accounts, entries, initial, canDelete, onSave, onDelete
         <TBtn icon="✕" label="Close" onClick={onClose} title="Close this dialog and return to the Account List" />
         <TBtn icon="✚" label="New" onClick={blank} title="Start a blank account" />
         <TBtn icon="▤" label="List" onClick={onClose} title="Return to the Account List" />
-        <TBtn icon="💾" label="Save" onClick={() => save(false)} title="Validate and add or update this account for this session" />
+        <TBtn icon="💾" label="Save" onClick={() => save(false)} title={isPersisting() ? 'Validate and save this account with the company' : 'Validate and add or update this account for this session'} />
         <TBtn icon="💾＋" label="Save & New" onClick={() => save(true)} title="Save, then start another blank account" />
         <TBtn icon="✖" label="Delete" onClick={del} disabled={!deletable}
-          title={deletable ? 'Remove this account from the chart' : 'Only accounts added in this session can be deleted'} />
+          title={deletable ? 'Remove this account from the chart' : 'An account used by a journal line cannot be deleted; mark it Inactive instead'} />
         <TBtn icon="🆔" label="Change ID" disabled title="Changing an account ID is not available yet." />
         <div className="menu-wrap" style={{ marginLeft: 4 }}>
           <TBtn icon="▤" label="Reports" caret onClick={() => setReports(o => !o)} />
@@ -234,6 +243,9 @@ function MaintainChart({ accounts, entries, initial, canDelete, onSave, onDelete
           </div>
         )}
       </div>
+      {current && current.id === key && !canDelete(key) && (
+        <p role="alert" style={{ margin: '4px 8px 0', fontSize: 11, color: '#8a2b1f' }}>{deleteRefusal(current.id)}</p>
+      )}
       <div style={S.foot}>
         {note && <span style={{ color: '#3c5f36' }}>{note} </span>}
         Chart changes are saved with a saved company. Period history is read-only.
@@ -265,7 +277,7 @@ export function ChartList({ entries, onClose }: { entries: JEntry[]; onClose?: (
       .sort((x, y) => (asc ? x.id.localeCompare(y.id) : y.id.localeCompare(x.id)));
   }, [chart, applied, field, asc]);
 
-  const canDelete = (id: string) => !ACCOUNTS.some(a => a.id === id) && liveChart().some(a => a.id === id);
+  const canDelete = (id: string) => chartAccountUses(id, entries).length === 0;
   const saveAccount = (a: Account) => { saveChartAccount(a); setRev(r => r + 1); };
   const deleteAccount = (id: string) => { deleteChartAccount(id); setRev(r => r + 1); };
 
@@ -285,7 +297,7 @@ export function ChartList({ entries, onClose }: { entries: JEntry[]; onClose?: (
       <div style={S.bar} role="toolbar" aria-label="Account List toolbar">
         <TBtn icon="✕" label="Close" onClick={onClose} disabled={!onClose}
           title={onClose ? 'Close the Account List' : 'This list opened from the menu; there is no window here to close'} />
-        <TBtn icon="✚" label="New" onClick={() => setDlg({ a: null })} title="Maintain Chart of Accounts: add an account for this session" />
+        <TBtn icon="✚" label="New" onClick={() => setDlg({ a: null })} title={isPersisting() ? 'Maintain Chart of Accounts: add an account to this company' : 'Maintain Chart of Accounts: add an account for this session'} />
         <TBtn icon="▤" label="Open" onClick={() => setDlg({ a: shown.find(a => a.id === sel) ?? null })} disabled={!sel}
           title={sel ? `Open ${sel} in Maintain Chart of Accounts` : 'Select an account in the grid to open it'} />
         <TBtn icon="⎙" label="Print" onClick={() => window.print()} />

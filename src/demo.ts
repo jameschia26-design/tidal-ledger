@@ -273,14 +273,17 @@ export let ACCOUNTS: Account[] = ACCOUNT_DATA;
 // Kept beside the company chart so Default Information's option lists read the
 // same chart the operator just edited, without a reload.
 const chartEdits = new Map<string, Account>();
+// Stored accounts removed on the Account List. Without this, deleting a base row
+// only dropped its overlay and the stored account came straight back.
+const chartDeletes = new Set<string>();
 /** This company's chart with this session's chart edits applied. */
 export function liveChart(): Account[] {
-  return ACCOUNTS.map(a => chartEdits.get(a.id) ?? a)
-    .concat([...chartEdits.values()].filter(a => !ACCOUNTS.some(b => b.id === a.id)));
+  return ACCOUNTS.filter(a => !chartDeletes.has(a.id)).map(a => chartEdits.get(a.id) ?? a)
+    .concat([...chartEdits.values()].filter(a => !chartDeletes.has(a.id) && !ACCOUNTS.some(b => b.id === a.id)));
 }
-export function saveChartAccount(a: Account): void { chartEdits.set(a.id, a); }
-export function deleteChartAccount(id: string): void { chartEdits.delete(id); }
-export function resetChartEdits(): void { chartEdits.clear(); }
+export function saveChartAccount(a: Account): void { chartDeletes.delete(a.id); chartEdits.set(a.id, a); notifyRecordsChanged(); }
+export function deleteChartAccount(id: string): void { chartEdits.delete(id); chartDeletes.add(id); notifyRecordsChanged(); }
+export function resetChartEdits(): void { chartEdits.clear(); chartDeletes.clear(); }
 export let CUSTOMERS: Party[] = CUSTOMER_DATA;
 export let VENDORS: Party[] = VENDOR_DATA;
 export let COMPANY_INFO = COMPANY_DATA;
@@ -375,6 +378,7 @@ export function createBlankCompany(info: DemoCompany): void {
  *  new or imported company from showing the previous company's data. */
 function clearCompanyRecords(): void {
   chartEdits.clear();
+  chartDeletes.clear();
   ACCOUNTS = []; CUSTOMERS = []; VENDORS = []; ITEMS = []; EMPLOYEES = [];
   TAX_AGENCIES = []; SALES_TAXES = [];
   JOBS = []; ASSEMBLY_COMPONENTS = {}; COST_CODES = []; JOB_PHASES = []; TIME_TICKETS = [];
@@ -1485,6 +1489,7 @@ const SYNTHETIC = JSON.parse(JSON.stringify({
 
 export function restoreSyntheticCompany(): void {
   chartEdits.clear();
+  chartDeletes.clear();
   ACCOUNTS = structuredClone(SYNTHETIC.ACCOUNTS);
   CUSTOMERS = structuredClone(SYNTHETIC.CUSTOMERS);
   VENDORS = structuredClone(SYNTHETIC.VENDORS);
@@ -1582,8 +1587,22 @@ export function referencesTo(kind: RefKind, id: string, entries?: JEntry[]): Ref
   return uses.filter(([, n]) => n > 0).map(([where, count]) => ({ where, count }));
 }
 
-// Store-backed document list: the session value when a screen has written one,
-// otherwise the module fixture. Both are rewritten so reports and screens agree.
+/** Journal lines and memorized journal templates that name an account. An empty
+ *  result means nothing uses it, so Delete is allowed. */
+export function chartAccountUses(id: string, entries?: JEntry[], templates?: Memorized[]): RefUse[] {
+  const journal = entries ?? sessionValue<JEntry[]>('journal.entries', []);
+  const memos = templates ?? sessionValue<Memorized[]>('memorized', MEMORIZED);
+  const lines = journal.reduce((n, e) => n + e.lines.filter(l => l.account === id).length, 0);
+  const memoLines = memos.filter(m => m.kind === 'journal').reduce((n, m) => {
+    const body = memoBody(m);
+    const rows = (body.lines ?? []) as unknown as { account?: string }[];
+    return n + rows.filter(l => l.account === id).length;
+  }, 0);
+  const uses: [string, number][] = [['journal lines', lines], ['memorized journal templates', memoLines]];
+  return uses.filter(([, n]) => n > 0).map(([where, count]) => ({ where, count }));
+}
+
+// Store-backed document list: the session value when a screen has written one, otherwise the module fixture. Both are rewritten so reports and screens agree.
 function editList<T>(key: string, get: () => T[], put: (v: T[]) => void, fn: (rows: T[]) => T[]): void {
   // The session copy wins once a screen has written one; the module fixture is
   // updated too so a report built from the fixture stays in step.

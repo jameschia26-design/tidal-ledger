@@ -5,7 +5,7 @@ import Inspector from './Inspector';
 import SignIn from './SignIn';
 import * as auth from './auth';
 import { sessionChecks } from './session-check';
-import { ACCOUNTS, CUSTOMERS, EMPLOYEES, ITEMS, PERIODS, VENDORS, REPORT_GROUPS, SALES_TAXES, SEEDED, TAX_AGENCIES, applyPayVoid, applySeed, balances, createBlankCompany, documentEntry, migrateLegacyPayVoids, onJournalRefRename, restoreSyntheticCompany, seedEntries, setCompanyInfo, togglePosted, isPayrollRow, PAYROLL_OWNED } from './demo';
+import { ACCOUNTS, CUSTOMERS, EMPLOYEES, ITEMS, PERIODS, VENDORS, REPORT_GROUPS, SALES_TAXES, SEEDED, TAX_AGENCIES, applyPayVoid, applySeed, balances, createBlankCompany, documentEntry, liveChart, migrateLegacyPayVoids, onJournalRefRename, restoreSyntheticCompany, seedEntries, setCompanyInfo, togglePosted, isPayrollRow, PAYROLL_OWNED } from './demo';
 import type { JEntry, JLine, LocalSeed, PayCheck, PostResult, ReportDef, ReportPreset } from './demo';
 import {
   AboutPanel, ChartList, CompanyWorkspace, CustomerDefaultsDialog, CustomerWorkspace, EmployeeWorkspace,
@@ -219,6 +219,7 @@ function App() {
     for (const [k, v] of Object.entries(snap)) if (!['sales.credits', 'purchase.vendorCredits', 'memorized', 'fixedAssets', 'payrollTaxes', 'payChecks'].includes(k)) records[k] = v as unknown[];
     saveRecords(target.binding, target.id, {
       rev: docRev.current,
+      accounts: liveChart().map(a => ({ id: a.id, desc: a.desc, type: a.type, typeCode: a.typeCode })),
       employees: EMPLOYEES.map(e => ({ id: e.id, name: e.name, payMethod: e.payMethod, frequency: e.frequency, rate: e.rate, phone: e.phone, kind: e.kind, commission: e.commission, inactive: e.inactive, address: e.address, taxStatus: e.taxStatus, allowances: e.allowances, dob: e.dob, citizenship: e.citizenship, race: e.race, religion: e.religion, prFullCpf: e.prFullCpf, shgOverride: e.shgOverride })),
       salesTaxes: SALES_TAXES.map(t => ({ ...t, agencies: [...t.agencies] })),
       taxAgencies: TAX_AGENCIES.map(a => ({ ...a })),

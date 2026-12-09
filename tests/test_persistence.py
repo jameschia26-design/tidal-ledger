@@ -104,7 +104,7 @@ class Persistence(unittest.TestCase):
                     store['fail_next'] = False
                     return send({'error': 'unavailable'}, 503)
                 store['puts'] += 1
-                for key in ('employees', 'salesTaxes', 'taxAgencies', 'creditMemos', 'vendorCreditMemos', 'entries', 'defaults', 'payChecks'):
+                for key in ('accounts', 'employees', 'salesTaxes', 'taxAgencies', 'creditMemos', 'vendorCreditMemos', 'entries', 'defaults', 'payChecks'):
                     if body.get(key) is not None:
                         store['doc'][key] = body[key]
                 store['doc'].setdefault('records', {}).update(body.get('records') or {})
@@ -206,6 +206,36 @@ class Persistence(unittest.TestCase):
         text = page.locator('.workarea').inner_text()
         self.assertIn('Synthetic Persist Tax', text)
         self.assertIn('(inactive)', text)
+        self.assertEqual(errors, [])
+        page.close()
+
+    def test_chart_account_edit_survives_reopen(self):
+        """Card 272: an account added on the Account List is saved with the company."""
+        page, errors, store = self.signed_in_page(seed_doc(ACCOUNTS))
+        self.open_saved(page)
+        page.get_by_role('button', name='Lists', exact=True).click()
+        page.get_by_role('menuitem', name='Chart of Accounts', exact=True).click()
+        page.wait_for_timeout(250)
+        page.locator('section[aria-label="Account List"]').get_by_role('button', name='New', exact=True).click()
+        page.wait_for_timeout(200)
+        dlg = page.locator('section[aria-label="Maintain Chart of Accounts"]')
+        dlg.get_by_label('Account ID').fill('1010')
+        dlg.get_by_label('Description').fill('Synthetic Petty Cash')
+        dlg.get_by_label('Account type').select_option('Cash')
+        dlg.get_by_role('button', name='Save', exact=True).click()
+        self.assertIn('Saved 1010 to this company.', dlg.inner_text())
+        page.wait_for_timeout(900)
+        saved = {a['id']: a for a in store['doc']['accounts']}
+        self.assertIn('1010', saved)
+        self.assertEqual(saved['1010']['desc'], 'Synthetic Petty Cash')
+
+        self.close_and_reopen(page)
+        page.get_by_role('button', name='Lists', exact=True).click()
+        page.get_by_role('menuitem', name='Chart of Accounts', exact=True).click()
+        page.wait_for_timeout(250)
+        text = page.locator('section[aria-label="Account List"]').inner_text()
+        self.assertIn('1010', text)
+        self.assertIn('Synthetic Petty Cash', text)
         self.assertEqual(errors, [])
         page.close()
 

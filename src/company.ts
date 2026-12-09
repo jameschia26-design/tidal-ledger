@@ -162,10 +162,11 @@ export async function mergeCompany(binding: string, id: string, doc: CompanyDoc)
 }
 
 // Autosave of what the screens edit: staff, taxes, credits, journal and documents.
-// Sections left out are kept as stored; the server never lets this touch the chart.
+// Sections left out are kept as stored; a save that carries no chart keeps the stored one.
 export type RecordsEdit = {
   // The revision the browser loaded. The server refuses a save from an older one.
   rev?: number;
+  accounts?: CompanyAccount[];
   employees?: CompanyEmployee[]; salesTaxes?: CompanySalesTax[]; taxAgencies?: CompanyTaxAgency[];
   creditMemos?: CompanyCreditMemo[]; vendorCreditMemos?: CompanyVendorCreditMemo[];
   entries?: CompanyEntry[]; records?: Record<string, unknown[]>; defaults?: CompanyDefaults; memorized?: CompanyMemorized[]; fixedAssets?: CompanyFixedAsset[]; payrollTaxes?: CompanyPayrollTax[]; payChecks?: CompanyPayCheck[];

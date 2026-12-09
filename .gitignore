@@ -25,6 +25,7 @@ tests/company-name.local
 # Markdown: only the documentation a repository normally carries is tracked. Loose notes,
 # inventories, research dumps and attempt logs stay on disk and out of git.
 *.md
+decodeptb.md
 !README.md
 # Kept deliberately: design, deploy and parity documentation.
 !docs/AUTH_DESIGN.md
