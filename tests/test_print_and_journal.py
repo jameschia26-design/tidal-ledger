@@ -44,6 +44,7 @@ class PrintAndJournal(unittest.TestCase):
         cls.browser.close()
         cls.pw.stop()
         cls.httpd.shutdown()
+        cls.httpd.server_close()
 
     def demo(self):
         page = self.browser.new_page(viewport={'width': 1024, 'height': 768})
@@ -112,7 +113,8 @@ class PrintAndJournal(unittest.TestCase):
             window.get_by_role('button', name='Excel', exact=True).click()
         download = caught.value
         self.assertEqual(download.suggested_filename, 'cash-flow.csv')
-        text = open(download.path(), encoding='utf-8').read().splitlines()
+        with open(download.path(), encoding='utf-8') as f:
+            text = f.read().splitlines()
         self.assertEqual(text[0], 'Cash Flow Manager,Starting Cash')
         self.assertEqual(text[1], 'Account ID,Description,Starting Balance')
         self.assertTrue(any(line.startswith('Total,') for line in text), 'CSV must carry the on-screen total')
@@ -125,7 +127,9 @@ class PrintAndJournal(unittest.TestCase):
         with page.expect_download() as caught:
             window.get_by_role('button', name='Excel', exact=True).click()
         self.assertEqual(caught.value.suggested_filename, 'budgets.csv')
-        self.assertTrue(open(caught.value.path(), encoding='utf-8').read().startswith('Account ID,Account Name,Total,1/31/26'))
+        with open(caught.value.path(), encoding='utf-8') as f:
+            header = f.read()
+        self.assertTrue(header.startswith('Account ID,Account Name,Total,1/31/26'))
         window.locator('button[title^="Reports:"]').click()
         page.wait_for_timeout(250)
         self.assertIn('Report', page.locator('.workarea').inner_text())

@@ -41,7 +41,8 @@ class RepoHygiene(unittest.TestCase):
         marker = os.path.join(os.path.dirname(__file__), 'company-name.local')
         if not os.path.exists(marker):
             self.skipTest('company-name.local is not present on this machine')
-        needle = open(marker, encoding='utf-8').read().strip()
+        with open(marker, encoding='utf-8') as f:
+            needle = f.read().strip()
         result = subprocess.run(
             ('git', 'grep', '-I', '-i', '-l', '-e', needle, '--', '.'),
             cwd=ROOT, capture_output=True, text=True,

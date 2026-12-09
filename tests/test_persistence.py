@@ -69,6 +69,7 @@ class Persistence(unittest.TestCase):
         cls.browser.close()
         cls.pw.stop()
         cls.httpd.shutdown()
+        cls.httpd.server_close()
 
     def signed_in_page(self, doc):
         """A page whose /api/v1 calls are answered by an in-memory company store."""

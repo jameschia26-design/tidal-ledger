@@ -17,7 +17,8 @@ import seed_import as S
 # Opt-in: point FIG_PTB at a local .ptb copy; the path never enters the repo.
 REAL_BACKUP = os.environ.get('FIG_PTB') or ''
 
-CASES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures', 'party_names_cases.json'), encoding='utf-8'))
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures', 'party_names_cases.json'), encoding='utf-8') as _cases:
+    CASES = json.load(_cases)
 JUNK, REAL, TRIM = CASES['junk'], CASES['real'], CASES['trim']
 
 

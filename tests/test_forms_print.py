@@ -44,6 +44,7 @@ class FormsPrint(unittest.TestCase):
         cls.browser.close()
         cls.pw.stop()
         cls.httpd.shutdown()
+        cls.httpd.server_close()
 
     def sample(self, width=1024):
         page = self.browser.new_page(viewport={'width': width, 'height': 768})

@@ -48,6 +48,7 @@ class DeferredReports(unittest.TestCase):
         cls.browser.close()
         cls.pw.stop()
         cls.httpd.shutdown()
+        cls.httpd.server_close()
 
     def new_page(self):
         page = self.browser.new_page(viewport={'width': 1024, 'height': 768})

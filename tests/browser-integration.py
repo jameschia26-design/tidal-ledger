@@ -71,7 +71,9 @@ with tempfile.TemporaryDirectory() as profile, sync_playwright() as p:
         assert challenge['secure'] and challenge['httpOnly'] and challenge['sameSite'] == 'Lax' and challenge['path'] == '/'
         assert '__Host-sage_session' not in cookies
         assert '__Host-sage_challenge' not in page.evaluate('document.cookie')
-        code = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=__import__('ssl')._create_unverified_context())).open(origin + '/__fixture/mail', timeout=5).read().decode()
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=__import__('ssl')._create_unverified_context()))
+        with opener.open(origin + '/__fixture/mail', timeout=5) as resp:
+            code = resp.read().decode()
         assert len(code) == 6 and code.isdigit()
         page.get_by_role('textbox', name='Verification code').fill(code)
         page.get_by_role('button', name='Verify and continue').click()

@@ -23,12 +23,14 @@ class _Quiet(http.server.SimpleHTTPRequestHandler):
 def make_forged_ptb(path):
     good = path + '.good'
     make_ptb(good)
-    data = bytearray(open(good, 'rb').read())
+    with open(good, 'rb') as f:
+        data = bytearray(f.read())
     os.unlink(good)
     for sig, size_at in ((b'PK\x03\x04', 22), (b'PK\x01\x02', 24)):
         at = data.index(sig)
         struct.pack_into('<I', data, at + size_at, 10)
-    open(path, 'wb').write(data)
+    with open(path, 'wb') as f:
+        f.write(data)
 
 
 def make_junk_ptb(path):

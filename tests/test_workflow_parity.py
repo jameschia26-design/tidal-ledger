@@ -48,6 +48,7 @@ class WorkflowParity(unittest.TestCase):
         cls.browser.close()
         cls.pw.stop()
         cls.httpd.shutdown()
+        cls.httpd.server_close()
 
     def assert_order(self, text, labels, window):
         cursor = 0

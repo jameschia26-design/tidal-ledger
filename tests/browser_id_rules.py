@@ -100,7 +100,8 @@ with sync_playwright() as p:
           page.locator('.print-form').inner_text().splitlines()[0][:60])
     page.get_by_label('Paper size').select_option('a4')
     page.wait_for_timeout(400)
-    pdf = tempfile.NamedTemporaryFile(suffix='.pdf', delete=False).name
+    with tempfile.NamedTemporaryFile(suffix='.pdf', delete=False) as f:
+        pdf = f.name
     page.pdf(path=pdf, format='Letter', prefer_css_page_size=True)
     info = subprocess.run(['pdfinfo', pdf], capture_output=True, text=True).stdout
     size = next((line for line in info.splitlines() if line.startswith('Page size')), '')

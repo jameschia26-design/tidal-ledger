@@ -14,7 +14,7 @@ Run `npm run build`, then `python3 inspector.py` and open **http://127.0.0.1:876
 
 The selected file is sent only to the local inspector, held in memory, and never extracted or changed. Inspection verifies ZIP integrity and limits upload (100 MiB), member count (2,000), member expansion (100 MiB), total expansion (500 MiB), and compression ratio (1,000:1); encrypted, unsafe, duplicate and unsupported entries are rejected. Results show counts and a numeric `DDFVersion` from `Details.ini` when unambiguous, not records or member names. Version evidence does not establish compatibility. This is not an import feature. Browser extensions and other local software remain outside this privacy boundary.
 
-Run checks with `python3 -m unittest discover -s tests`, `node --test tests/auth-client.mjs tests/auth-preview.mjs tests/frontend-safety.mjs`, and `npm run build`. `tests/test_workflow_parity.py` drives the built preview in headless Chromium and asserts the Peachtree layout elements recorded in [docs/CAPTURE_MATRIX.md](docs/CAPTURE_MATRIX.md); it skips when `dist/` is absent.
+Run checks with `python3 tests/run_all.py` (the Python suite, a few files at a time, about 2 minutes; it fails on any leaked file or socket, which plain `python3 -m unittest discover -s tests` only warns about), `node --test tests/auth-client.mjs tests/auth-preview.mjs tests/frontend-safety.mjs`, and `npm run build`. `tests/test_workflow_parity.py` drives the built preview in headless Chromium and asserts the Peachtree layout elements recorded in [docs/CAPTURE_MATRIX.md](docs/CAPTURE_MATRIX.md); it skips when `dist/` is absent.
 
 ## Deploying
 
