@@ -161,6 +161,13 @@ export async function mergeCompany(binding: string, id: string, doc: CompanyDoc)
   return { company: result.company, stats: result.stats };
 }
 
+// A save or import over the server's 32 MiB limit comes back as 413. The shared
+// helper words every refusal as a sign-in problem, so the caller needs this.
+export const TOO_LARGE_MESSAGE = 'This company is too large to save. Try removing old entries or contact support.';
+export function tooLargeMessage(err: unknown): string {
+  return err instanceof AuthError && err.status === 413 ? TOO_LARGE_MESSAGE : '';
+}
+
 // Autosave of what the screens edit: staff, taxes, credits, journal and documents.
 // Sections left out are kept as stored; a save that carries no chart keeps the stored one.
 export type RecordsEdit = {

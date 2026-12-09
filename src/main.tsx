@@ -30,7 +30,7 @@ import { DEFAULTS_KEY, demoDefaults, emptyDefaults, mergeDefaults } from './defa
 import { NewCompanyDialog } from './NewCompany';
 import { DeleteCompanyDialog } from './DeleteCompany';
 import { ImportCompanyDialog } from './ImportCompany';
-import { createCompany as saveCompany, getCompany, listCompanies, saveRecords } from './company';
+import { createCompany as saveCompany, getCompany, listCompanies, saveRecords, tooLargeMessage } from './company';
 import type { CompanyDefaults, CompanyDoc, CompanyFixedAsset, CompanyInfo, CompanyMemorized, CompanyPayCheck, CompanyPayrollTax } from './company';
 import { PERSISTED_KEYS, clearSessionState, notifyRecordsChanged, onRecordsChanged, sessionSnapshot, sessionValue, setBeforeClear, setPersisting, setSessionValue } from './session';
 import { readPtb } from './ptb';
@@ -247,6 +247,8 @@ function App() {
         if (saveTarget.current === target) void loadSaved(target.binding, target.id).then(() => { setImportErr(true); setImportMsg(said); });
         return;
       }
+      const tooLarge = tooLargeMessage(err);
+      if (tooLarge) { setImportErr(true); setImportMsg(tooLarge); return; }
       setImportErr(true); setImportMsg(`Changes could not be saved: ${err instanceof Error ? err.message : 'unknown error'}. They are still on screen; the next edit tries again.`);
     });
   };

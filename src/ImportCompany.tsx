@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { createCompany, listCompanies, mergeCompany } from './company';
+import { createCompany, listCompanies, mergeCompany, tooLargeMessage } from './company';
 import type { CompanyDoc, SavedCompany } from './company';
 
 function count(n: number, one: string, many = `${one}s`) { return `${n} ${n === 1 ? one : many}`; }
@@ -59,7 +59,7 @@ export function ImportCompanyDialog({ doc, suggestedName, title = 'Import Compan
         onDone(result.company, `Import merged: ${parts.join(', ') || 'nothing new was found'}.`, target);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'The import could not be saved. No company data was changed.');
+      setError(tooLargeMessage(err) || (err instanceof Error ? err.message : 'The import could not be saved. No company data was changed.'));
       setBusy(false);
     }
   };

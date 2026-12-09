@@ -18,7 +18,10 @@ Each new production change still needs its own explicit go-ahead.
    file). `SAGE_ORIGIN` must be the final HTTPS origin.
 3. Domain: point the Dokploy domain field at the domain, let Dokploy issue the TLS
    certificate. Do not publish the container port to the internet; keep the Traefik
-   route as the only entry point.
+   route as the only entry point. The app accepts a company document up to 32 MiB
+   (`MaxDocument`), so the Traefik entry point must allow the same request body:
+   set `client_max_body_size` to `32m` for this route in Dokploy. The default (1 MB)
+   rejects larger saves with 413 before they reach the app.
 4. Google OAuth: create a Web application client, add the exact redirect URI
    `<SAGE_ORIGIN>/api/v1/auth/google/callback`, then paste the client ID and secret into
    Dokploy. Keep the client restricted to this redirect.
