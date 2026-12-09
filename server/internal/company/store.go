@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sort"
 	"strconv"
 	"strings"
@@ -331,6 +332,10 @@ type RecordsDoc struct {
 // another tab or device saved in between, so applying it would undo that work.
 var ErrStale = errors.New("company changed since it was opened")
 
+// ErrInvalidCompany marks a stored company document that cannot be written back:
+// its Company Information holds a date the browser cannot build periods from.
+var ErrInvalidCompany = errors.New("company information is not valid")
+
 func applyRecords(doc *Doc, in RecordsDoc) {
 	if in.Accounts != nil {
 		doc.Accounts = *in.Accounts
@@ -549,13 +554,8 @@ func validateDoc(doc Doc, previous []Entry, checkEntries bool) error {
 	if strings.TrimSpace(doc.Company) == "" || len(doc.Company) > 200 {
 		return errors.New("company name is required")
 	}
-	if info := doc.CompanyInfo; info != nil {
-		if !validPeriodDate(info.FiscalYearStart) {
-			return errors.New("fiscal year start must be a YYYY-MM-DD date or empty")
-		}
-		if !validPeriodDate(info.ClosedThrough) {
-			return errors.New("closedThrough must be a YYYY-MM-DD date or empty")
-		}
+	if err := validatePeriodDates(doc.CompanyInfo); err != nil {
+		return err
 	}
 	if len(doc.Accounts) > 10000 || len(doc.Customers) > 100000 || len(doc.Vendors) > 100000 ||
 		len(doc.Employees) > 100000 || len(doc.Items) > 100000 || len(doc.Entries) > 500000 ||
@@ -690,6 +690,22 @@ func validPeriodDate(s string) bool {
 	return err == nil && t.Format("2006-01-02") == s
 }
 
+// validatePeriodDates is the one fiscal-calendar check. Create, Update, import,
+// restore and a records save all read it, so every path that stores CompanyInfo
+// refuses a date the browser cannot build periods from.
+func validatePeriodDates(info *CompanyInfo) error {
+	if info == nil {
+		return nil
+	}
+	if !validPeriodDate(info.FiscalYearStart) {
+		return errors.New("fiscal year start must be a YYYY-MM-DD date or empty")
+	}
+	if !validPeriodDate(info.ClosedThrough) {
+		return errors.New("closedThrough must be a YYYY-MM-DD date or empty")
+	}
+	return nil
+}
+
 // validateInfo reads the saved name and Company Information out of an update
 // body. The document's own name is the stored one; the form's copy wins only
 // when it is filled in, so the two can never end up disagreeing.
@@ -707,6 +723,9 @@ func validateInfo(doc Doc) (string, *CompanyInfo, error) {
 	info := doc.CompanyInfo
 	if info == nil {
 		info = &CompanyInfo{}
+	}
+	if err := validatePeriodDates(info); err != nil {
+		return "", nil, err
 	}
 	info.Name = name
 	raw, err := json.Marshal(info)
@@ -843,6 +862,9 @@ func (s *PG) Restore(ctx context.Context, owner, id string) (Summary, error) {
 		var doc Doc
 		if err := json.Unmarshal(raw, &doc); err != nil {
 			return err
+		}
+		if err := validatePeriodDates(doc.CompanyInfo); err != nil {
+			return fmt.Errorf("%w: %v", ErrInvalidCompany, err)
 		}
 		// A tab that was open before the delete still holds the old revision. Raising
 		// it here, in the same transaction as the data update, makes that tab's next

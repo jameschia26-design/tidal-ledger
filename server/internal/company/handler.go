@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -77,11 +78,72 @@ func failEntry(w http.ResponseWriter, err error) bool {
 	return true
 }
 
+// decodeInto reads one JSON body. A non-finite journal amount (1e400, NaN or
+// the string "NaN") fails inside encoding/json before validation can run, so the
+// decode error is inspected and answered with the same entry_bad_amount code a
+// later validation would use. Truly unparseable JSON keeps the generic code.
+func decodeInto(w http.ResponseWriter, r *http.Request, v any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, MaxDocument)
+	raw, err := io.ReadAll(r.Body)
+	if err != nil {
+		fail(w, http.StatusBadRequest, "bad_request")
+		return false
+	}
+	if err := json.Unmarshal(raw, v); err != nil {
+		if message, ok := journalAmountDecodeMessage(err, raw); ok {
+			write(w, http.StatusBadRequest, map[string]string{"error": "entry_bad_amount", "message": message})
+			return false
+		}
+		fail(w, http.StatusBadRequest, "bad_request")
+		return false
+	}
+	return true
+}
+
+// journalAmountDecodeMessage recognises a decode failure caused by a journal
+// line amount. encoding/json names the field path for overflow and wrong types;
+// a bare NaN or Infinity is a syntax error, so the token beside its offset is
+// checked instead.
+func journalAmountDecodeMessage(err error, raw []byte) (string, bool) {
+	const message = "A journal line amount is not a valid number."
+	var typeErr *json.UnmarshalTypeError
+	if errors.As(err, &typeErr) {
+		field := strings.ToLower(typeErr.Field)
+		if strings.Contains(field, "entries") && strings.Contains(field, "lines") &&
+			(strings.Contains(field, "debit") || strings.Contains(field, "credit")) {
+			return message, true
+		}
+		return "", false
+	}
+	var syntaxErr *json.SyntaxError
+	if !errors.As(err, &syntaxErr) {
+		return "", false
+	}
+	start, end := int(syntaxErr.Offset)-1, int(syntaxErr.Offset)+8
+	if start < 0 {
+		start = 0
+	}
+	if end > len(raw) {
+		end = len(raw)
+	}
+	if start >= end {
+		return "", false
+	}
+	token := strings.ToLower(string(raw[start:end]))
+	if !strings.Contains(token, "nan") && !strings.Contains(token, "inf") {
+		return "", false
+	}
+	body := strings.ToLower(string(raw))
+	if strings.Contains(body, "entries") && strings.Contains(body, "lines") &&
+		(strings.Contains(body, "debit") || strings.Contains(body, "credit")) {
+		return message, true
+	}
+	return "", false
+}
+
 func decode(w http.ResponseWriter, r *http.Request) (Doc, bool) {
 	var doc Doc
-	r.Body = http.MaxBytesReader(w, r.Body, MaxDocument)
-	if err := json.NewDecoder(r.Body).Decode(&doc); err != nil {
-		fail(w, http.StatusBadRequest, "bad_request")
+	if !decodeInto(w, r, &doc) {
 		return Doc{}, false
 	}
 	return doc, true
@@ -251,9 +313,7 @@ func (h *Handler) saveRecords(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in RecordsDoc
-	r.Body = http.MaxBytesReader(w, r.Body, MaxDocument)
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		fail(w, http.StatusBadRequest, "bad_request")
+	if !decodeInto(w, r, &in) {
 		return
 	}
 	// Every client sends the revision it loaded; a save without one could clobber
@@ -425,6 +485,10 @@ func (h *Handler) restore(w http.ResponseWriter, r *http.Request) {
 	summary, err := h.store.Restore(r.Context(), p.User.ID, id)
 	if errors.Is(err, auth.ErrNotFound) {
 		fail(w, http.StatusNotFound, "not_found")
+		return
+	}
+	if errors.Is(err, ErrInvalidCompany) {
+		fail(w, http.StatusBadRequest, "bad_request")
 		return
 	}
 	if err != nil {

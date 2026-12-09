@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -63,6 +64,9 @@ func (f *fakeStore) List(_ context.Context, owner string) ([]Summary, error) {
 
 func (f *fakeStore) Create(_ context.Context, owner string, doc Doc) (Summary, error) {
 	f.lastUser = owner
+	if err := validate(doc); err != nil {
+		return Summary{}, err
+	}
 	id := "0123456789abcdef0123456789abcdef"
 	f.docs[id] = doc
 	f.owners[id] = owner
@@ -111,6 +115,9 @@ func (f *fakeStore) SaveRecords(_ context.Context, owner, id string, in RecordsD
 	before := stored
 	applyRecords(&stored, in)
 	stored.Rev++
+	if err := validateChange(stored, before.Entries); err != nil {
+		return Summary{}, err
+	}
 	f.docs[id] = stored
 	f.addChanges(id, owner, "update", diffDocs("update", before, stored))
 	return Summary{ID: id, Rev: stored.Rev, Name: stored.Company, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}, nil
@@ -118,6 +125,9 @@ func (f *fakeStore) SaveRecords(_ context.Context, owner, id string, in RecordsD
 
 func (f *fakeStore) Merge(_ context.Context, owner, id string, incoming Doc) (Doc, MergeStats, error) {
 	f.lastUser = owner
+	if err := validateWithoutEntries(incoming); err != nil {
+		return Doc{}, MergeStats{}, err
+	}
 	doc, ok := f.docs[id]
 	if !ok || f.owners[id] != owner || !f.live(id) {
 		return Doc{}, MergeStats{}, auth.ErrNotFound
@@ -125,6 +135,9 @@ func (f *fakeStore) Merge(_ context.Context, owner, id string, incoming Doc) (Do
 	before := doc
 	stats := merge(&doc, incoming)
 	doc.Rev++
+	if err := validateWithoutEntries(doc); err != nil {
+		return Doc{}, MergeStats{}, err
+	}
 	f.docs[id] = doc
 	f.addChanges(id, owner, "merge", diffDocs("merge", before, doc))
 	return doc, stats, nil
@@ -156,6 +169,9 @@ func (f *fakeStore) Restore(_ context.Context, owner, id string) (Summary, error
 	doc, ok := f.docs[id]
 	if _, gone := f.deleted[id]; !ok || f.owners[id] != owner || !gone {
 		return Summary{}, auth.ErrNotFound
+	}
+	if err := validatePeriodDates(doc.CompanyInfo); err != nil {
+		return Summary{}, fmt.Errorf("%w: %v", ErrInvalidCompany, err)
 	}
 	delete(f.deleted, id)
 	f.addChanges(id, owner, "restore", []Change{{Action: "restore", Section: "company", Before: json.RawMessage(`{"deleted":true}`), After: json.RawMessage(`{"deleted":false}`)}})
@@ -649,4 +665,97 @@ func TestHandlerDeleteCompany(t *testing.T) {
 			t.Fatal("deleting owner-a's company removed owner-b's company")
 		}
 	})
+}
+
+// Every path that writes Company Information uses the same calendar rule:
+// malformed fiscal dates are a 400 instead of a company with no periods.
+func TestHandlerRejectsMalformedFiscalDates(t *testing.T) {
+	store := newFakeStore()
+	h := NewHandler(store, &fakeAuth{principal: owner("owner-a")})
+	good := Doc{Rev: 1, Company: "One", CompanyInfo: &CompanyInfo{Name: "One", FiscalYearStart: "2026-01-01", ClosedThrough: "2026-06-30"}}
+	store.docs[testID] = good
+	store.owners[testID] = "owner-a"
+
+	for _, bad := range []string{`"2027-13-01"`, `"not-a-date"`, `"2027-02-30"`, `"01/01/2027"`} {
+		body := `{"company":"One","companyInfo":{"name":"One","fiscalYearStart":` + bad + `}}`
+		if w := do(t, h, http.MethodPost, "/api/v1/companies", body, nil); w.Code != http.StatusBadRequest {
+			t.Errorf("create with fiscalYearStart %s: %d, want 400", bad, w.Code)
+		}
+		body = `{"company":"One","companyInfo":{"name":"One","closedThrough":` + bad + `}}`
+		if w := do(t, h, http.MethodPost, "/api/v1/companies", body, nil); w.Code != http.StatusBadRequest {
+			t.Errorf("create with closedThrough %s: %d, want 400", bad, w.Code)
+		}
+		body = `{"company":"One","companyInfo":{"name":"One","fiscalYearStart":` + bad + `}}`
+		if w := do(t, h, http.MethodPut, "/api/v1/companies/"+testID, body, nil); w.Code != http.StatusBadRequest {
+			t.Errorf("update with fiscalYearStart %s: %d, want 400", bad, w.Code)
+		}
+		if w := do(t, h, http.MethodPost, "/api/v1/companies/"+testID+"/import", body, nil); w.Code != http.StatusBadRequest {
+			t.Errorf("import with fiscalYearStart %s: %d, want 400", bad, w.Code)
+		}
+		records := `{"rev":1,"periods":{"fiscalYearStart":` + bad + `}}`
+		if w := do(t, h, http.MethodPut, "/api/v1/companies/"+testID+"/records", records, nil); w.Code != http.StatusBadRequest {
+			t.Errorf("records periods with fiscalYearStart %s: %d, want 400", bad, w.Code)
+		}
+	}
+
+	// Restore writes the stored CompanyInfo back, so it refuses the same dates.
+	store.docs[testID] = Doc{Rev: 1, Company: "One", CompanyInfo: &CompanyInfo{Name: "One", FiscalYearStart: "2027-13-01"}}
+	store.deleted[testID] = time.Now()
+	if w := do(t, h, http.MethodPost, "/api/v1/companies/"+testID+"/restore", "", nil); w.Code != http.StatusBadRequest {
+		t.Fatalf("restore with malformed stored fiscal date: %d, want 400", w.Code)
+	}
+}
+
+// Non-finite journal amounts fail inside encoding/json. The handler still answers
+// with the journal code and a plain sentence, while unparseable JSON stays generic.
+func TestHandlerJournalAmountDecodeErrors(t *testing.T) {
+	store := newFakeStore()
+	store.docs[testID] = Doc{Rev: 1, Company: "One"}
+	store.owners[testID] = "owner-a"
+	h := NewHandler(store, &fakeAuth{principal: owner("owner-a")})
+
+	amounts := []string{
+		`1e400`,
+		`"NaN"`,
+		`NaN`,
+		`Infinity`,
+	}
+	for _, amount := range amounts {
+		entry := `{"date":"2026-01-01","ref":"JE-1","lines":[{"account":"1000","debit":` + amount + `,"credit":0}]}`
+		for _, tc := range []struct {
+			name, method, path, body string
+		}{
+			{"create", http.MethodPost, "/api/v1/companies", `{"company":"One","accounts":[{"id":"1000"}],"entries":[` + entry + `]}`},
+			{"update", http.MethodPut, "/api/v1/companies/" + testID, `{"company":"One","entries":[` + entry + `]}`},
+			{"records", http.MethodPut, "/api/v1/companies/" + testID + "/records", `{"rev":1,"entries":[` + entry + `]}`},
+			{"import", http.MethodPost, "/api/v1/companies/" + testID + "/import", `{"company":"One","accounts":[{"id":"1000"}],"entries":[` + entry + `]}`},
+		} {
+			w := do(t, h, tc.method, tc.path, tc.body, nil)
+			if w.Code != http.StatusBadRequest {
+				t.Errorf("%s amount %s: %d, want 400", tc.name, amount, w.Code)
+				continue
+			}
+			var body map[string]string
+			decodeBody(t, w, &body)
+			if body["error"] != "entry_bad_amount" {
+				t.Errorf("%s amount %s: code %q, want entry_bad_amount", tc.name, amount, body["error"])
+			}
+			if strings.TrimSpace(body["message"]) == "" {
+				t.Errorf("%s amount %s: empty message", tc.name, amount)
+			}
+		}
+	}
+
+	// Truly unparseable JSON keeps the generic code.
+	for _, body := range []string{`{"company":"One","entries":[`, `{"company":"One",}`, `{"company":"One","entries":"not-an-array"}`} {
+		w := do(t, h, http.MethodPost, "/api/v1/companies", body, nil)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("bad JSON %q: %d, want 400", body, w.Code)
+		}
+		var got map[string]string
+		decodeBody(t, w, &got)
+		if got["error"] != "bad_request" {
+			t.Errorf("bad JSON %q: code %q, want bad_request", body, got["error"])
+		}
+	}
 }

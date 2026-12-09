@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   CUSTOMERS, EMPLOYEES, INVOICES, ITEMS, MEMORIZED, SALES_TAXES, VENDOR_BILLS, VENDORS,
-  docTotal, documentEntry, fmtDate, isActiveSalesRep, liveChart, nextDocNo, salesDocLists, taxAmount,
+  docTotal, documentEntry, fmtDate, isActiveSalesRep, liveChart, nextDocNo, periodProblem, salesDocLists, taxAmount,
 } from '../demo';
 import type { DocLine, Invoice, JLine, Memorized, PostResult, VendorBill } from '../demo';
 import type { MemorizedKind } from '../company';
@@ -86,6 +86,8 @@ export function MemorizedList({ onPost, onJournal, onClose, journalEntries = [] 
     setMsg(''); setBad(false);
     const date = m.nextDate;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { setMsg(`${m.name}: next date is invalid.`); setBad(true); return; }
+    const why = periodProblem(date);
+    if (why) { setMsg(`${m.name}: ${why}`); setBad(true); return; }
     if (m.kind === 'invoice') {
       const b = m.body as { customer?: string; taxCode?: string; terms?: string; shipTo?: string; rep?: string; po?: string; lines?: DocLine[] };
       if (!b.customer || !CUSTOMERS.some(c => c.id === b.customer)) { setMsg(`${m.name}: customer ${b.customer ?? ''} is no longer in this company.`); setBad(true); return; }

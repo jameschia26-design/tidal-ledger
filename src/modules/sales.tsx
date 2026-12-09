@@ -3,7 +3,7 @@ import { useState } from 'react';
 import {
   CUSTOMER_DETAILS, CUSTOMERS, EMPLOYEES, GOODS_RECEIPTS, INVOICES, ITEMS, JOBS, PURCHASE_ORDERS, QUOTES, RECEIPTS, SALES_ORDERS, SALES_TAXES, VENDOR_BILLS, VENDOR_CREDIT_MEMOS, VENDOR_PAYMENTS, isActiveSalesRep,
   CREDIT_MEMOS, creditApplyAmount, creditMemoApplied, creditMemoListCsv, creditMemoTotal,
-  docSource, docTotal, documentEntryFor, download, fmtDate, invoiceBalance, invoiceRegisterCsv, invoiceTotal, taxAmount,
+  docSource, docTotal, documentEntryFor, download, fmtDate, invoiceBalance, invoiceRegisterCsv, invoiceTotal, taxAmount, periodProblem,
   quoteRegisterCsv, receiptListCsv, salesOrderListCsv,
 } from '../demo';
 import type { CreditMemo, DocLine, Invoice, JEntry, PostResult, Quote, Receipt, SalesOrder, SalesPurchDocs } from '../demo';
@@ -132,7 +132,9 @@ export function SalesWorkspace({ initialTab, onPost, entries, onOpenEntry }: {
   const [invoices, setInvoices] = useSessionState<InvoiceX[]>('sales.invoices', INVOICES);
   const [receipts, setReceipts] = useSessionState<Receipt[]>('sales.receipts', RECEIPTS);
   const [credits, setCredits] = useSessionState<CreditMemo[]>('sales.credits', CREDIT_MEMOS);
-  const [msg, setMsg] = useState('');
+  const [msg, setMsgState] = useState('');
+  const [msgBad, setMsgBad] = useState(false);
+  const setMsg = (text: string, bad = false) => { setMsgState(text); setMsgBad(bad); };
   const [cash, setCash] = useState(() => cashAccounts()[0]?.id ?? '');
   const docs: SalesPurchDocs = {
     quotes, orders, invoices, receipts,
@@ -142,6 +144,8 @@ export function SalesWorkspace({ initialTab, onPost, entries, onOpenEntry }: {
   const carry = (d: Hdr): Hdr => ({ shipTo: d.shipTo, terms: d.terms, rep: d.rep, po: d.po });
 
   function convertQuote(q: QuoteX) {
+    const why = periodProblem(TODAY);
+    if (why) { setMsg(why, true); return; }
     const id = nextDocNo('SO', ...salesDocLists());
     if (!window.confirm(`Convert quote ${q.id} for ${custName(q.customer)} to sales order ${id}?`)) return;
     setOrders(ls => [...ls, { id, customer: q.customer, date: TODAY, status: 'Open', quote: q.id, lines: q.lines.map(l => ({ ...l })), ...carry(q) }]);
@@ -152,6 +156,8 @@ export function SalesWorkspace({ initialTab, onPost, entries, onOpenEntry }: {
   function convertQuoteDirect(q: QuoteX) {
     const id = nextDocNo('INV', ...salesDocLists());
     if (!window.confirm(`Create invoice ${id} from quote ${q.id} directly? Fig Tree normally routes through a sales order.`)) return;
+    const why = periodProblem(TODAY);
+    if (why) { setMsg(why, true); return; }
     const doc = { id, customer: q.customer, date: TODAY, quote: q.id, tax: 0, lines: q.lines.map(l => ({ ...l })), ...carry(q) };
     setInvoices(ls => [...ls, doc]);
     setQuotes(ls => ls.map(x => (x.id === q.id ? { ...x, status: 'Accepted' } : x)));
@@ -161,6 +167,8 @@ export function SalesWorkspace({ initialTab, onPost, entries, onOpenEntry }: {
   function convertOrder(o: OrderX) {
     const id = nextDocNo('INV', ...salesDocLists());
     if (!window.confirm(`Convert sales order ${o.id} for ${custName(o.customer)} to invoice ${id}? The order will be marked Fulfilled.`)) return;
+    const why = periodProblem(TODAY);
+    if (why) { setMsg(why, true); return; }
     const doc = { id, customer: o.customer, date: TODAY, quote: o.quote ?? '', order: o.id, tax: 0, lines: o.lines.map(l => ({ ...l })), ...carry(o) };
     setInvoices(ls => [...ls, doc]);
     setOrders(ls => ls.map(x => (x.id === o.id ? { ...x, status: 'Fulfilled' } : x)));
@@ -172,7 +180,7 @@ export function SalesWorkspace({ initialTab, onPost, entries, onOpenEntry }: {
   // never lowers what the customer owes. Returns whether it was saved.
   function addCredit(m: CreditMemo, appliedTo?: string, applied = 0): boolean {
     const result = onPost?.('creditMemo', m);
-    if (result && !result.ok) { setMsg(`Credit memo not saved. ${result.reason}`); return false; }
+    if (result && !result.ok) { setMsg(`Credit memo not saved. ${result.reason}`, true); return false; }
     setCredits(ls => [...ls, m]);
     if (appliedTo && applied > 0) {
       setInvoices(ls => ls.map(i => (i.id === appliedTo ? { ...i, credits: [...(i.credits ?? []), { id: m.id, amount: applied }] } : i)));
@@ -196,7 +204,7 @@ export function SalesWorkspace({ initialTab, onPost, entries, onOpenEntry }: {
     <div>
       <div className="page-heading"><div className="eyebrow">Tasks</div><h1>Customers &amp; Sales</h1>
         <p>Reference task order: Quotes → Sales Orders → Sales Invoices → Receive Money, with Apply Receipts and Customer Ledgers alongside. The sample company resets on reload. Saved invoices and receipts post to the general journal.</p></div>
-      {msg && <p className="ok" role="status">{msg}</p>}
+      {msg && <p className={msgBad ? 'alert' : 'ok'} role={msgBad ? 'alert' : 'status'}>{msg}</p>}
       <div className="tabs" role="tablist" aria-label="Sales views">
         {flow.map(t => (
           <button key={t} role="tab" aria-selected={t === tab} className={t === tab ? 'tab active' : 'tab'} onClick={() => { setTab(t); setMsg(''); }}>{t}</button>
@@ -239,6 +247,7 @@ function QuoteList({ quotes, onAdd, onToOrder, onToInvoice }: { quotes: QuoteX[]
     const parsed = docLinesOf(lines);
     const e = [...parsed.errs];
     if (!/^\d{4}-\d{2}-\d{2}$/.test(h.date)) e.push('Date must be YYYY-MM-DD.');
+    else { const why = periodProblem(h.date); if (why) e.push(why); }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(goodThru)) e.push('Good-thru must be YYYY-MM-DD.');
     setErrs(e);
     if (e.length) return;
@@ -288,6 +297,7 @@ function SalesOrderList({ orders, onAdd, onToInvoice }: { orders: OrderX[]; onAd
     const parsed = docLinesOf(lines);
     const e = [...parsed.errs];
     if (!/^\d{4}-\d{2}-\d{2}$/.test(h.date)) e.push('Date must be YYYY-MM-DD.');
+    else { const why = periodProblem(h.date); if (why) e.push(why); }
     setErrs(e);
     if (e.length) return;
     onAdd({ id: nextDocNo('SO', ...salesDocLists()), customer: h.customer, date: h.date, status: 'Open', lines: parsed.lines, terms: h.terms, shipTo: h.shipTo, rep: h.rep, po: h.po });
@@ -341,6 +351,7 @@ function InvoiceList({ invoices, receipts, entries, onOpenEntry, onAdd }: {
     const parsed = docLinesOf(lines);
     const e = [...parsed.errs];
     if (!/^\d{4}-\d{2}-\d{2}$/.test(h.date)) e.push('Date must be YYYY-MM-DD.');
+    else { const why = periodProblem(h.date); if (why) e.push(why); }
     setErrs(e);
     if (e.length) return;
     onAdd({ id: nextDocNo('INV', ...salesDocLists()), customer: h.customer, date: h.date, quote: '', tax, taxCode: taxRec?.id, lines: parsed.lines, terms: h.terms, shipTo: h.shipTo, rep: h.rep, po: h.po });
@@ -414,6 +425,7 @@ function ReceiveMoneyPane({ receipts, invoices, entries, onOpenEntry, onAdd, cas
   function save() {
     const e: string[] = [];
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.');
+    else { const why = periodProblem(date); if (why) e.push(why); }
     if (!open.length) e.push('No open invoices for this customer in this session.');
     let sum = 0;
     for (const i of open) {
@@ -516,6 +528,7 @@ function ApplyReceiptPane({ invoices, receipts, cash, onAdd }: { invoices: Invoi
     const e: string[] = [];
     if (!open.length) e.push('No open invoices for this customer in this session.');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.');
+    else { const why = periodProblem(date); if (why) e.push(why); }
     let sum = 0;
     for (const i of open) {
       const a = amounts[i.id] === undefined || amounts[i.id] === '' ? 0 : Number(amounts[i.id]);
@@ -645,6 +658,7 @@ function CreditMemoPane({ credits, invoices, receipts, entries, onOpenEntry, onA
     const parsed = parseCreditLines(lines);
     const e = [...parsed.errs];
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.');
+    else { const why = periodProblem(date); if (why) e.push(why); }
     if (total - 0.004 <= 0) e.push('Credit total must be more than zero.');
     setErrs(e);
     if (e.length) return;

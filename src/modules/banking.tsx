@@ -10,6 +10,7 @@ import {
   companyInfoCsv, goodsReceiptListCsv, inventoryValuationCsv, invoiceBalance, invoiceRegisterCsv, invoiceTotal, itemCsv, itemValue, jobCostCsv, liveChart,
   jobCostRows, jobCsv, journalCsv, maxDate, parseDemoBackup, partyCsv, payCheckCsv, paymentListCsv, payrollEarningsCsv, payrollTaxCsv,
   periodCsv, phaseCsv, poListCsv, purchaseJournalCsv, quoteRegisterCsv, receiptListCsv, salesJournalCsv, salesOrderListCsv,
+  periodProblem,
   serialCsv, stockStatus, stockStatusCsv, timeTicketCsv, trialCsv, userCsv, vendorLedgerCsv, vendorLedgerRows,
 } from '../demo';
 import type { AssemblyBuild, BankTxn, CostCode, DemoBackup, DemoCompany, DemoRole, DemoUser, DepositSlip, DocLine, Employee, GoodsReceipt, Invoice, Item, JEntry, JLine, Job, JobPhase, LedgerRow, Party, PayCheck, PayrollTaxRow, Period, PurchaseOrder, Quote, Receipt, ReportDef, ReportPreset, SalesOrder, SalesPurchDocs, SerialEntry, StockAdjustment, TimeTicket, TrialRow, VendorBill, VendorPayment } from '../demo';
@@ -321,6 +322,10 @@ export function DepositList({ deposits, onAdd }: { deposits: DepositSlip[]; onAd
   function save() {
     const e: string[] = [];
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Deposit Ticket Date must be YYYY-MM-DD.');
+    else {
+      const why = periodProblem(date);
+      if (why) e.push(why);
+    }
     if (!ticket.trim()) e.push('Deposit Ticket ID is required.');
     if (deposits.some(d => d.id === ticket.trim())) e.push('Deposit Ticket ID is already used this session.');
     if (!cashAccounts.some(a => a.id === account.trim())) e.push("Account ID must be a cash account in this company's chart.");
@@ -477,6 +482,10 @@ export function WriteChecks({ rows, onAdd }: { rows: BankTxn[]; onAdd: (t: BankT
     if (!payee.trim()) e.push('Vendor ID or payee is required.');
     if (!(a > 0)) e.push('Check Amount must exceed zero.');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.');
+    else {
+      const why = periodProblem(date);
+      if (why) e.push(why);
+    }
     setErrs(e);
     if (e.length) { setSaved(''); return; }
     onAdd({ date, ref: next, desc: `${payee.trim()}${memo ? ` — ${memo}` : ''}${lineDesc ? ` (${lineDesc})` : ''}`, payment: a, deposit: 0, cleared: false, account: cash, payee: payee.trim() });
@@ -556,6 +565,7 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
   const [chargeDate, setChargeDate] = useState('2026-12-31');
   const [chargeAcct, setChargeAcct] = useState(() => liveAccounts(EXPENSE_TYPES)[0] ?? '');
   const [note, setNote] = useState('');
+  const [errs, setErrs] = useState<string[]>([]);
 
   const live = rows.filter(r => !r.void);
   const liveIdx = live.map(r => rows.indexOf(r));
@@ -587,11 +597,17 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
   }
   function adjust() {
     const iv = Number(interest), cv = Number(charge);
+    const addInterest = interest.trim() !== '' && iv > 0;
+    const addCharge = charge.trim() !== '' && cv > 0;
+    const e: string[] = [];
+    if (addInterest) { const why = periodProblem(interestDate); if (why) e.push(why); }
+    if (addCharge) { const why = periodProblem(chargeDate); if (why) e.push(why); }
+    if (e.length) { setErrs(e); setNote(''); return; }
     const bits: string[] = [];
-    if (interest.trim() !== '' && iv > 0) { onAdjust({ date: interestDate, ref: 'INT', desc: `Synthetic interest — ${interestAcct}`, payment: 0, deposit: iv, cleared: true }); bits.push(`interest ${iv.toFixed(2)}`); }
-    if (charge.trim() !== '' && cv > 0) { onAdjust({ date: chargeDate, ref: 'FEE', desc: `Synthetic service charge — ${chargeAcct}`, payment: cv, deposit: 0, cleared: true }); bits.push(`service charges ${cv.toFixed(2)}`); }
-    if (!bits.length) { setNote('Adjust: enter an Interest Income or Service Charges amount first. Nothing was added.'); return; }
-    setInterest(''); setCharge('');
+    if (addInterest) { onAdjust({ date: interestDate, ref: 'INT', desc: `Synthetic interest — ${interestAcct}`, payment: 0, deposit: iv, cleared: true }); bits.push(`interest ${iv.toFixed(2)}`); }
+    if (addCharge) { onAdjust({ date: chargeDate, ref: 'FEE', desc: `Synthetic service charge — ${chargeAcct}`, payment: cv, deposit: 0, cleared: true }); bits.push(`service charges ${cv.toFixed(2)}`); }
+    if (!bits.length) { setErrs(['Adjust: enter an Interest Income or Service Charges amount first. Nothing was added.']); setNote(''); return; }
+    setInterest(''); setCharge(''); setErrs([]);
     setNote(`Adjust: added ${bits.join(' and ')} as cleared items in the register. No journal entry is created. Kept until you leave the screen.`);
   }
   function ok() {
@@ -634,6 +650,7 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
         <RecToolBtn icon="?" label="Help" onClick={() => openHelp('reconciliation')} title="Help: how this window works" />
       </div>
       <div style={RC.body}>
+        {errs.length > 0 && <div className="alert" role="alert" style={{ margin: '0 0 6px' }}><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 14px', alignItems: 'center' }}>
           <div style={RC.row}>
             <span>Account to Reconcile:</span>

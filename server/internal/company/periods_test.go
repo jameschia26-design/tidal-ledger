@@ -51,3 +51,22 @@ func TestValidateFiscalDates(t *testing.T) {
 		}
 	}
 }
+
+// Update builds its own CompanyInfo instead of calling validateDoc, so it must
+// run the same calendar check. These two values are the ones the audit sent.
+func TestValidateInfoChecksFiscalDates(t *testing.T) {
+	doc := func(start, closed string) Doc {
+		return Doc{Company: "One", CompanyInfo: &CompanyInfo{Name: "One", FiscalYearStart: start, ClosedThrough: closed}}
+	}
+	if _, _, err := validateInfo(doc("2026-01-01", "2026-06-30")); err != nil {
+		t.Fatalf("valid fiscal setup refused: %v", err)
+	}
+	for _, bad := range []string{"2027-13-01", "not-a-date", "2027-02-30", "01/01/2027"} {
+		if _, _, err := validateInfo(doc(bad, "")); err == nil {
+			t.Errorf("update fiscal year start %q was accepted", bad)
+		}
+		if _, _, err := validateInfo(doc("", bad)); err == nil {
+			t.Errorf("update closedThrough %q was accepted", bad)
+		}
+	}
+}
