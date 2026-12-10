@@ -255,17 +255,40 @@ export function VendorWorkspace() { return <PartyWorkspace kind="Vendor" />; }
 
 function L({ children }: { children: React.ReactNode }) { return <div style={S.label}>{children}</div>; }
 
-function Text({ k, v, set, width, readOnly, placeholder }: {
-  k: string; v: Record<string, string>; set: (k: string, x: string) => void; width?: number | string; readOnly?: boolean; placeholder?: string;
-}) {
-  return <input id={`party-${k}`} name={k} style={{ ...S.inp, width: width ?? '100%', background: readOnly ? '#e3dfd0' : '#fff' }} value={v[k]} readOnly={readOnly} placeholder={placeholder} onChange={e => set(k, e.target.value)} aria-label={k} />;
+/* Customer and contact fields share keys but must not share ids or names. */
+export const CUSTOMER_FIELD_PREFIX = 'party';
+export const CONTACT_FIELD_PREFIX = 'contact';
+export function partyFieldId(prefix: string, k: string) { return `${prefix}-${k}`; }
+export function partyFieldLabel(label: string | undefined, k: string) {
+  const caption = label?.replace(/\s*[:*]\s*$/, '').trim();
+  return caption || k;
 }
 
-function Pick({ k, v, set, options, width }: {
+/* The contact form's fields, in screen order; the id prefix keeps them apart from the customer form. */
+export const CONTACT_FIELDS: { k: string; label: string; width?: number; options?: string[] }[] = [
+  { k: 'name', label: 'Company name' },
+  { k: 'jobTitle', label: 'Job title' },
+  { k: 'phone1', label: 'Telephone 1', width: 145 },
+  { k: 'phone2', label: 'Telephone 2', width: 145 },
+  { k: 'fax', label: 'Fax', width: 145 },
+  { k: 'email', label: 'E-mail', width: 145 },
+  { k: 'gender', label: 'Gender', width: 110, options: ['', 'Unknown', 'Female', 'Male'] },
+];
+export const CONTACT_EXTRA_LABELS = { nameTitle: 'Title', addrKind: 'Address', useCompany: 'Use' } as const;
+
+function Text({ k, v, set, width, readOnly, placeholder, label, prefix }: {
+  k: string; v: Record<string, string>; set: (k: string, x: string) => void; width?: number | string; readOnly?: boolean; placeholder?: string;
+  label?: string; prefix?: string;
+}) {
+  return <input id={partyFieldId(prefix ?? CUSTOMER_FIELD_PREFIX, k)} name={k} style={{ ...S.inp, width: width ?? '100%', background: readOnly ? '#e3dfd0' : '#fff' }} value={v[k]} readOnly={readOnly} placeholder={placeholder} onChange={e => set(k, e.target.value)} aria-label={partyFieldLabel(label, k)} />;
+}
+
+function Pick({ k, v, set, options, width, label, prefix }: {
   k: string; v: Record<string, string>; set: (k: string, x: string) => void; options: string[]; width?: number | string;
+  label?: string; prefix?: string;
 }) {
   return (
-    <select id={`party-${k}`} name={k} style={{ ...S.inp, width: width ?? '100%' }} value={v[k]} onChange={e => set(k, e.target.value)} aria-label={k}>
+    <select id={partyFieldId(prefix ?? CUSTOMER_FIELD_PREFIX, k)} name={k} style={{ ...S.inp, width: width ?? '100%' }} value={v[k]} onChange={e => set(k, e.target.value)} aria-label={partyFieldLabel(label, k)}>
       {options.map(o => <option key={o}>{o}</option>)}
     </select>
   );
@@ -354,9 +377,9 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
 
   const addressSplit = (
     <div style={{ display: 'grid', gridTemplateColumns: '129px 25px 36px', gap: 3 }}>
-      <Text k="city" v={v} set={set} aria-label="City" />
-      <Text k="st" v={v} set={set} />
-      <Text k="zip" v={v} set={set} />
+      <Text k="city" v={v} set={set} label="City" />
+      <Text k="st" v={v} set={set} label="ST" />
+      <Text k="zip" v={v} set={set} label="Zip" />
     </div>
   );
 
@@ -364,44 +387,44 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
     <>
       <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: '118px 1fr 1fr', columnGap: 8, rowGap: 6, marginTop: 10 }}>
         <L>Bill to contact:</L>
-        <div><Text k="billContact" v={v} set={set} width={230} /></div>
+        <div><Text k="billContact" v={v} set={set} width={230} label="Bill to contact" /></div>
         <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
-          <L>Customer type:</L><Pick k="custType" v={v} set={set} options={CUSTOMER_TYPES} width={90} />
+          <L>Customer type:</L><Pick k="custType" v={v} set={set} options={CUSTOMER_TYPES} width={90} label="Customer type" />
         </div>
 
         <L>Account number:</L>
-        <div><Text k="accountNo" v={v} set={set} width={230} /></div>
+        <div><Text k="accountNo" v={v} set={set} width={230} label="Account number" /></div>
         <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
-          <L>Telephone 1:</L><Text k="phone1" v={v} set={set} width={199} />
+          <L>Telephone 1:</L><Text k="phone1" v={v} set={set} width={199} label="Telephone 1" />
         </div>
 
         <L>Billing address:</L>
         <div style={{ display: 'grid', gap: 3 }}>
-          <Text k="addr1" v={v} set={set} width={230} />
-          <Text k="addr2" v={v} set={set} width={230} />
+          <Text k="addr1" v={v} set={set} width={230} label="Billing address" />
+          <Text k="addr2" v={v} set={set} width={230} label="Billing address line 2" />
         </div>
         <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
-          <L>Telephone 2:</L><Text k="phone2" v={v} set={set} width={199} />
+          <L>Telephone 2:</L><Text k="phone2" v={v} set={set} width={199} label="Telephone 2" />
         </div>
 
         <L>City, ST, Zip:</L>
         <div>{addressSplit}</div>
         <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
-          <L>Fax:</L><Text k="fax" v={v} set={set} width={199} />
+          <L>Fax:</L><Text k="fax" v={v} set={set} width={199} label="Fax" />
         </div>
 
         <L>Country:</L>
-        <div><Text k="country" v={v} set={set} width={148} /></div>
+        <div><Text k="country" v={v} set={set} width={148} label="Country" /></div>
         <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
           <L>E-mail:</L>
-          <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="email" v={v} set={set} width={199} /></div>
+          <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="email" v={v} set={set} width={199} label="E-mail" /></div>
         </div>
 
         <L>Sales tax:</L>
-        <div><Pick k="salesTax" v={v} set={set} options={['Tax code 1', 'Tax code 2', 'Non-taxable']} width={148} /></div>
+        <div><Pick k="salesTax" v={v} set={set} options={['Tax code 1', 'Tax code 2', 'Non-taxable']} width={148} label="Sales tax" /></div>
         <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
           <L>Web site:</L>
-          <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="web" v={v} set={set} width={199} /></div>
+          <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="web" v={v} set={set} width={199} label="Web site" /></div>
         </div>
 
         <span /><div><button className="btn sm" disabled title="This address is already used as the ship-to address in this demo">Copy to Ship Address 1</button></div><span />
@@ -414,23 +437,23 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
     <>
       <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: '118px 1fr 1fr', columnGap: 8, rowGap: 6, marginTop: 10 }}>
         <L>Contact:</L>
-        <div><Text k="billContact" v={v} set={set} width={193} /></div>
+        <div><Text k="billContact" v={v} set={set} width={193} label="Contact" /></div>
         <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
-          <L>Vendor Type:</L><Pick k="vendorType" v={v} set={set} options={VENDOR_TYPES} width={110} />
+          <L>Vendor Type:</L><Pick k="vendorType" v={v} set={set} options={VENDOR_TYPES} width={110} label="Vendor Type" />
         </div>
 
         <L>Account Number:</L>
-        <div><Text k="accountNo" v={v} set={set} width={193} /></div>
+        <div><Text k="accountNo" v={v} set={set} width={193} label="Account Number" /></div>
         <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
-          <L>1099 Type:</L><Pick k="type1099" v={v} set={set} options={TYPES_1099} width={90} />
+          <L>1099 Type:</L><Pick k="type1099" v={v} set={set} options={TYPES_1099} width={90} label="1099 Type" />
         </div>
 
         <L>Mailing Address:</L>
-        <div><Text k="addr1" v={v} set={set} width={193} /></div>
+        <div><Text k="addr1" v={v} set={set} width={193} label="Mailing Address" /></div>
         <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
           <L>*Expense Account:</L>
           <div>
-            <Pick k="expenseAcct" v={v} set={set} options={accountChoices.map(o => o.label)} width={145} />
+            <Pick k="expenseAcct" v={v} set={set} options={accountChoices.map(o => o.label)} width={145} label="Expense Account" />
             {expenseNote && <div role="note" style={{ ...S.hint, marginTop: 2 }}>{expenseNote}</div>}
           </div>
         </div>
@@ -438,30 +461,30 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
         <L>City, ST, Zip:</L>
         <div>{addressSplit}</div>
         <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
-          <L>Telephone 1:</L><Text k="phone1" v={v} set={set} width={140} />
+          <L>Telephone 1:</L><Text k="phone1" v={v} set={set} width={140} label="Telephone 1" />
         </div>
 
         <L>Country:</L>
-        <div><Text k="country" v={v} set={set} width={148} /></div>
+        <div><Text k="country" v={v} set={set} width={148} label="Country" /></div>
         <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
-          <L>Telephone 2:</L><Text k="phone2" v={v} set={set} width={140} />
+          <L>Telephone 2:</L><Text k="phone2" v={v} set={set} width={140} label="Telephone 2" />
         </div>
 
         <span /><div><button className="btn sm" disabled title="This address is already used as the remit-to address in this demo">Copy to Remit To Address 1</button></div>
         <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
-          <L>Fax:</L><Text k="fax" v={v} set={set} width={140} />
+          <L>Fax:</L><Text k="fax" v={v} set={set} width={140} label="Fax" />
         </div>
 
         <span /><span />
         <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
           <L>E-mail:</L>
-          <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="email" v={v} set={set} width={140} /></div>
+          <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="email" v={v} set={set} width={140} label="E-mail" /></div>
         </div>
 
         <span /><span />
         <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', columnGap: 6, alignItems: 'center' }}>
           <L>Web Site:</L>
-          <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="web" v={v} set={set} width={140} /></div>
+          <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}><Text k="web" v={v} set={set} width={140} label="Web Site" /></div>
         </div>
       </div>
       {freshVendor ? customFields(freshVendor.customLabels, freshVendor.customOn) : customFields(['Office Manager', 'Account Rep', 'Special Note', '', ''])}
@@ -506,26 +529,27 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
           <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '84px 1fr', columnGap: 6, rowGap: 4, alignItems: 'center' }}>
             <L>Contact name:</L>
             <div style={{ display: 'grid', gridTemplateColumns: '50px 1fr 32px 52px 44px', gap: 2 }}>
-              <Pick k="nameTitle" v={v} set={set} options={['Title', 'Mr.', 'Ms.', 'Dr.']} />
+              <Pick k="nameTitle" v={v} set={set} options={['Title', 'Mr.', 'Ms.', 'Dr.']} prefix={CONTACT_FIELD_PREFIX} label={CONTACT_EXTRA_LABELS.nameTitle} />
               <input style={S.inp} id="contact-first" name="contact-first" aria-label="First name" placeholder="First" />
               <input style={S.inp} id="contact-mi" name="contact-mi" aria-label="MI" placeholder="MI" />
               <input style={S.inp} id="contact-last" name="contact-last" aria-label="Last name" placeholder="Last" />
               <input style={S.inp} id="contact-suffix" name="contact-suffix" aria-label="Suffix" placeholder="Suffix" />
             </div>
-            <L>Company name:</L><Text k="name" v={v} set={set} />
-            <L>Job title:</L><Text k="jobTitle" v={v} set={set} />
-            <L>Telephone 1:</L><Text k="phone1" v={v} set={set} width={145} />
-            <L>Telephone 2:</L><Text k="phone2" v={v} set={set} width={145} />
-            <L>Fax:</L><Text k="fax" v={v} set={set} width={145} />
-            <L>E-mail:</L><div style={{ display: 'flex', alignItems: 'center', gap: 3 }}><Text k="email" v={v} set={set} width={145} /></div>
-            <L>Gender:</L><Pick k="gender" v={v} set={set} options={['', 'Unknown', 'Female', 'Male']} width={110} />
+            {CONTACT_FIELDS.map(f => (
+              <Fragment key={f.k}>
+                <L>{f.label}:</L>
+                {f.options
+                  ? <Pick k={f.k} v={v} set={set} options={f.options} width={f.width} prefix={CONTACT_FIELD_PREFIX} label={f.label} />
+                  : <Text k={f.k} v={v} set={set} width={f.width} prefix={CONTACT_FIELD_PREFIX} label={f.label} />}
+              </Fragment>
+            ))}
           </div>
           <p style={{ fontWeight: 700, fontSize: 11, margin: '8px 0 0' }}>This is the bill to contact for this customer.</p>
         </div>
         <div style={S.group}>
           <span style={S.legend}>Address Information</span>
           <div style={{ display: 'grid', gridTemplateColumns: '70px 1fr auto', columnGap: 6, rowGap: 6, alignItems: 'center' }}>
-            <L>Address:</L><Pick k="addrKind" v={v} set={set} options={['Bill To', 'Ship To']} /><button className="btn sm" disabled style={{ padding: '3px 6px' }} title="Only the bill-to address is editable in this demo">New Address</button>
+            <L>Address:</L><Pick k="addrKind" v={v} set={set} options={['Bill To', 'Ship To']} prefix={CONTACT_FIELD_PREFIX} label={CONTACT_EXTRA_LABELS.addrKind} /><button className="btn sm" disabled style={{ padding: '3px 6px' }} title="Only the bill-to address is editable in this demo">New Address</button>
             <span /><span style={{ textAlign: 'right' }}><button className="btn sm" disabled style={{ padding: '3px 6px' }} title="Only the bill-to address is editable in this demo">Edit Address</button></span><span />
           </div>
           <div style={{ marginTop: 8 }}>
@@ -536,7 +560,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
           <div style={{ marginTop: 10 }}>
             <Chk k="defaultShipContact" b={b} set={setb}>This is the default ship-to contact for this customer.</Chk>
             <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 6 }}>
-              <span>Use</span><Pick k="useCompany" v={v} set={set} options={['Company Name']} width={100} /><span>in the ship-to address.</span>
+              <span>Use</span><Pick k="useCompany" v={v} set={set} options={['Company Name']} width={100} prefix={CONTACT_FIELD_PREFIX} label={CONTACT_EXTRA_LABELS.useCompany} /><span>in the ship-to address.</span>
             </div>
           </div>
         </div>
@@ -837,7 +861,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
               <Chk k="inactive" b={b} set={setb}>Inactive</Chk>
             </div>
             <L>Name:</L>
-            <div><Text k="name" v={v} set={set} width={232} /></div>
+            <div><Text k="name" v={v} set={set} width={232} label="Name" /></div>
           </div>
 
           <div className="tabs" style={{ margin: '10px 0 0', borderBottom: '0', gap: 0 }} role="tablist" aria-label={`${kind} sections`}>

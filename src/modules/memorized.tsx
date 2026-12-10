@@ -6,6 +6,7 @@ import {
 import type { DocLine, Invoice, JLine, Memorized, PostResult, VendorBill } from '../demo';
 import type { MemorizedKind } from '../company';
 import { isPersisting, useSessionState } from '../session';
+import { roundMoney } from '../money';
 
 /* Header fields a template keeps on an invoice; the same extras sales.tsx carries on InvoiceX. */
 type InvoiceDoc = Invoice & { terms?: string; shipTo?: string; rep?: string; po?: string };
@@ -112,7 +113,7 @@ export function MemorizedList({ onPost, onJournal, onClose, journalEntries = [] 
       if (b.lines.some(l => !ITEMS.some(i => i.id === l.item))) { setMsg(`${m.name}: an item on the template no longer exists.`); setBad(true); return; }
       const total = docTotal(b.lines);
       const discount = Number(b.discount) || 0;
-      const doc: VendorBill = { id: nextDocNo('BILL', bills), vendor: b.vendor, invoiceNo: b.invoiceNo || `MEM-${m.id}`, date, amount: Math.max(0, total - discount), lines: b.lines };
+      const doc: VendorBill = { id: nextDocNo('BILL', bills), vendor: b.vendor, invoiceNo: b.invoiceNo || `MEM-${m.id}`, date, amount: roundMoney(Math.max(0, total - discount)), lines: b.lines };
       const out = onPost?.('bill', doc);
       if (!out?.ok) { setMsg(`${m.name}: could not run. ${out?.reason ?? 'No posting path is open.'}`); setBad(true); return; }
       setBills(ls => [...ls, doc]);

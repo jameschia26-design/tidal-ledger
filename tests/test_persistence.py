@@ -392,8 +392,8 @@ class Persistence(unittest.TestCase):
         self.assertEqual(store['doc']['defaults']['vendors']['type1099']['5000'], 'MISC')
 
         self.go_new_vendor(page)
-        self.assertEqual(page.get_by_label('expenseAcct').input_value(), '5000 · Synthetic Purchases')
-        self.assertEqual(page.get_by_label('type1099').input_value(), 'MISC')
+        self.assertEqual(page.get_by_label('Expense Account', exact=True).input_value(), '5000 · Synthetic Purchases')
+        self.assertEqual(page.get_by_label('1099 Type', exact=True).input_value(), 'MISC')
         page.get_by_role('tab', name='Purchase Info', exact=True).click()
         text = page.locator('.workarea').inner_text()
         for expected in ('Net due in 45 days', 'Discount in 8 days', 'Discount Percent: 1.50 %', 'Credit Limit: $7,500.00'):
@@ -402,8 +402,8 @@ class Persistence(unittest.TestCase):
         # The saved defaults come back with the company, not just this session.
         self.close_and_reopen(page)
         self.go_new_vendor(page)
-        self.assertEqual(page.get_by_label('expenseAcct').input_value(), '5000 · Synthetic Purchases')
-        self.assertEqual(page.get_by_label('type1099').input_value(), 'MISC')
+        self.assertEqual(page.get_by_label('Expense Account', exact=True).input_value(), '5000 · Synthetic Purchases')
+        self.assertEqual(page.get_by_label('1099 Type', exact=True).input_value(), 'MISC')
         page.get_by_role('tab', name='Purchase Info', exact=True).click()
         self.assertIn('Net due in 45 days', page.locator('.workarea').inner_text())
         self.assertEqual(errors, [])
@@ -424,7 +424,7 @@ class Persistence(unittest.TestCase):
         page.get_by_role('button', name='Open an existing company').wait_for()
         self.open_saved(page)
         self.go_new_vendor(page)
-        self.assertEqual(page.get_by_label('expenseAcct').input_value(), '')
+        self.assertEqual(page.get_by_label('Expense Account', exact=True).input_value(), '')
         self.assertIn('Default account 9999 is not in this chart; left blank', page.locator('.workarea').inner_text())
         self.assertEqual(errors, [])
         page.close()
@@ -438,10 +438,10 @@ class Persistence(unittest.TestCase):
             page, errors, store = self.signed_in_page(doc)
             self.open_saved(page)
             self.go_new_vendor(page)
-            self.assertEqual(page.get_by_label('type1099').input_value(), 'None', f'list New, expense {expense}')
+            self.assertEqual(page.get_by_label('1099 Type', exact=True).input_value(), 'None', f'list New, expense {expense}')
             page.locator('section[aria-label="Maintain Vendors"]').get_by_role('button', name='New', exact=True).click()
             page.wait_for_timeout(250)
-            self.assertEqual(page.get_by_label('type1099').input_value(), 'None', f'window New, expense {expense}')
+            self.assertEqual(page.get_by_label('1099 Type', exact=True).input_value(), 'None', f'window New, expense {expense}')
             self.assertEqual(errors, [])
             page.close()
 
@@ -474,7 +474,7 @@ class Persistence(unittest.TestCase):
         def check_customer():
             win = page.locator('section[aria-label="Maintain Customers"]')
             self.assertIn('Project', win.inner_text())
-            self.assertEqual(win.get_by_label('expenseAcct', exact=True).count(), 0, 'a customer never reads vendor defaults')
+            self.assertEqual(win.get_by_label('Expense Account', exact=True).count(), 0, 'a customer never reads vendor defaults')
             win.get_by_role('tab', name='Sales Info', exact=True).click()
             self.assertEqual(win.get_by_label('glSales', exact=True).input_value(), '4000 · Synthetic Sales')
             win.get_by_role('tab', name='Payment & Credit', exact=True).click()

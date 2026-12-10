@@ -5,6 +5,7 @@ import type { DocLine, GoodsReceipt, JEntry, PostResult, PurchaseOrder, SalesPur
 import { VendorLedgerView } from './ar';
 import { LineDraft, LineEditor, blankDocLine, docLinesOf, postText } from './sales';
 import { FindBox } from '../ui/common';
+import { roundMoney } from '../money';
 import { useSessionState } from '../session';
 import { advanceDate, useMemorized } from './memorized';
 import { openHelp } from '../ui/help';
@@ -668,7 +669,7 @@ function VendorBillList({ bills, payments, onAdd }: { bills: VendorBill[]; payme
     const total = docTotal(parsed.lines), disc = Number(discount || 0);
     if (!Number.isFinite(disc) || disc < 0) e.push('Discount must be zero or more.'); else if (disc - total > .004) e.push('Discount must not exceed the line total.');
     setErrs(e); if (e.length) return;
-    if (!onAdd({ id, vendor, invoiceNo: invoiceNo.trim(), date, amount: Math.max(0, total - disc), lines: parsed.lines })) return;
+    if (!onAdd({ id, vendor, invoiceNo: invoiceNo.trim(), date, amount: roundMoney(Math.max(0, total - disc)), lines: parsed.lines })) return;
     setInvoiceNo(''); setLines([blankDocLine()]); setDiscount('0'); setErrs([]); setMemoMsg('');
   }
   function memorize() {
@@ -703,7 +704,7 @@ function PayBillList({ payments, bills, onAdd }: { payments: VendorPayment[]; bi
     open.forEach(b => { const due = billBalance(b, payments), a = Number(amounts[b.id] || 0), d = Number(discounts[b.id] || 0); if (!Number.isFinite(a) || a < 0 || !Number.isFinite(d) || d < 0) e.push(`Payment and discount for ${b.id} must be zero or more.`); else if (a + d - due > .004) e.push(`Payment plus discount exceeds ${due.toFixed(2)} due on ${b.id}.`); });
     if (total <= 0) e.push('Enter a payment or discount against at least one bill.'); setErrs(e); if (e.length) return;
     const applyId = nextDocNo('PAY', payments); const failures: string[] = [];
-    open.forEach(b => { const a = Number(amounts[b.id] || 0), d = Number(discounts[b.id] || 0); if (a + d > 0) { const out = onAdd({ id: `${applyId}-${b.id}`, vendor, bill: b.id, date, amount: a + d, applyId }); if (!out.ok) failures.push(out.reason); } });
+    open.forEach(b => { const a = Number(amounts[b.id] || 0), d = Number(discounts[b.id] || 0); if (a + d > 0) { const out = onAdd({ id: `${applyId}-${b.id}`, vendor, bill: b.id, date, amount: roundMoney(a + d), applyId }); if (!out.ok) failures.push(out.reason); } });
     // A refused payment keeps the amounts typed; accepted rows are already on the list.
     if (failures.length) { setErrs(failures); return; }
     setAmounts({}); setDiscounts({}); setErrs([]);
@@ -726,7 +727,7 @@ function ApplyPaymentPane({ bills, payments, onAdd }: { bills: VendorBill[]; pay
   function save() { const e: string[] = []; if (!open.length) e.push('No open bills for this vendor in this session.'); if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.'); else { const why = periodProblem(date); if (why) e.push(why); } let sum = 0;
     open.forEach(b => { const a = amounts[b.id] === undefined || amounts[b.id] === '' ? 0 : Number(amounts[b.id]), due = billBalance(b, payments); if (!Number.isFinite(a) || a < 0) e.push(`Amount for ${b.id} must be zero or more.`); else if (a - due > .004) e.push(`Over-apply on ${b.id}: ${due.toFixed(2)} is due.`); else sum += a; });
     if (sum <= 0) e.push('Enter an amount against at least one bill.'); setErrs(e); if (e.length) { setSaved(''); return; } const applyId = nextDocNo('PA', payments); const failures: string[] = [];
-    open.forEach(b => { const a = Number(amounts[b.id] || 0); if (a > .004) { const out = onAdd({ id: `${applyId}-${b.id}`, vendor, bill: b.id, date, amount: a, applyId }); if (!out.ok) failures.push(out.reason); } });
+    open.forEach(b => { const a = Number(amounts[b.id] || 0); if (a > .004) { const out = onAdd({ id: `${applyId}-${b.id}`, vendor, bill: b.id, date, amount: roundMoney(a), applyId }); if (!out.ok) failures.push(out.reason); } });
     // A refused row keeps the amounts typed; accepted rows are already on the list.
     if (failures.length) { setErrs(failures); setSaved(''); return; }
     setAmounts({}); setErrs([]); setSaved(`Applied ${sum.toFixed(2)} as ${applyId}.`);
@@ -751,7 +752,7 @@ function parseVCreditLines(drafts: VCreditDraft[]): { lines: DocLine[]; errs: st
   drafts.forEach((l, i) => {
     const q = Number(l.qty), p = Number(l.price);
     if (!(q > 0) || !(p >= 0)) errs.push(`Line ${i + 1}: quantity must exceed zero; unit price zero or more.`);
-    else lines.push({ item: l.item, qty: q, price: p });
+    else lines.push({ item: l.item, qty: q, price: roundMoney(p) });
   });
   if (!lines.length) errs.push('Add at least one line.');
   return { lines, errs };

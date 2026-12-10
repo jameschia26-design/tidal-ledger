@@ -8,13 +8,14 @@ import {
   companyInfoCsv, fiscalYearWindow, goodsReceiptListCsv, inventoryValuationCsv, invoiceBalance, invoiceRegisterCsv, invoiceTotal, itemCsv, itemValue, jobCostCsv,
   jobCostRows, jobCsv, journalCsv, maxDate, parseDemoBackup, partyCsv, payCheckCsv, paymentListCsv, payrollEarningsCsv, payrollTaxCsv,
   periodCsv, phaseCsv, poListCsv, purchaseJournalCsv, quoteRegisterCsv, receiptListCsv, reportEntries, salesJournalCsv, salesOrderListCsv,
-  serialCsv, stockStatus, stockStatusCsv, timeTicketCsv, trialCsv, userCsv, vendorLedgerCsv, vendorLedgerRows,
+  serialCsv, stockStatus, stockStatusCsv, timeTicketCsv, trialCsv, trialTotals, userCsv, vendorLedgerCsv, vendorLedgerRows,
   chartAccountUses, deleteChartAccount, liveChart, saveChartAccount,
 } from '../demo';
 import type { Account, AssemblyBuild, BankTxn, CostCode, DemoBackup, DemoCompany, DemoRole, DemoUser, DepositSlip, DocLine, Employee, FixedAsset, GoodsReceipt, Invoice, Item, JEntry, JLine, Job, JobPhase, LedgerRow, Party, PayCheck, PayrollTaxRow, Period, PurchaseOrder, Quote, Receipt, ReportDef, ReportPreset, SalesOrder, SalesPurchDocs, SerialEntry, StockAdjustment, TimeTicket, TrialRow, VendorBill, VendorPayment } from '../demo';
 
 
 import { FindBox, type PostFilter } from '../ui/common';
+import { fromCents, toCents } from '../money';
 import { WIN } from '../ui/win-theme';
 import { advanceDate, nextJournalRef, useMemorized } from './memorized';
 import { isPersisting, sessionValue } from '../session';
@@ -609,7 +610,7 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
 
   const totals = useMemo(() => {
     let d = 0, c = 0;
-    for (const l of lines) { d += Number(l.debit) || 0; c += Number(l.credit) || 0; }
+    for (const l of lines) { d += toCents(Number(l.debit) || 0); c += toCents(Number(l.credit) || 0); }
     return { d, c, diff: d - c };
   }, [lines]);
 
@@ -642,8 +643,8 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
       else parsed.push({ account: l.account, desc: l.desc || 'Journal entry', debit: d, credit: c });
     });
     if (parsed.length < 2) errs.push('An entry needs at least two distribution lines.');
-    const td = parsed.reduce((a, l) => a + l.debit, 0), tc = parsed.reduce((a, l) => a + l.credit, 0);
-    if (parsed.length >= 2 && Math.abs(td - tc) > 0.004) errs.push(`Out of balance by ${(td - tc).toFixed(2)}. Save needs out-of-balance of zero.`);
+    const td = parsed.reduce((a, l) => a + toCents(l.debit), 0), tc = parsed.reduce((a, l) => a + toCents(l.credit), 0);
+    if (parsed.length >= 2 && td !== tc) errs.push(`Out of balance by ${fromCents(td - tc).toFixed(2)}. Save needs out-of-balance of zero.`);
     if (td === 0) errs.push('Total must be more than zero.');
     return { errs, parsed };
   }
@@ -750,13 +751,13 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
         </table>
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 6, lineHeight: '18px' }}>
           <span style={{ width: 110, textAlign: 'right' }}>Totals:</span>
-          <span style={{ width: 110, textAlign: 'right', fontWeight: 700 }}>{totals.d.toFixed(2)}</span>
-          <span style={{ width: 110, textAlign: 'right', fontWeight: 700 }}>{totals.c.toFixed(2)}</span>
+          <span style={{ width: 110, textAlign: 'right', fontWeight: 700 }}>{fromCents(totals.d).toFixed(2)}</span>
+          <span style={{ width: 110, textAlign: 'right', fontWeight: 700 }}>{fromCents(totals.c).toFixed(2)}</span>
           <span style={{ width: 150 }} />
         </div>
         <div style={{ display: 'flex', justifyContent: 'flex-end', lineHeight: '18px' }}>
           <span style={{ width: 110, textAlign: 'right' }}>Out of Balance:</span>
-          <span style={{ width: 110, textAlign: 'right', fontWeight: 700, color: Math.abs(totals.diff) < 0.005 ? undefined : '#b00020' }}>{totals.diff.toFixed(2)}</span>
+          <span style={{ width: 110, textAlign: 'right', fontWeight: 700, color: totals.diff !== 0 ? '#b00020' : undefined }}>{fromCents(totals.diff).toFixed(2)}</span>
           <span style={{ width: 110 }} />
           <span style={{ width: 150 }} />
         </div>
@@ -1151,8 +1152,9 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
     const td = list.reduce((a, r) => a + r.debit, 0), tc = list.reduce((a, r) => a + r.credit, 0);
     headers = ['Account ID', 'Account Description', 'Debit Amt', 'Credit Amt'];
     rows = list.map(r => ({ cells: [r.id, r.desc, fmtCell(r.debit), fmtCell(r.credit)], numIdx: [2, 3], acct: r.id }));
-    totalRow = ['TOTAL', '', td.toFixed(2), tc.toFixed(2)];
-    csv = trialCsv(list, td, tc);
+    const totals = trialTotals(list);
+    totalRow = ['TOTAL', '', fromCents(totals.debitCents).toFixed(2), fromCents(totals.creditCents).toFixed(2)];
+    csv = trialCsv(list, fromCents(totals.debitCents), fromCents(totals.creditCents));
     criteria = `As of ${fmtDate(asOf)}. Report order is by ${sort === 'desc' ? 'Description' : 'ID'}. ${zero ? 'Zero balances included.' : 'Zero balances excluded.'} ${posted === 'all' ? 'Posted and unposted.' : posted + '.'}`;
   } else if (kind === 'fixed-assets') {
     const list = sessionValue<FixedAsset[]>('fixedAssets', FIXED_ASSETS).filter(a => !a.inactive && !a.disposed);

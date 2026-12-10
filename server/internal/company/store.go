@@ -1127,6 +1127,11 @@ func (s *PG) Merge(ctx context.Context, a Access, id string, incoming Doc) (Doc,
 			return err
 		}
 		before := merged
+		// A new imported row must be a whole number of cents; a stored row carried
+		// unchanged is grandfathered, so a repeat import is never refused.
+		if err := validateImportAmounts(incoming.Entries, before.Entries); err != nil {
+			return err
+		}
 		stats = merge(&merged, incoming)
 		// An import may only add rows, so validate the added ones against the
 		// calendar the company already has. A stored row is grandfathered.

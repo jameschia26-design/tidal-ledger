@@ -2,6 +2,8 @@
    /home/james/projects/sg-payroll. Only monthly ordinary wages are modelled here;
    additional wages, annual allocation and YTD ceilings belong to the full engine.
    The tables are effective-dated and copied, not invented. */
+import { fromCents, mulRate, toCents } from './money';
+
 export type Citizenship = 'Citizen' | 'PR_Yr1' | 'PR_Yr2' | 'PR_Yr3Plus' | 'EP' | 'SPass' | 'WP';
 
 type Band = { maxAge: number; employer: number; employee: number };
@@ -22,7 +24,6 @@ const CPF_TABLES: CpfParams[] = [
     prYr2: [{ maxAge: 55, employer: .09, employee: .15 }, { maxAge: 60, employer: .08, employee: .09 }, { maxAge: 65, employer: .065, employee: .065 }, { maxAge: 70, employer: .05, employee: .05 }, { maxAge: 999, employer: .05, employee: .025 }] },
 ];
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
 const cpfParams = (period: string) => CPF_TABLES.find(t => t.from <= `${period.slice(0, 7)}-01`) ?? CPF_TABLES[CPF_TABLES.length - 1];
 const cpfAge = (dob: string, period: string): number => {
   const birthYear = parseInt(dob, 10);
@@ -80,5 +81,7 @@ export function calculateSHG(wages: number, race: string, religion: string, citi
 export function calculateSDL(gross: number, rate: number, wageLimit: number, min: number, max: number): number {
   if (gross <= 0) return 0;
   const base = wageLimit > 0 ? Math.min(gross, wageLimit) : gross;
-  return round2(Math.min(max || Infinity, Math.max(min || 0, base * (rate || 0) / 100)));
+  const amount = mulRate(toCents(base), rate || 0);
+  const cap = max ? toCents(max) : Infinity;
+  return fromCents(Math.min(cap, Math.max(toCents(min || 0), amount)));
 }

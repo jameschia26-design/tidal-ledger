@@ -36,9 +36,9 @@ def open_vendor_list(page):
 def check_record(page, label):
     """Read the vendor record window: Net due on Purchase Info, expense account and 1099 on General."""
     win = page.locator('section[aria-label="Maintain Vendors"]')
-    win.get_by_label('expenseAcct', exact=True).wait_for()
-    expense = win.get_by_label('expenseAcct', exact=True).input_value()
-    t1099 = win.get_by_label('type1099', exact=True).input_value()
+    win.get_by_label('Expense Account', exact=True).wait_for()
+    expense = win.get_by_label('Expense Account', exact=True).input_value()
+    t1099 = win.get_by_label('1099 Type', exact=True).input_value()
     check(f'{label}: expense account is saved 5000', expense == '5000 · Synthetic Purchases', repr(expense))
     check(f'{label}: 1099 type is saved NEC', t1099 == 'NEC', repr(t1099))
     win.get_by_role('tab', name='Purchase Info', exact=True).click()

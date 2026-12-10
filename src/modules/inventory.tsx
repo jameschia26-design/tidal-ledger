@@ -9,6 +9,7 @@ import {
 } from '../demo';
 import type { AssemblyBuild, Item, SerialEntry, StockAdjustment } from '../demo';
 import { FindBox } from '../ui/common';
+import { roundMoney } from '../money';
 import { missingAccountNote, usableAccount, useCompanyDefaults } from '../defaults';
 import { isPersisting } from '../session';
 import { openHelp } from '../ui/help';
@@ -433,12 +434,17 @@ const PRICE_LEVELS = ['Price Level 1', 'Price Level 2', 'Price Level 3'];
 const COST_METHODS = ['FIFO', 'LIFO', 'Average Cost', 'Specific Unit'];
 const LOCATIONS = ['', 'Warehouse 1', 'Warehouse 2'];
 const STOCKING_UM = ['', 'Each', 'Case', 'Pound', 'Hour'];
-const ITEM_TABS = ['General', 'Custom Fields', 'History', 'Bill of Materials', 'Item Attributes', 'Serial Numbers'];
+export const ITEM_TABS = ['General', 'Custom Fields', 'History', 'Bill of Materials', 'Item Attributes', 'Serial Numbers'];
 const CLASS_ALLOWS: Record<string, string[]> = {
   'Bill of Materials': ['Assembly'],
   'Item Attributes': ['Activity', 'Charge'],
   'Serial Numbers': ['Stock'],
 };
+/** A conditional tab is disabled only for an item class it does not allow. */
+export function itemTabDisabled(cls: string, tab: string) {
+  const allows = CLASS_ALLOWS[tab];
+  return Boolean(allows) && !allows.includes(cls);
+}
 
 function L({ children }: { children: React.ReactNode }) { return <div style={S.label}>{children}</div>; }
 
@@ -510,7 +516,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
     if (![p, c, r].every(Number.isFinite) || p < 0 || c < 0 || r < 0) e.push('Price, last unit cost and reorder quantity must be zero or more.');
     setErrs(e);
     if (e.length) return;
-    onSave({ id: nid, desc: desc.trim(), cls, price: p, cost: c, onHand: item.onHand, reorder: r, inactive, commission }, isNew, item.id);
+    onSave({ id: nid, desc: desc.trim(), cls, price: roundMoney(p), cost: roundMoney(c), onHand: item.onHand, reorder: r, inactive, commission }, isNew, item.id);
     setMsg(`Saved ${nid}. Items are saved with a saved company; demo changes are kept in this browser and are not saved to an account.`);
   }
 
@@ -723,10 +729,10 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
       <div style={{ display: 'flex', gap: 1, padding: '8px 12px 0' }} role="tablist" aria-label="Item sections">
         {ITEM_TABS.map(t => {
           const allows = CLASS_ALLOWS[t];
-          const limit = !!allows;
+          const limit = itemTabDisabled(cls, t);
           const active = t === tab;
           return (
-            <button key={t} type="button" role="tab" aria-selected={active} disabled={!!limit}
+            <button key={t} type="button" role="tab" aria-selected={active} disabled={limit}
               title={limit ? `${t} applies to ${allows.join(' / ')} items only and is disabled; this item's class is ${cls}.` : undefined}
               style={{
                 flex: 1, border: '1px solid #8b94a1', borderBottom: active ? '1px solid #f7f5ea' : '1px solid #8b94a1',

@@ -4,6 +4,7 @@ import type { Employee, JEntry, PayCheck, PayrollTax } from '../demo';
 import { isPersisting, useSessionState } from '../session';
 import { calculateCPF, calculateSDL, calculateSHG } from '../payroll-sg';
 import { FindBox } from '../ui/common';
+import { fromCents, mulRate, sumCents, toCents } from '../money';
 import { useCompanyDefaults } from '../defaults';
 import { openHelp } from '../ui/help';
 import { WIN } from '../ui/win-theme';
@@ -664,8 +665,8 @@ export function PayEntry({ checks, onAdd, onPost }: { checks: PayCheck[]; onAdd:
   const [preview, setPreview] = useState<PayCheck | null>(null);
   const [errs, setErrs] = useState<string[]>([]);
   function pick(id: string) { setEmp(id); const f = EMPLOYEES.find(x => x.id === id)!; setEarns([{ level: 'Regular', hours: '40', rate: String(f.rate) }]); }
-  const gross = earns.reduce((a, r) => a + (Number(r.hours) || 0) * (Number(r.rate) || 0), 0);
-  const dedTotal = deds.reduce((a, r) => a + (Number(r.amount) || 0), 0);
+  const gross = fromCents(sumCents(earns.map(r => (Number(r.hours) || 0) * (Number(r.rate) || 0))));
+  const dedTotal = fromCents(sumCents(deds.map(r => Number(r.amount) || 0)));
   const person = EMPLOYEES.find(x => x.id === emp) ?? EMPLOYEES[0];
   // Rates are effective-dated and copied from the statutory engine; only the
   // accounts, SDL rate and custom percent rows are edited in Payroll Setup.
@@ -682,12 +683,12 @@ export function PayEntry({ checks, onAdd, onPost }: { checks: PayCheck[]; onAdd:
       return { id: t.id, name: t.name, employee: 0, employer: calculateSDL(gross, t.rate, t.wageLimit, t.minAmount, t.maxAmount), liability: t.liabilityAccount, expense: t.expenseAccount };
     }
     const base = t.wageLimit > 0 ? Math.min(gross, t.wageLimit) : gross;
-    const amount = Math.round(base * (t.rate / 100) * 100) / 100;
+    const amount = fromCents(mulRate(toCents(base), t.rate));
     return { id: t.id, name: t.name, employee: t.paidBy === 'Employer' ? 0 : amount, employer: t.paidBy === 'Employee' ? 0 : amount, liability: t.liabilityAccount, expense: t.expenseAccount };
   });
-  const taxTotal = taxLines.reduce((a, r) => a + r.employee, 0);
-  const erTotal = taxLines.reduce((a, r) => a + r.employer, 0);
-  const net = Math.round((gross - dedTotal - taxTotal) * 100) / 100;
+  const taxTotal = fromCents(sumCents(taxLines.map(t => t.employee)));
+  const erTotal = fromCents(sumCents(taxLines.map(t => t.employer)));
+  const net = fromCents(toCents(gross) - toCents(dedTotal) - toCents(taxTotal));
   const nextNo = String(Math.max(500, ...checks.map(c => Number(c.checkNo) || 0)) + 1);
 
   function save() {
@@ -710,7 +711,7 @@ export function PayEntry({ checks, onAdd, onPost }: { checks: PayCheck[]; onAdd:
     setErrs(er);
     if (er.length) { setPreview(null); return; }
     const e2 = EMPLOYEES.find(x => x.id === emp)!;
-    setPreview({ date: checkDate, id: e2.id, name: e2.name, gross, net, cash, payEnd, deductions: Math.round((dedTotal + taxTotal) * 100) / 100, checkNo: manualNo || nextNo, taxes: taxLines, employerTaxes: erTotal });
+    setPreview({ date: checkDate, id: e2.id, name: e2.name, gross, net, cash, payEnd, deductions: fromCents(toCents(dedTotal) + toCents(taxTotal)), checkNo: manualNo || nextNo, taxes: taxLines, employerTaxes: erTotal });
     setErrs([]);
   }
   function record() {

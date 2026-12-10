@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -448,7 +449,75 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now().UTC()
 	w.Header().Set("Content-Disposition", `attachment; filename="`+exportFileName(doc.Company, now)+`"`)
-	write(w, http.StatusOK, companyFile{Format: "figtree-company", Version: 1, ExportedAt: now, Company: withEmptyLists(doc)})
+	writeCompanyFile(w, companyFile{Format: "figtree-company", Version: 1, ExportedAt: now, Company: withEmptyLists(doc)})
+}
+
+// moneyKeys are the company-file fields that hold an amount. Rates, quantities
+// (qty, onHand, reorder), hours and lifeMonths keep their stored precision.
+var moneyKeys = map[string]bool{
+	"debit": true, "credit": true, "balance": true, "price": true, "cost": true,
+	"amount": true, "tax": true, "total": true, "gross": true, "net": true,
+	"deductions": true, "employerTaxes": true, "employee": true, "employer": true,
+	"commission": true, "allowances": true, "wageLimit": true, "minAmount": true,
+	"maxAmount": true, "salvage": true, "accumulated": true,
+}
+
+// writeCompanyFile writes an export with every money value at most two decimals.
+// The stored document is untouched: only the file is normalized, so a legacy row
+// with a third decimal restores as a whole-cent amount instead of refusing.
+func writeCompanyFile(w http.ResponseWriter, file companyFile) {
+	raw, err := json.Marshal(file)
+	if err != nil {
+		fail(w, http.StatusInternalServerError, "unavailable")
+		return
+	}
+	var v any
+	if err := json.Unmarshal(raw, &v); err != nil {
+		fail(w, http.StatusInternalServerError, "unavailable")
+		return
+	}
+	write(w, http.StatusOK, roundedMoneyJSON(v, ""))
+}
+
+func roundedMoneyJSON(v any, key string) any {
+	switch x := v.(type) {
+	case map[string]any:
+		for k, child := range x {
+			x[k] = roundedMoneyJSON(child, k)
+		}
+		return x
+	case []any:
+		for i, child := range x {
+			x[i] = roundedMoneyJSON(child, key)
+		}
+		return x
+	case float64:
+		if moneyKeys[key] {
+			return roundedCents(x)
+		}
+		return x
+	}
+	return v
+}
+
+// roundedCents rounds a decimal amount half up to whole cents. The tolerance is a
+// few float steps, so binary residue (0.1+0.2) lands on the typed cent and a real
+// half cent (10.005) rounds up rather than down.
+func roundedCents(v float64) float64 {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return v
+	}
+	sign := 1.0
+	if v < 0 {
+		sign = -1
+		v = -v
+	}
+	scaled := v * 100
+	tolerance := 4 * (math.Nextafter(scaled, math.Inf(1)) - scaled)
+	if tolerance < 1e-9 {
+		tolerance = 1e-9
+	}
+	return sign * math.Round(scaled+tolerance) / 100
 }
 
 // withEmptyLists copies the document with its six required list sections present

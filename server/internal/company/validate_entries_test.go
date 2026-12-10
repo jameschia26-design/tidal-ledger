@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"strings"
@@ -196,5 +197,107 @@ func TestPGSaveRecordsValidatesOnlyChangedEntries(t *testing.T) {
 	var ve *EntryError
 	if !errors.As(err, &ve) || ve.Code != "entry_bad_date" {
 		t.Fatalf("editing the legacy entry returned %v, want entry_bad_date", err)
+	}
+}
+
+// Card 314: a whole cent carried with binary residue is still that cent, so a
+// browser sum such as 0.1+0.2 must not be refused as a third decimal.
+func TestValidateEntriesAcceptsFloatNoiseOnWholeCents(t *testing.T) {
+	noisy := 0.1
+	noisy += 0.2
+	if cents, ok := amountCents(noisy); !ok || cents != 30 {
+		t.Fatalf("amountCents(%v) = %d, %v; want 30, true", noisy, cents, ok)
+	}
+	e := Entry{Key: "guid-noise", Date: "2026-01-01", Ref: "JE-1", Lines: []Line{
+		{Account: "1000", Debit: noisy}, {Account: "2000", Credit: noisy},
+	}}
+	if err := validateEntries([]Entry{e}, validationChart()); err != nil {
+		t.Fatalf("whole-cent amount with float noise was refused: %v", err)
+	}
+}
+
+// A real half cent is ambiguous, not float noise, so it is refused like any
+// other third decimal. The old decimal-text check already refused it; the
+// tolerance must not widen into 10.005.
+func TestValidateEntriesRejectsHalfCentThatIsNotFloatNoise(t *testing.T) {
+	e := balancedEntry()
+	e.Lines[0].Debit = 10.005
+	e.Lines[1].Credit = 10.005
+	wantEntryError(t, validateEntries([]Entry{e}, validationChart()), "entry_bad_amount")
+}
+
+// A stored legacy row is grandfathered exactly like card 275: saving the rest of
+// the company does not re-validate it, and editing it is validated.
+func TestValidateEntriesGrandfathersStoredThreeDecimalAmount(t *testing.T) {
+	legacy := Entry{Key: "old-half-cent", Date: "2026-01-01", Ref: "JE-1", Lines: []Line{
+		{Account: "1000", Debit: 10.005}, {Account: "2000", Credit: 10.005},
+	}}
+	if err := validateEntriesAgainst([]Entry{legacy, balancedEntry()}, []Entry{legacy}, validationChart()); err != nil {
+		t.Fatalf("unchanged stored three-decimal row was re-validated: %v", err)
+	}
+	changed := legacy
+	changed.Lines = []Line{{Account: "1000", Debit: 10.006}, {Account: "2000", Credit: 10.006}}
+	wantEntryError(t, validateEntriesAgainst([]Entry{changed}, []Entry{legacy}, validationChart()), "entry_bad_amount")
+}
+
+// A long journal of odd-cent rows validates to the cent, without a float sum
+// deciding whether it balances.
+func TestValidateEntriesBalancesManyOddCentRows(t *testing.T) {
+	entries := make([]Entry, 0, 500)
+	for i := 0; i < 250; i++ {
+		key := fmt.Sprintf("odd-%d", i)
+		entries = append(entries,
+			Entry{Key: key + "-a", Date: "2026-02-01", Ref: key, Lines: []Line{
+				{Account: "1000", Debit: 0.07}, {Account: "2000", Credit: 0.07},
+			}},
+			Entry{Key: key + "-b", Date: "2026-02-01", Ref: key, Lines: []Line{
+				{Account: "1000", Debit: 19.99}, {Account: "2000", Credit: 19.99},
+			}},
+		)
+	}
+	if err := validateEntries(entries, validationChart()); err != nil {
+		t.Fatalf("odd-cent journal refused: %v", err)
+	}
+}
+
+// The import path refuses a new row with a third decimal and names the row; an
+// identical stored row is grandfathered, so a repeat import of the same company
+// is not blocked.
+func TestPGMergeRefusesThreeDecimalAmountButGrandfathersStoredRow(t *testing.T) {
+	s := testPG(t)
+	ctx := context.Background()
+	legacy := Entry{Key: "legacy-half", Date: "2026-01-01", Ref: "JE-1", Lines: []Line{
+		{Account: "1000", Debit: 10.005}, {Account: "2000", Credit: 10.005},
+	}}
+	doc := Doc{Rev: 1, Company: "Legacy Cents", Accounts: validationChart(), Entries: []Entry{legacy}}
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := newID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `INSERT INTO companies (id, owner_user_id, tenant_id, name, data) VALUES ($1,$2,$3,$4,$5)`, id, "owner-a", "owner-a", doc.Company, raw); err != nil {
+		t.Fatal(err)
+	}
+	// Identical stored row plus one new valid row: grandfathered, import succeeds.
+	incoming := Doc{Company: "Import", Accounts: validationChart(), Entries: []Entry{legacy, balancedEntry()}}
+	if _, st, err := s.Merge(ctx, acc("owner-a"), id, incoming); err != nil {
+		t.Fatalf("repeat import of a stored three-decimal row was refused: %v", err)
+	} else if st.AddedEntries != 1 {
+		t.Fatalf("stats = %+v", st)
+	}
+	// A new row with a third decimal is refused and names it.
+	bad := Entry{Key: "new-half", Date: "2026-01-02", Ref: "BAD-CENTS", Lines: []Line{
+		{Account: "1000", Debit: 10.005}, {Account: "2000", Credit: 10.005},
+	}}
+	_, _, err = s.Merge(ctx, acc("owner-a"), id, Doc{Company: "Import", Accounts: validationChart(), Entries: []Entry{bad}})
+	var ve *EntryError
+	if !errors.As(err, &ve) || ve.Code != "entry_bad_amount" {
+		t.Fatalf("import of a three-decimal row returned %v, want entry_bad_amount", err)
+	}
+	if ve.Ref != "BAD-CENTS" || !strings.Contains(ve.Message, "BAD-CENTS") || !strings.Contains(ve.Message, "10.005") {
+		t.Fatalf("message does not name the row and amount: %q", ve.Message)
 	}
 }

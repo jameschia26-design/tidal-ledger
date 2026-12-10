@@ -296,3 +296,34 @@ func TestPGRestoreBumpsRevisionSoPreDeleteSaveIsStale(t *testing.T) {
 		t.Fatalf("current tab save after restore: %v", err)
 	}
 }
+
+// Card 314: a company file writes money at most two decimals, while a quantity
+// keeps its stored precision. A legacy third-decimal amount is rounded once in
+// the file, so a restore receives whole cents.
+func TestHandlerExportWritesMoneyAtMostTwoDecimals(t *testing.T) {
+	store := newFakeStore()
+	store.docs[testID] = Doc{
+		Company:  "Cents Co",
+		Accounts: []Account{{ID: "1000", Desc: "Cash"}},
+		Items:    []Item{{ID: "I1", Desc: "Part", Price: 19.999, OnHand: 1.2345}},
+		Entries: []Entry{{Key: "legacy", Date: "2026-01-01", Ref: "JE-1", Lines: []Line{
+			{Account: "1000", Debit: 10.005}, {Account: "2000", Credit: 10.005},
+		}}},
+	}
+	store.tenants[testID] = "owner-a"
+	h := NewHandler(store, &fakeAuth{principal: owner("owner-a")})
+	w := do(t, h, http.MethodGet, "/api/v1/companies/"+testID+"/export", "", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("export: %d body=%s", w.Code, w.Body.String())
+	}
+	body := w.Body.String()
+	if strings.Contains(body, "10.005") || !strings.Contains(body, `"debit":10.01`) || !strings.Contains(body, `"credit":10.01`) {
+		t.Fatalf("journal amount not written as whole cents: %s", body)
+	}
+	if strings.Contains(body, "19.999") || !strings.Contains(body, `"price":20`) {
+		t.Fatalf("item price not written as whole cents: %s", body)
+	}
+	if !strings.Contains(body, `"onHand":1.2345`) {
+		t.Fatalf("quantity should keep its stored precision: %s", body)
+	}
+}

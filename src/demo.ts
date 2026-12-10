@@ -1,6 +1,7 @@
 // Synthetic demo fixtures, report catalog, and CSV builders for the Fig Tree preview.
 // Everything here is invented demo data. No real company values.
 import type { CompanyAccount, CompanyDefaults, CompanyFixedAsset, CompanyInfo, CompanyMemorized, CompanyPayrollTax } from './company';
+import { fromCents, mulRate, roundMoney, sumCents, toCents } from './money';
 import { notifyRecordsChanged, sessionValue, setSessionValue } from './session';
 export type Account = { id: string; desc: string; type: string; typeCode: string; inactive?: boolean; balance?: number };
 
@@ -283,11 +284,12 @@ export function buildPeriods(fiscalYearStart: string, closedThrough: string, las
     return { n: i + 1, start: ps, end: pe, status: lock && pe <= lock ? 'Closed' : 'Open' };
   });
   const inside = periods.findIndex(p => today >= p.start && today <= p.end);
-  let chosen = inside >= 0
-    ? (periods[inside].status === 'Closed' ? periods.findIndex(p => p.status === 'Open') : inside)
-    : (today < periods[0].start ? 0 : periods.length - 1);
-  if (chosen < 0) chosen = periods.length - 1;
-  periods[chosen].status = 'Current';
+  let chosen = inside >= 0 ? inside : (today < periods[0].start ? 0 : periods.length - 1);
+  // A period whose last day is on or before closedThrough is Closed, and a Closed
+  // period is never promoted to Current: at a year end with the whole fiscal year
+  // closed there is no current period, so every date in it is refused locally.
+  if (periods[chosen].status === 'Closed') chosen = periods.findIndex(p => p.status === 'Open');
+  if (chosen >= 0) periods[chosen].status = 'Current';
   return periods;
 }
 
@@ -484,10 +486,10 @@ export function applySeed(seed: LocalSeed): void {
   // per-period split belongs with real transaction decoding.
   const moved = new Map<string, number>();
   for (const e of seed.entries ?? []) for (const l of e.lines) {
-    moved.set(l.account, (moved.get(l.account) ?? 0) + (l.debit ?? 0) - (l.credit ?? 0));
+    moved.set(l.account, (moved.get(l.account) ?? 0) + toCents(l.debit ?? 0) - toCents(l.credit ?? 0));
   }
   OPENING_BALANCES = new Map(seed.accounts.filter(a => typeof a.balance === 'number')
-    .map(a => [a.id, Math.round(((a.balance as number) - (moved.get(a.id) ?? 0)) * 100) / 100]));
+    .map(a => [a.id, fromCents(toCents(a.balance as number) - (moved.get(a.id) ?? 0))]));
   CUSTOMERS = seed.customers.map((c, i) => ({ id: c.id || `C${String(i + 1).padStart(3, '0')}`, name: c.name, phone: '', balance: c.balance ?? 0 }));
   VENDORS = seed.vendors.map((v, i) => ({ id: v.id || `V${String(i + 1).padStart(3, '0')}`, name: v.name, phone: '', balance: v.balance ?? 0 }));
   EMPLOYEES = (seed.employees ?? []).map((e, i) => ({
@@ -617,10 +619,10 @@ export function parseDemoBackup(raw: unknown): { ok: true; data: DemoBackup } | 
     let d = 0, cc = 0;
     for (const l of q.lines) {
       if (typeof l.account !== 'string' || !l.account) { errs.push(`Entry row ${i + 1}: line account is required.`); break; }
-      if (typeof l.debit !== 'number' || typeof l.credit !== 'number' || l.debit < 0 || l.credit < 0) { errs.push(`Entry row ${i + 1}: amounts must be zero or more.`); break; }
-      d += l.debit; cc += l.credit;
+      if (typeof l.debit !== 'number' || typeof l.credit !== 'number' || !Number.isFinite(l.debit) || !Number.isFinite(l.credit) || l.debit < 0 || l.credit < 0) { errs.push(`Entry row ${i + 1}: amounts must be zero or more.`); break; }
+      d += toCents(l.debit); cc += toCents(l.credit);
     }
-    if (Math.abs(d - cc) > 0.004) errs.push(`Entry row ${i + 1}: out of balance.`);
+    if (d !== cc) errs.push(`Entry row ${i + 1}: out of balance.`);
   });
   if (errs.length) return { ok: false, errors: errs };
   return { ok: true, data: b as DemoBackup };
@@ -835,14 +837,22 @@ export function auditTrailCsv(rows: AuditTrailRow[]): string {
 
 // Signed balances, debit-positive. postedOnly mirrors the posted-status filter.
 export function balances(entries: JEntry[], asOf: string, postedOnly: boolean): Map<string, number> {
-  const out = new Map<string, number>(OPENING_BALANCES);
+  // Accumulate whole cents, so a report total is exact however many rows it adds.
+  const cents = new Map<string, number>();
+  for (const [id, amount] of OPENING_BALANCES) cents.set(id, toCents(amount));
   for (const e of entries) {
     if (e.date > asOf) continue;
     if (e.void) continue;
     if (postedOnly && !e.posted) continue;
-    for (const l of e.lines) out.set(l.account, (out.get(l.account) ?? 0) + l.debit - l.credit);
+    for (const l of e.lines) cents.set(l.account, (cents.get(l.account) ?? 0) + toCents(l.debit) - toCents(l.credit));
   }
-  return out;
+  return new Map([...cents].map(([id, amount]) => [id, fromCents(amount)]));
+}
+
+/** Trial-balance totals as whole cents, so the printed debit and credit columns
+ *  cannot disagree through float noise. */
+export function trialTotals(rows: TrialRow[]): { debitCents: number; creditCents: number } {
+  return { debitCents: sumCents(rows.map(r => r.debit)), creditCents: sumCents(rows.map(r => r.credit)) };
 }
 
 // Column layouts below mirror the observed export headers parsed by
@@ -907,11 +917,11 @@ export function jobCsv(list: Job[]): string {
 export const stockStatus = (item: Item): string =>
   item.onHand <= 0 ? 'Out' : item.onHand <= item.reorder ? 'Reorder' : 'OK';
 
-export const itemValue = (item: Item): number => item.onHand * item.cost;
+export const itemValue = (item: Item): number => roundMoney(item.onHand * item.cost);
 
 export function inventoryValuationCsv(list: Item[]): string {
   const body = list.map(i => [i.id, i.desc, i.cls, String(i.onHand), i.cost.toFixed(2), itemValue(i).toFixed(2)].join(','));
-  const total = list.reduce((a, i) => a + itemValue(i), 0);
+  const total = fromCents(sumCents(list.map(i => itemValue(i))));
   body.push(['TOTAL', '', '', '', '', total.toFixed(2)].join(','));
   return 'Item ID,Description,Class,On Hand,Unit Cost,Value\n' + body.join('\n') + '\n';
 }
@@ -1007,15 +1017,17 @@ export type SalesPurchDocs = {
   credits: CreditMemo[]; vendorCredits: VendorCreditMemo[];
 };
 
-const creditSum = (credits?: AppliedCredit[]): number => (credits ?? []).reduce((a, c) => a + c.amount, 0);
+const creditSum = (credits?: AppliedCredit[]): number => sumCents((credits ?? []).map(c => c.amount));
 
 // Applied credits lower the open balance like a receipt or payment would, but they
 // live on the invoice/bill itself so every existing call site keeps its signature.
 export const invoiceBalance = (inv: Invoice, receipts: Receipt[]): number =>
-  Math.max(0, invoiceTotal(inv) - receipts.filter(r => r.invoice === inv.id).reduce((a, r) => a + r.amount, 0) - creditSum(inv.credits));
+  fromCents(Math.max(0, toCents(invoiceTotal(inv))
+    - sumCents(receipts.filter(r => r.invoice === inv.id).map(r => r.amount)) - creditSum(inv.credits)));
 
 export const billBalance = (bill: VendorBill, payments: VendorPayment[]): number =>
-  Math.max(0, bill.amount - payments.filter(p => p.bill === bill.id).reduce((a, p) => a + p.amount, 0) - creditSum(bill.credits));
+  fromCents(Math.max(0, toCents(bill.amount)
+    - sumCents(payments.filter(p => p.bill === bill.id).map(p => p.amount)) - creditSum(bill.credits)));
 
 export type LedgerRow = { party: string; date: string; type: string; ref: string; charge: number; payment: number; balance: number; applied: string };
 
@@ -1030,7 +1042,7 @@ function ledgerRows(charges: { party: string; date: string; type: string; ref: s
   for (const [party, es] of [...by.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
     es.sort((a, b) => a.date.localeCompare(b.date) || a.ref.localeCompare(b.ref));
     let bal = 0;
-    for (const e of es) { bal += e.charge - e.payment; out.push({ party, ...e, balance: bal }); }
+    for (const e of es) { bal += toCents(e.charge) - toCents(e.payment); out.push({ party, ...e, balance: fromCents(bal) }); }
   }
   return out;
 }
@@ -1098,7 +1110,7 @@ const daysBetween = (a: string, b: string): number =>
 // ponytail: a seeded company has balances but no decoded invoices, so each party
 // shows one balance-forward line. Bucketed detail arrives with transaction import.
 const balanceForward = (parties: Party[], asOf: string): AgingRow[] =>
-  parties.filter(p => Math.abs(p.balance) > 0.004).map(p => ({
+  parties.filter(p => toCents(p.balance) !== 0).map(p => ({
     party: p.name, ref: 'Balance forward', date: asOf, due: asOf,
     balance: p.balance, cur: p.balance, d30: 0, d60: 0, d90: 0,
   })).sort((a, b) => a.party.localeCompare(b.party));
@@ -1108,7 +1120,7 @@ export const agedReceivables = (docs: SalesPurchDocs, asOf: string): AgingRow[] 
   docs.invoices
     .map(i => {
       const bal = invoiceBalance(i, docs.receipts);
-      if (bal <= 0.004) return null;
+      if (toCents(bal) <= 0) return null;
       const due = addDays(i.date, 30);
       const [cur, d30, d60, d90] = bucket(daysBetween(asOf, due), bal);
       return { party: i.customer, ref: i.id, date: i.date, due, balance: bal, cur, d30, d60, d90 };
@@ -1121,7 +1133,7 @@ export const agedPayables = (docs: SalesPurchDocs, asOf: string): AgingRow[] =>
   docs.bills
     .map(b => {
       const bal = billBalance(b, docs.payments);
-      if (bal <= 0.004) return null;
+      if (toCents(bal) <= 0) return null;
       const due = addDays(b.date, 30);
       const [cur, d30, d60, d90] = bucket(daysBetween(asOf, due), bal);
       return { party: b.vendor, ref: b.id, date: b.date, due, balance: bal, cur, d30, d60, d90 };
@@ -1186,9 +1198,8 @@ export const vendorCreditMemoListCsv = (list: VendorCreditMemo[], bills: VendorB
 export type DocLine = { item: string; qty: number; price: number };
 // Each line is a whole-cent amount, exactly as it posts, so the document total and
 // the journal always agree even for odd quantities and prices.
-const cent = (n: number) => Math.round(n * 100) / 100;
 export const docTotal = (lines: DocLine[]): number =>
-  cent(lines.reduce((a, l) => a + cent(l.qty * l.price), 0));
+  fromCents(lines.reduce((total, l) => total + toCents(l.qty * l.price), 0));
 
 export type Quote = { id: string; customer: string; date: string; goodThru: string; lines: DocLine[]; status: string };
 export type SalesOrder = { id: string; customer: string; date: string; lines: DocLine[]; status: string; quote?: string };
@@ -1261,9 +1272,9 @@ export let MEMORIZED: Memorized[] = [
 export let CREDIT_MEMOS: CreditMemo[] = [];
 export let VENDOR_CREDIT_MEMOS: VendorCreditMemo[] = [];
 
-export const invoiceTotal = (inv: Invoice): number => docTotal(inv.lines) + inv.tax;
-export const creditMemoTotal = (m: CreditMemo): number => docTotal(m.lines) + m.tax;
-export const vendorCreditMemoTotal = (m: VendorCreditMemo): number => docTotal(m.lines);
+export const invoiceTotal = (inv: Invoice): number => fromCents(toCents(docTotal(inv.lines)) + toCents(inv.tax));
+export const creditMemoTotal = (m: CreditMemo): number => fromCents(toCents(docTotal(m.lines)) + toCents(m.tax));
+export const vendorCreditMemoTotal = (m: VendorCreditMemo): number => fromCents(toCents(docTotal(m.lines)));
 
 /** The amount of a credit memo actually sitting against an invoice/bill, as recorded there. */
 export const creditMemoApplied = (m: { id: string }, target?: { credits?: AppliedCredit[] }): number =>
@@ -1348,9 +1359,9 @@ export function postingAccounts(chart: Account[] = liveChart()) {
   };
 }
 
-const money = (n: number) => Math.round(n * 100) / 100;
+const money = roundMoney;
 /** Sales tax for a net amount at a percentage rate, rounded to cents. */
-export const taxAmount = (net: number, rate: number): number => money(net * rate / 100);
+export const taxAmount = (net: number, rate: number): number => fromCents(mulRate(toCents(net), rate));
 
 /** Next sequence number for a document prefix: one past the highest number any listed
  *  record already uses, so a gap is never reused and a number held elsewhere never repeats.
@@ -1379,7 +1390,7 @@ const itemDesc = (id: string) => ITEMS.find(i => i.id === id)?.desc ?? id;
 /** How much of a credit memo one invoice or bill can take: the smaller of the memo
     and what is still open, never below zero. Excess stays unapplied. */
 export const creditApplyAmount = (memoTotal: number, open: number): number =>
-  Math.max(0, money(Math.min(money(memoTotal), money(open))));
+  fromCents(Math.max(0, Math.min(toCents(memoTotal), toCents(open))));
 
 type TaxShare = { account: string; amount: number; desc: string };
 
@@ -1401,16 +1412,16 @@ function taxShares(tax: number, taxCode: string | undefined, label: string): Tax
   if (missing) throw new Error(`Sales tax agency ${missing.name} has no payable account in this company's chart, so nothing posted.`);
   // Allocate whole cents by largest remainder, so the agency shares always add
   // back to the tax and no share can come out negative.
-  const cents = Math.round(tax * 100);
-  const raw = agencies.map(agency => cents * agency.rate / taxRec.rate);
+  const taxCents = toCents(tax);
+  const raw = agencies.map(agency => taxCents * agency.rate / taxRec.rate);
   const shares = raw.map(r => Math.floor(r));
-  const left = cents - shares.reduce((n, c) => n + c, 0);
+  const left = taxCents - shares.reduce((n, c) => n + c, 0);
   raw.map((r, i) => [r - Math.floor(r), i] as const).sort((x, y) => y[0] - x[0])
     .slice(0, left).forEach(([, i]) => { shares[i] += 1; });
   // Keep one line per agency even when two agencies share a payable account, so
   // the tax summary can report each agency's share rather than a merged total.
   return agencies.map((agency, i) => ({
-    account: agency.account, amount: money(shares[i] / 100), desc: `${agency.name}, ${label}`,
+    account: agency.account, amount: fromCents(shares[i]), desc: `${agency.name}, ${label}`,
   })).filter(s => s.amount !== 0);
 }
 
@@ -1422,9 +1433,11 @@ export function documentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBil
   if (why) return { reason: why };
   const out = buildDocumentEntry(kind, doc, cashId);
   if ('entry' in out) {
-    const debit = money(out.entry.lines.reduce((n, l) => n + l.debit, 0));
-    const credit = money(out.entry.lines.reduce((n, l) => n + l.credit, 0));
-    if (debit !== credit) return { reason: `The entry would not balance (debit ${debit.toFixed(2)}, credit ${credit.toFixed(2)}), so nothing posted.` };
+    const debit = sumCents(out.entry.lines.map(l => l.debit));
+    const credit = sumCents(out.entry.lines.map(l => l.credit));
+    if (debit !== credit) {
+      return { reason: `The entry would not balance (debit ${fromCents(debit).toFixed(2)}, credit ${fromCents(credit).toFixed(2)}), so nothing posted.` };
+    }
   }
   return out;
 }
@@ -1437,31 +1450,31 @@ function buildDocumentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBill 
   try {
     if (kind === 'invoice') {
       const inv = doc as Invoice;
-      const net = money(docTotal(inv.lines));
-      const tax = money(inv.tax);
-      const total = money(net + tax);
+      const net = toCents(docTotal(inv.lines));
+      const tax = toCents(inv.tax);
+      const total = net + tax;
       if (total <= 0) return { reason: 'Invoice total is zero, so nothing posted.' };
       const ar = need(a.ar, 'accounts receivable');
       const income = need(a.income, 'income');
-      const lines: JLine[] = [{ account: ar.id, desc: `Invoice ${inv.id}`, debit: total, credit: 0 }];
+      const lines: JLine[] = [{ account: ar.id, desc: `Invoice ${inv.id}`, debit: fromCents(total), credit: 0 }];
       for (const l of inv.lines) {
-        const amount = money(l.qty * l.price);
-        if (amount !== 0) lines.push({ account: income.id, desc: itemDesc(l.item), debit: 0, credit: amount });
+        const amount = toCents(l.qty * l.price);
+        if (amount !== 0) lines.push({ account: income.id, desc: itemDesc(l.item), debit: 0, credit: fromCents(amount) });
       }
       if (tax !== 0 && inv.taxCode) {
         // Credit each agency's own payable account. A tax that cannot be split
         // posts nothing rather than crediting an account the operator did not pick.
-        for (const s of taxShares(tax, inv.taxCode, `invoice ${inv.id}`)) {
+        for (const s of taxShares(fromCents(tax), inv.taxCode, `invoice ${inv.id}`)) {
           lines.push({ account: s.account, desc: s.desc, debit: 0, credit: s.amount });
         }
       } else if (tax !== 0) {
-        lines.push({ account: (a.tax ?? income).id, desc: `Sales tax, invoice ${inv.id}`, debit: 0, credit: tax });
+        lines.push({ account: (a.tax ?? income).id, desc: `Sales tax, invoice ${inv.id}`, debit: 0, credit: fromCents(tax) });
       }
       return { entry: { date: inv.date, ref: inv.id, memo: `Sales invoice ${inv.id}`, posted: true, lines } };
     }
     if (kind === 'receipt') {
       const r = doc as Receipt;
-      const amount = money(r.amount);
+      const amount = fromCents(toCents(r.amount));
       if (amount <= 0) return { reason: 'Receipt amount is zero, so nothing posted.' };
       const cash = need(cashId ? chart.find(x => x.id === cashId) : a.cash, 'cash');
       const ar = need(a.ar, 'accounts receivable');
@@ -1472,7 +1485,7 @@ function buildDocumentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBill 
     }
     if (kind === 'bill') {
       const b = doc as VendorBill;
-      const amount = money(b.amount);
+      const amount = fromCents(toCents(b.amount));
       if (amount <= 0) return { reason: 'Bill amount is zero, so nothing posted.' };
       const ap = need(a.ap, 'accounts payable');
       const expense = need(a.expense, 'expense');
@@ -1483,62 +1496,62 @@ function buildDocumentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBill 
     }
     if (kind === 'creditMemo') {
       const cm = doc as CreditMemo;
-      const net = money(docTotal(cm.lines));
-      const tax = money(cm.tax);
-      const total = money(net + tax);
+      const net = toCents(docTotal(cm.lines));
+      const tax = toCents(cm.tax);
+      const total = net + tax;
       if (total <= 0) return { reason: 'Credit memo total is zero, so nothing posted.' };
       const ar = need(a.ar, 'accounts receivable');
       const income = need(a.income, 'income');
       // Exact reverse of the invoice: credit A/R for the total, debit income per
       // line, and debit the tax either by agency account or the chart's tax account.
-      const lines: JLine[] = [{ account: ar.id, desc: `Credit memo ${cm.id}`, debit: 0, credit: total }];
+      const lines: JLine[] = [{ account: ar.id, desc: `Credit memo ${cm.id}`, debit: 0, credit: fromCents(total) }];
       for (const l of cm.lines) {
-        const amount = money(l.qty * l.price);
-        if (amount !== 0) lines.push({ account: income.id, desc: itemDesc(l.item), debit: amount, credit: 0 });
+        const amount = toCents(l.qty * l.price);
+        if (amount !== 0) lines.push({ account: income.id, desc: itemDesc(l.item), debit: fromCents(amount), credit: 0 });
       }
       if (tax !== 0) {
         if (cm.taxCode) {
-          for (const s of taxShares(tax, cm.taxCode, `credit memo ${cm.id}`)) {
+          for (const s of taxShares(fromCents(tax), cm.taxCode, `credit memo ${cm.id}`)) {
             lines.push({ account: s.account, desc: s.desc, debit: s.amount, credit: 0 });
           }
         } else {
           const taxAcct = a.tax;
           if (!taxAcct) return { reason: "No sales tax account in this company's chart, so nothing posted." };
-          lines.push({ account: taxAcct.id, desc: `Sales tax, credit memo ${cm.id}`, debit: tax, credit: 0 });
+          lines.push({ account: taxAcct.id, desc: `Sales tax, credit memo ${cm.id}`, debit: fromCents(tax), credit: 0 });
         }
       }
       return { entry: { date: cm.date, ref: cm.id, memo: `Credit memo ${cm.id}, customer ${cm.customer}`, posted: true, lines } };
     }
     if (kind === 'payroll') {
       const p = doc as PayCheck;
-      const gross = money(p.gross);
-      const net = money(p.net);
+      const gross = toCents(p.gross);
+      const net = toCents(p.net);
       if (gross <= 0) return { reason: 'Gross pay is zero, so nothing posted.' };
       const wages = chart.find(x => x.id === '7000');
       if (!wages) return { reason: 'No salaries expense account (7000) in this chart, so nothing posted.' };
       const cash = need(cashId ? chart.find(x => x.id === cashId) : a.cash, 'cash');
-      const lines: JLine[] = [{ account: wages.id, desc: `Pay ${p.name}`, debit: gross, credit: 0 }];
+      const lines: JLine[] = [{ account: wages.id, desc: `Pay ${p.name}`, debit: fromCents(gross), credit: 0 }];
       for (const t of p.taxes ?? []) {
         if (!chart.some(x => x.id === t.liability)) return { reason: `The ${t.name} liability account is missing from the chart, so nothing posted.` };
         if (t.employer > 0) {
           const expense = chart.find(x => x.id === t.expense);
           if (!expense) return { reason: `The ${t.name} employer expense account is missing from the chart, so nothing posted.` };
-          lines.push({ account: expense.id, desc: `Employer ${t.name}`, debit: money(t.employer), credit: 0 });
+          lines.push({ account: expense.id, desc: `Employer ${t.name}`, debit: fromCents(toCents(t.employer)), credit: 0 });
         }
-        const total = money(t.employee + t.employer);
-        if (total > 0) lines.push({ account: t.liability, desc: t.name, debit: 0, credit: total });
+        const total = toCents(t.employee) + toCents(t.employer);
+        if (total > 0) lines.push({ account: t.liability, desc: t.name, debit: 0, credit: fromCents(total) });
       }
-      const deductions = money(p.deductions ?? (gross - net));
-      const employeeTaxes = money((p.taxes ?? []).reduce((n, t) => n + t.employee, 0));
-      const other = money(Math.max(0, deductions - employeeTaxes));
-      if (other > 0) lines.push({ account: wages.id, desc: 'Other deductions', debit: 0, credit: other });
-      lines.push({ account: cash.id, desc: `Check ${p.checkNo ?? p.id}`, debit: 0, credit: net });
+      const deductions = toCents(p.deductions ?? fromCents(gross - net));
+      const employeeTaxes = sumCents((p.taxes ?? []).map(t => t.employee));
+      const other = Math.max(0, deductions - employeeTaxes);
+      if (other > 0) lines.push({ account: wages.id, desc: 'Other deductions', debit: 0, credit: fromCents(other) });
+      lines.push({ account: cash.id, desc: `Check ${p.checkNo ?? p.id}`, debit: 0, credit: fromCents(net) });
       // The key makes posting idempotent: the same check can never add a second journal row.
       return { entry: { key: `pay-${p.checkNo ?? p.id}`, date: p.date, ref: `PAY-${p.checkNo ?? p.id}`, memo: `Payroll check ${p.checkNo ?? p.id}, ${p.name}`, posted: true, lines } };
     }
     if (kind === 'vendorCredit') {
       const v = doc as VendorCreditMemo;
-      const amount = money(docTotal(v.lines));
+      const amount = fromCents(toCents(docTotal(v.lines)));
       if (amount <= 0) return { reason: 'Vendor credit memo total is zero, so nothing posted.' };
       const ap = need(a.ap, 'accounts payable');
       const expense = need(a.expense, 'expense');
@@ -1548,7 +1561,7 @@ function buildDocumentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBill 
       ] } };
     }
     const p = doc as VendorPayment;
-    const amount = money(p.amount);
+    const amount = fromCents(toCents(p.amount));
     if (amount <= 0) return { reason: 'Payment amount is zero, so nothing posted.' };
     const ap = need(a.ap, 'accounts payable');
     const cash = need(cashId ? chart.find(x => x.id === cashId) : a.cash, 'cash');
@@ -1813,7 +1826,7 @@ export function chartAccountUses(id: string, entries?: JEntry[], templates?: Mem
     ['pay checks', checks.filter(c => accountIdOf(c.cash) === id || (c.taxes ?? []).some(t => refsAccount([t.liability, t.expense], id))).length],
     ['bank register', bank.filter(r => accountIdOf(r.account) === id).length],
     // A nonzero balance is money on that account, not a preference.
-    ['opening balances', Math.abs(OPENING_BALANCES.get(id) ?? 0) > 0.004 ? 1 : 0],
+    ['opening balances', toCents(OPENING_BALANCES.get(id) ?? 0) !== 0 ? 1 : 0],
   ];
   return uses.filter(([, n]) => n > 0).map(([where, count]) => ({ where, count }));
 }

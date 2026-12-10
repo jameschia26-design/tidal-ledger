@@ -306,33 +306,53 @@ func entryFailure(code string, index int, ref, format string, args ...any) error
 	return &EntryError{Code: code, Index: index, Ref: strings.TrimSpace(ref), Message: fmt.Sprintf(format, args...)}
 }
 
-// amountCents accepts a finite, non-negative amount of at most two decimals and
-// converts its decimal text to cents, avoiding float rounding on the balance check.
+// amountCents accepts a finite, non-negative amount that is a whole number of
+// cents and converts it to integer cents, avoiding float rounding on the balance
+// check. A value that differs from a cent only by float noise, such as 0.1+0.2
+// carried as 0.30000000000000004, is rounded once and accepted; a real third
+// decimal such as 10.005 is refused.
 func amountCents(v float64) (int64, bool) {
 	if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 || v > maxEntryAmount {
 		return 0, false
 	}
-	text := strconv.FormatFloat(v, 'f', -1, 64)
-	whole, frac, hasPoint := strings.Cut(text, ".")
-	if hasPoint {
-		if len(frac) > 2 {
-			return 0, false
-		}
-		for len(frac) < 2 {
-			frac += "0"
-		}
-	} else {
-		frac = "00"
+	scaled := v * 100
+	cents := math.Round(scaled)
+	// The tolerance is a few float steps of the scaled value, never a half cent:
+	// it absorbs binary residue but cannot turn 10.005 into ten dollars.
+	tolerance := 4 * (math.Nextafter(scaled, math.Inf(1)) - scaled)
+	if tolerance < 1e-9 {
+		tolerance = 1e-9
 	}
-	units, err := strconv.ParseInt(whole, 10, 64)
-	if err != nil {
+	if math.Abs(scaled-cents) > tolerance {
 		return 0, false
 	}
-	cents, err := strconv.ParseInt(frac, 10, 64)
-	if err != nil {
-		return 0, false
+	return int64(cents), true
+}
+
+// validateImportAmounts refuses a new or changed imported row whose debit or
+// credit is not a whole number of cents, and names the row. A row already stored
+// unchanged is grandfathered by the same match the rest of the import uses, so
+// moving an existing company's backup between companies is never blocked.
+func validateImportAmounts(entries, previous []Entry) error {
+	byKey, fingerprints := indexEntries(previous, hasUnkeyed(entries))
+	for i, e := range entries {
+		if entryUnchanged(e, byKey, fingerprints) {
+			continue
+		}
+		for j, l := range e.Lines {
+			if _, ok := amountCents(l.Debit); !ok {
+				return entryFailure("entry_bad_amount", i, e.Ref, "%s: line %d debit %s is not a whole number of cents, so nothing was imported.", entryLabel(i, e.Ref), j+1, amountText(l.Debit))
+			}
+			if _, ok := amountCents(l.Credit); !ok {
+				return entryFailure("entry_bad_amount", i, e.Ref, "%s: line %d credit %s is not a whole number of cents, so nothing was imported.", entryLabel(i, e.Ref), j+1, amountText(l.Credit))
+			}
+		}
 	}
-	return units*100 + cents, true
+	return nil
+}
+
+func amountText(v float64) string {
+	return strconv.FormatFloat(v, 'f', -1, 64)
 }
 
 func centsMoney(cents int64) string {

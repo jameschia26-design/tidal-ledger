@@ -21,6 +21,7 @@ import { FORM_GROUPS } from '../forms-meta';
 export { FORM_GROUPS };
 export type { FormGroup, FormName } from '../forms-meta';
 import type { FormName } from '../forms-meta';
+import { fromCents, roundMoney, sumCents } from '../money';
 
 type CompanyLike = Pick<DemoCompany, 'name' | 'address' | 'phone'> & { details?: CompanyInfo };
 export type FormCtx = {
@@ -39,7 +40,7 @@ export type FormPage = {
 };
 
 const money = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const cents = (n: number) => Math.round(n * 100) / 100;
+const cents = roundMoney;
 const trim = (s: string | undefined) => (s ?? '').trim();
 
 /** Company block for every form. Blank fields are dropped: no undefined, no empty labels. */
@@ -67,8 +68,8 @@ const lineRows = (lines: { item: string; qty: number; price: number }[], ctx: Fo
   lines.map(l => [l.item, itemDesc(l.item, ctx), String(l.qty), money(l.price), money(cents(l.qty * l.price))]);
 
 export function invoicePage(inv: Invoice & Hdr, ctx: FormCtx): FormPage {
-  const received = ctx.docs.receipts.filter(r => r.invoice === inv.id).reduce((a, r) => a + r.amount, 0);
-  const credits = (inv.credits ?? []).reduce((a, c) => a + c.amount, 0);
+  const received = fromCents(sumCents(ctx.docs.receipts.filter(r => r.invoice === inv.id).map(r => r.amount)));
+  const credits = fromCents(sumCents((inv.credits ?? []).map(c => c.amount)));
   const totals = [
     { label: 'Subtotal', amount: docTotal(inv.lines) },
     { label: taxLabel(inv.taxCode, ctx), amount: inv.tax },
@@ -109,8 +110,8 @@ export function creditPage(m: CreditMemo & Hdr, ctx: FormCtx): FormPage {
 
 export function statementPage(customerId: string, ctx: FormCtx): FormPage {
   const rows = customerLedgerRows(ctx.docs).filter(r => r.party === customerId);
-  const charges = cents(rows.reduce((a, r) => a + r.charge, 0));
-  const payments = cents(rows.reduce((a, r) => a + r.payment, 0));
+  const charges = fromCents(sumCents(rows.map(r => r.charge)));
+  const payments = fromCents(sumCents(rows.map(r => r.payment)));
   return {
     form: 'statement', title: 'Customer Statement', docNo: customerId, company: companyBlock(ctx.company),
     meta: [['Customer ID', customerId]],

@@ -99,9 +99,9 @@ def set_job_defaults(page):
 
 def check_vendor_record(page, label):
     win = page.locator('section[aria-label="Maintain Vendors"]')
-    win.get_by_label('expenseAcct', exact=True).wait_for()
-    check(f'{label}: expense account 5000', win.get_by_label('expenseAcct', exact=True).input_value() == '5000 · Synthetic Purchases')
-    check(f'{label}: 1099 NEC', win.get_by_label('type1099', exact=True).input_value() == 'NEC')
+    win.get_by_label('Expense Account', exact=True).wait_for()
+    check(f'{label}: expense account 5000', win.get_by_label('Expense Account', exact=True).input_value() == '5000 · Synthetic Purchases')
+    check(f'{label}: 1099 NEC', win.get_by_label('1099 Type', exact=True).input_value() == 'NEC')
     win.get_by_role('tab', name='Purchase Info', exact=True).click()
     text = win.inner_text()
     check(f'{label}: saved terms numbers', 'Net due in 45 days' in text and 'Discount Percent: 1.50 %' in text and 'Credit Limit: $7,500.00' in text)
@@ -155,7 +155,7 @@ def main():
         page.locator('section[aria-label="Vendor List"]').get_by_role('button', name='V001').click()
         page.wait_for_timeout(150)
         check('vendor: an existing vendor keeps its own 1099 value',
-              page.locator('section[aria-label="Maintain Vendors"]').get_by_label('type1099', exact=True).input_value() == 'None')
+              page.locator('section[aria-label="Maintain Vendors"]').get_by_label('1099 Type', exact=True).input_value() == 'None')
 
         # valid MISC on the selected account, through both New paths
         set_1099(page, '5000', 'MISC')
@@ -163,11 +163,11 @@ def main():
         page.locator('section[aria-label="Vendor List"]').get_by_role('button', name='New', exact=True).click()
         page.wait_for_timeout(200)
         check('vendor: valid MISC on toolbar New',
-              page.locator('section[aria-label="Maintain Vendors"]').get_by_label('type1099', exact=True).input_value() == 'MISC')
+              page.locator('section[aria-label="Maintain Vendors"]').get_by_label('1099 Type', exact=True).input_value() == 'MISC')
         page.locator('section[aria-label="Maintain Vendors"]').get_by_role('button', name='New', exact=True).click()
         page.wait_for_timeout(200)
         check('vendor: valid MISC on window New',
-              page.locator('section[aria-label="Maintain Vendors"]').get_by_label('type1099', exact=True).input_value() == 'MISC')
+              page.locator('section[aria-label="Maintain Vendors"]').get_by_label('1099 Type', exact=True).input_value() == 'MISC')
         set_1099(page, '5000', 'NEC')
 
         # an existing vendor keeps the value it was saved with when the default changes
@@ -176,7 +176,7 @@ def main():
         page.locator('section[aria-label="Vendor List"]').get_by_role('button', name='V001').click()
         page.wait_for_timeout(150)
         check('vendor: existing V001 keeps None after 1099 default changes',
-              page.locator('section[aria-label="Maintain Vendors"]').get_by_label('type1099', exact=True).input_value() == 'None')
+              page.locator('section[aria-label="Maintain Vendors"]').get_by_label('1099 Type', exact=True).input_value() == 'None')
         set_1099(page, '5000', 'NEC')
 
         # --- customer path: own defaults, no vendor contamination ---
@@ -185,8 +185,8 @@ def main():
         page.wait_for_timeout(200)
         cwin = page.locator('section[aria-label="Maintain Customers"]')
         cwin.get_by_label('name', exact=True).wait_for()
-        check('customer: no vendor expense account field', cwin.get_by_label('expenseAcct', exact=True).count() == 0)
-        check('customer: no vendor 1099 field', cwin.get_by_label('type1099', exact=True).count() == 0)
+        check('customer: no vendor expense account field', cwin.get_by_label('Expense Account', exact=True).count() == 0)
+        check('customer: no vendor 1099 field', cwin.get_by_label('1099 Type', exact=True).count() == 0)
         check('customer: no vendor custom labels', 'Office Manager' not in cwin.inner_text())
         check('customer: saved custom label', 'Project' in cwin.inner_text())
         cwin.get_by_role('tab', name='Sales Info', exact=True).click()
@@ -262,11 +262,11 @@ def main():
         page.locator('section[aria-label="Vendor List"]').get_by_role('button', name='New', exact=True).click()
         page.wait_for_timeout(200)
         vwin = page.locator('section[aria-label="Maintain Vendors"]')
-        check('chart: a deactivated default account is left blank', vwin.get_by_label('expenseAcct', exact=True).input_value() == '')
+        check('chart: a deactivated default account is left blank', vwin.get_by_label('Expense Account', exact=True).input_value() == '')
         check('chart: a deactivated default account is explained',
               'Default account 5000 is inactive; left blank' in vwin.inner_text(), vwin.inner_text()[:400])
         check('chart: a deactivated default account gives no 1099 borrowed from another account',
-              vwin.get_by_label('type1099', exact=True).input_value() == 'None', vwin.get_by_label('type1099', exact=True).input_value())
+              vwin.get_by_label('1099 Type', exact=True).input_value() == 'None', vwin.get_by_label('1099 Type', exact=True).input_value())
 
         browser.close()
 

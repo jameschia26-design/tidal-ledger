@@ -16,6 +16,7 @@ import {
 import type { AssemblyBuild, BankTxn, CostCode, DemoBackup, DemoCompany, DemoRole, DemoUser, DepositSlip, DocLine, Employee, GoodsReceipt, Invoice, Item, JEntry, JLine, Job, JobPhase, LedgerRow, Party, PayCheck, PayrollTaxRow, Period, PurchaseOrder, Quote, Receipt, ReportDef, ReportPreset, SalesOrder, SalesPurchDocs, SerialEntry, StockAdjustment, TimeTicket, TrialRow, VendorBill, VendorPayment } from '../demo';
 import { openHelp } from '../ui/help';
 import { WIN } from '../ui/win-theme';
+import { fromCents, sumCents } from '../money';
 
 
 
@@ -314,8 +315,8 @@ export function DepositList({ deposits, onAdd }: { deposits: DepositSlip[]; onAd
   }));
   function toggle(id: string) { setSel(s => (s.includes(id) ? s.filter(x => x !== id) : [...s, id])); setNote(''); }
   const picked = listed.filter(({ r }) => sel.includes(r.id));
-  const total = picked.reduce((a, { r }) => a + r.amount, 0);
-  const sumBy = (m: string) => picked.filter(({ method }) => method === m).reduce((a, { r }) => a + r.amount, 0);
+  const total = fromCents(sumCents(picked.map(({ r }) => r.amount)));
+  const sumBy = (m: string) => fromCents(sumCents(picked.filter(({ method }) => method === m).map(({ r }) => r.amount)));
   const cashTotal = sumBy('Cash'), checkTotal = sumBy('Check'), otherTotal = sumBy('Other');
   const money = (v: number) => v.toFixed(2);
   function nextTicket() { return String(103 + deposits.length); }

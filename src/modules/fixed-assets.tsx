@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { FIXED_ASSETS, PERIODS, fmtDate, liveChart, periodProblem } from '../demo';
 import type { Account, FixedAsset, JEntry, JLine } from '../demo';
 import { useSessionState } from '../session';
+import { fromCents, roundMoney, toCents } from '../money';
 import { canonId, depKey, depPosted, duplicateIds, holdSharedHistory, keyOf, reattributeDepKeys, withAssetKeys } from '../asset-keys';
 
 const lastDay = (month: string) => {
@@ -30,7 +31,7 @@ export function saveAsset(assets: FixedAsset[], _entries: { key?: string }[], ta
   const rows = withAssetKeys(assets);
   const id = draft.id.trim();
   if (!id || !draft.description.trim()) return fail('Asset ID and description are required.');
-  if (draft.cost < 0 || draft.salvage < 0 || draft.lifeMonths <= 0) return fail('Cost and salvage must be non-negative; life must be more than zero months.');
+  if (!Number.isFinite(draft.cost) || !Number.isFinite(draft.salvage) || !Number.isFinite(draft.lifeMonths) || draft.cost < 0 || draft.salvage < 0 || draft.lifeMonths <= 0) return fail('Cost and salvage must be non-negative; life must be more than zero months.');
   if (draft.salvage > draft.cost) return fail('Salvage cannot exceed cost.');
   const original = target === 'new' ? undefined : rows.find(a => a.assetKey === target);
   if (target !== 'new' && !original) return fail('That asset is no longer in the register, so nothing was saved.');
@@ -41,7 +42,7 @@ export function saveAsset(assets: FixedAsset[], _entries: { key?: string }[], ta
   let assetKey = original ? keyOf(original) : canonId(id);
   if (!original) { let n = 1; while (rows.some(a => keyOf(a) === assetKey)) assetKey = `${canonId(id)}#${++n}`; }
   // Held months belong to the row's history, so an edit keeps them.
-  const kept: FixedAsset = { ...draft, id, assetKey, accumulated: original?.accumulated ?? 0, ...(original?.heldMonths ? { heldMonths: original.heldMonths } : {}) };
+  const kept: FixedAsset = { ...draft, id, assetKey, cost: fromCents(toCents(draft.cost)), salvage: fromCents(toCents(draft.salvage)), accumulated: original?.accumulated ?? 0, ...(original?.heldMonths ? { heldMonths: original.heldMonths } : {}) };
   return { ok: true, assets: target === 'new' ? [...rows, kept] : rows.map(a => (a === original ? kept : a)), id };
 }
 
@@ -62,8 +63,8 @@ export function planRun(assetsIn: FixedAsset[], entries: { key?: string }[], mon
     // A held month is checked first: its entry may belong to either row that shares the ID, so neither reports it as posted.
     if (a.heldMonths?.includes(month)) { skipped.push(`${a.id}: ${month} held, its journal history is shared with another row with the same ID`); return; }
     if (depPosted(entries, a, month)) { skipped.push(`${a.id}: ${month} already posted`); return; }
-    const amount = Math.round(depFor(a) * 100) / 100;
-    if (amount <= 0.004) { skipped.push(`${a.id}: fully depreciated`); return; }
+    const amount = roundMoney(depFor(a));
+    if (toCents(amount) <= 0) { skipped.push(`${a.id}: fully depreciated`); return; }
     if (!a.expenseAccount || !a.accumDepAccount || !chart.some(x => x.id === a.expenseAccount) || !chart.some(x => x.id === a.accumDepAccount)) {
       skipped.push(`${a.id}: depreciation expense or accumulated-depreciation account is missing`); return;
     }
@@ -137,7 +138,7 @@ export function FixedAssets({ entries, onJournal, onClose }: {
       // Apply only the rows the journal accepted: a refusal stops the run before
       // that asset's accumulated depreciation moves, and keeps the rest unposted.
       if (accepted === false) {
-        setAssets(ls => withAssetKeys(ls).map(a => a.assetKey && applied.has(a.assetKey) ? { ...a, accumulated: Math.round((a.accumulated + applied.get(a.assetKey)!) * 100) / 100 } : a));
+        setAssets(ls => withAssetKeys(ls).map(a => a.assetKey && applied.has(a.assetKey) ? { ...a, accumulated: roundMoney(a.accumulated + applied.get(a.assetKey)!) } : a));
         setBad(true);
         setMsg([posted.length ? `Posted depreciation for ${posted.join(', ')}.` : '',
           `Depreciation for ${a.id.trim()} was refused, so the run stopped there and its accumulated depreciation is unchanged. The reason is shown above.`,
@@ -148,7 +149,7 @@ export function FixedAssets({ entries, onJournal, onClose }: {
       posted.push(`${a.id.trim()} ${money(amount)}`);
     }
     // Applied by row key, not position: the register can change between planning and saving.
-    setAssets(ls => withAssetKeys(ls).map(a => a.assetKey && applied.has(a.assetKey) ? { ...a, accumulated: Math.round((a.accumulated + applied.get(a.assetKey)!) * 100) / 100 } : a));
+    setAssets(ls => withAssetKeys(ls).map(a => a.assetKey && applied.has(a.assetKey) ? { ...a, accumulated: roundMoney(a.accumulated + applied.get(a.assetKey)!) } : a));
     setBad(false);
     setMsg([`Posted depreciation for ${posted.join(', ')}.`, skipped.length ? `Skipped: ${skipped.join('; ')}.` : ''].filter(Boolean).join(' '));
   }

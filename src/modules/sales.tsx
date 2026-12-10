@@ -9,6 +9,7 @@ import {
 import type { CreditMemo, DocLine, Invoice, JEntry, PostResult, Quote, Receipt, SalesOrder, SalesPurchDocs } from '../demo';
 
 import { CustomerLedgerView } from './ar';
+import { fromCents, roundMoney, toCents } from '../money';
 import { FindBox } from '../ui/common';
 import { useSessionState } from '../session';
 import { advanceDate, useMemorized } from './memorized';
@@ -77,7 +78,7 @@ export function docLinesOf(drafts: LineDraft[]): { lines: DocLine[]; errs: strin
     const q = Number(l.qty), p = Number(l.price);
     if (!l.item) errs.push(`Line ${i + 1}: item is required.`);
     else if (!(q > 0) || !(p >= 0)) errs.push(`Line ${i + 1}: quantity must exceed zero; price zero or more.`);
-    else lines.push({ item: l.item, qty: q, price: p });
+    else lines.push({ item: l.item, qty: q, price: roundMoney(p) });
   });
   if (!lines.length) errs.push('Add at least one line.');
   return { lines, errs };
@@ -468,7 +469,7 @@ function ReceiveMoneyPane({ receipts, invoices, entries, onOpenEntry, onAdd, cas
       const a = Number(amounts[i.id] || 0);
       if (a > 0.004) {
         const id = nextDocNo('R', ...seen); seen.push([{ id }]);
-        const out = onAdd({ id, customer: cust, invoice: i.id, date, amount: a });
+        const out = onAdd({ id, customer: cust, invoice: i.id, date, amount: roundMoney(a) });
         if (!out.ok) failures.push(out.reason);
       }
     }
@@ -576,7 +577,7 @@ function ApplyReceiptPane({ invoices, receipts, cash, onAdd }: { invoices: Invoi
     for (const i of open) {
       const a = Number(amounts[i.id] || 0);
       if (a > 0.004) {
-        const posted = onAdd({ id: `${applyId}-${i.id}`, customer: cust, invoice: i.id, date, amount: a, applyId });
+        const posted = onAdd({ id: `${applyId}-${i.id}`, customer: cust, invoice: i.id, date, amount: roundMoney(a), applyId });
         if (!posted.ok) failures.push(posted.reason);
       }
     }
@@ -637,7 +638,7 @@ function parseCreditLines(drafts: CreditDraft[]): { lines: DocLine[]; errs: stri
   drafts.forEach((l, i) => {
     const q = Number(l.qty), p = Number(l.price);
     if (!(q > 0) || !(p >= 0)) errs.push(`Line ${i + 1}: quantity must exceed zero; unit price zero or more.`);
-    else lines.push({ item: l.item, qty: q, price: p });
+    else lines.push({ item: l.item, qty: q, price: roundMoney(p) });
   });
   if (!lines.length) errs.push('Add at least one line.');
   return { lines, errs };
@@ -668,7 +669,7 @@ function CreditMemoPane({ credits, invoices, receipts, entries, onOpenEntry, onA
   const taxRec = SALES_TAXES.find(t => t.id === taxCode && !t.inactive);
   const net = docTotal(lines.map(l => ({ item: l.item, qty: Number(l.qty) || 0, price: Number(l.price) || 0 })));
   const tax = taxRec ? taxAmount(net, taxRec.rate) : 0;
-  const total = Math.round((net + tax) * 100) / 100;
+  const total = fromCents(toCents(net) + toCents(tax));
   const openInvoices = invoices.filter(i => i.customer === cust && invoiceBalance(i, receipts) > 0.004);
   const target = openInvoices.find(i => i.id === invoiceId);
   const applied = mode === 'invoice' && target ? creditApplyAmount(total, invoiceBalance(target, receipts)) : 0;
