@@ -72,12 +72,18 @@ func fail(w http.ResponseWriter, status int, code string) {
 
 // failEntry returns the specific journal code and plain sentence instead of the
 // generic bad_request, so the screen can stop and name the entry that is wrong.
+// A closed period is a 422: the request is well formed but the company's
+// calendar refuses it, the same distinction a stale revision has.
 func failEntry(w http.ResponseWriter, err error) bool {
 	var entryErr *EntryError
 	if !errors.As(err, &entryErr) {
 		return false
 	}
-	write(w, http.StatusBadRequest, map[string]string{"error": entryErr.Code, "message": entryErr.Message})
+	status := http.StatusBadRequest
+	if entryErr.Code == "period_closed" {
+		status = http.StatusUnprocessableEntity
+	}
+	write(w, status, map[string]string{"error": entryErr.Code, "message": entryErr.Message})
 	return true
 }
 
@@ -324,6 +330,10 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusNotFound, "not_found")
 		return
 	}
+	if errors.Is(err, ErrForbiddenRole) {
+		fail(w, http.StatusForbidden, "admin_required")
+		return
+	}
 	if err != nil {
 		fail(w, http.StatusBadRequest, "bad_request")
 		return
@@ -365,6 +375,10 @@ func (h *Handler) saveRecords(w http.ResponseWriter, r *http.Request) {
 	// A save built from an older revision would undo another tab's work.
 	if errors.Is(err, ErrStale) {
 		fail(w, http.StatusConflict, "stale")
+		return
+	}
+	if errors.Is(err, ErrForbiddenRole) {
+		fail(w, http.StatusForbidden, "admin_required")
 		return
 	}
 	if err != nil {

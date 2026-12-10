@@ -23,6 +23,10 @@ type EntryError struct {
 	Index   int    `json:"index"`
 	Ref     string `json:"ref,omitempty"`
 	Message string `json:"message"`
+	// Date and ClosedThrough are set on period_closed, so the browser can show
+	// which row and which lock refused it without parsing the sentence.
+	Date          string `json:"date,omitempty"`
+	ClosedThrough string `json:"closedThrough,omitempty"`
 }
 
 func (e *EntryError) Error() string { return e.Message }
@@ -175,6 +179,110 @@ func validateEntry(index int, e Entry, accounts map[string]bool) error {
 		return entryFailure("entry_unbalanced", index, e.Ref, "%s: debits %s and credits %s do not match.", label, centsMoney(debits), centsMoney(credits))
 	}
 	return nil
+}
+
+// validateClosedPeriods refuses a new or changed entry dated in a closed period,
+// or before the fiscal year starts, and refuses deleting one. previous is the
+// stored journal, so a row that is unchanged is grandfathered. info is the
+// company calendar that will be in force after the save.
+//
+// It mirrors the browser's periodProblem: a date on or before closedThrough is
+// in a Closed period, and a date before fiscalYearStart falls outside the
+// fiscal periods. A malformed date is left to validateEntry, which names it.
+func validateClosedPeriods(entries, previous []Entry, info *CompanyInfo) error {
+	if info == nil {
+		return nil
+	}
+	closed := strings.TrimSpace(info.ClosedThrough)
+	start := strings.TrimSpace(info.FiscalYearStart)
+	if closed == "" && start == "" {
+		return nil
+	}
+	byKey, fingerprints := indexEntries(previous, hasUnkeyed(entries))
+	for i, e := range entries {
+		if entryUnchanged(e, byKey, fingerprints) {
+			continue
+		}
+		if err := closedPeriodFailure(i, e, start, closed); err != nil {
+			return err
+		}
+	}
+	// A removed row is a change to a dated balance too, so deleting one inside
+	// the lock is refused exactly like editing it.
+	nextByKey, nextFingerprints := indexEntries(entries, hasUnkeyed(previous))
+	for i, e := range previous {
+		if entryUnchanged(e, nextByKey, nextFingerprints) {
+			continue
+		}
+		if err := closedPeriodFailure(i, e, start, closed); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func closedPeriodFailure(index int, e Entry, start, closed string) error {
+	date := strings.TrimSpace(e.Date)
+	if !validPeriodDate(date) {
+		return nil
+	}
+	label := entryLabel(index, e.Ref)
+	if start != "" && date < start {
+		note := fmt.Sprintf("The fiscal year starts %s.", periodDay(start))
+		if closed != "" {
+			note = fmt.Sprintf("The fiscal year starts %s and periods are closed through %s.", periodDay(start), periodDay(closed))
+		}
+		return &EntryError{Code: "period_closed", Index: index, Ref: strings.TrimSpace(e.Ref), Date: date, ClosedThrough: closed,
+			Message: fmt.Sprintf("%s: %s falls outside the fiscal periods, so nothing changed. %s", label, periodDay(date), note)}
+	}
+	if closed == "" || date > closed {
+		return nil
+	}
+	sentence := fmt.Sprintf("%s falls on or before the closed-through date %s, so nothing changed.", periodDay(date), periodDay(closed))
+	if start != "" {
+		if n := periodNumber(start, date); n > 0 {
+			sentence = fmt.Sprintf("%s falls in Closed period %d, so nothing changed. Periods are closed through %s.", periodDay(date), n, periodDay(closed))
+		}
+	}
+	return &EntryError{Code: "period_closed", Index: index, Ref: strings.TrimSpace(e.Ref), Date: date, ClosedThrough: closed,
+		Message: label + ": " + sentence}
+}
+
+// periodDay prints a date the way the browser's fmtDate does: m/d/yy.
+func periodDay(s string) string {
+	t, err := time.Parse("2006-01-02", s)
+	if err != nil {
+		return s
+	}
+	return fmt.Sprintf("%d/%d/%02d", int(t.Month()), t.Day(), t.Year()%100)
+}
+
+// periodNumber is the 1-based monthly period holding date, counted from the
+// fiscal year start with the browser's clamping when a month is short.
+func periodNumber(start, date string) int {
+	// ponytail: a company is not expected to span a century here; the browser caps its own list at 1200 months.
+	for n := 1; n <= 1200; n++ {
+		if date < addMonthsISO(start, n) {
+			return n
+		}
+	}
+	return 0
+}
+
+// addMonthsISO matches the browser's UTC addMonths: same day, clamped to the
+// last day of the target month.
+func addMonthsISO(start string, months int) string {
+	t, err := time.Parse("2006-01-02", start)
+	if err != nil {
+		return start
+	}
+	first := time.Date(t.Year(), t.Month()+time.Month(months), 1, 0, 0, 0, 0, time.UTC)
+	lastDay := time.Date(first.Year(), first.Month()+1, 0, 0, 0, 0, 0, time.UTC).Day()
+	day := t.Day()
+	if day > lastDay {
+		day = lastDay
+	}
+	return time.Date(first.Year(), first.Month(), day, 0, 0, 0, 0, time.UTC).Format("2006-01-02")
 }
 
 func entryLabel(index int, ref string) string {

@@ -315,11 +315,13 @@ export function tooLargeMessage(err: unknown): string {
 }
 
 // A journal validation refusal is a permanent 400 naming the entry, date or amount
-// that is wrong. Retrying the same screen can never succeed, so the save stops and
-// keeps the edits until the operator fixes them.
+// that is wrong, and a closed period is a permanent 422 with the same plain
+// sentence periodProblem shows. Retrying the same screen can never succeed, so the
+// save stops and keeps the edits until the operator fixes them.
 export function saveRefusal(err: unknown): { status: 'failed'; message: string; retry: false } | null {
-  if (!(err instanceof AuthError) || err.status !== 400 || !err.code.startsWith('entry_')) return null;
-  return { status: 'failed', message: err.message, retry: false };
+  if (!(err instanceof AuthError)) return null;
+  const permanent = (err.status === 400 && err.code.startsWith('entry_')) || (err.status === 422 && err.code === 'period_closed');
+  return permanent ? { status: 'failed', message: err.message, retry: false } : null;
 }
 
 export type EntryPatch = { upsert: CompanyEntry[]; delete: string[] };

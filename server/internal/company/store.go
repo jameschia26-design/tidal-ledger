@@ -417,6 +417,18 @@ type RecordsDoc struct {
 // another tab or device saved in between, so applying it would undo that work.
 var ErrStale = errors.New("company changed since it was opened")
 
+// reopenedPeriods reports a save that moves closedThrough earlier, which reopens
+// periods. That is reserved to workspace admins; closing more is open to every
+// member. An empty previous lock cannot be reopened.
+func reopenedPeriods(before, after *CompanyInfo) bool {
+	if before == nil || after == nil {
+		return false
+	}
+	oldLock := strings.TrimSpace(before.ClosedThrough)
+	newLock := strings.TrimSpace(after.ClosedThrough)
+	return oldLock != "" && newLock < oldLock
+}
+
 // ErrInvalidCompany marks a stored company document that cannot be written back:
 // its Company Information holds a date the browser cannot build periods from.
 var ErrInvalidCompany = errors.New("company information is not valid")
@@ -597,7 +609,16 @@ func (s *PG) SaveRecords(ctx context.Context, a Access, id string, in RecordsDoc
 			return ErrStale
 		}
 		before := stored
+		// applyRecords edits CompanyInfo in place, so keep its old value for the
+		// reopen check and the history row.
+		if before.CompanyInfo != nil {
+			copied := *before.CompanyInfo
+			before.CompanyInfo = &copied
+		}
 		applyRecords(&stored, in)
+		if reopenedPeriods(before.CompanyInfo, stored.CompanyInfo) && !a.IsAdmin(tenant) {
+			return ErrForbiddenRole
+		}
 		stored.Rev++
 		// A stored entry that predates the rule is grandfathered: only new or
 		// changed entries are validated on a records save. The marshal comes back
@@ -729,6 +750,9 @@ func validatedRaw(doc Doc, previous []Entry, checkEntries bool) ([]byte, error) 
 	}
 	if checkEntries {
 		if err := validateEntriesAgainst(doc.Entries, previous, doc.Accounts); err != nil {
+			return nil, err
+		}
+		if err := validateClosedPeriods(doc.Entries, previous, doc.CompanyInfo); err != nil {
 			return nil, err
 		}
 	}
@@ -913,6 +937,9 @@ func (s *PG) Update(ctx context.Context, a Access, id string, doc Doc) (Summary,
 		var stored Doc
 		if err := json.Unmarshal(raw, &stored); err != nil {
 			return err
+		}
+		if reopenedPeriods(stored.CompanyInfo, info) && !a.IsAdmin(tenant) {
+			return ErrForbiddenRole
 		}
 		before := stored
 		stored.Company, stored.CompanyInfo = name, info
@@ -1101,6 +1128,11 @@ func (s *PG) Merge(ctx context.Context, a Access, id string, incoming Doc) (Doc,
 		}
 		before := merged
 		stats = merge(&merged, incoming)
+		// An import may only add rows, so validate the added ones against the
+		// calendar the company already has. A stored row is grandfathered.
+		if err := validateClosedPeriods(merged.Entries, before.Entries, merged.CompanyInfo); err != nil {
+			return err
+		}
 		// An import changes the document too, so a screen that loaded the old
 		// revision must be refused rather than silently undoing it.
 		merged.Rev++

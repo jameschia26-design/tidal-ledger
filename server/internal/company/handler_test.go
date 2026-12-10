@@ -96,6 +96,9 @@ func (f *fakeStore) Update(_ context.Context, a Access, id string, doc Doc) (Sum
 	if err != nil {
 		return Summary{}, err
 	}
+	if reopenedPeriods(stored.CompanyInfo, info) && !a.IsAdmin(f.tenants[id]) {
+		return Summary{}, ErrForbiddenRole
+	}
 	before := stored
 	stored.Company, stored.CompanyInfo = name, info
 	f.docs[id] = stored
@@ -116,7 +119,14 @@ func (f *fakeStore) SaveRecords(_ context.Context, a Access, id string, in Recor
 		return Summary{}, ErrStale
 	}
 	before := stored
+	if before.CompanyInfo != nil {
+		copied := *before.CompanyInfo
+		before.CompanyInfo = &copied
+	}
 	applyRecords(&stored, in)
+	if reopenedPeriods(before.CompanyInfo, stored.CompanyInfo) && !a.IsAdmin(f.tenants[id]) {
+		return Summary{}, ErrForbiddenRole
+	}
 	stored.Rev++
 	if err := validateChange(stored, before.Entries); err != nil {
 		return Summary{}, err
@@ -137,6 +147,9 @@ func (f *fakeStore) Merge(_ context.Context, a Access, id string, incoming Doc) 
 	}
 	before := doc
 	stats := merge(&doc, incoming)
+	if err := validateClosedPeriods(doc.Entries, before.Entries, doc.CompanyInfo); err != nil {
+		return Doc{}, MergeStats{}, err
+	}
 	doc.Rev++
 	if err := validateWithoutEntries(doc); err != nil {
 		return Doc{}, MergeStats{}, err
