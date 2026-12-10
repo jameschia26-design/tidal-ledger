@@ -99,9 +99,9 @@ export const HELP: Record<string, HelpEntry> = {
     title: 'Inventory Adjustments',
     body: [
       'Record a stock change for one item: a date, a whole-number quantity (negative counts down), a reference and a reason.',
-      'The Item List then shows the base on-hand quantity plus your adjustments.',
+      'The Item List then shows the on-hand quantity including your adjustments.',
       'A quantity of zero or a fraction is refused, and a reference can be used only once.',
-      'Adjustments are not stored in any company and post nothing; they are gone after a reload.',
+      'Adjustments are saved with the company and still there after a reload; they post nothing to the general journal.',
     ],
   },
   'assemblies': {
@@ -109,7 +109,7 @@ export const HELP: Record<string, HelpEntry> = {
     body: [
       'Record a build of an assembly item: pick the assembly, a date and a whole-number quantity above zero.',
       'The window shows the component quantities and the on-hand quantity the build would give.',
-      'Builds are not stored in any company: components are not used up, nothing posts, Unbuild is not available and they are gone after a reload.',
+      'Builds are saved with the company and still there after a reload; components are not used up, nothing posts to the general journal and Unbuild is not available yet.',
     ],
   },
   'items': {
