@@ -97,11 +97,11 @@ export function ActionItems() {
         <div style={S.body}>
           <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
             <label htmlFor="ai-date">Date:</label>
-            <input id="ai-date" style={{ ...S.inp, width: 90 }} value={date} onChange={e => setDate(e.target.value)}
+            <input id="ai-date" name="ai-date" style={{ ...S.inp, width: 90 }} value={date} onChange={e => setDate(e.target.value)}
               title="Synthetic demo date for this window only; changing it saves nothing" />
           </div>
           <div style={{ display: 'flex', gap: 4, alignItems: 'center', marginTop: 6, flexWrap: 'wrap' }}>
-            <select style={{ ...S.inp, width: 220 }} value={filter} onChange={e => setFilter(e.target.value)}
+            <select id="ai-filter" name="ai-filter" style={{ ...S.inp, width: 220 }} value={filter} onChange={e => setFilter(e.target.value)}
               aria-label="Filter action items" title="Session-only filter for the synthetic rows below">
               {FILTERS.map(f => <option key={f} value={f}>{f}</option>)}
             </select>

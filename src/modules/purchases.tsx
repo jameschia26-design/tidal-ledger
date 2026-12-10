@@ -225,7 +225,7 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
         <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
           <label htmlFor="po-vendor">Vendor ID:</label>
           <div style={{ display: 'grid', gridTemplateColumns: '110px 20px', gap: 2 }}>
-            <select id="po-vendor" style={S.inp} value={vendor} onChange={e => pickVendor(e.target.value)}>{VENDORS.map(v => <option key={v.id} value={v.id}>{v.id}</option>)}</select>
+            <select id="po-vendor" name="po-vendor" style={S.inp} value={vendor} onChange={e => pickVendor(e.target.value)}>{VENDORS.map(v => <option key={v.id} value={v.id}>{v.id}</option>)}</select>
           </div>
         </div>
         <span style={{ fontWeight: 700, fontSize: 13, padding: '0 10px', color: '#3b3a33' }}>Purchase Order</span>
@@ -239,30 +239,30 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
           <fieldset style={S.box}>
             <legend style={S.legend}>Remit to:</legend>
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 2 }}>
-              <select style={{ ...S.inp, width: 110, height: 18 }} value="mail" disabled title="Remit to always uses the vendor's mailing address; edit the vendor in Maintain Vendors">
+              <select id="po-remit-source" name="po-remit-source" aria-label="Remit to address source" style={{ ...S.inp, width: 110, height: 18 }} value="mail" disabled title="Remit to always uses the vendor's mailing address; edit the vendor in Maintain Vendors">
                 <option value="mail">Mail To</option>
               </select>
             </div>
             {([['Name', vName], ['Address Line 1', vd?.address ?? ''], ['Address Line 2', '']] as const).map(([label, value]) => (
               <div key={label} style={{ display: 'grid', gridTemplateColumns: '74px 1fr', gap: 4, alignItems: 'center', marginBottom: 2 }}>
                 <span style={S.cellLabel}>{label}</span>
-                <input style={S.inp} value={value} readOnly title="Remit to comes from the vendor record; read-only here" aria-label={`Remit to ${label}`} />
+                <input id={`po-remit-${fieldId(label)}`} name={`po-remit-${fieldId(label)}`} style={S.inp} value={value} readOnly title="Remit to comes from the vendor record; read-only here" aria-label={`Remit to ${label}`} />
               </div>
             ))}
             <div style={{ display: 'grid', gridTemplateColumns: '74px 1fr 22px 52px 26px 1fr', gap: 4, alignItems: 'center', marginBottom: 2 }}>
-              <span style={S.cellLabel}>City</span><input style={S.inp} value="" readOnly title="Remit to comes from the vendor record; read-only here" aria-label="Remit to City" />
-              <span style={{ ...S.cellLabel, paddingRight: 0 }}>St</span><input style={S.inp} value="" readOnly title="Remit to comes from the vendor record; read-only here" aria-label="Remit to State" />
-              <span style={{ ...S.cellLabel, paddingRight: 0 }}>Zip</span><input style={S.inp} value="" readOnly title="Remit to comes from the vendor record; read-only here" aria-label="Remit to Zip" />
+              <span style={S.cellLabel}>City</span><input id="po-remit-city" name="po-remit-city" style={S.inp} value="" readOnly title="Remit to comes from the vendor record; read-only here" aria-label="Remit to City" />
+              <span style={{ ...S.cellLabel, paddingRight: 0 }}>St</span><input id="po-remit-state" name="po-remit-state" style={S.inp} value="" readOnly title="Remit to comes from the vendor record; read-only here" aria-label="Remit to State" />
+              <span style={{ ...S.cellLabel, paddingRight: 0 }}>Zip</span><input id="po-remit-zip" name="po-remit-zip" style={S.inp} value="" readOnly title="Remit to comes from the vendor record; read-only here" aria-label="Remit to Zip" />
             </div>
             <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '74px 1fr', gap: 4, alignItems: 'center' }}>
-              <span style={S.cellLabel}>Country</span><input style={S.inp} value="United States" readOnly title="Remit to comes from the vendor record; read-only here" aria-label="Remit to Country" />
+              <span style={S.cellLabel}>Country</span><input id="po-remit-country" name="po-remit-country" style={S.inp} value="United States" readOnly title="Remit to comes from the vendor record; read-only here" aria-label="Remit to Country" />
             </div>
           </fieldset>
 
           <fieldset style={S.box}>
             <legend style={S.legend}>Ship to:</legend>
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 2 }}>
-              <select style={{ ...S.inp, width: 110, height: 18 }} value={shipSource} aria-label="Ship to address source" title="Choose whose address fills the Ship to block"
+              <select id="po-ship-source" name="po-ship-source" style={{ ...S.inp, width: 110, height: 18 }} value={shipSource} aria-label="Ship to address source" title="Choose whose address fills the Ship to block"
                 onChange={e => { setShipSource(e.target.value); setShip(e.target.value === 'remit' ? { name: vName, line1: vd?.address ?? '', line2: '', city: '', state: '', zip: '', country: 'United States' } : e.target.value === 'blank' ? { name: '', line1: '', line2: '', city: '', state: '', zip: '', country: '' } : shipFor(vendor)); }}>
                 <option value="mail">Mail To</option><option value="remit">Same as remit to</option><option value="blank">Blank</option>
               </select>
@@ -270,36 +270,36 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
             {([['name', 'Name'], ['line1', 'Address Line 1'], ['line2', 'Address Line 2']] as const).map(([k, label]) => (
               <div key={k} style={{ display: 'grid', gridTemplateColumns: '74px 1fr', gap: 4, alignItems: 'center', marginBottom: 2 }}>
                 <span style={S.cellLabel}>{label}</span>
-                <input style={S.inp} value={ship[k]} aria-label={`Ship to ${label}`} onChange={e => setShip(s => ({ ...s, [k]: e.target.value }))} />
+                <input id={`po-ship-${k}`} name={`po-ship-${k}`} style={S.inp} value={ship[k]} aria-label={`Ship to ${label}`} onChange={e => setShip(s => ({ ...s, [k]: e.target.value }))} />
               </div>
             ))}
             <div style={{ display: 'grid', gridTemplateColumns: '74px 1fr 22px 52px 26px 1fr', gap: 4, alignItems: 'center', marginBottom: 2 }}>
-              <span style={S.cellLabel}>City</span><input style={S.inp} value={ship.city} aria-label="Ship to City" onChange={e => setShip(s => ({ ...s, city: e.target.value }))} />
-              <span style={{ ...S.cellLabel, paddingRight: 0 }}>St</span><input style={S.inp} value={ship.state} aria-label="Ship to State" onChange={e => setShip(s => ({ ...s, state: e.target.value }))} />
-              <span style={{ ...S.cellLabel, paddingRight: 0 }}>Zip</span><input style={S.inp} value={ship.zip} aria-label="Ship to Zip" onChange={e => setShip(s => ({ ...s, zip: e.target.value }))} />
+              <span style={S.cellLabel}>City</span><input id="po-ship-city" name="po-ship-city" style={S.inp} value={ship.city} aria-label="Ship to City" onChange={e => setShip(s => ({ ...s, city: e.target.value }))} />
+              <span style={{ ...S.cellLabel, paddingRight: 0 }}>St</span><input id="po-ship-state" name="po-ship-state" style={S.inp} value={ship.state} aria-label="Ship to State" onChange={e => setShip(s => ({ ...s, state: e.target.value }))} />
+              <span style={{ ...S.cellLabel, paddingRight: 0 }}>Zip</span><input id="po-ship-zip" name="po-ship-zip" style={S.inp} value={ship.zip} aria-label="Ship to Zip" onChange={e => setShip(s => ({ ...s, zip: e.target.value }))} />
             </div>
             <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '74px 1fr', gap: 4, alignItems: 'center' }}>
-              <span style={S.cellLabel}>Country</span><input style={S.inp} value={ship.country} aria-label="Ship to Country" onChange={e => setShip(s => ({ ...s, country: e.target.value }))} />
+              <span style={S.cellLabel}>Country</span><input id="po-ship-country" name="po-ship-country" style={S.inp} value={ship.country} aria-label="Ship to Country" onChange={e => setShip(s => ({ ...s, country: e.target.value }))} />
             </div>
           </fieldset>
 
           <div style={{ display: 'grid', gap: 6 }}>
-            <label style={{ display: 'grid', gridTemplateColumns: '56px 1fr 20px', gap: 4, alignItems: 'center' }}><span style={S.cellLabel}>Date:</span><input style={S.inp} type="date" value={date} onChange={e => setDate(e.target.value)} aria-label="Date" /><span aria-hidden="true" title="Use the native date picker">📅</span></label>
-            <label style={{ display: 'grid', gridTemplateColumns: '56px 1fr 20px', gap: 4, alignItems: 'center' }}><span style={S.cellLabel}>Good thru:</span><input style={S.inp} type="date" value={goodThru} onChange={e => setGoodThru(e.target.value)} aria-label="Good thru" /><span aria-hidden="true" title="Use the native date picker">📅</span></label>
-            <label className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '56px 1fr', gap: 4, alignItems: 'center' }}><span style={S.cellLabel}>PO No.:</span><input style={S.inp} value={number} onChange={e => setNumber(e.target.value)} aria-label="PO No." /></label>
-            <label style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 }}><input type="checkbox" checked={closePo} onChange={e => setClosePo(e.target.checked)} />Close PO</label>
-            <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={dropShip} onChange={e => setDropShip(e.target.checked)} />Drop ship</label>
+            <label style={{ display: 'grid', gridTemplateColumns: '56px 1fr 20px', gap: 4, alignItems: 'center' }}><span style={S.cellLabel}>Date:</span><input id="po-date" name="po-date" style={S.inp} type="date" value={date} onChange={e => setDate(e.target.value)} aria-label="Date" /><span aria-hidden="true" title="Use the native date picker">📅</span></label>
+            <label style={{ display: 'grid', gridTemplateColumns: '56px 1fr 20px', gap: 4, alignItems: 'center' }}><span style={S.cellLabel}>Good thru:</span><input id="po-good-thru" name="po-good-thru" style={S.inp} type="date" value={goodThru} onChange={e => setGoodThru(e.target.value)} aria-label="Good thru" /><span aria-hidden="true" title="Use the native date picker">📅</span></label>
+            <label className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '56px 1fr', gap: 4, alignItems: 'center' }}><span style={S.cellLabel}>PO No.:</span><input id="po-number" name="po-number" style={S.inp} value={number} onChange={e => setNumber(e.target.value)} aria-label="PO No." /></label>
+            <label style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 }}><input id="po-close" name="po-close" type="checkbox" checked={closePo} onChange={e => setClosePo(e.target.checked)} />Close PO</label>
+            <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input id="po-drop-ship" name="po-drop-ship" type="checkbox" checked={dropShip} onChange={e => setDropShip(e.target.checked)} />Drop ship</label>
           </div>
         </div>
 
         <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 0.8fr 0.9fr 1fr 1.1fr', gap: 8, marginTop: 8 }}>
-          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Customer SO No.</span><input style={S.inp} value={soNo} onChange={e => setSoNo(e.target.value)} aria-label="Customer SO No." /></label>
-          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Customer invoice No.</span><input style={S.inp} value={custInvNo} onChange={e => setCustInvNo(e.target.value)} aria-label="Customer Invoice No." /></label>
-          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Discount amount</span><input className="num" style={S.inp} value={discount} onChange={e => setDiscount(e.target.value)} aria-label="Discount amount" /></label>
-          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Terms</span><select style={S.inp} value={terms} onChange={e => setTerms(e.target.value)} aria-label="Terms">{[...new Set([terms, ...TERMS])].map(t => <option key={t}>{t}</option>)}</select></label>
-          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Ship via</span><select style={S.inp} value={shipVia} onChange={e => setShipVia(e.target.value)} aria-label="Ship via">{SHIP_VIA.map(s => <option key={s}>{s}</option>)}</select></label>
+          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Customer SO No.</span><input id="po-so-no" name="po-so-no" style={S.inp} value={soNo} onChange={e => setSoNo(e.target.value)} aria-label="Customer SO No." /></label>
+          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Customer invoice No.</span><input id="po-cust-inv-no" name="po-cust-inv-no" style={S.inp} value={custInvNo} onChange={e => setCustInvNo(e.target.value)} aria-label="Customer Invoice No." /></label>
+          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Discount amount</span><input id="po-discount" name="po-discount" className="num" style={S.inp} value={discount} onChange={e => setDiscount(e.target.value)} aria-label="Discount amount" /></label>
+          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Terms</span><select id="po-terms" name="po-terms" style={S.inp} value={terms} onChange={e => setTerms(e.target.value)} aria-label="Terms">{[...new Set([terms, ...TERMS])].map(t => <option key={t}>{t}</option>)}</select></label>
+          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Ship via</span><select id="po-ship-via" name="po-ship-via" style={S.inp} value={shipVia} onChange={e => setShipVia(e.target.value)} aria-label="Ship via">{SHIP_VIA.map(s => <option key={s}>{s}</option>)}</select></label>
           <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>A/P account</span>
-            <span style={{ display: 'grid', gridTemplateColumns: '1fr 20px', gap: 2 }}><input style={S.inp} value={ap} onChange={e => setAp(e.target.value)} placeholder="Account ID" aria-label="A/P account" /></span>
+            <span style={{ display: 'grid', gridTemplateColumns: '1fr 20px', gap: 2 }}><input id="po-ap-account" name="po-ap-account" style={S.inp} value={ap} onChange={e => setAp(e.target.value)} placeholder="Account ID" aria-label="A/P account" /></span>
           </label>
         </div>
 
@@ -311,14 +311,14 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
                 ? { borderTop: '1px solid #c0392b', borderBottom: '1px solid #c0392b', ...(n === 0 ? { borderLeft: '1px solid #c0392b' } : {}), ...(n === 7 ? { borderRight: '1px solid #c0392b' } : {}) }
                 : {};
               return <tr key={i}>
-                <td style={{ width: 70, ...edge(0) }}><input className="num" type="number" min="0" step="1" value={l.qty} aria-label={`Quantity line ${i + 1}`} onChange={e => setLine(i, { qty: e.target.value })} /></td>
+                <td style={{ width: 70, ...edge(0) }}><input id={`po-line-${i + 1}-qty`} name={`po-line-${i + 1}-qty`} className="num" type="number" min="0" step="1" value={l.qty} aria-label={`Quantity line ${i + 1}`} onChange={e => setLine(i, { qty: e.target.value })} /></td>
                 <td className="num" style={{ width: 60, background: '#e2ded0', color: '#5c5950', ...edge(1) }}>{l.item ? receivedOn(l.item) : ''}</td>
-                <td style={{ width: 110, ...edge(2) }}><select value={l.item} aria-label={`Item line ${i + 1}`} onChange={e => pickItem(i, e.target.value)}><option value=""></option>{ITEMS.filter(it => !it.inactive).map(it => <option key={it.id} value={it.id}>{it.id}</option>)}</select></td>
-                <td style={edge(3)}><input value={l.desc} aria-label={`Description line ${i + 1}`} onChange={e => setLine(i, { desc: e.target.value })} /></td>
-                <td style={{ width: 110, ...edge(4) }}><select value={l.gl} aria-label={`GL Account line ${i + 1}`} onChange={e => setLine(i, { gl: e.target.value })}><option value=""></option>{liveChart().map(a => <option key={a.id} value={a.id}>{a.id}</option>)}</select></td>
-                <td style={{ width: 90, ...edge(5) }}><input className="num" type="number" min="0" step="0.01" value={l.price} aria-label={`Unit Price line ${i + 1}`} onChange={e => setLine(i, { price: e.target.value })} /></td>
+                <td style={{ width: 110, ...edge(2) }}><select id={`po-line-${i + 1}-item`} name={`po-line-${i + 1}-item`} value={l.item} aria-label={`Item line ${i + 1}`} onChange={e => pickItem(i, e.target.value)}><option value=""></option>{ITEMS.filter(it => !it.inactive).map(it => <option key={it.id} value={it.id}>{it.id}</option>)}</select></td>
+                <td style={edge(3)}><input id={`po-line-${i + 1}-description`} name={`po-line-${i + 1}-description`} value={l.desc} aria-label={`Description line ${i + 1}`} onChange={e => setLine(i, { desc: e.target.value })} /></td>
+                <td style={{ width: 110, ...edge(4) }}><select id={`po-line-${i + 1}-gl-account`} name={`po-line-${i + 1}-gl-account`} value={l.gl} aria-label={`GL Account line ${i + 1}`} onChange={e => setLine(i, { gl: e.target.value })}><option value=""></option>{liveChart().map(a => <option key={a.id} value={a.id}>{a.id}</option>)}</select></td>
+                <td style={{ width: 90, ...edge(5) }}><input id={`po-line-${i + 1}-unit-price`} name={`po-line-${i + 1}-unit-price`} className="num" type="number" min="0" step="0.01" value={l.price} aria-label={`Unit Price line ${i + 1}`} onChange={e => setLine(i, { price: e.target.value })} /></td>
                 <td className="num" style={{ width: 90, ...edge(6) }}>{((Number(l.qty) || 0) * (Number(l.price) || 0)).toFixed(2)}</td>
-                <td style={{ width: 90, ...edge(7) }}><select value={l.job} aria-label={`Job line ${i + 1}`} onChange={e => setLine(i, { job: e.target.value })}><option value=""></option>{JOBS.map(j => <option key={j.id} value={j.id}>{j.id}</option>)}</select></td>
+                <td style={{ width: 90, ...edge(7) }}><select id={`po-line-${i + 1}-job`} name={`po-line-${i + 1}-job`} value={l.job} aria-label={`Job line ${i + 1}`} onChange={e => setLine(i, { job: e.target.value })}><option value=""></option>{JOBS.map(j => <option key={j.id} value={j.id}>{j.id}</option>)}</select></td>
               </tr>;
             })}{Array.from({ length: Math.max(0, 7 - lines.length) }, (_, e) => <tr key={`empty-${e}`} aria-hidden="true">
               <td>&nbsp;</td><td style={{ background: '#e2ded0' }} /><td /><td /><td /><td /><td /><td />
@@ -348,7 +348,7 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
           <div className="dialog-title"><span>Change PO ID</span><button className="x" onClick={() => setRenaming(null)} aria-label="Close Change PO ID">✕</button></div>
           <p>Bills, goods receipts and journal entries that name {renaming} follow the new ID.</p>
           <div className="form">
-            <label className="fld"><span>New PO ID</span><input value={newId} onChange={e => setNewId(e.target.value)} aria-label="New PO ID" /></label>
+            <label className="fld"><span>New PO ID</span><input id="po-rename-id" name="po-rename-id" value={newId} onChange={e => setNewId(e.target.value)} aria-label="New PO ID" /></label>
             {idErr && <p className="alert" role="alert">{idErr}</p>}
           </div>
           <div className="row-end">
@@ -396,6 +396,8 @@ type RcvLine = { qty: string; item: string; desc: string; gl: string; price: str
 const blankRcv = (): RcvLine => ({ qty: '', item: '', desc: '', gl: '', price: '', job: '' });
 const SHIP_VIA = ['Airborne', 'FedEx', 'UPS', 'US Mail', 'Pickup'];
 const TERMS = ['Net 30', 'Net 15', '2% 10 Net 30', 'Due on receipt'];
+// Field ids must be stable and unique per form control; labels are plain text here, so slug them.
+const fieldId = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 
 function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, onToBill, onDelete, onRename }: {
   grs: GoodsReceipt[]; pos: PurchaseOrder[]; entries: JEntry[];
@@ -509,7 +511,7 @@ function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, on
         <div style={{ display: 'flex', gap: 4, alignItems: 'center', marginBottom: 8 }}>
           <label htmlFor="rcv-vendor">Vendor ID:</label>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 20px 16px 16px', gap: 2, width: 300 }}>
-            <select id="rcv-vendor" style={S.inp} value={vendor} onChange={e => pickVendor(e.target.value)}>
+            <select id="rcv-vendor" name="rcv-vendor" style={S.inp} value={vendor} onChange={e => pickVendor(e.target.value)}>
               {VENDORS.map(v => <option key={v.id} value={v.id}>{v.id}</option>)}
             </select>
             <button style={{ ...S.inp, width: 16, padding: 0 }} onClick={() => step(-1)} aria-label="Previous vendor" title="Previous vendor">‹</button>
@@ -527,7 +529,7 @@ function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, on
           <fieldset style={S.box}>
             <legend style={S.legend}>Ship to:</legend>
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 2 }}>
-              <select style={{ ...S.inp, width: 18, padding: 0 }} value="" aria-label="Ship to address source" title="Choose whose address fills the Ship to block"
+              <select id="rcv-ship-source" name="rcv-ship-source" style={{ ...S.inp, width: 18, padding: 0 }} value="" aria-label="Ship to address source" title="Choose whose address fills the Ship to block"
                 onChange={e => { const k = e.target.value; setShip(k === 'remit' ? { name: vName, line1: vd?.address ?? '', line2: '', city: '', state: '', zip: '', country: 'United States' } : { name: '', line1: '', line2: '', city: '', state: '', zip: '', country: '' }); }}>
                 <option value="">▾</option><option value="remit">Same as remit to</option><option value="blank">Blank</option>
               </select>
@@ -535,41 +537,41 @@ function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, on
             {([['name', 'Name'], ['line1', 'Address Line 1'], ['line2', 'Address Line 2']] as const).map(([k, label]) => (
               <div key={k} style={{ display: 'grid', gridTemplateColumns: '74px 1fr', gap: 4, alignItems: 'center', marginBottom: 2 }}>
                 <span style={S.cellLabel}>{label}</span>
-                <input style={S.inp} value={ship[k]} aria-label={`Ship to ${label}`} onChange={e => setShip(s => ({ ...s, [k]: e.target.value }))} />
+                <input id={`rcv-ship-${k}`} name={`rcv-ship-${k}`} style={S.inp} value={ship[k]} aria-label={`Ship to ${label}`} onChange={e => setShip(s => ({ ...s, [k]: e.target.value }))} />
               </div>
             ))}
             <div style={{ display: 'grid', gridTemplateColumns: '74px 1fr 22px 52px 26px 1fr', gap: 4, alignItems: 'center', marginBottom: 2 }}>
-              <span style={S.cellLabel}>City</span><input style={S.inp} value={ship.city} aria-label="Ship to City" onChange={e => setShip(s => ({ ...s, city: e.target.value }))} />
-              <span style={{ ...S.cellLabel, paddingRight: 0 }}>St</span><input style={S.inp} value={ship.state} aria-label="Ship to State" onChange={e => setShip(s => ({ ...s, state: e.target.value }))} />
-              <span style={{ ...S.cellLabel, paddingRight: 0 }}>Zip</span><input style={S.inp} value={ship.zip} aria-label="Ship to Zip" onChange={e => setShip(s => ({ ...s, zip: e.target.value }))} />
+              <span style={S.cellLabel}>City</span><input id="rcv-ship-city" name="rcv-ship-city" style={S.inp} value={ship.city} aria-label="Ship to City" onChange={e => setShip(s => ({ ...s, city: e.target.value }))} />
+              <span style={{ ...S.cellLabel, paddingRight: 0 }}>St</span><input id="rcv-ship-state" name="rcv-ship-state" style={S.inp} value={ship.state} aria-label="Ship to State" onChange={e => setShip(s => ({ ...s, state: e.target.value }))} />
+              <span style={{ ...S.cellLabel, paddingRight: 0 }}>Zip</span><input id="rcv-ship-zip" name="rcv-ship-zip" style={S.inp} value={ship.zip} aria-label="Ship to Zip" onChange={e => setShip(s => ({ ...s, zip: e.target.value }))} />
             </div>
             <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '74px 1fr', gap: 4, alignItems: 'center' }}>
-              <span style={S.cellLabel}>Country</span><input style={S.inp} value={ship.country} aria-label="Ship to Country" onChange={e => setShip(s => ({ ...s, country: e.target.value }))} />
+              <span style={S.cellLabel}>Country</span><input id="rcv-ship-country" name="rcv-ship-country" style={S.inp} value={ship.country} aria-label="Ship to Country" onChange={e => setShip(s => ({ ...s, country: e.target.value }))} />
             </div>
           </fieldset>
 
           <div style={{ display: 'grid', gap: 6 }}>
-            <label style={{ display: 'grid', gridTemplateColumns: '56px 1fr 20px', gap: 4, alignItems: 'center' }}><span style={S.cellLabel}>Date:</span><input style={S.inp} type="date" value={date} onChange={e => setDate(e.target.value)} aria-label="Date" /><span aria-hidden="true" title="Use the native date picker">📅</span></label>
-            <label className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '70px 1fr', gap: 4, alignItems: 'center' }}><span style={S.cellLabel}>Invoice No.</span><input style={S.inp} value={invoiceNo} onChange={e => setInvoiceNo(e.target.value)} placeholder="Vendor invoice" aria-label="Invoice No." /></label>
-            <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={dropShip} onChange={e => setDropShip(e.target.checked)} />Drop ship</label>
-            <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={waiting} onChange={e => setWaiting(e.target.checked)} />Waiting on bill</label>
+            <label style={{ display: 'grid', gridTemplateColumns: '56px 1fr 20px', gap: 4, alignItems: 'center' }}><span style={S.cellLabel}>Date:</span><input id="rcv-date" name="rcv-date" style={S.inp} type="date" value={date} onChange={e => setDate(e.target.value)} aria-label="Date" /><span aria-hidden="true" title="Use the native date picker">📅</span></label>
+            <label className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '70px 1fr', gap: 4, alignItems: 'center' }}><span style={S.cellLabel}>Invoice No.</span><input id="rcv-invoice-no" name="rcv-invoice-no" style={S.inp} value={invoiceNo} onChange={e => setInvoiceNo(e.target.value)} placeholder="Vendor invoice" aria-label="Invoice No." /></label>
+            <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input id="rcv-drop-ship" name="rcv-drop-ship" type="checkbox" checked={dropShip} onChange={e => setDropShip(e.target.checked)} />Drop ship</label>
+            <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input id="rcv-waiting" name="rcv-waiting" type="checkbox" checked={waiting} onChange={e => setWaiting(e.target.checked)} />Waiting on bill</label>
           </div>
         </div>
 
         <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1.1fr 1.2fr', gap: 8, marginTop: 8 }}>
-          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Customer SO No.</span><input style={S.inp} value={soNo} onChange={e => setSoNo(e.target.value)} /></label>
-          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Customer Invoice No.</span><input style={S.inp} value={custInvNo} onChange={e => setCustInvNo(e.target.value)} /></label>
-          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Terms</span><select style={S.inp} value={terms} onChange={e => setTerms(e.target.value)} aria-label="Terms">{[...new Set([terms, ...TERMS])].map(t => <option key={t}>{t}</option>)}</select></label>
-          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Ship via</span><select style={S.inp} value={shipVia} onChange={e => setShipVia(e.target.value)}>{SHIP_VIA.map(s => <option key={s}>{s}</option>)}</select></label>
+          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Customer SO No.</span><input id="rcv-so-no" name="rcv-so-no" style={S.inp} value={soNo} onChange={e => setSoNo(e.target.value)} /></label>
+          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Customer Invoice No.</span><input id="rcv-cust-inv-no" name="rcv-cust-inv-no" style={S.inp} value={custInvNo} onChange={e => setCustInvNo(e.target.value)} /></label>
+          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Terms</span><select id="rcv-terms" name="rcv-terms" style={S.inp} value={terms} onChange={e => setTerms(e.target.value)} aria-label="Terms">{[...new Set([terms, ...TERMS])].map(t => <option key={t}>{t}</option>)}</select></label>
+          <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>Ship via</span><select id="rcv-ship-via" name="rcv-ship-via" style={S.inp} value={shipVia} onChange={e => setShipVia(e.target.value)}>{SHIP_VIA.map(s => <option key={s}>{s}</option>)}</select></label>
           <label style={{ display: 'grid', gap: 2 }}><span style={{ fontSize: 11 }}>A/P account</span>
-            <span style={{ display: 'grid', gridTemplateColumns: '1fr 20px', gap: 2 }}><input style={S.inp} value={ap} onChange={e => setAp(e.target.value)} placeholder="Account ID" aria-label="A/P account" /></span>
+            <span style={{ display: 'grid', gridTemplateColumns: '1fr 20px', gap: 2 }}><input id="rcv-ap-account" name="rcv-ap-account" style={S.inp} value={ap} onChange={e => setAp(e.target.value)} placeholder="Account ID" aria-label="A/P account" /></span>
           </label>
         </div>
 
         <div style={{ ...S.strip, marginTop: 10 }}>
           <div style={S.stripCap}>
             <span>Apply to Purchase Order: {poRemaining.toFixed(2)}</span>
-            <select style={{ ...S.inp, width: 96, height: 18, fontWeight: 400 }} value={po} onChange={e => applyPo(e.target.value)} aria-label="Apply to purchase order" title="Choose the open purchase order this receipt applies to; quantities fill from its remaining amount">
+            <select id="rcv-po" name="rcv-po" style={{ ...S.inp, width: 96, height: 18, fontWeight: 400 }} value={po} onChange={e => applyPo(e.target.value)} aria-label="Apply to purchase order" title="Choose the open purchase order this receipt applies to; quantities fill from its remaining amount">
               <option value="">— none —</option>{pos.map(p => <option key={p.id} value={p.id}>{p.id}</option>)}
             </select>
           </div>
@@ -579,19 +581,19 @@ function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, on
         <table className="grid" style={{ fontSize: 12 }}>
           <thead><tr><th>Quantity</th><th>Item</th><th>Description</th><th>GL Account</th><th className="num">Unit Price</th><th className="num">Amount</th><th>Job</th></tr></thead>
           <tbody>{lines.map((l, i) => <tr key={i}>
-            <td style={{ width: 70 }}><input className="num" type="number" min="0" step="1" value={l.qty} aria-label={`Quantity line ${i + 1}`} onChange={e => setLine(i, { qty: e.target.value })} /></td>
-            <td style={{ width: 110 }}><select value={l.item} aria-label={`Item line ${i + 1}`} onChange={e => pickItem(i, e.target.value)}><option value=""></option>{ITEMS.filter(it => !it.inactive).map(it => <option key={it.id} value={it.id}>{it.id}</option>)}</select></td>
-            <td><input value={l.desc} aria-label={`Description line ${i + 1}`} onChange={e => setLine(i, { desc: e.target.value })} /></td>
-            <td style={{ width: 110 }}><select value={l.gl} aria-label={`GL Account line ${i + 1}`} onChange={e => setLine(i, { gl: e.target.value })}><option value=""></option>{liveChart().map(a => <option key={a.id} value={a.id}>{a.id}</option>)}</select></td>
-            <td style={{ width: 90 }}><input className="num" type="number" min="0" step="0.01" value={l.price} aria-label={`Unit Price line ${i + 1}`} onChange={e => setLine(i, { price: e.target.value })} /></td>
+            <td style={{ width: 70 }}><input id={`rcv-line-${i + 1}-qty`} name={`rcv-line-${i + 1}-qty`} className="num" type="number" min="0" step="1" value={l.qty} aria-label={`Quantity line ${i + 1}`} onChange={e => setLine(i, { qty: e.target.value })} /></td>
+            <td style={{ width: 110 }}><select id={`rcv-line-${i + 1}-item`} name={`rcv-line-${i + 1}-item`} value={l.item} aria-label={`Item line ${i + 1}`} onChange={e => pickItem(i, e.target.value)}><option value=""></option>{ITEMS.filter(it => !it.inactive).map(it => <option key={it.id} value={it.id}>{it.id}</option>)}</select></td>
+            <td><input id={`rcv-line-${i + 1}-description`} name={`rcv-line-${i + 1}-description`} value={l.desc} aria-label={`Description line ${i + 1}`} onChange={e => setLine(i, { desc: e.target.value })} /></td>
+            <td style={{ width: 110 }}><select id={`rcv-line-${i + 1}-gl-account`} name={`rcv-line-${i + 1}-gl-account`} value={l.gl} aria-label={`GL Account line ${i + 1}`} onChange={e => setLine(i, { gl: e.target.value })}><option value=""></option>{liveChart().map(a => <option key={a.id} value={a.id}>{a.id}</option>)}</select></td>
+            <td style={{ width: 90 }}><input id={`rcv-line-${i + 1}-unit-price`} name={`rcv-line-${i + 1}-unit-price`} className="num" type="number" min="0" step="0.01" value={l.price} aria-label={`Unit Price line ${i + 1}`} onChange={e => setLine(i, { price: e.target.value })} /></td>
             <td className="num" style={{ width: 90 }}>{((Number(l.qty) || 0) * (Number(l.price) || 0)).toFixed(2)}</td>
-            <td style={{ width: 90 }}><select value={l.job} aria-label={`Job line ${i + 1}`} onChange={e => setLine(i, { job: e.target.value })}><option value=""></option>{JOBS.map(j => <option key={j.id} value={j.id}>{j.id}</option>)}</select></td>
+            <td style={{ width: 90 }}><select id={`rcv-line-${i + 1}-job`} name={`rcv-line-${i + 1}-job`} value={l.job} aria-label={`Job line ${i + 1}`} onChange={e => setLine(i, { job: e.target.value })}><option value=""></option>{JOBS.map(j => <option key={j.id} value={j.id}>{j.id}</option>)}</select></td>
           </tr>)}</tbody>
         </table>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 180px 96px auto 96px', gap: 6, marginTop: 8, alignItems: 'center', justifyItems: 'end' }}>
           <span /><span>Other payments and credits:</span><span>{otherCredits.toFixed(2)}</span><span /><span>Invoice total</span><span>{total.toFixed(2)}</span>
-          <span /><span>Amount paid at purchase:</span><input className="num" style={{ ...S.inp, width: 96, textAlign: 'right' }} type="number" min="0" step="0.01" value={paid} aria-label="Amount paid at purchase" onChange={e => setPaid(e.target.value)} /><span /><span>Net due</span><span>{netDue.toFixed(2)}</span>
+          <span /><span>Amount paid at purchase:</span><input id="rcv-amount-paid" name="rcv-amount-paid" className="num" style={{ ...S.inp, width: 96, textAlign: 'right' }} type="number" min="0" step="0.01" value={paid} aria-label="Amount paid at purchase" onChange={e => setPaid(e.target.value)} /><span /><span>Net due</span><span>{netDue.toFixed(2)}</span>
         </div>
       </div>}
       <div style={S.foot}>
@@ -615,7 +617,7 @@ function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, on
           <div className="dialog-title"><span>Change Receipt ID</span><button className="x" onClick={() => setRenaming(null)} aria-label="Close Change Receipt ID">✕</button></div>
           <p>Every journal entry that names {renaming} follows the new ID.</p>
           <div className="form">
-            <label className="fld"><span>New Receipt ID</span><input value={newId} onChange={e => setNewId(e.target.value)} aria-label="New Receipt ID" /></label>
+            <label className="fld"><span>New Receipt ID</span><input id="rcv-rename-id" name="rcv-rename-id" value={newId} onChange={e => setNewId(e.target.value)} aria-label="New Receipt ID" /></label>
             {idErr && <p className="alert" role="alert">{idErr}</p>}
           </div>
           <div className="row-end">
@@ -660,11 +662,11 @@ function VendorBillList({ bills, payments, onAdd }: { bills: VendorBill[]; payme
     <div className="rtoolbar"><FindBox find={find} onFind={setFind} /><span className="spacer" /><button className="btn" onClick={() => download('vendor-bills.csv', billListCsv(shown, payments))}>Export CSV</button></div>
     {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
     <div className="entry-card"><h2 className="h2">Enter Bill / Purchase</h2><div className="form">
-      <label className="fld"><span>Vendor ID</span><select value={vendor} onChange={e => setVendor(e.target.value)}>{VENDORS.map(v => <option key={v.id} value={v.id}>{v.id} — {v.name}</option>)}</select></label>
-      <label className="fld"><span>Date</span><input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
-      <label className="fld"><span>Vendor invoice number</span><input value={invoiceNo} onChange={e => setInvoiceNo(e.target.value)} placeholder="VINV-103" /></label>
-      <label className="fld"><span>Terms</span><input value={terms} onChange={e => setTerms(e.target.value)} /></label><label className="fld"><span>Ship via</span><input value={shipVia} onChange={e => setShipVia(e.target.value)} /></label>
-      <label className="fld"><span>Discount</span><input className="num" type="number" min="0" step="0.01" value={discount} onChange={e => setDiscount(e.target.value)} /></label>
+      <label className="fld"><span>Vendor ID</span><select id="bill-vendor" name="bill-vendor" value={vendor} onChange={e => setVendor(e.target.value)}>{VENDORS.map(v => <option key={v.id} value={v.id}>{v.id} — {v.name}</option>)}</select></label>
+      <label className="fld"><span>Date</span><input id="bill-date" name="bill-date" type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
+      <label className="fld"><span>Vendor invoice number</span><input id="bill-invoice-no" name="bill-invoice-no" value={invoiceNo} onChange={e => setInvoiceNo(e.target.value)} placeholder="VINV-103" /></label>
+      <label className="fld"><span>Terms</span><input id="bill-terms" name="bill-terms" value={terms} onChange={e => setTerms(e.target.value)} /></label><label className="fld"><span>Ship via</span><input id="bill-ship-via" name="bill-ship-via" value={shipVia} onChange={e => setShipVia(e.target.value)} /></label>
+      <label className="fld"><span>Discount</span><input id="bill-discount" name="bill-discount" className="num" type="number" min="0" step="0.01" value={discount} onChange={e => setDiscount(e.target.value)} /></label>
     </div><LineEditor lines={lines} onChange={setLines} />
     <p className="muted">Line tax is not calculated. Shipping and discount are layout fields; the discount reduces the saved bill amount.</p>{memoMsg && <p className="ok" role="status">{memoMsg}</p>}<div className="row-end"><button className="btn" onClick={memorize} title="Save this form as a template; no document is created or posted">Memorize</button><button className="btn primary" onClick={save}>Save bill</button></div>
     </div>
@@ -686,8 +688,8 @@ function PayBillList({ payments, bills, onAdd }: { payments: VendorPayment[]; bi
   function payAll() { setAmounts(Object.fromEntries(open.map(b => [b.id, billBalance(b, payments).toFixed(2)]))); }
   return <div><div className="rtoolbar"><FindBox find={find} onFind={setFind} /><span className="spacer" /><button className="btn" onClick={() => download('vendor-payments.csv', paymentListCsv(shown))}>Export CSV</button></div>
     {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
-    <div className="entry-card"><h2 className="h2">Select Bills for Payment</h2><div className="form"><label className="fld"><span>Vendor ID</span><select value={vendor} onChange={e => { setVendor(e.target.value); setAmounts({}); setDiscounts({}); }}>{VENDORS.map(v => <option key={v.id} value={v.id}>{v.id} — {v.name}</option>)}</select></label><label className="fld"><span>Payment date</span><input type="date" value={date} onChange={e => setDate(e.target.value)} /></label></div>
-      {open.length ? <table className="grid"><thead><tr><th>Bill</th><th>Vendor invoice</th><th>Date</th><th>Due date</th><th className="num">Amount due</th><th className="num">Discount</th><th className="num">Pay</th></tr></thead><tbody>{open.map(b => <tr key={b.id}><td>{b.id}</td><td>{b.invoiceNo}</td><td>{fmtDate(b.date)}</td><td>{fmtDate(addDays(b.date, 30))}</td><td className="num">{billBalance(b, payments).toFixed(2)}</td><td><input className="num" type="number" min="0" step="0.01" max={billBalance(b, payments).toFixed(2)} value={discounts[b.id] ?? ''} onChange={e => setDiscounts(m => ({ ...m, [b.id]: e.target.value }))} aria-label={`Discount for ${b.id}`} /></td><td><input className="num" type="number" min="0" step="0.01" max={billBalance(b, payments).toFixed(2)} placeholder={billBalance(b, payments).toFixed(2)} value={amounts[b.id] ?? ''} onChange={e => setAmounts(m => ({ ...m, [b.id]: e.target.value }))} aria-label={`Payment for ${b.id}`} /></td></tr>)}</tbody></table> : <p className="muted">No open bills for this vendor.</p>}
+    <div className="entry-card"><h2 className="h2">Select Bills for Payment</h2><div className="form"><label className="fld"><span>Vendor ID</span><select id="pay-vendor" name="pay-vendor" value={vendor} onChange={e => { setVendor(e.target.value); setAmounts({}); setDiscounts({}); }}>{VENDORS.map(v => <option key={v.id} value={v.id}>{v.id} — {v.name}</option>)}</select></label><label className="fld"><span>Payment date</span><input id="pay-date" name="pay-date" type="date" value={date} onChange={e => setDate(e.target.value)} /></label></div>
+      {open.length ? <table className="grid"><thead><tr><th>Bill</th><th>Vendor invoice</th><th>Date</th><th>Due date</th><th className="num">Amount due</th><th className="num">Discount</th><th className="num">Pay</th></tr></thead><tbody>{open.map(b => <tr key={b.id}><td>{b.id}</td><td>{b.invoiceNo}</td><td>{fmtDate(b.date)}</td><td>{fmtDate(addDays(b.date, 30))}</td><td className="num">{billBalance(b, payments).toFixed(2)}</td><td><input id={`pay-discount-${b.id}`} name={`pay-discount-${b.id}`} className="num" type="number" min="0" step="0.01" max={billBalance(b, payments).toFixed(2)} value={discounts[b.id] ?? ''} onChange={e => setDiscounts(m => ({ ...m, [b.id]: e.target.value }))} aria-label={`Discount for ${b.id}`} /></td><td><input id={`pay-amount-${b.id}`} name={`pay-amount-${b.id}`} className="num" type="number" min="0" step="0.01" max={billBalance(b, payments).toFixed(2)} placeholder={billBalance(b, payments).toFixed(2)} value={amounts[b.id] ?? ''} onChange={e => setAmounts(m => ({ ...m, [b.id]: e.target.value }))} aria-label={`Payment for ${b.id}`} /></td></tr>)}</tbody></table> : <p className="muted">No open bills for this vendor.</p>}
       <p className="muted">Selected payments reduce balances in this session. A discount entered here is added to the recorded payment so the bill clears; cash and discount are not stored separately. Payments post to the general journal; no check is printed.</p><div className="row-end wrap"><strong>Total selected {total.toFixed(2)}</strong><span className="spacer" /><button className="btn sm" onClick={payAll}>Pay all open bills</button><button className="btn primary" onClick={save} disabled={!open.length}>Record payment</button></div></div>
     <table className="grid"><thead><tr><th>Payment</th><th>Vendor</th><th>Bill</th><th>Date</th><th className="num">Amount</th><th>Apply</th></tr></thead><tbody>{shown.map(p => <tr key={p.id}><td>{p.id}</td><td>{p.vendor}</td><td>{p.bill}</td><td>{fmtDate(p.date)}</td><td className="num">{p.amount.toFixed(2)}</td><td>{p.applyId || '—'}</td></tr>)}{!shown.length && <tr><td colSpan={6}>No payments match.</td></tr>}</tbody></table>
   </div>;
@@ -703,8 +705,8 @@ function ApplyPaymentPane({ bills, payments, onAdd }: { bills: VendorBill[]; pay
     open.forEach(b => { const a = Number(amounts[b.id] || 0); if (a > .004) onAdd({ id: `${applyId}-${b.id}`, vendor, bill: b.id, date, amount: a, applyId }); }); setAmounts({}); setErrs([]); setSaved(`Applied ${sum.toFixed(2)} as ${applyId}.`);
   }
   return <div>{errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}{saved && <p className="ok" role="status">{saved}</p>}
-    <div className="entry-card"><h2 className="h2">Apply Payment to Invoices</h2><div className="form"><label className="fld"><span>Vendor ID</span><select value={vendor} onChange={e => { setVendor(e.target.value); setAmounts({}); }}>{VENDORS.map(v => <option key={v.id} value={v.id}>{v.id} — {v.name}</option>)}</select></label><label className="fld"><span>Payment date</span><input type="date" value={date} onChange={e => setDate(e.target.value)} /></label></div>
-      {open.length ? <table className="grid"><thead><tr><th>Bill</th><th>Vendor invoice</th><th>Date</th><th>Due date</th><th className="num">Amount due</th><th className="num">Apply</th></tr></thead><tbody>{open.map(b => <tr key={b.id}><td>{b.id}</td><td>{b.invoiceNo}</td><td>{fmtDate(b.date)}</td><td>{fmtDate(addDays(b.date, 30))}</td><td className="num">{billBalance(b, payments).toFixed(2)}</td><td><input className="num" type="number" min="0" step="0.01" max={billBalance(b, payments).toFixed(2)} placeholder={billBalance(b, payments).toFixed(2)} value={amounts[b.id] ?? ''} onChange={e => setAmounts(m => ({ ...m, [b.id]: e.target.value }))} aria-label={`Apply amount for ${b.id}`} /></td></tr>)}</tbody></table> : <p className="muted">No open bills for {vendor}. Enter or convert a bill first.</p>}
+    <div className="entry-card"><h2 className="h2">Apply Payment to Invoices</h2><div className="form"><label className="fld"><span>Vendor ID</span><select id="apply-vendor" name="apply-vendor" value={vendor} onChange={e => { setVendor(e.target.value); setAmounts({}); }}>{VENDORS.map(v => <option key={v.id} value={v.id}>{v.id} — {v.name}</option>)}</select></label><label className="fld"><span>Payment date</span><input id="apply-date" name="apply-date" type="date" value={date} onChange={e => setDate(e.target.value)} /></label></div>
+      {open.length ? <table className="grid"><thead><tr><th>Bill</th><th>Vendor invoice</th><th>Date</th><th>Due date</th><th className="num">Amount due</th><th className="num">Apply</th></tr></thead><tbody>{open.map(b => <tr key={b.id}><td>{b.id}</td><td>{b.invoiceNo}</td><td>{fmtDate(b.date)}</td><td>{fmtDate(addDays(b.date, 30))}</td><td className="num">{billBalance(b, payments).toFixed(2)}</td><td><input id={`apply-amount-${b.id}`} name={`apply-amount-${b.id}`} className="num" type="number" min="0" step="0.01" max={billBalance(b, payments).toFixed(2)} placeholder={billBalance(b, payments).toFixed(2)} value={amounts[b.id] ?? ''} onChange={e => setAmounts(m => ({ ...m, [b.id]: e.target.value }))} aria-label={`Apply amount for ${b.id}`} /></td></tr>)}</tbody></table> : <p className="muted">No open bills for {vendor}. Enter or convert a bill first.</p>}
       <div className="row-end wrap"><span aria-live="polite"><strong>Total {total.toFixed(2)}</strong> </span><span className="spacer" /><button className="btn sm" onClick={applyAll}>Apply to all open bills</button><button className="btn primary" onClick={save} disabled={!open.length}>Record applied payment</button></div>
     </div>
   </div>;
@@ -799,35 +801,35 @@ function VendorCreditPane({ credits, bills, payments, entries, onOpenEntry, onAd
         <h2 className="h2">Vendor Credit Memo</h2>
         <div className="form">
           <label className="fld"><span>Vendor ID</span>
-            <select value={vendor} onChange={e => pickVendor(e.target.value)}>
+            <select id="vc-vendor" name="vc-vendor" value={vendor} onChange={e => pickVendor(e.target.value)}>
               {VENDORS.map(v => <option key={v.id} value={v.id}>{v.id} — {v.name}</option>)}
             </select>
           </label>
-          <label className="fld"><span>Remit to</span><input value={`${vName}${vd?.address ? `, ${vd.address}` : ''}`} readOnly title="Remit to comes from the vendor record; read-only here" /></label>
-          <label className="fld"><span>Date</span><input type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} /></label>
-          <label className="fld"><span>Credit No.</span><input value={nextDocNo('VCM', credits)} readOnly /></label>
+          <label className="fld"><span>Remit to</span><input id="vc-remit-to" name="vc-remit-to" value={`${vName}${vd?.address ? `, ${vd.address}` : ''}`} readOnly title="Remit to comes from the vendor record; read-only here" /></label>
+          <label className="fld"><span>Date</span><input id="vc-date" name="vc-date" type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} /></label>
+          <label className="fld"><span>Credit No.</span><input id="vc-credit-no" name="vc-credit-no" value={nextDocNo('VCM', credits)} readOnly /></label>
           <label className="fld"><span>Terms</span>
-            <select value={terms} onChange={e => setTerms(e.target.value)}>{['Net 30', 'Net 15', '2% 10 Net 30', 'Due on receipt'].map(t => <option key={t}>{t}</option>)}</select>
+            <select id="vc-terms" name="vc-terms" value={terms} onChange={e => setTerms(e.target.value)}>{['Net 30', 'Net 15', '2% 10 Net 30', 'Due on receipt'].map(t => <option key={t}>{t}</option>)}</select>
           </label>
-          <label className="fld"><span>Return authorization</span><input value={returnAuth} onChange={e => setReturnAuth(e.target.value)} /></label>
-          <label className="fld"><span>A/P account</span><input value={ap} onChange={e => setAp(e.target.value)} placeholder="Account ID" title="Shown for parity; the post uses the chart's accounts payable account" /></label>
-          <label className="fld"><span>Reason</span><input value={reason} placeholder="Reason for the credit (optional)" onChange={e => setReason(e.target.value)} /></label>
+          <label className="fld"><span>Return authorization</span><input id="vc-return-auth" name="vc-return-auth" value={returnAuth} onChange={e => setReturnAuth(e.target.value)} /></label>
+          <label className="fld"><span>A/P account</span><input id="vc-ap-account" name="vc-ap-account" value={ap} onChange={e => setAp(e.target.value)} placeholder="Account ID" title="Shown for parity; the post uses the chart's accounts payable account" /></label>
+          <label className="fld"><span>Reason</span><input id="vc-reason" name="vc-reason" value={reason} placeholder="Reason for the credit (optional)" onChange={e => setReason(e.target.value)} /></label>
         </div>
         <table className="grid">
           <thead><tr><th scope="col" className="num">Quantity</th><th scope="col">Item</th><th scope="col">Description</th><th scope="col">GL Account</th><th scope="col" className="num">Unit Price</th><th scope="col" className="num">Amount</th><th scope="col">Job</th><th scope="col"><span className="vh">Remove</span></th></tr></thead>
           <tbody>
             {lines.map((l, i) => (
               <tr key={i}>
-                <td><input className="num" type="number" min="0" step="1" value={l.qty} onChange={e => setLine(i, { qty: e.target.value })} aria-label={`Vendor credit line ${i + 1} quantity`} /></td>
-                <td><select value={l.item} onChange={e => { const it = ITEMS.find(x => x.id === e.target.value); setLine(i, { item: e.target.value, desc: it?.desc ?? l.desc, price: it ? String(it.cost || it.price) : l.price }); }} aria-label={`Vendor credit line ${i + 1} item`}>
+                <td><input id={`vc-line-${i + 1}-qty`} name={`vc-line-${i + 1}-qty`} className="num" type="number" min="0" step="1" value={l.qty} onChange={e => setLine(i, { qty: e.target.value })} aria-label={`Vendor credit line ${i + 1} quantity`} /></td>
+                <td><select id={`vc-line-${i + 1}-item`} name={`vc-line-${i + 1}-item`} value={l.item} onChange={e => { const it = ITEMS.find(x => x.id === e.target.value); setLine(i, { item: e.target.value, desc: it?.desc ?? l.desc, price: it ? String(it.cost || it.price) : l.price }); }} aria-label={`Vendor credit line ${i + 1} item`}>
                   <option value=""></option>
                   {ITEMS.filter(x => !x.inactive).map(x => <option key={x.id} value={x.id}>{x.id}</option>)}
                 </select></td>
-                <td><input value={l.desc} onChange={e => setLine(i, { desc: e.target.value })} aria-label={`Vendor credit line ${i + 1} description`} /></td>
-                <td><select value={l.gl} onChange={e => setLine(i, { gl: e.target.value })} aria-label={`Vendor credit line ${i + 1} GL account`}><option value=""></option>{liveChart().map(a => <option key={a.id} value={a.id}>{a.id}</option>)}</select></td>
-                <td><input className="num" type="number" min="0" step="0.01" value={l.price} onChange={e => setLine(i, { price: e.target.value })} aria-label={`Vendor credit line ${i + 1} unit price`} /></td>
+                <td><input id={`vc-line-${i + 1}-description`} name={`vc-line-${i + 1}-description`} value={l.desc} onChange={e => setLine(i, { desc: e.target.value })} aria-label={`Vendor credit line ${i + 1} description`} /></td>
+                <td><select id={`vc-line-${i + 1}-gl-account`} name={`vc-line-${i + 1}-gl-account`} value={l.gl} onChange={e => setLine(i, { gl: e.target.value })} aria-label={`Vendor credit line ${i + 1} GL account`}><option value=""></option>{liveChart().map(a => <option key={a.id} value={a.id}>{a.id}</option>)}</select></td>
+                <td><input id={`vc-line-${i + 1}-unit-price`} name={`vc-line-${i + 1}-unit-price`} className="num" type="number" min="0" step="0.01" value={l.price} onChange={e => setLine(i, { price: e.target.value })} aria-label={`Vendor credit line ${i + 1} unit price`} /></td>
                 <td className="num">{((Number(l.qty) || 0) * (Number(l.price) || 0)).toFixed(2)}</td>
-                <td><select value={l.job} onChange={e => setLine(i, { job: e.target.value })} aria-label={`Vendor credit line ${i + 1} job`}><option value=""></option>{JOBS.map(j => <option key={j.id} value={j.id}>{j.id}</option>)}</select></td>
+                <td><select id={`vc-line-${i + 1}-job`} name={`vc-line-${i + 1}-job`} value={l.job} onChange={e => setLine(i, { job: e.target.value })} aria-label={`Vendor credit line ${i + 1} job`}><option value=""></option>{JOBS.map(j => <option key={j.id} value={j.id}>{j.id}</option>)}</select></td>
                 <td><button className="btn sm" onClick={() => setLines(ls => (ls.length > 1 ? ls.filter((_, j) => j !== i) : [blankVCredit()]))} aria-label={`Remove vendor credit line ${i + 1}`}>✕</button></td>
               </tr>
             ))}
@@ -849,7 +851,7 @@ function VendorCreditPane({ credits, bills, payments, entries, onOpenEntry, onAd
             </label>
             {mode === 'invoice' && (
               <label className="fld"><span>Bill</span>
-                <select value={billId} onChange={e => setBillId(e.target.value)} aria-label="Bill to apply the vendor credit to">
+                <select id="vc-bill" name="vc-bill" value={billId} onChange={e => setBillId(e.target.value)} aria-label="Bill to apply the vendor credit to">
                   <option value="">— none —</option>
                   {openBills.map(b => <option key={b.id} value={b.id}>{b.id} — open {billBalance(b, payments).toFixed(2)}</option>)}
                 </select>
@@ -885,7 +887,7 @@ function VendorCreditPane({ credits, bills, payments, entries, onOpenEntry, onAd
                 <td>{m.appliedTo || '—'}</td>
                 <td>{m.appliedTo ? <span className="muted">Applied</span> : (
                   <span className="row-end">
-                    <select value={apply[m.id] ?? ''} onChange={e => setApply(a => ({ ...a, [m.id]: e.target.value }))} aria-label={`Bill for vendor credit ${m.id}`}>
+                    <select id={`vc-apply-${m.id}`} name={`vc-apply-${m.id}`} value={apply[m.id] ?? ''} onChange={e => setApply(a => ({ ...a, [m.id]: e.target.value }))} aria-label={`Bill for vendor credit ${m.id}`}>
                       <option value="">— bill —</option>
                       {bills.filter(b => b.vendor === m.vendor && billBalance(b, payments) > 0.004).map(b => <option key={b.id} value={b.id}>{b.id}</option>)}
                     </select>

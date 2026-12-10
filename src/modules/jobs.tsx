@@ -165,10 +165,10 @@ function PhasePane() {
   return (
     <div>
       <div className="form">
-        <label className="fld"><span>Job</span><select value={job} onChange={e => setJob(e.target.value)}>{JOBS.map(j => <option key={j.id} value={j.id}>{j.id} — {j.desc}</option>)}</select></label>
-        <label className="fld"><span>Cost code</span><select value={code} onChange={e => setCode(e.target.value)}>{COST_CODES.map(c => <option key={c.code} value={c.code}>{c.code} — {c.desc}</option>)}</select></label>
-        <label className="fld"><span>Phase description</span><input value={desc} onChange={e => setDesc(e.target.value)} /></label>
-        <label className="fld"><span>Estimate</span><input className="num" type="number" min="0" step="0.01" value={estimate} onChange={e => setEstimate(e.target.value)} /></label>
+        <label className="fld"><span>Job</span><select id="jobs-phase-job" name="phaseJob" value={job} onChange={e => setJob(e.target.value)}>{JOBS.map(j => <option key={j.id} value={j.id}>{j.id} — {j.desc}</option>)}</select></label>
+        <label className="fld"><span>Cost code</span><select id="jobs-phase-code" name="phaseCostCode" value={code} onChange={e => setCode(e.target.value)}>{COST_CODES.map(c => <option key={c.code} value={c.code}>{c.code} — {c.desc}</option>)}</select></label>
+        <label className="fld"><span>Phase description</span><input id="jobs-phase-desc" name="phaseDesc" value={desc} onChange={e => setDesc(e.target.value)} /></label>
+        <label className="fld"><span>Estimate</span><input id="jobs-phase-estimate" name="phaseEstimate" className="num" type="number" min="0" step="0.01" value={estimate} onChange={e => setEstimate(e.target.value)} /></label>
       </div>
       {err && <p className="err" role="alert">{err}</p>}
       <div className="row-end"><button className="btn primary" onClick={add}>Add phase</button><span className="spacer" /><button className="btn" onClick={() => download(`phases-${job}.csv`, phaseCsv(shown))}>Export CSV</button></div>
@@ -245,43 +245,43 @@ function TicketPane({ onClose }: { onClose?: () => void } = {}) {
               <label className="check" title="Vendor time tickets are not available yet; a ticket always records the employee"><input type="radio" name="ticket-whose" checked={whose === 'Vendor'} onChange={() => setWhose('Vendor')} />Vendor</label>
             </div>
           </div>
-          <label className="fld"><span>*Employee ID</span><select value={employee} onChange={e => setEmployee(e.target.value)}>{EMPLOYEES.map(x => <option key={x.id} value={x.id}>{x.id}</option>)}</select></label>
-          <label className="fld"><span>Employee name</span><input value={emp?.name ?? ''} readOnly /></label>
+          <label className="fld"><span>*Employee ID</span><select id="ticket-employee" name="ticketEmployee" value={employee} onChange={e => setEmployee(e.target.value)}>{EMPLOYEES.map(x => <option key={x.id} value={x.id}>{x.id}</option>)}</select></label>
+          <label className="fld"><span>Employee name</span><input id="ticket-employee-name" name="ticketEmployeeName" value={emp?.name ?? ''} readOnly /></label>
         </div>
         {whose === 'Vendor' && <p style={HINT}>Vendor time tickets are not available yet; the ticket records the employee.</p>}
       </fieldset>
       <fieldset style={{ border: '1px solid #9aa59a', padding: '10px 12px', margin: '10px 0 0' }}>
         <legend style={{ fontSize: 12, fontWeight: 700, padding: '0 4px' }}>Why Is This Ticket Being Recorded?</legend>
         <div className="form">
-          <label className="fld"><span>To be applied</span><select value={appliedTo} onChange={e => setAppliedTo(e.target.value)} title="Tickets are not applied to an invoice or job"><option>To a Customer Invoice</option><option>To a Job</option></select></label>
-          <label className="fld"><span>*Customer ID</span><select value={customer} onChange={e => setCustomer(e.target.value)} title="The ticket keeps the job, not the customer"><option value="">— none —</option>{CUSTOMERS.map(c => <option key={c.id} value={c.id}>{c.id}</option>)}</select></label>
-          <label className="fld"><span>Customer name</span><input value={CUSTOMERS.find(c => c.id === customer)?.name ?? ''} readOnly /></label>
+          <label className="fld"><span>To be applied</span><select id="ticket-applied-to" name="ticketAppliedTo" value={appliedTo} onChange={e => setAppliedTo(e.target.value)} title="Tickets are not applied to an invoice or job"><option>To a Customer Invoice</option><option>To a Job</option></select></label>
+          <label className="fld"><span>*Customer ID</span><select id="ticket-customer" name="ticketCustomer" value={customer} onChange={e => setCustomer(e.target.value)} title="The ticket keeps the job, not the customer"><option value="">— none —</option>{CUSTOMERS.map(c => <option key={c.id} value={c.id}>{c.id}</option>)}</select></label>
+          <label className="fld"><span>Customer name</span><input id="ticket-customer-name" name="ticketCustomerName" value={CUSTOMERS.find(c => c.id === customer)?.name ?? ''} readOnly /></label>
         </div>
       </fieldset>
       <fieldset style={{ border: '1px solid #9aa59a', padding: '10px 12px', margin: '10px 0 0' }}>
         <legend style={{ fontSize: 12, fontWeight: 700, padding: '0 4px' }}>Ticket Details</legend>
         <div className="form">
-          <label className="fld"><span>*Activity Item</span><select value={activity} onChange={e => setActivity(e.target.value)} title="The ticket keeps the description, not the activity item">{ITEMS.map(i => <option key={i.id} value={i.id}>{i.id} — {i.desc}</option>)}</select></label>
-          <label className="fld"><span>Activity name</span><input value={act?.desc ?? ''} readOnly /></label>
+          <label className="fld"><span>*Activity Item</span><select id="ticket-activity" name="ticketActivity" value={activity} onChange={e => setActivity(e.target.value)} title="The ticket keeps the description, not the activity item">{ITEMS.map(i => <option key={i.id} value={i.id}>{i.id} — {i.desc}</option>)}</select></label>
+          <label className="fld"><span>Activity name</span><input id="ticket-activity-name" name="ticketActivityName" value={act?.desc ?? ''} readOnly /></label>
           <label className="fld fld-wide"><span>Invoice description</span>
-            <textarea value={desc} onChange={e => setDesc(e.target.value)} rows={5}
+            <textarea id="ticket-desc" name="ticketDesc" value={desc} onChange={e => setDesc(e.target.value)} rows={5}
               style={{ padding: 7, border: '1px solid #b9c6b4', borderRadius: 4, font: 'inherit' }} />
           </label>
-          <label className="fld"><span>Job</span><select aria-label="Job" value={job} onChange={e => { setJob(e.target.value); setCustomer(JOBS.find(j => j.id === e.target.value)?.customer ?? ''); }}>{JOBS.map(j => <option key={j.id} value={j.id}>{j.id} — {j.desc}</option>)}</select></label>
+          <label className="fld"><span>Job</span><select id="ticket-job" name="ticketJob" aria-label="Job" value={job} onChange={e => { setJob(e.target.value); setCustomer(JOBS.find(j => j.id === e.target.value)?.customer ?? ''); }}>{JOBS.map(j => <option key={j.id} value={j.id}>{j.id} — {j.desc}</option>)}</select></label>
         </div>
       </fieldset>
       <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 16, alignItems: 'start' }}>
       <fieldset style={{ border: '1px solid #9aa59a', padding: '10px 12px', margin: '10px 0 0' }}>
         <legend style={{ fontSize: 12, fontWeight: 700, padding: '0 4px' }}>Time Details</legend>
         <div className="form">
-          <label className="fld"><span>*Ticket date</span><input type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} /></label>
+          <label className="fld"><span>*Ticket date</span><input id="ticket-date" name="ticketDate" type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} /></label>
           <div className="fld">
             <div style={{ display: 'flex', gap: 12 }}>
               <label className="check"><input type="radio" name="ticket-time" checked={timeMode === 'Enter time'} onChange={() => setTimeMode('Enter time')} />Enter time</label>
               <label className="check"><input type="radio" name="ticket-time" checked={timeMode === 'Calculate time'} onChange={() => setTimeMode('Calculate time')} />Calculate time</label>
             </div>
           </div>
-          <label className="fld"><span>Duration</span><input className="num" type="number" min="0" max="24" step="0.25" value={hours} onChange={e => setHours(e.target.value)} /></label>
+          <label className="fld"><span>Duration</span><input id="ticket-hours" name="ticketHours" className="num" type="number" min="0" max="24" step="0.25" value={hours} onChange={e => setHours(e.target.value)} /></label>
           <div className="fld"><span>Timer</span>
             <button type="button" className="btn sm" disabled title="Timer is not available yet; type the duration">Start Timer</button>
           </div>
@@ -291,11 +291,11 @@ function TicketPane({ onClose }: { onClose?: () => void } = {}) {
       <fieldset style={{ border: '1px solid #9aa59a', padding: '10px 12px', margin: '10px 0 0' }}>
         <legend style={{ fontSize: 12, fontWeight: 700, padding: '0 4px' }}>Billing Details</legend>
         <div className="form">
-          <label className="fld"><span>Billing status</span><select value={billingStatus} onChange={e => setBillingStatus(e.target.value)} title="Billing status is not stored with the ticket">{['Billable', 'Non-Billable', 'No Charge', 'Hold'].map(o => <option key={o}>{o}</option>)}</select></label>
-          <label className="fld"><span>Billing type</span><select value={billingType} onChange={e => setBillingType(e.target.value)} title="Billing type is not stored with the ticket">{['Employee Rate', 'Activity Rate', 'Override', 'Flat Fee'].map(o => <option key={o}>{o}</option>)}</select></label>
-          <label className="fld"><span>Billing rate</span><input className="num" value={rate.toFixed(2)} readOnly title="Derived from the selected employee or activity; not stored with the ticket" /></label>
-          <label className="fld"><span>Unit duration</span><input className="num" value="1.00" readOnly title="Units are not stored with the ticket" /></label>
-          <label className="fld"><span>Billing amount</span><input className="num" value={amount.toFixed(2)} readOnly title="Calculated for display; not stored or posted to invoicing" /></label>
+          <label className="fld"><span>Billing status</span><select id="ticket-billing-status" name="ticketBillingStatus" value={billingStatus} onChange={e => setBillingStatus(e.target.value)} title="Billing status is not stored with the ticket">{['Billable', 'Non-Billable', 'No Charge', 'Hold'].map(o => <option key={o}>{o}</option>)}</select></label>
+          <label className="fld"><span>Billing type</span><select id="ticket-billing-type" name="ticketBillingType" value={billingType} onChange={e => setBillingType(e.target.value)} title="Billing type is not stored with the ticket">{['Employee Rate', 'Activity Rate', 'Override', 'Flat Fee'].map(o => <option key={o}>{o}</option>)}</select></label>
+          <label className="fld"><span>Billing rate</span><input id="ticket-billing-rate" name="ticketBillingRate" className="num" value={rate.toFixed(2)} readOnly title="Derived from the selected employee or activity; not stored with the ticket" /></label>
+          <label className="fld"><span>Unit duration</span><input id="ticket-unit-duration" name="ticketUnitDuration" className="num" value="1.00" readOnly title="Units are not stored with the ticket" /></label>
+          <label className="fld"><span>Billing amount</span><input id="ticket-billing-amount" name="ticketBillingAmount" className="num" value={amount.toFixed(2)} readOnly title="Calculated for display; not stored or posted to invoicing" /></label>
         </div>
         <p style={HINT}>Billing fields are calculated for display only. The ticket keeps date, employee, job, hours and description; it is not posted to invoicing.</p>
       </fieldset>
@@ -303,9 +303,9 @@ function TicketPane({ onClose }: { onClose?: () => void } = {}) {
       <fieldset style={{ border: '1px solid #9aa59a', padding: '10px 12px', margin: '10px 0 0' }}>
         <legend style={{ fontSize: 12, fontWeight: 700, padding: '0 4px' }}>Payroll Details</legend>
         <div className="form">
-          <label className="fld"><span>Pay level</span><select value={payLevel} onChange={e => setPayLevel(e.target.value)} title="The pay level is not stored with the ticket"><option value="">— none —</option><option>Level 1</option><option>Level 2</option></select></label>
+          <label className="fld"><span>Pay level</span><select id="ticket-pay-level" name="ticketPayLevel" value={payLevel} onChange={e => setPayLevel(e.target.value)} title="The pay level is not stored with the ticket"><option value="">— none —</option><option>Level 1</option><option>Level 2</option></select></label>
           <div className="fld"><span>Payroll</span>
-            <label className="check" title="Tickets are not posted to payroll"><input type="checkbox" disabled />Has this ticket been applied to Payroll?</label>
+            <label className="check" title="Tickets are not posted to payroll"><input id="ticket-applied-payroll" name="ticketAppliedPayroll" type="checkbox" disabled />Has this ticket been applied to Payroll?</label>
           </div>
         </div>
       </fieldset>
@@ -430,7 +430,7 @@ export function JobMaintain({ job, onSave, jobIds, onPick, onRename, onDelete }:
             <div className="dialog-title"><span>Change Job ID</span><button className="x" onClick={() => setIdOpen(false)} aria-label="Close Change Job ID">✕</button></div>
             <p>Every phase and time ticket for {job.id} follows the new ID.</p>
             <div className="form">
-              <label className="fld"><span>New Job ID</span><input value={idNew} onChange={e => setIdNew(e.target.value)} aria-label="New Job ID" /></label>
+              <label className="fld"><span>New Job ID</span><input id="job-maint-new-id" name="newJobId" value={idNew} onChange={e => setIdNew(e.target.value)} aria-label="New Job ID" /></label>
               {idErr && <p className="alert" role="alert">{idErr}</p>}
             </div>
             <div className="row-end">
@@ -452,7 +452,7 @@ export function JobMaintain({ job, onSave, jobIds, onPick, onRename, onDelete }:
         <div style={{ display: 'grid', rowGap: 8, alignContent: 'start' }}>
         <div className="fld"><span>*Job ID:</span>
           <div style={{ display: 'flex', gap: 4 }}>
-            <select value={draftId} aria-label="Job ID"
+            <select id="job-maint-id" name="jobId" value={draftId} aria-label="Job ID"
               onChange={e => { const id = e.target.value; if (comboIds.includes(id) && id !== draftId) { setDraftId(id); if (ids.includes(id)) onPick?.(id); } }}
               title={onPick ? 'Lookup: choose another job from this session list' : 'This window shows the job selected in the list above'}>
               {comboIds.map(id => <option key={id} value={id}>{id}</option>)}
@@ -463,14 +463,14 @@ export function JobMaintain({ job, onSave, jobIds, onPick, onRename, onDelete }:
               title={onPick ? 'Next job in this session' : 'Pick another job in the list above'}>›</button>
           </div>
         </div>
-        <label className="fld"><span>Description:</span><input value={desc} onChange={e => setDesc(e.target.value)} /></label>
+        <label className="fld"><span>Description:</span><input id="job-maint-desc" name="jobDesc" value={desc} onChange={e => setDesc(e.target.value)} /></label>
         <label className="check" style={{ marginLeft: 24 }}
-          title="Phases always show on the Phases tab; this flag is not stored"><input type="checkbox" checked={usePhases} onChange={e => setUsePhases(e.target.checked)} />Use phases to track job in more detail</label>
+          title="Phases always show on the Phases tab; this flag is not stored"><input id="job-maint-use-phases" name="usePhases" type="checkbox" checked={usePhases} onChange={e => setUsePhases(e.target.checked)} />Use phases to track job in more detail</label>
         </div>
         <div style={{ display: 'grid', rowGap: 8, alignContent: 'start' }}>
-        <label className="fld"><span>Start Date:</span><input type="date" value={f.startDate} onChange={e => set('startDate', e.target.value)} title="Job dates are not stored with the job" /></label>
-        <label className="fld"><span>End Date:</span><input type="date" value={f.endDate} onChange={e => set('endDate', e.target.value)} title="Job dates are not stored with the job" /></label>
-        <label className="check"><input type="checkbox" checked={inactive} onChange={e => setInactive(e.target.checked)} />Inactive</label>
+        <label className="fld"><span>Start Date:</span><input id="job-maint-start-date" name="jobStartDate" type="date" value={f.startDate} onChange={e => set('startDate', e.target.value)} title="Job dates are not stored with the job" /></label>
+        <label className="fld"><span>End Date:</span><input id="job-maint-end-date" name="jobEndDate" type="date" value={f.endDate} onChange={e => set('endDate', e.target.value)} title="Job dates are not stored with the job" /></label>
+        <label className="check"><input id="job-maint-inactive" name="jobInactive" type="checkbox" checked={inactive} onChange={e => setInactive(e.target.checked)} />Inactive</label>
         </div>
       </div>
       <div className="tabs" role="tablist" aria-label="Maintain Jobs sections">
@@ -481,20 +481,20 @@ export function JobMaintain({ job, onSave, jobIds, onPick, onRename, onDelete }:
       {msg && <p className={bad ? 'err' : 'ok'} role={bad ? 'alert' : 'status'}>{msg}</p>}
       {tab === 'General' && <div style={panel}>
         <div className="form">
-          <label className="fld"><span>Supervisor</span><input value={f.supervisor} onChange={e => set('supervisor', e.target.value)} title="The supervisor is not stored with the job" /></label>
-          <label className="fld"><span>For Customer</span><select value={customer} onChange={e => setCustomer(e.target.value)}><option value="">— none —</option>{CUSTOMERS.map(c => <option key={c.id} value={c.id}>{c.id} — {c.name}</option>)}</select></label>
-          <label className="fld"><span>Job Address</span><input value={f.jobAddress} onChange={e => set('jobAddress', e.target.value)} title="The job address is not stored with the job" /></label>
+          <label className="fld"><span>Supervisor</span><input id="job-maint-supervisor" name="jobSupervisor" value={f.supervisor} onChange={e => set('supervisor', e.target.value)} title="The supervisor is not stored with the job" /></label>
+          <label className="fld"><span>For Customer</span><select id="job-maint-customer" name="jobCustomer" value={customer} onChange={e => setCustomer(e.target.value)}><option value="">— none —</option>{CUSTOMERS.map(c => <option key={c.id} value={c.id}>{c.id} — {c.name}</option>)}</select></label>
+          <label className="fld"><span>Job Address</span><input id="job-maint-address" name="jobAddress" value={f.jobAddress} onChange={e => set('jobAddress', e.target.value)} title="The job address is not stored with the job" /></label>
           <div className="fld"><span>City, ST, Zip</span>
             <div style={{ display: 'flex', gap: 4 }}>
-              <input aria-label="City" value={f.city} onChange={e => set('city', e.target.value)} style={{ flex: 2 }} title="Not stored with the job" />
-              <input aria-label="State" value={f.state} onChange={e => set('state', e.target.value)} style={{ flex: 1 }} title="Not stored with the job" />
-              <input aria-label="Zip" value={f.zip} onChange={e => set('zip', e.target.value)} style={{ flex: 1 }} title="Not stored with the job" />
+              <input id="job-maint-city" name="jobCity" aria-label="City" value={f.city} onChange={e => set('city', e.target.value)} style={{ flex: 2 }} title="Not stored with the job" />
+              <input id="job-maint-state" name="jobState" aria-label="State" value={f.state} onChange={e => set('state', e.target.value)} style={{ flex: 1 }} title="Not stored with the job" />
+              <input id="job-maint-zip" name="jobZip" aria-label="Zip" value={f.zip} onChange={e => set('zip', e.target.value)} style={{ flex: 1 }} title="Not stored with the job" />
             </div>
           </div>
-          <label className="fld"><span>Country</span><input value={f.country} onChange={e => set('country', e.target.value)} title="Not stored with the job" /></label>
-          <label className="fld"><span>Job Type</span><select value={f.jobType} onChange={e => set('jobType', e.target.value)} title="The job type is not stored with the job">{JOB_TYPES.map(t => <option key={t} value={t}>{t || '— none —'}</option>)}</select></label>
-          <label className="fld"><span>PO Number</span><input value={f.po} onChange={e => set('po', e.target.value)} title="The PO number is not stored with the job" /></label>
-          <label className="fld"><span>Percent Complete</span><input className="num" type="number" min="0" max="100" step="0.01" value={f.pct} onChange={e => set('pct', e.target.value)} title="Percent complete is not stored with the job; the default is actual over estimated expenses" /></label>
+          <label className="fld"><span>Country</span><input id="job-maint-country" name="jobCountry" value={f.country} onChange={e => set('country', e.target.value)} title="Not stored with the job" /></label>
+          <label className="fld"><span>Job Type</span><select id="job-maint-type" name="jobType" value={f.jobType} onChange={e => set('jobType', e.target.value)} title="The job type is not stored with the job">{JOB_TYPES.map(t => <option key={t} value={t}>{t || '— none —'}</option>)}</select></label>
+          <label className="fld"><span>PO Number</span><input id="job-maint-po" name="jobPo" value={f.po} onChange={e => set('po', e.target.value)} title="The PO number is not stored with the job" /></label>
+          <label className="fld"><span>Percent Complete</span><input id="job-maint-pct" name="jobPercentComplete" className="num" type="number" min="0" max="100" step="0.01" value={f.pct} onChange={e => set('pct', e.target.value)} title="Percent complete is not stored with the job; the default is actual over estimated expenses" /></label>
           <div className="fld"><span>Beginning balances</span>
             <button type="button" className="btn sm" disabled title="Beginning balances are not available yet; jobs open with zero beginning balances">Job Beginning Balances</button>
           </div>
@@ -505,7 +505,7 @@ export function JobMaintain({ job, onSave, jobIds, onPick, onRename, onDelete }:
             {[jobCustom.slice(0, 3), jobCustom.slice(3)].map((col, i) => (
               <div key={i} style={{ display: 'grid', rowGap: 8, alignContent: 'start' }}>
                 {col.map(({ key, label, enabled }) => (
-                  <label className="fld" key={key}><span>{label || '—'}</span><input value={f[key]} disabled={!enabled} onChange={e => set(key, e.target.value)} title={enabled ? 'Custom field values are not stored with the job' : 'This custom field is disabled in Job Defaults'} /></label>
+                  <label className="fld" key={key}><span>{label || '—'}</span><input id={`job-maint-custom-${key}`} name={`jobCustom-${key}`} value={f[key]} disabled={!enabled} onChange={e => set(key, e.target.value)} title={enabled ? 'Custom field values are not stored with the job' : 'This custom field is disabled in Job Defaults'} /></label>
                 ))}
               </div>
             ))}
@@ -515,9 +515,9 @@ export function JobMaintain({ job, onSave, jobIds, onPick, onRename, onDelete }:
       </div>}
       {tab === 'Estimated Expenses & Revenue' && <div style={panel}>
         <div className="form">
-          <label className="fld"><span>Estimated expenses</span><input className="num" type="number" min="0" step="0.01" value={estimate} onChange={e => setEstimate(e.target.value)} /></label>
-          <label className="fld"><span>Actual expenses (not from postings)</span><input value={job.actual.toFixed(2)} readOnly /></label>
-          <label className="fld"><span>Estimated revenue</span><input value="—" readOnly title="Revenue estimates are not available yet" /></label>
+          <label className="fld"><span>Estimated expenses</span><input id="job-maint-estimate" name="jobEstimate" className="num" type="number" min="0" step="0.01" value={estimate} onChange={e => setEstimate(e.target.value)} /></label>
+          <label className="fld"><span>Actual expenses (not from postings)</span><input id="job-maint-actual" name="jobActual" value={job.actual.toFixed(2)} readOnly /></label>
+          <label className="fld"><span>Estimated revenue</span><input id="job-maint-revenue" name="jobRevenue" value="—" readOnly title="Revenue estimates are not available yet" /></label>
         </div>
         <p style={HINT}>Job details are kept on this screen until you leave it and are not saved with the company.</p>
         <table className="grid"><thead><tr><th scope="col">Phase</th><th scope="col">Cost code</th><th scope="col">Description</th><th scope="col" className="num">Estimated expenses</th><th scope="col" className="num">Actual expenses</th></tr></thead><tbody>
@@ -534,7 +534,7 @@ export function JobMaintain({ job, onSave, jobIds, onPick, onRename, onDelete }:
       {tab === 'Notes' && <div style={panel}>
         <p style={HINT}>{JOB_NOTE}</p>
         <label className="fld"><span>Notes (not stored with the job)</span>
-          <textarea value={f.notes} onChange={e => set('notes', e.target.value)} rows={5} style={{ padding: 7, border: '1px solid #b9c6b4', borderRadius: 4, font: 'inherit' }} />
+          <textarea id="job-maint-notes" name="jobNotes" value={f.notes} onChange={e => set('notes', e.target.value)} rows={5} style={{ padding: 7, border: '1px solid #b9c6b4', borderRadius: 4, font: 'inherit' }} />
         </label>
       </div>}
       <p className="muted">{SESSION}</p>

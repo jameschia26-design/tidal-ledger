@@ -159,9 +159,9 @@ export function MemorizedList({ onPost, onJournal, onClose, journalEntries = [] 
     {draft && editing && <div className="entry-card" style={{ marginTop: 12 }}>
       <h2 className="h2">Edit memorized transaction</h2>
       <div className="form">
-        <label className="fld"><span>Name</span><input value={draft.name} maxLength={200} onChange={e => setDraft({ ...draft, name: e.target.value })} /></label>
-        <label className="fld"><span>Frequency</span><select value={draft.frequency} onChange={e => setDraft({ ...draft, frequency: e.target.value as Memorized['frequency'] })}>{FREQS.map(f => <option key={f}>{f}</option>)}</select></label>
-        <label className="fld"><span>Next date</span><input type="date" value={draft.nextDate} onChange={e => setDraft({ ...draft, nextDate: e.target.value })} /></label>
+        <label className="fld"><span>Name</span><input id="memorized-name" name="name" value={draft.name} maxLength={200} onChange={e => setDraft({ ...draft, name: e.target.value })} /></label>
+        <label className="fld"><span>Frequency</span><select id="memorized-frequency" name="frequency" value={draft.frequency} onChange={e => setDraft({ ...draft, frequency: e.target.value as Memorized['frequency'] })}>{FREQS.map(f => <option key={f}>{f}</option>)}</select></label>
+        <label className="fld"><span>Next date</span><input id="memorized-next-date" name="nextDate" type="date" value={draft.nextDate} onChange={e => setDraft({ ...draft, nextDate: e.target.value })} /></label>
       </div>
       <div className="row-end"><button className="btn" onClick={() => { setEditing(null); setDraft(null); }}>Cancel</button><button className="btn primary" onClick={saveEdit}>Save template</button></div>
     </div>}

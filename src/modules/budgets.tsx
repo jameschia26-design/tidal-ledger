@@ -163,16 +163,16 @@ export function BudgetsWindow({ onClose, onReports }: { onClose?: () => void; on
           <legend style={S.legend}>Account Filters</legend>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'center' }}>
             <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><span style={S.label}>Type:</span>
-              <select style={{ ...S.inp, width: 180 }} value={type} onChange={e => setType(e.target.value)} aria-label="Account type">
+              <select id="budget-account-type" name="budgetAccountType" style={{ ...S.inp, width: 180 }} value={type} onChange={e => setType(e.target.value)} aria-label="Account type">
                 <option>Income Statement Accounts</option>
                 <option>Balance Sheet Accounts</option>
               </select>
             </label>
             <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><span style={S.label}>Department Mask:</span>
-              <input style={{ ...S.inp, width: 150 }} value={deptMask} onChange={e => setDeptMask(e.target.value)} aria-label="Department Mask" />
+              <input id="budget-dept-mask" name="budgetDeptMask" style={{ ...S.inp, width: 150 }} value={deptMask} onChange={e => setDeptMask(e.target.value)} aria-label="Department Mask" />
             </label>
             <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              <input type="checkbox" checked={inactive} onChange={e => setInactive(e.target.checked)} />Show Inactive
+              <input type="checkbox" id="budget-show-inactive" name="budgetShowInactive" checked={inactive} onChange={e => setInactive(e.target.checked)} />Show Inactive
             </label>
           </div>
         </fieldset>
@@ -215,7 +215,7 @@ export function BudgetsWindow({ onClose, onReports }: { onClose?: () => void; on
                   <td style={{ ...S.td, textAlign: 'right' }}>{total(a.id).toFixed(2)}</td>
                   {MONTHS.map((m, j) => (
                     <td key={m} style={S.td}>
-                      <input type="number" step="0.01" style={S.cellInp} value={row(a.id)[j]}
+                      <input type="number" step="0.01" id={`budget-${a.id}-${m}`} name={`budget-${a.id}-${m}`} style={S.cellInp} value={row(a.id)[j]}
                         onChange={e => setCell(a.id, j, e.target.value)} aria-label={`${a.name} ${m}`} />
                     </td>
                   ))}

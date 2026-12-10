@@ -196,47 +196,47 @@ function AdjustmentPane({ adjustments, onAdd, items = ITEMS }: {
           <div style={{ display: 'grid', gridTemplateColumns: '108px 190px 110px 1fr', columnGap: 6, rowGap: 5, alignItems: 'center' }}>
             <L>Item ID:</L>
             <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
-              <select style={{ ...S.inp, width: 150 }} value={item} onChange={e => setItem(e.target.value)} aria-label="Item ID" title="Item lookup: pick the item to adjust">
+              <select id="inv-adjust-item" name="item" style={{ ...S.inp, width: 150 }} value={item} onChange={e => setItem(e.target.value)} aria-label="Item ID" title="Item lookup: pick the item to adjust">
                 {items.map(i => <option key={i.id} value={i.id}>{i.id}</option>)}
               </select>
               <button type="button" style={S.arrow} onClick={() => step(-1)} disabled={idx <= 0} aria-label="Previous item" title={idx <= 0 ? 'Start of the item list' : 'Previous item in the list'}>◄</button>
               <button type="button" style={S.arrow} onClick={() => step(1)} disabled={idx < 0 || idx >= items.length - 1} aria-label="Next item" title={idx < 0 || idx >= items.length - 1 ? 'End of the item list' : 'Next item in the list'}>►</button>
             </div>
             <L>Reference:</L>
-            <div><input style={{ ...S.inp, width: 150 }} value={ref} onChange={e => setRef(e.target.value)} placeholder="Optional; defaults to ADJ-001" maxLength={20} aria-label="Reference" /></div>
+            <div><input id="inv-adjust-reference" name="reference" style={{ ...S.inp, width: 150 }} value={ref} onChange={e => setRef(e.target.value)} placeholder="Optional; defaults to ADJ-001" maxLength={20} aria-label="Reference" /></div>
 
             <L>Name:</L>
-            <div><input style={{ ...S.ro, width: 150 }} readOnly value={cur?.desc ?? ''} aria-label="Item name" title="From the selected item; edit it in Maintain Inventory Items" /></div>
+            <div><input id="inv-adjust-item-name" name="itemName" style={{ ...S.ro, width: 150 }} readOnly value={cur?.desc ?? ''} aria-label="Item name" title="From the selected item; edit it in Maintain Inventory Items" /></div>
             <L>Date:</L>
             <div style={{ display: 'flex', gap: 3 }}>
-              <input style={{ ...S.inp, width: 118 }} type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} aria-label="Date" />
+              <input id="inv-adjust-date" name="date" style={{ ...S.inp, width: 118 }} type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} aria-label="Date" />
             </div>
 
             <L>Job:</L>
             <div style={{ display: 'flex', gap: 3 }}>
-              <input style={{ ...S.ro, width: 150 }} readOnly value="" aria-label="Job" title={`Job: ${SESSION_ONLY}`} />
+              <input id="inv-adjust-job" name="job" style={{ ...S.ro, width: 150 }} readOnly value="" aria-label="Job" title={`Job: ${SESSION_ONLY}`} />
             </div>
             <span /><span />
 
             <L>GL Source acct:</L>
             <div style={{ display: 'flex', gap: 3 }}>
-              <input style={{ ...S.ro, width: 150 }} readOnly value="" aria-label="GL source account" title={`GL source account: ${SESSION_ONLY}`} />
+              <input id="inv-adjust-gl-source" name="glSource" style={{ ...S.ro, width: 150 }} readOnly value="" aria-label="GL source account" title={`GL source account: ${SESSION_ONLY}`} />
             </div>
             <span style={{ gridColumn: '3 / -1', ...S.hint }}>(Account from which adjustment is taken)</span>
 
             <L>Unit cost:</L>
-            <div><input style={{ ...S.ro, width: 150, textAlign: 'right' }} readOnly value={(cur?.cost ?? 0).toFixed(2)} aria-label="Unit cost" title="Last unit cost of the item; adjustments here are not costed" /></div>
+            <div><input id="inv-adjust-unit-cost" name="unitCost" style={{ ...S.ro, width: 150, textAlign: 'right' }} readOnly value={(cur?.cost ?? 0).toFixed(2)} aria-label="Unit cost" title="Last unit cost of the item; adjustments here are not costed" /></div>
             <span /><span />
 
             <L>Quantity on-hand:</L>
-            <div><input style={{ ...S.ro, width: 150, textAlign: 'right' }} readOnly value={onHand.toFixed(2)} aria-label="Quantity on-hand" title="Base on hand of the item; recorded adjustments below are not added to this figure" /></div>
+            <div><input id="inv-adjust-qty-on-hand" name="qtyOnHand" style={{ ...S.ro, width: 150, textAlign: 'right' }} readOnly value={onHand.toFixed(2)} aria-label="Quantity on-hand" title="Base on hand of the item; recorded adjustments below are not added to this figure" /></div>
             <L>Adjust quantity by:</L>
-            <div><input style={{ ...S.inp, width: 150, textAlign: 'right' }} type="number" step="1" value={change} onChange={e => setChange(e.target.value)} placeholder="-2" aria-label="Adjust quantity by" /></div>
+            <div><input id="inv-adjust-qty-change" name="change" style={{ ...S.inp, width: 150, textAlign: 'right' }} type="number" step="1" value={change} onChange={e => setChange(e.target.value)} placeholder="-2" aria-label="Adjust quantity by" /></div>
 
             <L>New quantity:</L>
-            <div><input style={{ ...S.ro, width: 150, textAlign: 'right' }} readOnly value={newQty.toFixed(2)} aria-label="New quantity" title="Quantity on-hand + the adjustment typed above" /></div>
+            <div><input id="inv-adjust-new-qty" name="newQty" style={{ ...S.ro, width: 150, textAlign: 'right' }} readOnly value={newQty.toFixed(2)} aria-label="New quantity" title="Quantity on-hand + the adjustment typed above" /></div>
             <L>Reason to adjust:</L>
-            <div><input style={{ ...S.inp, width: 150 }} value={reason} onChange={e => setReason(e.target.value)} placeholder="Count correction" maxLength={30} aria-label="Reason to adjust" /></div>
+            <div><input id="inv-adjust-reason" name="reason" style={{ ...S.inp, width: 150 }} value={reason} onChange={e => setReason(e.target.value)} placeholder="Count correction" maxLength={30} aria-label="Reason to adjust" /></div>
           </div>
         </div>
         <div style={S.body}>
@@ -315,17 +315,17 @@ function BuildPane({ builds, onAdd, items = ITEMS }: {
             <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '78px 1fr', columnGap: 6, rowGap: 5, alignItems: 'center', flex: '1 1 320px' }}>
               <L>Item ID:</L>
               <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
-                <select style={{ ...S.inp, width: 132 }} value={assembly} onChange={e => setAssembly(e.target.value)} aria-label="Item ID" title="Item lookup: only items with a bill of materials can be built">
+                <select id="inv-build-item" name="assembly" style={{ ...S.inp, width: 132 }} value={assembly} onChange={e => setAssembly(e.target.value)} aria-label="Item ID" title="Item lookup: only items with a bill of materials can be built">
                   {items.map(i => <option key={i.id} value={i.id} disabled={!keys.includes(i.id)}>{i.id}</option>)}
                 </select>
               </div>
 
               <L>Description:</L>
-              <input style={{ ...S.ro, width: 132 }} readOnly value={unit?.desc ?? ''} aria-label="Description" title="From the selected item; edit it in Maintain Inventory Items" />
+              <input id="inv-build-description" name="description" style={{ ...S.ro, width: 132 }} readOnly value={unit?.desc ?? ''} aria-label="Description" title="From the selected item; edit it in Maintain Inventory Items" />
 
               <L>Date:</L>
               <div style={{ display: 'flex', gap: 3 }}>
-                <input style={{ ...S.inp, width: 104 }} type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} aria-label="Date" />
+                <input id="inv-build-date" name="date" style={{ ...S.inp, width: 104 }} type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} aria-label="Date" />
                 </div>
 
               <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -335,17 +335,17 @@ function BuildPane({ builds, onAdd, items = ITEMS }: {
                   <label style={{ ...S.chk, color: '#9a958a' }} title={`Unbuild: ${SESSION_ONLY}; a build record holds no direction, so Unbuild is disabled`}><input type="radio" name="build-action" disabled />Unbuild</label>
                 </div>
                 <span style={{ ...S.label, marginLeft: 12 }}>Reference:</span>
-                <input style={{ ...S.ro, width: 132 }} readOnly value="" placeholder="BLD-###" aria-label="Reference" title="The session build number (BLD-001, BLD-002 …) is assigned on Save" />
+                <input id="inv-build-reference" name="reference" style={{ ...S.ro, width: 132 }} readOnly value="" placeholder="BLD-###" aria-label="Reference" title="The session build number (BLD-001, BLD-002 …) is assigned on Save" />
               </div>
 
               <L>Qty:</L>
-              <input style={{ ...S.inp, width: 76, textAlign: 'right' }} type="number" min="1" step="1" value={qty} onChange={e => setQty(e.target.value)} aria-label="Quantity" />
+              <input id="inv-build-quantity" name="qty" style={{ ...S.inp, width: 76, textAlign: 'right' }} type="number" min="1" step="1" value={qty} onChange={e => setQty(e.target.value)} aria-label="Quantity" />
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '104px 112px', columnGap: 6, rowGap: 4, alignItems: 'center' }}>
-              <L>Qty Available:</L><input style={roNum} readOnly value={onHand.toFixed(2)} aria-label="Qty Available" title="Base on hand of the assembly item" />
-              <L>Qty on Hand:</L><input style={roNum} readOnly value={onHand.toFixed(2)} aria-label="Qty on Hand" title="Base on hand of the assembly item" />
-              <L>Qty to Build: +</L><input style={roNum} readOnly value={need.toFixed(2)} aria-label="Qty to Build" title="Mirrors the Qty field" />
-              <L>New Qty on Hand:</L><input style={roNum} readOnly value={(onHand + need).toFixed(2)} aria-label="New Qty on Hand" title="Base on hand plus Qty to Build" />
+              <L>Qty Available:</L><input id="inv-build-qty-available" name="qtyAvailable" style={roNum} readOnly value={onHand.toFixed(2)} aria-label="Qty Available" title="Base on hand of the assembly item" />
+              <L>Qty on Hand:</L><input id="inv-build-qty-on-hand" name="qtyOnHand" style={roNum} readOnly value={onHand.toFixed(2)} aria-label="Qty on Hand" title="Base on hand of the assembly item" />
+              <L>Qty to Build: +</L><input id="inv-build-qty-to-build" name="qtyToBuild" style={roNum} readOnly value={need.toFixed(2)} aria-label="Qty to Build" title="Mirrors the Qty field" />
+              <L>New Qty on Hand:</L><input id="inv-build-new-qty-on-hand" name="newQtyOnHand" style={roNum} readOnly value={(onHand + need).toFixed(2)} aria-label="New Qty on Hand" title="Base on hand plus Qty to Build" />
             </div>
           </div>
         </div>
@@ -365,12 +365,12 @@ function BuildPane({ builds, onAdd, items = ITEMS }: {
         </div>
         <div style={{ ...S.foot, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '6px 12px' }}>
           <span>Supervisor:</span>
-          <select style={{ ...S.inp, width: 150 }} value={supervisor} onChange={e => setSupervisor(e.target.value)} aria-label="Supervisor" title={`Supervisor is kept on this form only; ${SESSION_ONLY}`}>
+          <select id="inv-build-supervisor" name="supervisor" style={{ ...S.inp, width: 150 }} value={supervisor} onChange={e => setSupervisor(e.target.value)} aria-label="Supervisor" title={`Supervisor is kept on this form only; ${SESSION_ONLY}`}>
             <option value=""> </option>
             {EMPLOYEES.map(e => <option key={e.id} value={e.id}>{e.id} — {e.name}</option>)}
           </select>
           <span style={{ marginLeft: 12 }}>Reason:</span>
-          <input style={{ ...S.inp, flex: 1, minWidth: 160 }} value={reason} onChange={e => setReason(e.target.value)} aria-label="Reason" title={`Reason is kept on this form only; ${SESSION_ONLY}`} />
+          <input id="inv-build-reason" name="reason" style={{ ...S.inp, flex: 1, minWidth: 160 }} value={reason} onChange={e => setReason(e.target.value)} aria-label="Reason" title={`Reason is kept on this form only; ${SESSION_ONLY}`} />
         </div>
       </Win>
       <table className="grid">
@@ -410,8 +410,8 @@ function SerialPane({ serials, onAdd }: { serials: SerialEntry[]; onAdd: (s: Ser
       <div className="entry-card">
         <h2 className="h2">Serial Number List</h2>
         <div className="form">
-          <label className="fld"><span>Item</span><select value={item} onChange={e => setItem(e.target.value)}>{ITEMS.map(i => <option key={i.id} value={i.id}>{i.id} — {i.desc}</option>)}</select></label>
-          <label className="fld"><span>Serial number</span><input value={serial} onChange={e => setSerial(e.target.value)} placeholder="SN-001" /></label>
+          <label className="fld"><span>Item</span><select id="inv-serial-item" name="item" value={item} onChange={e => setItem(e.target.value)}>{ITEMS.map(i => <option key={i.id} value={i.id}>{i.id} — {i.desc}</option>)}</select></label>
+          <label className="fld"><span>Serial number</span><input id="inv-serial-number" name="serial" value={serial} onChange={e => setSerial(e.target.value)} placeholder="SN-001" /></label>
         </div>
         <div className="row-end"><button className="btn primary" onClick={save}>Record serial</button></div>
         <p className="muted">Serial numbers are kept on this screen only. No costing, warranty or transaction tracking.</p>
@@ -521,25 +521,29 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
     if (bunit !== '' && btotal !== '' && (bqty === '' || Number.isNaN(q)) && u !== 0) { setBQty(String(t / u)); }
   }
 
-  const account = (value: string, set: (v: string) => void, label: string) => (
+  const account = (value: string, set: (v: string) => void, label: string) => {
+    // Stable id/name per account field, derived from its visible label.
+    const key = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    return (
     <>
       <L>{label}</L>
       <div style={{ display: 'flex', gap: 2, alignItems: 'center' }}>
-        <select style={{ ...S.inp, width: 112 }} value={value} onChange={e => set(e.target.value)} aria-label={label}>
+        <select id={`inv-item-${key}`} name={key} style={{ ...S.inp, width: 112 }} value={value} onChange={e => set(e.target.value)} aria-label={label}>
           <option value=""> </option>
           {liveChart().filter(a => !a.inactive).map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
         </select>
       </div>
       <span style={S.hint}>{value ? '' : GL_HINT}</span>
     </>
-  );
+    );
+  };
 
   const general = (
     <>
       {missingDefaults.map(id => <div key={id} role="note" style={S.hint}>{missingAccountNote(id)}</div>)}
       <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '92px 1fr', columnGap: 8, alignItems: 'start' }}>
         <L>Description:</L>
-        <textarea rows={2} aria-label="Long item description" defaultValue="" style={{ ...S.inp, width: '100%', height: 32, resize: 'vertical', padding: 3 }} />
+        <textarea id="inv-item-long-description" name="longDescription" rows={2} aria-label="Long item description" defaultValue="" style={{ ...S.inp, width: '100%', height: 32, resize: 'vertical', padding: 3 }} />
       </div>
       <div style={{ margin: '4px 0 8px' }}>
         <span style={S.grp} title="Collapsible For Sales section header">For Sales</span>
@@ -548,27 +552,27 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
         <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '100px 1fr', columnGap: 6, rowGap: 4, alignItems: 'center' }}>
           <L>Price Level:</L>
           <div style={{ display: 'flex', gap: 3 }}>
-            <select style={{ ...S.inp, width: 96 }} value={level} onChange={e => setLevel(e.target.value)} aria-label="Price level">{PRICE_LEVELS.map(p => <option key={p}>{p}</option>)}</select>
-            <input style={{ ...S.inp, width: 66, textAlign: 'right' }} value={price} onChange={e => setPrice(e.target.value)} aria-label="Price level 1 amount" />
+            <select id="inv-item-price-level" name="priceLevel" style={{ ...S.inp, width: 96 }} value={level} onChange={e => setLevel(e.target.value)} aria-label="Price level">{PRICE_LEVELS.map(p => <option key={p}>{p}</option>)}</select>
+            <input id="inv-item-price" name="price" style={{ ...S.inp, width: 66, textAlign: 'right' }} value={price} onChange={e => setPrice(e.target.value)} aria-label="Price level 1 amount" />
           </div>
           <div style={S.rb} />
           <L>Last Unit Cost:</L>
-          <input style={{ ...S.inp, textAlign: 'right' }} value={cost} onChange={e => setCost(e.target.value)} aria-label="Last unit cost" />
+          <input id="inv-item-cost" name="lastUnitCost" style={{ ...S.inp, textAlign: 'right' }} value={cost} onChange={e => setCost(e.target.value)} aria-label="Last unit cost" />
           <L>Cost Method:</L>
-          <select style={S.inp} value={method} onChange={e => setMethod(e.target.value)} aria-label="Cost method">{COST_METHODS.map(m => <option key={m}>{m}</option>)}</select>
+          <select id="inv-item-cost-method" name="costMethod" style={S.inp} value={method} onChange={e => setMethod(e.target.value)} aria-label="Cost method">{COST_METHODS.map(m => <option key={m}>{m}</option>)}</select>
           <div style={S.rb} />
           <L>UPC / SKU:</L>
-          <input style={S.inp} defaultValue="" aria-label="UPC or SKU" />
+          <input id="inv-item-upc" name="upc" style={S.inp} defaultValue="" aria-label="UPC or SKU" />
           <L>Part Number:</L>
-          <input style={S.inp} defaultValue="" aria-label="Part number" />
+          <input id="inv-item-part-number" name="partNumber" style={S.inp} defaultValue="" aria-label="Part number" />
           <L>Item Type:</L>
-          <select style={S.inp} defaultValue="" aria-label="Item type"><option value=""> </option>{ITEM_CLASSES.map(c => <option key={c}>{c}</option>)}</select>
+          <select id="inv-item-type" name="itemType" style={S.inp} defaultValue="" aria-label="Item type"><option value=""> </option>{ITEM_CLASSES.map(c => <option key={c}>{c}</option>)}</select>
           <L>Location:</L>
-          <select style={S.inp} defaultValue="" aria-label="Location">{LOCATIONS.map(l => <option key={l} value={l}>{l}</option>)}</select>
+          <select id="inv-item-location" name="location" style={S.inp} defaultValue="" aria-label="Location">{LOCATIONS.map(l => <option key={l} value={l}>{l}</option>)}</select>
           <L>Stocking U/M:</L>
-          <select style={S.inp} defaultValue="" aria-label="Stocking unit of measure">{STOCKING_UM.map(u => <option key={u} value={u}>{u}</option>)}</select>
+          <select id="inv-item-stocking-um" name="stockingUm" style={S.inp} defaultValue="" aria-label="Stocking unit of measure">{STOCKING_UM.map(u => <option key={u} value={u}>{u}</option>)}</select>
           <L>Weight:</L>
-          <input style={{ ...S.inp, textAlign: 'right' }} defaultValue="0.00" aria-label="Weight" />
+          <input id="inv-item-weight" name="weight" style={{ ...S.inp, textAlign: 'right' }} defaultValue="0.00" aria-label="Weight" />
         </div>
         <div>
           <div className="ph-lbl3" style={{ display: 'grid', gridTemplateColumns: '140px auto 1fr', columnGap: 6, rowGap: 5, alignItems: 'center' }}>
@@ -577,7 +581,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
             {account(glCogs, setGlCogs, 'GL Cost of Sales Acct:')}
             <L>Item Tax Type:</L>
             <div style={{ display: 'flex', gap: 2, alignItems: 'center' }}>
-              <select style={{ ...S.inp, width: 112 }} value={taxType} onChange={e => setTaxType(e.target.value)} aria-label="Item tax type">{['1', '2', '3'].map(t => <option key={t}>{t}</option>)}</select>
+              <select id="inv-item-tax-type" name="taxType" style={{ ...S.inp, width: 112 }} value={taxType} onChange={e => setTaxType(e.target.value)} aria-label="Item tax type">{['1', '2', '3'].map(t => <option key={t}>{t}</option>)}</select>
             </div>
             <span />
           </div>
@@ -587,23 +591,23 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
             <Qty label="Qty Available:" value={item.onHand.toFixed(4)} />
             <div style={{ textAlign: 'right' }}>
               <div>Minimum Stock:</div>
-              <input style={{ ...S.inp, width: '100%', textAlign: 'right' }} defaultValue="0.00" aria-label="Minimum stock" />
+              <input id="inv-item-minimum-stock" name="minimumStock" style={{ ...S.inp, width: '100%', textAlign: 'right' }} defaultValue="0.00" aria-label="Minimum stock" />
             </div>
             <Qty label="Qty on SOs:" value="0.0000" />
             <Qty label="Qty on POs:" value="0.0000" />
             <div style={{ textAlign: 'right' }}>
               <div>Reorder Quantity:</div>
-              <input style={{ ...S.inp, width: '100%', textAlign: 'right' }} value={reorder} onChange={e => setReorder(e.target.value)} aria-label="Reorder quantity" />
+              <input id="inv-item-reorder-quantity" name="reorderQuantity" style={{ ...S.inp, width: '100%', textAlign: 'right' }} value={reorder} onChange={e => setReorder(e.target.value)} aria-label="Reorder quantity" />
             </div>
           </div>
           <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 6, rowGap: 4, alignItems: 'center', marginTop: 10 }}>
             <L>Preferred Vendor ID:</L>
-            <select style={S.inp} value={vendor} onChange={e => setVendor(e.target.value)} aria-label="Preferred vendor">
+            <select id="inv-item-preferred-vendor" name="preferredVendor" style={S.inp} value={vendor} onChange={e => setVendor(e.target.value)} aria-label="Preferred vendor">
               <option value=""> </option>
               {VENDORS.map(v => <option key={v.id} value={v.id}>{v.id} — {v.name}</option>)}
             </select>
             <L>Buyer ID:</L>
-            <select style={S.inp} value={buyer} onChange={e => setBuyer(e.target.value)} aria-label="Buyer">
+            <select id="inv-item-buyer" name="buyer" style={S.inp} value={buyer} onChange={e => setBuyer(e.target.value)} aria-label="Buyer">
               <option value=""> </option>
               {EMPLOYEES.map(e => <option key={e.id} value={e.id}>{e.id} — {e.name}</option>)}
             </select>
@@ -619,10 +623,10 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
 
   const customFields = (
     <div style={{ marginTop: 6 }}>
-      {['Custom Field 1:', 'Custom Field 2:', 'Custom Field 3:', 'Custom Field Description:'].map(c => (
+      {['Custom Field 1:', 'Custom Field 2:', 'Custom Field 3:', 'Custom Field Description:'].map((c, i) => (
         <div key={c} style={{ display: 'grid', gridTemplateColumns: '150px 1fr', columnGap: 8, alignItems: 'center', maxWidth: 440, marginBottom: 6 }}>
           <L>{c}</L>
-          <input style={S.inp} defaultValue="" aria-label={c} />
+          <input id={`inv-item-custom-field-${i + 1}`} name={`customField${i + 1}`} style={S.inp} defaultValue="" aria-label={c} />
         </div>
       ))}
       <p style={{ fontSize: 11, color: '#7a7666', margin: '8px 0 0' }}>Custom fields are kept on this screen only.</p>
@@ -670,7 +674,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
             <div className="dialog-title"><span>Change Item ID</span><button className="x" onClick={() => setChangingId(false)} aria-label="Close Change Item ID">✕</button></div>
             <p>Records that refer to {item.id} follow the new ID.</p>
             <div className="form">
-              <label className="fld"><span>New Item ID</span><input value={newId} onChange={e => setNewId(e.target.value)} aria-label="New Item ID" /></label>
+              <label className="fld"><span>New Item ID</span><input id="inv-item-new-id" name="newItemId" value={newId} onChange={e => setNewId(e.target.value)} aria-label="New Item ID" /></label>
               {idErr && <p className="alert" role="alert">{idErr}</p>}
             </div>
             <div className="row-end">
@@ -693,24 +697,24 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
       <div className="ph-head" style={S.head}>
         <L>Item ID:</L>
         <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
-          <input style={{ ...S.inp, width: 140, background: isNew ? '#fff' : '#e3dfd0' }} value={id} readOnly={!isNew} onChange={e => setId(e.target.value)} aria-label="Item ID" title={isNew ? undefined : 'Use Change ID to change a saved item ID'} />
+          <input id="inv-item-id" name="itemId" style={{ ...S.inp, width: 140, background: isNew ? '#fff' : '#e3dfd0' }} value={id} readOnly={!isNew} onChange={e => setId(e.target.value)} aria-label="Item ID" title={isNew ? undefined : 'Use Change ID to change a saved item ID'} />
         </div>
         <div style={{ display: 'flex', gap: 3 }}>
           <button type="button" style={S.arrow} onClick={onPrev} disabled={!onPrev} title={onPrev ? 'Previous item in the list' : 'Start of the list'} aria-label="Previous item">◄</button>
           <button type="button" style={S.arrow} onClick={onNext} disabled={!onNext} title={onNext ? 'Next item in the list' : 'End of the list'} aria-label="Next item">►</button>
         </div>
         <div style={{ display: 'grid', gap: 3, alignContent: 'center' }}>
-          <label style={S.chk}><input type="checkbox" checked={inactive} onChange={e => setInactive(e.target.checked)} />Inactive</label>
-          <label style={S.chk}><input type="checkbox" checked={commission} onChange={e => setCommission(e.target.checked)} />Subject to Commission</label>
+          <label style={S.chk}><input id="inv-item-inactive" name="inactive" type="checkbox" aria-label="Inactive" checked={inactive} onChange={e => setInactive(e.target.checked)} />Inactive</label>
+          <label style={S.chk}><input id="inv-item-commission" name="commission" type="checkbox" aria-label="Subject to commission" checked={commission} onChange={e => setCommission(e.target.checked)} />Subject to Commission</label>
         </div>
 
         <L>Description:</L>
-        <div><input style={{ ...S.inp, width: 190 }} value={desc} maxLength={30} onChange={e => setDesc(e.target.value)} aria-label="Item description" /></div>
+        <div><input id="inv-item-description" name="description" style={{ ...S.inp, width: 190 }} value={desc} maxLength={30} onChange={e => setDesc(e.target.value)} aria-label="Item description" /></div>
         <span /><span />
 
         <L>Item Class:</L>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          <select style={{ ...S.inp, width: 127 }} value={cls} onChange={e => setCls(e.target.value)} disabled={!isNew}
+          <select id="inv-item-class" name="itemClass" style={{ ...S.inp, width: 127 }} value={cls} onChange={e => setCls(e.target.value)} disabled={!isNew}
             title={isNew ? undefined : 'Saved item class cannot change (reference behavior).'} aria-label="Item class">{ITEM_CLASSES.map(c => <option key={c}>{c}</option>)}</select>
           <button type="button" style={{ ...S.link, whiteSpace: 'nowrap' }} onClick={() => later('item default settings')}>Set defaults</button>
         </div>
@@ -751,9 +755,9 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
             </div>
             <div style={{ padding: '8px 12px 4px' }}>
               <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-                <label style={{ display: 'grid', gap: 2 }}><span>Quantity</span><input style={{ ...S.inp, width: 110, textAlign: 'right' }} value={bqty} onChange={e => setBQty(e.target.value)} /></label>
-                <label style={{ display: 'grid', gap: 2 }}><span>Unit cost</span><input style={{ ...S.inp, width: 110, textAlign: 'right' }} value={bunit} onChange={e => setBUnit(e.target.value)} /></label>
-                <label style={{ display: 'grid', gap: 2 }}><span>Total cost</span><input style={{ ...S.inp, width: 110, textAlign: 'right' }} value={btotal} onChange={e => setBTotal(e.target.value)} /></label>
+                <label style={{ display: 'grid', gap: 2 }}><span>Quantity</span><input id="inv-item-begin-qty" name="beginningQuantity" style={{ ...S.inp, width: 110, textAlign: 'right' }} value={bqty} onChange={e => setBQty(e.target.value)} /></label>
+                <label style={{ display: 'grid', gap: 2 }}><span>Unit cost</span><input id="inv-item-begin-unit-cost" name="beginningUnitCost" style={{ ...S.inp, width: 110, textAlign: 'right' }} value={bunit} onChange={e => setBUnit(e.target.value)} /></label>
+                <label style={{ display: 'grid', gap: 2 }}><span>Total cost</span><input id="inv-item-begin-total-cost" name="beginningTotalCost" style={{ ...S.inp, width: 110, textAlign: 'right' }} value={btotal} onChange={e => setBTotal(e.target.value)} /></label>
                 <button className="btn sm" onClick={calcTotal}>Calculate</button>
               </div>
               <div style={{ color: '#7a7666', fontSize: 11, padding: '6px 0' }}>Enter any two of quantity, unit cost and total cost; Calculate fills the third. Kept on this screen only.</div>

@@ -21,6 +21,7 @@ const S: Record<string, CSSProperties> = {
 
 const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const TEXT_COLS = 7;
+const TEXT_KEYS = ['cust', 'custId', 'activity', 'status', 'type', 'rate', 'level'] as const;
 
 function weekStart(iso: string): Date {
   const d = new Date(`${iso}T00:00:00`);
@@ -179,22 +180,22 @@ export function WeeklyTimesheetWindow({ onClose }: { onClose?: () => void } = {}
             <tbody>
               {rows.map((r, ri) => (
                 <tr key={ri}>
-                  {(['cust', 'custId', 'activity', 'status', 'type', 'rate', 'level'] as const).map(k => (
+                  {TEXT_KEYS.map(k => (
                     <td key={k} style={{ borderRight: '1px solid #e2ddcb', borderBottom: '1px solid #e2ddcb', padding: 0 }}>
-                      <input style={cellStyle} value={r[k]} onChange={e => setField(ri, k, e.target.value)} aria-label={k === 'cust' ? 'Customer / Job / Administrative?' : k}
+                      <input id={`ts-row-${ri + 1}-${k}`} style={cellStyle} value={r[k]} onChange={e => setField(ri, k, e.target.value)} aria-label={`${HEADERS[TEXT_KEYS.indexOf(k)]}, line ${ri + 1}`}
                         title="Editable text; kept until you leave this screen" />
                     </td>
                   ))}
                   {r.days.map((v, i) => (
                     <td key={i} style={{ borderRight: '1px solid #e2ddcb', borderBottom: '1px solid #e2ddcb', padding: 0 }}>
-                      <input style={{ ...cellStyle, textAlign: 'right' }} inputMode="decimal" value={v}
-                        onChange={e => setCell(ri, 'days', i, e.target.value)} aria-label={`${WEEK_DAYS[i]} hours`}
+                      <input id={`ts-row-${ri + 1}-${WEEK_DAYS[i].toLowerCase()}`} style={{ ...cellStyle, textAlign: 'right' }} inputMode="decimal" value={v}
+                        onChange={e => setCell(ri, 'days', i, e.target.value)} aria-label={`${WEEK_DAYS[i]} hours, line ${ri + 1}`}
                         title="Editable hours for this day; kept until you leave this screen" />
                     </td>
                   ))}
                   <td style={{ borderBottom: '1px solid #e2ddcb', padding: 0 }}>
-                    <input style={{ ...cellStyle, textAlign: 'right', background: '#f4f1e6' }} readOnly value={rowTotal(r).toFixed(2)}
-                      aria-label="Total hours" title="Total hours: recomputed from the seven day cells" />
+                    <input id={`ts-row-${ri + 1}-total`} style={{ ...cellStyle, textAlign: 'right', background: '#f4f1e6' }} readOnly value={rowTotal(r).toFixed(2)}
+                      aria-label={`Total hours, line ${ri + 1}`} title="Total hours: recomputed from the seven day cells" />
                   </td>
                 </tr>
               ))}

@@ -185,12 +185,12 @@ export function BankRegister({ rows, onToggleClear, onToggleVoid, account, show 
             <div style={BR.body}>
               <div style={BR.topbar}>
                 <span>Cash Account:</span>
-                <select style={{ ...BR.inp, width: 150 }} value={acct} onChange={e => { setAcct(e.target.value); setNote(''); }} aria-label="Cash Account">
+                <select id="bank-register-account" name="cashAccount" style={{ ...BR.inp, width: 150 }} value={acct} onChange={e => { setAcct(e.target.value); setNote(''); }} aria-label="Cash Account">
                   {liveChart().filter(a => a.type === 'Cash').map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
                 </select>
                 <span style={{ flex: 1 }} />
                 <span>Show transactions for:</span>
-                <select style={{ ...BR.inp, width: 116 }} value={showFor} onChange={e => { setShowFor(e.target.value); setNote(''); }} aria-label="Show transactions for">
+                <select id="bank-register-show" name="showTransactionsFor" style={{ ...BR.inp, width: 116 }} value={showFor} onChange={e => { setShowFor(e.target.value); setNote(''); }} aria-label="Show transactions for">
                   <option>This Period</option>
                   <option>All Transactions</option>
                 </select>
@@ -215,14 +215,14 @@ export function BankRegister({ rows, onToggleClear, onToggleVoid, account, show 
                         <button type="button" style={{ ...BR.icon, cursor: 'default' }} disabled title="The entry row is read-only." aria-label="Entry row accepted">✔</button>
                         <button type="button" style={{ ...BR.icon, marginLeft: 2, cursor: 'default' }} disabled title="Not available yet." aria-label="Edit entry row">✎</button>
                       </td>
-                      <td style={BR.td}><input style={BR.cell} value={entry.date} onChange={setField('date')} aria-label="Entry Date" /></td>
-                      <td style={BR.td}><select style={BR.cell} value={entry.type} onChange={setField('type')} aria-label="Entry Type"><option>Payment</option><option>Receipt</option><option>Journal Entry</option></select></td>
-                      <td style={BR.td}><input style={BR.cell} value={entry.ref} onChange={setField('ref')} placeholder="Ref" aria-label="Entry Reference" /></td>
-                      <td style={BR.td}><input style={BR.cell} value={entry.payee} onChange={setField('payee')} placeholder="Payee/Paid By" aria-label="Entry Payee or Paid By" /></td>
-                      <td style={BR.td}><input style={BR.cell} value={entry.gl} onChange={setField('gl')} placeholder="GL Account" aria-label="Entry GL Account" /></td>
-                      <td style={BR.td}><input style={BR.cell} value={entry.memo} onChange={setField('memo')} placeholder="Memo" aria-label="Entry Memo" /></td>
-                      <td style={BR.td}><input style={{ ...BR.cell, textAlign: 'right' }} value={entry.payment} onChange={setField('payment')} placeholder="Payment" aria-label="Entry Payment" /></td>
-                      <td style={BR.td}><input style={{ ...BR.cell, textAlign: 'right' }} value={entry.receipt} onChange={setField('receipt')} placeholder="Receipt" aria-label="Entry Receipt" /></td>
+                      <td style={BR.td}><input id="bank-entry-date" name="entryDate" style={BR.cell} value={entry.date} onChange={setField('date')} aria-label="Entry Date" /></td>
+                      <td style={BR.td}><select id="bank-entry-type" name="entryType" style={BR.cell} value={entry.type} onChange={setField('type')} aria-label="Entry Type"><option>Payment</option><option>Receipt</option><option>Journal Entry</option></select></td>
+                      <td style={BR.td}><input id="bank-entry-ref" name="entryReference" style={BR.cell} value={entry.ref} onChange={setField('ref')} placeholder="Ref" aria-label="Entry Reference" /></td>
+                      <td style={BR.td}><input id="bank-entry-payee" name="entryPayee" style={BR.cell} value={entry.payee} onChange={setField('payee')} placeholder="Payee/Paid By" aria-label="Entry Payee or Paid By" /></td>
+                      <td style={BR.td}><input id="bank-entry-gl" name="entryGlAccount" style={BR.cell} value={entry.gl} onChange={setField('gl')} placeholder="GL Account" aria-label="Entry GL Account" /></td>
+                      <td style={BR.td}><input id="bank-entry-memo" name="entryMemo" style={BR.cell} value={entry.memo} onChange={setField('memo')} placeholder="Memo" aria-label="Entry Memo" /></td>
+                      <td style={BR.td}><input id="bank-entry-payment" name="entryPayment" style={{ ...BR.cell, textAlign: 'right' }} value={entry.payment} onChange={setField('payment')} placeholder="Payment" aria-label="Entry Payment" /></td>
+                      <td style={BR.td}><input id="bank-entry-receipt" name="entryReceipt" style={{ ...BR.cell, textAlign: 'right' }} value={entry.receipt} onChange={setField('receipt')} placeholder="Receipt" aria-label="Entry Receipt" /></td>
                       <td style={BR.td} />
                       <td style={{ ...BR.td, textAlign: 'right' }}>
                         <button type="button" style={{ ...BR.btn20, width: 'auto', padding: '0 5px', cursor: 'default' }} disabled title="Not available yet. Add checks from Write Checks instead.">💾 Save</button>
@@ -257,7 +257,7 @@ export function BankRegister({ rows, onToggleClear, onToggleVoid, account, show 
             </div>
             <div style={BR.foot}>
               <span>Sort By:</span>
-              <select style={{ ...BR.inp, width: 92 }} value={sortBy} onChange={e => { setSortBy(e.target.value); setNote(''); }} aria-label="Sort By">
+              <select id="bank-register-sort" name="sortBy" style={{ ...BR.inp, width: 92 }} value={sortBy} onChange={e => { setSortBy(e.target.value); setNote(''); }} aria-label="Sort By">
                 <option>Date</option><option>Type</option><option>Reference</option>
               </select>
               <span style={{ flex: 1 }} />
@@ -374,17 +374,17 @@ export function DepositList({ deposits, onAdd }: { deposits: DepositSlip[]; onAd
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', alignItems: 'flex-start' }}>
               <div style={DP.row}>
                 <span>Account ID:</span>
-                <input style={{ ...DP.inp, width: 64 }} value={account} onChange={e => { setAccount(e.target.value); setNote(''); }} aria-label="Account ID" />
+                <input id="deposit-account" name="accountId" style={{ ...DP.inp, width: 64 }} value={account} onChange={e => { setAccount(e.target.value); setNote(''); }} aria-label="Account ID" />
               </div>
               <span style={{ flex: 1 }} />
               <div style={{ display: 'grid', gap: 3 }}>
                 <div style={DP.row}>
                   <span>Deposit Ticket Date:</span>
-                  <input type="date" style={{ ...DP.inp, width: 118 }} value={date} min="2026-01-01" max="2026-12-31" onChange={e => { setDate(e.target.value); setNote(''); }} aria-label="Deposit Ticket Date" />
+                  <input id="deposit-date" name="ticketDate" type="date" style={{ ...DP.inp, width: 118 }} value={date} min="2026-01-01" max="2026-12-31" onChange={e => { setDate(e.target.value); setNote(''); }} aria-label="Deposit Ticket Date" />
                 </div>
                 <div style={{ ...DP.row, justifyContent: 'flex-end' }}>
                   <span>Deposit Ticket ID:</span>
-                  <input style={{ ...DP.inp, width: 74 }} value={ticket} onChange={e => { setTicket(e.target.value); setNote(''); }} aria-label="Deposit Ticket ID" />
+                  <input id="deposit-ticket" name="ticketId" style={{ ...DP.inp, width: 74 }} value={ticket} onChange={e => { setTicket(e.target.value); setNote(''); }} aria-label="Deposit Ticket ID" />
                 </div>
               </div>
             </div>
@@ -408,7 +408,7 @@ export function DepositList({ deposits, onAdd }: { deposits: DepositSlip[]; onAd
                       <td>{method}</td>
                       <td>{ref || '\u00a0'}</td>
                       <td className="num">{money(r.amount)}</td>
-                      <td><input type="checkbox" checked={sel.includes(r.id)} onChange={() => toggle(r.id)} aria-label={`Deposit receipt ${r.id}`} /></td>
+                      <td><input id={`deposit-receipt-${r.id}`} name={`deposit-receipt-${r.id}`} type="checkbox" checked={sel.includes(r.id)} onChange={() => toggle(r.id)} aria-label={`Deposit receipt ${r.id}`} /></td>
                     </tr>
                   ))}
                   {Array.from({ length: 5 }, (_, i) => (
@@ -498,20 +498,20 @@ export function WriteChecks({ rows, onAdd }: { rows: BankTxn[]; onAdd: (t: BankT
       {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
       {saved && <p className="ok" role="status">{saved}</p>}
       <div className="form">
-        <label className="fld"><span>Vendor ID</span><select value={vendor} onChange={e => { setVendor(e.target.value); const v = VENDORS.find(x => x.id === e.target.value); if (v) setPayee(v.name); }}><option value="">(none — type payee)</option>{VENDORS.map(v => <option key={v.id} value={v.id}>{v.id} — {v.name}</option>)}</select></label>
-        <label className="fld"><span>Check Number</span><input value={next} readOnly /></label>
-        <label className="fld"><span>Date</span><input type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} /></label>
+        <label className="fld"><span>Vendor ID</span><select id="check-vendor" name="vendor" value={vendor} onChange={e => { setVendor(e.target.value); const v = VENDORS.find(x => x.id === e.target.value); if (v) setPayee(v.name); }}><option value="">(none — type payee)</option>{VENDORS.map(v => <option key={v.id} value={v.id}>{v.id} — {v.name}</option>)}</select></label>
+        <label className="fld"><span>Check Number</span><input id="check-number" name="checkNumber" value={next} readOnly /></label>
+        <label className="fld"><span>Date</span><input id="check-date" name="checkDate" type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} /></label>
         <label className="fld"><span>Cash Account</span>
           {cashAccounts.length
-            ? <select value={cash} onChange={e => setCash(e.target.value)}>{cashAccounts.map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}</select>
-            : <input value="" readOnly placeholder="No cash account in this company's chart" />}
+            ? <select id="check-cash-account" name="cashAccount" value={cash} onChange={e => setCash(e.target.value)}>{cashAccounts.map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}</select>
+            : <input id="check-cash-account-missing" name="cashAccountMissing" value="" readOnly placeholder="No cash account in this company's chart" />}
         </label>
-        <label className="fld"><span>Cash Account Balance</span><input value={cashBal.toFixed(2)} readOnly className="num" /></label>
-        <label className="fld"><span>Check Amount</span><input className="num" type="number" min="0" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} /></label>
-        <label className="fld"><span>Pay to the Order of</span><input value={payee} onChange={e => setPayee(e.target.value)} placeholder="Synthetic payee" /></label>
-        <label className="fld"><span>Memo</span><input value={memo} onChange={e => setMemo(e.target.value)} placeholder="Synthetic memo" /></label>
-        <label className="fld"><span>Expense Account</span><select value={expense} onChange={e => setExpense(e.target.value)}>{liveAccounts(EXPENSE_TYPES).map(a => <option key={a} value={a}>{a}</option>)}</select></label>
-        <label className="fld"><span>Description</span><input value={lineDesc} onChange={e => setLineDesc(e.target.value)} placeholder="Synthetic expense" /></label>
+        <label className="fld"><span>Cash Account Balance</span><input id="check-cash-balance" name="cashBalance" value={cashBal.toFixed(2)} readOnly className="num" /></label>
+        <label className="fld"><span>Check Amount</span><input id="check-amount" name="checkAmount" className="num" type="number" min="0" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} /></label>
+        <label className="fld"><span>Pay to the Order of</span><input id="check-payee" name="payee" value={payee} onChange={e => setPayee(e.target.value)} placeholder="Synthetic payee" /></label>
+        <label className="fld"><span>Memo</span><input id="check-memo" name="memo" value={memo} onChange={e => setMemo(e.target.value)} placeholder="Synthetic memo" /></label>
+        <label className="fld"><span>Expense Account</span><select id="check-expense-account" name="expenseAccount" value={expense} onChange={e => setExpense(e.target.value)}>{liveAccounts(EXPENSE_TYPES).map(a => <option key={a} value={a}>{a}</option>)}</select></label>
+        <label className="fld"><span>Description</span><input id="check-description" name="description" value={lineDesc} onChange={e => setLineDesc(e.target.value)} placeholder="Synthetic expense" /></label>
       </div>
       <div className="row-end wrap">
         <span className="muted">The check appears in the Account Register and is kept until you leave the screen. Print opens a print preview.</span>
@@ -654,14 +654,14 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 14px', alignItems: 'center' }}>
           <div style={RC.row}>
             <span>Account to Reconcile:</span>
-            <select style={{ ...RC.inp, width: 186 }} value={acct} onChange={e => { setAcct(e.target.value); setNote(''); }} aria-label="Account to Reconcile">
+            <select id="reconcile-account" name="account" style={{ ...RC.inp, width: 186 }} value={acct} onChange={e => { setAcct(e.target.value); setNote(''); }} aria-label="Account to Reconcile">
               {liveChart().filter(a => a.type === 'Cash').map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
             </select>
           </div>
           <span style={{ flex: 1 }} />
           <div style={RC.row}>
             <span>Show:</span>
-            <select style={{ ...RC.inp, width: 180 }} value={show} onChange={e => { setShow(e.target.value); setNote(''); }} aria-label="Show">
+            <select id="reconcile-show" name="show" style={{ ...RC.inp, width: 180 }} value={show} onChange={e => { setShow(e.target.value); setNote(''); }} aria-label="Show">
               <option>All</option>
               <option>Deposits and Bank Credits First</option>
             </select>
@@ -673,7 +673,7 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
           <span>Checks and Bank Debits - Cleared {clearedChecks.length} for {num(clearedChecks.reduce((a, r) => a + r.payment, 0))}</span>
           <span style={{ flex: 1 }} />
           <span>Statement Date:</span>
-          <input type="date" style={{ ...RC.inp, width: 118 }} value={stmtDate} min={period.start} max={period.end} onChange={e => { setStmtDate(e.target.value); setNote(''); }} aria-label="Statement Date" />
+          <input id="reconcile-statement-date" name="statementDate" type="date" style={{ ...RC.inp, width: 118 }} value={stmtDate} min={period.start} max={period.end} onChange={e => { setStmtDate(e.target.value); setNote(''); }} aria-label="Statement Date" />
         </div>
         <div style={{ margin: '0 0 5px', lineHeight: '15px' }}>
           <div>Deposits and Bank Credits - Cleared {clearedDeposits.length} for {num(clearedDeposits.reduce((a, r) => a + r.deposit, 0))}</div>
@@ -682,9 +682,9 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
 
         {rangeOpen && <div style={{ ...RC.row, margin: '0 0 5px', flexWrap: 'wrap' }}>
           <span>Clear checks from</span>
-          <input style={{ ...RC.inp, width: 60 }} value={from} onChange={e => setFrom(e.target.value)} size={6} aria-label="Clear checks from number" />
+          <input id="reconcile-clear-from" name="clearFrom" style={{ ...RC.inp, width: 60 }} value={from} onChange={e => setFrom(e.target.value)} size={6} aria-label="Clear checks from number" />
           <span>to</span>
-          <input style={{ ...RC.inp, width: 60 }} value={to} onChange={e => setTo(e.target.value)} size={6} aria-label="Clear checks to number" />
+          <input id="reconcile-clear-to" name="clearTo" style={{ ...RC.inp, width: 60 }} value={to} onChange={e => setTo(e.target.value)} size={6} aria-label="Clear checks to number" />
           <button style={RC.btn20} onClick={clearRange} title="Apply the range on this screen only">✔</button>
           <button style={RC.btn20} onClick={() => setRangeOpen(false)} title="Close the range without applying it">✕</button>
           <span className="muted">Deposit references inside the range are cleared too. Screen only.</span>
@@ -692,7 +692,7 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
 
         {findOpen && <div style={{ ...RC.row, margin: '0 0 5px' }}>
           <span>Find:</span>
-          <input style={{ ...RC.inp, width: 220 }} value={find} onChange={e => setFind(e.target.value)} placeholder="Reference or description" aria-label="Find transactions" />
+          <input id="reconcile-find" name="find" style={{ ...RC.inp, width: 220 }} value={find} onChange={e => setFind(e.target.value)} placeholder="Reference or description" aria-label="Find transactions" />
           <button style={{ ...RC.btn20, width: 'auto', padding: '0 6px' }} onClick={() => setFind('')} title="Clear the Find text">Clear</button>
         </div>}
 
@@ -709,7 +709,7 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
             <tbody>
               {listed.map(({ r, i }) => (
                 <tr key={i}>
-                  <td><input type="checkbox" checked={r.cleared} onChange={() => toggle(i)} aria-label={`${r.cleared ? 'Unclear' : 'Clear'} ${r.ref}`} title={r.cleared ? 'Cleared' : 'Uncleared'} /></td>
+                  <td><input id={`reconcile-cleared-${i}`} name={`reconcile-cleared-${i}`} type="checkbox" checked={r.cleared} onChange={() => toggle(i)} aria-label={`${r.cleared ? 'Unclear' : 'Clear'} ${r.ref}`} title={r.cleared ? 'Cleared' : 'Uncleared'} /></td>
                   <td>{r.ref}</td>
                   <td className="num">{r.deposit ? r.deposit.toFixed(2) : ''}</td>
                   <td className="num">{r.payment ? r.payment.toFixed(2) : ''}</td>
@@ -732,19 +732,19 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
 
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(190px,1fr) minmax(190px,1fr) minmax(250px,1.15fr)', gap: 18, alignItems: 'start' }}>
           <div style={{ display: 'grid', gap: 4, justifyItems: 'start' }}>
-            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Interest Income:</span><input className="num" type="number" min="0" step="0.01" style={{ ...RC.inp, width: 78, textAlign: 'right' }} value={interest} onChange={e => setInterest(e.target.value)} placeholder="0.00" aria-label="Interest Income" /></div>
-            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Date:</span><input type="date" style={{ ...RC.inp, width: 108 }} value={interestDate} min="2026-12-01" max="2026-12-31" onChange={e => setInterestDate(e.target.value)} aria-label="Interest Date" /></div>
-            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Account:</span><select style={{ ...RC.inp, width: 120 }} value={interestAcct} onChange={e => setInterestAcct(e.target.value)} aria-label="Interest Account">{liveAccounts(INCOME_TYPES).map(a => <option key={a}>{a}</option>)}</select></div>
-            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Imported Interest:</span><input className="num" style={{ ...RC.inp, width: 78, textAlign: 'right', background: '#e9e4d2' }} value="0.00" readOnly aria-label="Imported Interest" /></div>
+            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Interest Income:</span><input id="reconcile-interest" name="interestIncome" className="num" type="number" min="0" step="0.01" style={{ ...RC.inp, width: 78, textAlign: 'right' }} value={interest} onChange={e => setInterest(e.target.value)} placeholder="0.00" aria-label="Interest Income" /></div>
+            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Date:</span><input id="reconcile-interest-date" name="interestDate" type="date" style={{ ...RC.inp, width: 108 }} value={interestDate} min="2026-12-01" max="2026-12-31" onChange={e => setInterestDate(e.target.value)} aria-label="Interest Date" /></div>
+            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Account:</span><select id="reconcile-interest-account" name="interestAccount" style={{ ...RC.inp, width: 120 }} value={interestAcct} onChange={e => setInterestAcct(e.target.value)} aria-label="Interest Account">{liveAccounts(INCOME_TYPES).map(a => <option key={a}>{a}</option>)}</select></div>
+            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Imported Interest:</span><input id="reconcile-imported-interest" name="importedInterest" className="num" style={{ ...RC.inp, width: 78, textAlign: 'right', background: '#e9e4d2' }} value="0.00" readOnly aria-label="Imported Interest" /></div>
           </div>
           <div style={{ display: 'grid', gap: 4, justifyItems: 'start' }}>
-            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Service Charges:</span><input className="num" type="number" min="0" step="0.01" style={{ ...RC.inp, width: 78, textAlign: 'right' }} value={charge} onChange={e => setCharge(e.target.value)} placeholder="0.00" aria-label="Service Charges" /></div>
-            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Date:</span><input type="date" style={{ ...RC.inp, width: 108 }} value={chargeDate} min="2026-12-01" max="2026-12-31" onChange={e => setChargeDate(e.target.value)} aria-label="Service Charges Date" /></div>
-            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Account:</span><select style={{ ...RC.inp, width: 120 }} value={chargeAcct} onChange={e => setChargeAcct(e.target.value)} aria-label="Service Charges Account">{liveAccounts(EXPENSE_TYPES).map(a => <option key={a}>{a}</option>)}</select></div>
-            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Imported Charges:</span><input className="num" style={{ ...RC.inp, width: 78, textAlign: 'right', background: '#e9e4d2' }} value="0.00" readOnly aria-label="Imported Charges" /></div>
+            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Service Charges:</span><input id="reconcile-service-charges" name="serviceCharges" className="num" type="number" min="0" step="0.01" style={{ ...RC.inp, width: 78, textAlign: 'right' }} value={charge} onChange={e => setCharge(e.target.value)} placeholder="0.00" aria-label="Service Charges" /></div>
+            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Date:</span><input id="reconcile-charges-date" name="chargesDate" type="date" style={{ ...RC.inp, width: 108 }} value={chargeDate} min="2026-12-01" max="2026-12-31" onChange={e => setChargeDate(e.target.value)} aria-label="Service Charges Date" /></div>
+            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Account:</span><select id="reconcile-charges-account" name="chargesAccount" style={{ ...RC.inp, width: 120 }} value={chargeAcct} onChange={e => setChargeAcct(e.target.value)} aria-label="Service Charges Account">{liveAccounts(EXPENSE_TYPES).map(a => <option key={a}>{a}</option>)}</select></div>
+            <div style={RC.row}><span style={{ width: 112, whiteSpace: 'nowrap' }}>Imported Charges:</span><input id="reconcile-imported-charges" name="importedCharges" className="num" style={{ ...RC.inp, width: 78, textAlign: 'right', background: '#e9e4d2' }} value="0.00" readOnly aria-label="Imported Charges" /></div>
           </div>
           <div style={{ display: 'grid', gap: 4 }}>
-            <div style={RC.row}><span style={{ flex: 1 }}>Statement Ending Balance:</span><input className="num" type="number" step="0.01" style={{ ...RC.inp, width: 92, textAlign: 'right' }} value={ending} onChange={e => { setEnding(e.target.value); setNote(''); }} aria-label="Statement Ending Balance" /></div>
+            <div style={RC.row}><span style={{ flex: 1 }}>Statement Ending Balance:</span><input id="reconcile-ending-balance" name="endingBalance" className="num" type="number" step="0.01" style={{ ...RC.inp, width: 92, textAlign: 'right' }} value={ending} onChange={e => { setEnding(e.target.value); setNote(''); }} aria-label="Statement Ending Balance" /></div>
             <div style={RC.row}><span style={{ flex: 1 }}>- Outstanding Checks</span><span style={{ width: 92, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{num(outstandingChecks)}</span></div>
             <div style={RC.row}><span style={{ flex: 1 }}>+ Deposits in Transit</span><span style={{ width: 92, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{num(depositsInTransit)}</span></div>
             <div style={RC.row}><span style={{ flex: 1 }}>- GL (System) Balance</span><span style={{ width: 92, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{num(bookBal)}</span></div>

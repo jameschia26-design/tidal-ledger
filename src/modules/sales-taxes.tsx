@@ -328,17 +328,17 @@ export function SalesTaxWizard({ onClose, initialAction }: { onClose?: () => voi
           <p style={S.para}>A sales tax is comprised of one or more individual rates for a state, locality, or other taxing agency.</p>
           <div style={{ margin: '14px 0 10px 44px', display: 'grid', gap: 10, maxWidth: 420 }}>
             <label style={S.label}><span style={{ width: 150 }}>Sales tax name:</span>
-              <input style={{ ...S.inp, flex: 1 }} value={name} onChange={e => setName(e.target.value)} aria-label="Sales tax name" /></label>
+              <input id="sales-tax-name" name="salesTaxName" style={{ ...S.inp, flex: 1 }} value={name} onChange={e => setName(e.target.value)} aria-label="Sales tax name" /></label>
             <label style={S.label}><span style={{ width: 150 }}>Sales tax ID:</span>
-              <input style={{ ...S.inp, flex: 1 }} value={taxId} onChange={e => setTaxId(e.target.value)} aria-label="Sales tax ID" /></label>
+              <input id="sales-tax-id" name="salesTaxId" style={{ ...S.inp, flex: 1 }} value={taxId} onChange={e => setTaxId(e.target.value)} aria-label="Sales tax ID" /></label>
             <label style={S.label}><span style={{ width: 150 }}>What is the total rate that you will charge?</span>
-              <input style={{ ...S.inp, width: 80, textAlign: 'right' }} value={rate} onChange={e => setRate(e.target.value)} aria-label="Total rate" /> %</label>
+              <input id="sales-tax-total-rate" name="salesTaxTotalRate" style={{ ...S.inp, width: 80, textAlign: 'right' }} value={rate} onChange={e => setRate(e.target.value)} aria-label="Total rate" /> %</label>
             <label style={S.label}><span style={{ width: 150 }}><span aria-hidden="true">* </span>How many individual rates make up this total rate?</span>
-              <select style={S.inp} value={count} onChange={e => setCount(e.target.value)} aria-label="Number of individual rates">
+              <select id="sales-tax-rate-count" name="salesTaxRateCount" style={S.inp} value={count} onChange={e => setCount(e.target.value)} aria-label="Number of individual rates">
                 {[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}</option>)}
               </select></label>
             <label style={S.label}><span style={{ width: 150 }}>Tax freight:</span>
-              <input type="checkbox" checked={freight} onChange={e => setFreight(e.target.checked)} aria-label="Tax freight" /></label>
+              <input type="checkbox" id="sales-tax-freight" name="salesTaxFreight" checked={freight} onChange={e => setFreight(e.target.checked)} aria-label="Tax freight" /></label>
           </div>
           <p style={{ ...S.para, margin: '12px 0 0 44px' }}>Next, you will enter the sales tax agencies that make up this sales tax.</p>
           <p style={{ ...S.para, margin: '24px 0 0 44px', color: '#7a2a1c' }}>* = required field</p>
@@ -370,12 +370,12 @@ export function SalesTaxWizard({ onClose, initialAction }: { onClose?: () => voi
             <tbody>
               {drafts.map((d, i) => (
                 <tr key={i}>
-                  <td style={S.td}><input style={{ ...S.inp, width: '100%' }} value={d.name} onChange={e => setDraft(i, { name: e.target.value })} aria-label={`Agency ${i + 1} name`} /></td>
-                  <td style={S.td}><input style={{ ...S.inp, width: '100%' }} value={d.id} onChange={e => setDraft(i, { id: e.target.value })} aria-label={`Agency ${i + 1} ID`} /></td>
-                  <td style={S.td}><input style={{ ...S.inp, width: '100%', textAlign: 'right' }} value={d.rate} onChange={e => setDraft(i, { rate: e.target.value })} aria-label={`Agency ${i + 1} rate`} /></td>
-                  <td style={S.td}><input style={{ ...S.inp, width: '100%' }} value={d.vendor} onChange={e => setDraft(i, { vendor: e.target.value })} aria-label={`Agency ${i + 1} vendor`} /></td>
+                  <td style={S.td}><input id={`agency-${i + 1}-name`} name={`agency-${i + 1}-name`} style={{ ...S.inp, width: '100%' }} value={d.name} onChange={e => setDraft(i, { name: e.target.value })} aria-label={`Agency ${i + 1} name`} /></td>
+                  <td style={S.td}><input id={`agency-${i + 1}-id`} name={`agency-${i + 1}-id`} style={{ ...S.inp, width: '100%' }} value={d.id} onChange={e => setDraft(i, { id: e.target.value })} aria-label={`Agency ${i + 1} ID`} /></td>
+                  <td style={S.td}><input id={`agency-${i + 1}-rate`} name={`agency-${i + 1}-rate`} style={{ ...S.inp, width: '100%', textAlign: 'right' }} value={d.rate} onChange={e => setDraft(i, { rate: e.target.value })} aria-label={`Agency ${i + 1} rate`} /></td>
+                  <td style={S.td}><input id={`agency-${i + 1}-vendor`} name={`agency-${i + 1}-vendor`} style={{ ...S.inp, width: '100%' }} value={d.vendor} onChange={e => setDraft(i, { vendor: e.target.value })} aria-label={`Agency ${i + 1} vendor`} /></td>
                   <td style={S.td}>
-                    <select style={{ ...S.inp, width: '100%' }} value={d.account} onChange={e => setDraft(i, { account: e.target.value })} aria-label={`Agency ${i + 1} account`}>
+                    <select id={`agency-${i + 1}-account`} name={`agency-${i + 1}-account`} style={{ ...S.inp, width: '100%' }} value={d.account} onChange={e => setDraft(i, { account: e.target.value })} aria-label={`Agency ${i + 1} account`}>
                       <option value="">—</option>
                       {ACCOUNTS_FOR_TAX().map(a => <option key={a.id} value={a.id}>{a.id} {a.desc}</option>)}
                     </select>
@@ -450,23 +450,23 @@ export function SalesTaxWizard({ onClose, initialAction }: { onClose?: () => voi
             <p style={S.sub}>{editor.kind === 'tax' ? 'Edit Sales Tax' : 'Edit Sales Tax Agency'}</p>
             <div style={{ display: 'grid', gap: 8, maxWidth: 460 }}>
               <label style={S.label}><span style={{ width: 150 }}>Name:</span>
-                <input style={{ ...S.inp, flex: 1 }} value={editor.name} onChange={e => setEditor({ ...editor, name: e.target.value })} aria-label="Name" /></label>
+                <input id="tax-editor-name" name="taxEditorName" style={{ ...S.inp, flex: 1 }} value={editor.name} onChange={e => setEditor({ ...editor, name: e.target.value })} aria-label="Name" /></label>
               <label style={S.label}><span style={{ width: 150 }}>ID:</span>
-                <input style={{ ...S.inp, flex: 1 }} value={editor.kind === 'tax' ? editor.taxId : editor.agencyId}
+                <input id="tax-editor-id" name="taxEditorId" style={{ ...S.inp, flex: 1 }} value={editor.kind === 'tax' ? editor.taxId : editor.agencyId}
                   onChange={e => setEditor(editor.kind === 'tax' ? { ...editor, taxId: e.target.value } : { ...editor, agencyId: e.target.value })} aria-label="ID" /></label>
               <label style={S.label}><span style={{ width: 150 }}>Inactive:</span>
-                <input type="checkbox" checked={editor.inactive} onChange={e => setEditor({ ...editor, inactive: e.target.checked })} aria-label="Inactive" /></label>
+                <input type="checkbox" id="tax-editor-inactive" name="taxEditorInactive" checked={editor.inactive} onChange={e => setEditor({ ...editor, inactive: e.target.checked })} aria-label="Inactive" /></label>
               {editor.kind === 'tax' ? (
                 <label style={S.label}><span style={{ width: 150 }}>Tax freight:</span>
-                  <input type="checkbox" checked={editor.freight} onChange={e => setEditor({ ...editor, freight: e.target.checked })} aria-label="Tax freight" /></label>
+                  <input type="checkbox" id="tax-editor-freight" name="taxEditorFreight" checked={editor.freight} onChange={e => setEditor({ ...editor, freight: e.target.checked })} aria-label="Tax freight" /></label>
               ) : (
                 <>
                   <label style={S.label}><span style={{ width: 150 }}>Rate:</span>
-                    <input style={{ ...S.inp, width: 80, textAlign: 'right' }} value={editor.rate} onChange={e => setEditor({ ...editor, rate: e.target.value })} aria-label="Agency rate" /></label>
+                    <input id="tax-editor-rate" name="taxEditorRate" style={{ ...S.inp, width: 80, textAlign: 'right' }} value={editor.rate} onChange={e => setEditor({ ...editor, rate: e.target.value })} aria-label="Agency rate" /></label>
                   <label style={S.label}><span style={{ width: 150 }}>Vendor:</span>
-                    <input style={{ ...S.inp, flex: 1 }} value={editor.vendor} onChange={e => setEditor({ ...editor, vendor: e.target.value })} aria-label="Agency vendor" /></label>
+                    <input id="tax-editor-vendor" name="taxEditorVendor" style={{ ...S.inp, flex: 1 }} value={editor.vendor} onChange={e => setEditor({ ...editor, vendor: e.target.value })} aria-label="Agency vendor" /></label>
                   <label style={S.label}><span style={{ width: 150 }}>Account:</span>
-                    <select style={{ ...S.inp, flex: 1 }} value={editor.account} onChange={e => setEditor({ ...editor, account: e.target.value })} aria-label="Agency account">
+                    <select id="tax-editor-account" name="taxEditorAccount" style={{ ...S.inp, flex: 1 }} value={editor.account} onChange={e => setEditor({ ...editor, account: e.target.value })} aria-label="Agency account">
                       <option value="">—</option>
                       {ACCOUNTS_FOR_TAX().map(a => <option key={a.id} value={a.id}>{a.id} {a.desc}</option>)}
                     </select></label>

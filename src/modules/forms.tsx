@@ -233,7 +233,7 @@ function PrintSheet({ page, onClose }: { page: FormPage; onClose: () => void }) 
   return (
     <div className="print-overlay" role="dialog" aria-modal="true" aria-label={`Print preview: ${page.title} ${page.docNo}`}>
       <div className="print-toolbar">
-        <label>Paper <select value={paper} onChange={e => setPaper(e.target.value as 'letter' | 'a4')} aria-label="Paper size">
+        <label>Paper <select id="print-paper" name="paper" value={paper} onChange={e => setPaper(e.target.value as 'letter' | 'a4')} aria-label="Paper size">
           <option value="letter">Letter</option><option value="a4">A4</option>
         </select></label>
         <button className="btn primary" onClick={() => window.print()}>Print</button>
@@ -299,12 +299,12 @@ export function FormsWindow({ group, onClose }: { group: string; onClose: () => 
       <div className="entry-card">
         <div className="form">
           <label className="fld"><span>Form</span>
-            <select value={form} onChange={e => { setForm(e.target.value as FormName); setDocId(''); setMsg(''); }} aria-label="Form">
+            <select id="forms-form" name="form" value={form} onChange={e => { setForm(e.target.value as FormName); setDocId(''); setMsg(''); }} aria-label="Form">
               {forms.map(f => <option key={f.form} value={f.form}>{f.label}</option>)}
             </select>
           </label>
           <label className="fld"><span>{PICK_LABEL[form]}</span>
-            <select value={pick} onChange={e => setDocId(e.target.value)} aria-label={`${PICK_LABEL[form]} to print`}>
+            <select id="forms-document" name="document" value={pick} onChange={e => setDocId(e.target.value)} aria-label={`${PICK_LABEL[form]} to print`}>
               {choices.length === 0 && <option value="">None in this company yet</option>}
               {choices.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
             </select>

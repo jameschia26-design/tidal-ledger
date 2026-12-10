@@ -348,8 +348,8 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
   }
 
   const L = ({ children }: { children: React.ReactNode }) => <span style={ES.label}>{children}</span>;
-  const F = ({ v, set, label, width }: { v: string; set: (s: string) => void; label: string; width?: number }) => (
-    <input style={{ ...ES.inp, width }} value={v} maxLength={80} onChange={e => set(e.target.value)} aria-label={label} />
+  const F = ({ v, set, label, id, width }: { v: string; set: (s: string) => void; label: string; id: string; width?: number }) => (
+    <input id={id} style={{ ...ES.inp, width }} value={v} maxLength={80} onChange={e => set(e.target.value)} aria-label={label} />
   );
 
   const general = (
@@ -357,37 +357,37 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
       <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: 'minmax(300px,1fr) 240px 170px', columnGap: 20, alignItems: 'start' }}>
         <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '84px 1fr', columnGap: 6, rowGap: 6, alignItems: 'center' }}>
           <L>Address:</L>
-          <F v={address} set={setAddress} label="Address" />
+          <F v={address} set={setAddress} label="Address" id="emp-address" />
           <L>City, ST, Zip:</L>
           <div style={{ display: 'flex', gap: 4 }}>
-            <input style={{ ...ES.inp, width: 120 }} value={city} onChange={e => setCity(e.target.value)} aria-label="City" />
-            <input style={{ ...ES.inp, width: 40 }} value={st} maxLength={2} onChange={e => setSt(e.target.value)} aria-label="State" />
-            <input style={{ ...ES.inp, width: 68 }} value={zip} maxLength={10} onChange={e => setZip(e.target.value)} aria-label="ZIP code" />
+            <input id="emp-city" style={{ ...ES.inp, width: 120 }} value={city} onChange={e => setCity(e.target.value)} aria-label="City" />
+            <input id="emp-state" style={{ ...ES.inp, width: 40 }} value={st} maxLength={2} onChange={e => setSt(e.target.value)} aria-label="State" />
+            <input id="emp-zip" style={{ ...ES.inp, width: 68 }} value={zip} maxLength={10} onChange={e => setZip(e.target.value)} aria-label="ZIP code" />
           </div>
           <L>Country:</L>
-          <select style={{ ...ES.inp, width: 200 }} value={country} onChange={e => setCountry(e.target.value)} aria-label="Country" title="The captured country list was not opened; these values are synthetic placeholders.">
+          <select id="emp-country" style={{ ...ES.inp, width: 200 }} value={country} onChange={e => setCountry(e.target.value)} aria-label="Country" title="The captured country list was not opened; these values are synthetic placeholders.">
             <option value=""> </option><option>U.S.A.</option><option>Canada</option>
           </select>
           <L>E-mail:</L>
           <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-            <input style={{ ...ES.inp, width: 200 }} value={email} onChange={e => setEmail(e.target.value)} aria-label="E-mail" title="E-mail is kept on this form only; the synthetic employee record has no e-mail field." />
+            <input id="emp-email" style={{ ...ES.inp, width: 200 }} value={email} onChange={e => setEmail(e.target.value)} aria-label="E-mail" title="E-mail is kept on this form only; the synthetic employee record has no e-mail field." />
           </div>
           <L>E-mail 2:</L>
           <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-            <input style={{ ...ES.inp, width: 200 }} value={email2} onChange={e => setEmail2(e.target.value)} aria-label="E-mail 2" title="E-mail is kept on this form only; the synthetic employee record has no e-mail field." />
+            <input id="emp-email2" style={{ ...ES.inp, width: 200 }} value={email2} onChange={e => setEmail2(e.target.value)} aria-label="E-mail 2" title="E-mail is kept on this form only; the synthetic employee record has no e-mail field." />
           </div>
         </div>
         <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '112px 1fr', columnGap: 6, rowGap: 6, alignItems: 'center' }}>
           <L>Home phone:</L>
-          <input style={ES.inp} value={homePhone} onChange={e => setHomePhone(e.target.value)} aria-label="Home phone" title="Home phone stays on this form only; the synthetic employee record keeps one phone, the Work phone." />
+          <input id="emp-home-phone" style={ES.inp} value={homePhone} onChange={e => setHomePhone(e.target.value)} aria-label="Home phone" title="Home phone stays on this form only; the synthetic employee record keeps one phone, the Work phone." />
           <L>Work phone:</L>
-          <input style={ES.inp} value={workPhone} onChange={e => setWorkPhone(e.target.value)} aria-label="Work phone" />
+          <input id="emp-work-phone" style={ES.inp} value={workPhone} onChange={e => setWorkPhone(e.target.value)} aria-label="Work phone" />
           <L>Mobile phone:</L>
-          <input style={ES.inp} value={mobilePhone} onChange={e => setMobilePhone(e.target.value)} aria-label="Mobile phone" title="Mobile phone stays on this form only; the synthetic employee record keeps one phone, the Work phone." />
+          <input id="emp-mobile-phone" style={ES.inp} value={mobilePhone} onChange={e => setMobilePhone(e.target.value)} aria-label="Mobile phone" title="Mobile phone stays on this form only; the synthetic employee record keeps one phone, the Work phone." />
           <L>Social Security No.:</L>
-          <input style={ES.inp} value={ssn} onChange={e => setSsn(e.target.value)} aria-label="Social Security No." maxLength={11} placeholder="Synthetic only" title="Synthetic placeholder only: no SSN is validated, stored, or shown in the list." />
+          <input id="emp-ssn" style={ES.inp} value={ssn} onChange={e => setSsn(e.target.value)} aria-label="Social Security No." maxLength={11} placeholder="Synthetic only" title="Synthetic placeholder only: no SSN is validated, stored, or shown in the list." />
           <L>Type:</L>
-          <select style={ES.inp} value={empType} onChange={e => setEmpType(e.target.value)} aria-label="Employee type" title="The captured Type list was not opened; Fig Tree-style values are synthetic placeholders and are not saved.">
+          <select id="emp-type" style={ES.inp} value={empType} onChange={e => setEmpType(e.target.value)} aria-label="Employee type" title="The captured Type list was not opened; Fig Tree-style values are synthetic placeholders and are not saved.">
             {ES_TYPES.map(t => <option key={t}>{t}</option>)}
           </select>
           <span />
@@ -405,7 +405,7 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
             {[0, 1, 2].map(i => (
               <span key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
                 <span style={{ width: 14, textAlign: 'right' }}>{i + 1}.</span>
-                <input style={{ ...ES.inp, width: 140 }} value={custom[i]} onChange={e => setCustom(cs => cs.map((c, j) => (j === i ? e.target.value : c)))} aria-label={`Customizable field ${i + 1}`} title="Custom field values are not stored." />
+                <input id={`emp-custom-${i + 1}`} style={{ ...ES.inp, width: 140 }} value={custom[i]} onChange={e => setCustom(cs => cs.map((c, j) => (j === i ? e.target.value : c)))} aria-label={`Customizable field ${i + 1}`} title="Custom field values are not stored." />
               </span>
             ))}
           </div>
@@ -413,7 +413,7 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
             {[3, 4].map(i => (
               <span key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
                 <span style={{ width: 14, textAlign: 'right' }}>{i + 1}.</span>
-                <input style={{ ...ES.inp, width: 140 }} value={custom[i]} onChange={e => setCustom(cs => cs.map((c, j) => (j === i ? e.target.value : c)))} aria-label={`Customizable field ${i + 1}`} title="Custom field values are not stored." />
+                <input id={`emp-custom-${i + 1}`} style={{ ...ES.inp, width: 140 }} value={custom[i]} onChange={e => setCustom(cs => cs.map((c, j) => (j === i ? e.target.value : c)))} aria-label={`Customizable field ${i + 1}`} title="Custom field values are not stored." />
               </span>
             ))}
             <button type="button" style={ES.link} disabled title="Custom field labels are not stored; the Employee Fields tab says what is modelled.">Customize these fields for your business</button>
@@ -425,9 +425,9 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
 
   const pay = (
     <div className="form">
-      <label className="fld"><span>Pay method</span><select value={method} onChange={e => setMethod(e.target.value)}>{ES_METHODS.map(m => <option key={m}>{m}</option>)}</select></label>
-      <label className="fld"><span>Pay frequency</span><select value={freq} onChange={e => setFreq(e.target.value)}>{ES_FREQS.map(f => <option key={f}>{f}</option>)}</select></label>
-      <label className="fld"><span>Rate (hourly or per period, stub)</span><input className="num" type="number" min="0" step="0.01" value={rate} onChange={e => setRate(e.target.value)} /></label>
+      <label className="fld"><span>Pay method</span><select id="emp-pay-method" value={method} onChange={e => setMethod(e.target.value)}>{ES_METHODS.map(m => <option key={m}>{m}</option>)}</select></label>
+      <label className="fld"><span>Pay frequency</span><select id="emp-pay-frequency" value={freq} onChange={e => setFreq(e.target.value)}>{ES_FREQS.map(f => <option key={f}>{f}</option>)}</select></label>
+      <label className="fld"><span>Rate (hourly or per period, stub)</span><input id="emp-pay-rate" className="num" type="number" min="0" step="0.01" value={rate} onChange={e => setRate(e.target.value)} /></label>
       <p style={ES.hint}>Synthetic pay defaults only. Earnings are entered per check on Pay Employees; nothing is calculated here.</p>
     </div>
   );
@@ -436,17 +436,17 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
     <div>
       <p style={{ ...ES.hint, marginTop: 0 }}>The Additional Info tab was not captured. Singapore statutory fields are added below the direct-deposit stub; they drive CPF, SDL and SHG on Pay Employees.</p>
       <div className="form">
-        <label className="fld"><span>Bank (stub)</span><input value={bank} onChange={e => setBank(e.target.value)} placeholder="Synthetic Bank" /></label>
-        <label className="fld"><span>Account (stub, masked)</span><input value={ddAcct} onChange={e => setDdAcct(e.target.value)} placeholder="****0001" /></label>
+        <label className="fld"><span>Bank (stub)</span><input id="emp-bank" value={bank} onChange={e => setBank(e.target.value)} placeholder="Synthetic Bank" /></label>
+        <label className="fld"><span>Account (stub, masked)</span><input id="emp-dd-account" value={ddAcct} onChange={e => setDdAcct(e.target.value)} placeholder="****0001" /></label>
         <p className="muted">Stub only: no prenotes, no bank file, nothing transmitted or deposited.</p>
       </div>
       <div className="form">
-        <label className="fld"><span>Date of birth</span><input type="date" value={dob} onChange={e => setDob(e.target.value)} /></label>
-        <label className="fld"><span>Citizenship / pass</span><select value={citizenship} onChange={e => setCitizenship(e.target.value)}><option>Citizen</option><option>PR_Yr1</option><option>PR_Yr2</option><option>PR_Yr3Plus</option><option>EP</option><option>SPass</option><option>WP</option></select></label>
-        <label className="fld"><span>Race</span><select value={race} onChange={e => setRace(e.target.value)}><option value=""> </option><option>Chinese</option><option>Malay</option><option>Indian</option><option>Eurasian</option><option>Other</option></select></label>
-        <label className="fld"><span>Religion</span><input value={religion} onChange={e => setReligion(e.target.value)} placeholder="Optional" /></label>
-        <label className="fld"><span>SHG override</span><select value={shgOverride} onChange={e => setShgOverride(e.target.value)}><option>Auto</option><option>None</option><option>CDAC</option><option>SINDA</option><option>ECF</option><option>MBMF</option></select></label>
-        <label className="fld"><span>PR full CPF</span><label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={prFullCpf} onChange={e => setPrFullCpf(e.target.checked)} /> Opt in to full rates</label></label>
+        <label className="fld"><span>Date of birth</span><input id="emp-dob" type="date" value={dob} onChange={e => setDob(e.target.value)} /></label>
+        <label className="fld"><span>Citizenship / pass</span><select id="emp-citizenship" value={citizenship} onChange={e => setCitizenship(e.target.value)}><option>Citizen</option><option>PR_Yr1</option><option>PR_Yr2</option><option>PR_Yr3Plus</option><option>EP</option><option>SPass</option><option>WP</option></select></label>
+        <label className="fld"><span>Race</span><select id="emp-race" value={race} onChange={e => setRace(e.target.value)}><option value=""> </option><option>Chinese</option><option>Malay</option><option>Indian</option><option>Eurasian</option><option>Other</option></select></label>
+        <label className="fld"><span>Religion</span><input id="emp-religion" value={religion} onChange={e => setReligion(e.target.value)} placeholder="Optional" /></label>
+        <label className="fld"><span>SHG override</span><select id="emp-shg-override" value={shgOverride} onChange={e => setShgOverride(e.target.value)}><option>Auto</option><option>None</option><option>CDAC</option><option>SINDA</option><option>ECF</option><option>MBMF</option></select></label>
+        <label className="fld"><span>PR full CPF</span><label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input id="emp-pr-full-cpf" name="emp-pr-full-cpf" type="checkbox" checked={prFullCpf} onChange={e => setPrFullCpf(e.target.checked)} /> Opt in to full rates</label></label>
       </div>
       <p className="muted">CPF uses the 2024–2026 effective-dated table for monthly ordinary wages only. Additional wages and annual ceilings are not available yet.</p>
     </div>
@@ -455,8 +455,8 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
   const withholding = (
     <div>
       <div className="form">
-        <label className="fld"><span>Filing status (stub)</span><select value={taxStatus} onChange={e => setTaxStatus(e.target.value)}><option>Single</option><option>Married</option></select></label>
-        <label className="fld"><span>Allowances (stub)</span><input className="num" type="number" min="0" step="1" value={allow} onChange={e => setAllow(e.target.value)} /></label>
+        <label className="fld"><span>Filing status (stub)</span><select id="emp-tax-status" value={taxStatus} onChange={e => setTaxStatus(e.target.value)}><option>Single</option><option>Married</option></select></label>
+        <label className="fld"><span>Allowances (stub)</span><input id="emp-allowances" className="num" type="number" min="0" step="1" value={allow} onChange={e => setAllow(e.target.value)} /></label>
       </div>
       <p style={ES.hint}>Fig Tree withholding tables are not invented. Pay Employees applies the editable payroll tax table; this tab keeps the reference placement.</p>
     </div>
@@ -513,7 +513,7 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
             <div className="dialog-title"><span>Change Employee ID</span><button className="x" onClick={() => setIdOpen(false)} aria-label="Close Change Employee ID">✕</button></div>
             <p>Every record that refers to {emp.id} follows the new ID.</p>
             <div className="form">
-              <label className="fld"><span>New Employee ID</span><input value={idNew} onChange={e => setIdNew(e.target.value)} aria-label="New Employee ID" /></label>
+              <label className="fld"><span>New Employee ID</span><input id="emp-id-new" value={idNew} onChange={e => setIdNew(e.target.value)} aria-label="New Employee ID" /></label>
               {idErr && <p className="alert" role="alert">{idErr}</p>}
             </div>
             <div className="row-end">
@@ -534,7 +534,7 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
       <div className="ph-head" style={ES.head}>
         <L>*Employee ID:</L>
         <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
-          <input style={{ ...ES.inp, width: 210, background: isNew ? '#fff' : '#e3dfd0' }} value={id} readOnly={!isNew} onChange={e => setId(e.target.value)} aria-label="Employee ID" title={isNew ? undefined : 'Employee IDs stay fixed once saved; open another record from the list.'} />
+          <input id="emp-id" style={{ ...ES.inp, width: 210, background: isNew ? '#fff' : '#e3dfd0' }} value={id} readOnly={!isNew} onChange={e => setId(e.target.value)} aria-label="Employee ID" title={isNew ? undefined : 'Employee IDs stay fixed once saved; open another record from the list.'} />
         </div>
         <div style={{ display: 'flex', gap: 3 }}>
           <button type="button" style={ES.arrow} onClick={onPrev} disabled={!onPrev} title={onPrev ? 'Previous employee in the list' : 'Start of the list'} aria-label="Previous employee">◄</button>
@@ -549,11 +549,11 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
           {kind !== 'Employee' && (
             <label style={{ ...ES.chk, marginLeft: 8 }} title="Commission percent applies to sales reps; a sales rep is an employee record, so it is saved with the record.">
               Commission %:
-              <input style={{ ...ES.inp, width: 60 }} className="num" type="number" min="0" max="100" step="0.01" value={commission} onChange={e => setCommission(e.target.value)} aria-label="Commission percent" />
+              <input id="emp-commission" style={{ ...ES.inp, width: 60 }} className="num" type="number" min="0" max="100" step="0.01" value={commission} onChange={e => setCommission(e.target.value)} aria-label="Commission percent" />
             </label>
           )}
           <label style={{ ...ES.chk, marginLeft: 12 }} title="Inactive is saved with the record; the list keeps showing it, as the reference does.">
-            <input type="checkbox" checked={inactive} onChange={e => setInactive(e.target.checked)} />Inactive
+            <input id="emp-inactive" name="emp-inactive" type="checkbox" checked={inactive} onChange={e => setInactive(e.target.checked)} />Inactive
           </label>
         </div>
 
@@ -568,7 +568,7 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
           ] as const).map(([label, value, set, width, max]) => (
             <label key={label} style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
               <span style={{ fontSize: 10, color: '#4c4636' }}>{label}</span>
-              <input style={{ ...ES.inp, width }} value={value} maxLength={max} onChange={e => set(e.target.value)} aria-label={label}
+              <input id={`emp-${label.toLowerCase()}`} style={{ ...ES.inp, width }} value={value} maxLength={max} onChange={e => set(e.target.value)} aria-label={label}
                 title={label === 'Nickname' ? 'Nickname stays on this form only; the synthetic record keeps First, MI, Last and Suffix.' : undefined} />
             </label>
           ))}
@@ -644,7 +644,7 @@ export function CheckRegister({ checks, onToggleVoid }: { checks: PayCheck[]; on
         </tfoot>
       </table>
       <div className="rtoolbar">
-        <label className="fld"><span>Void date</span><input type="date" value={voidDate} min="2026-01-01" max="2026-12-31" onChange={e => setVoidDate(e.target.value)} aria-label="Void date" /></label>
+        <label className="fld"><span>Void date</span><input id="check-void-date" type="date" value={voidDate} min="2026-01-01" max="2026-12-31" onChange={e => setVoidDate(e.target.value)} aria-label="Void date" /></label>
       </div>
       {voidMsg && <div className="alert" role="alert">{voidMsg}</div>}
       <p className="muted" aria-live="polite">Void keeps the check listed and out of the totals. It posts a reversal dated on the void date, so balances before that date are unchanged. The check itself is not edited.</p>
@@ -735,11 +735,11 @@ export function PayEntry({ checks, onAdd, onPost }: { checks: PayCheck[]; onAdd:
   return (
     <div className="entry-card">
       <div className="form">
-        <label className="fld"><span>Employee</span><select value={emp} onChange={e => pick(e.target.value)}>{EMPLOYEES.map(x => <option key={x.id} value={x.id}>{x.id} — {x.name}</option>)}</select></label>
-        <label className="fld"><span>Check date</span><input type="date" value={checkDate} min="2026-01-01" max="2026-12-31" onChange={e => setCheckDate(e.target.value)} /></label>
-        <label className="fld"><span>Cash account</span><select value={cash} onChange={e => setCash(e.target.value)}>{liveChart().filter(a => a.type === 'Cash').map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}</select></label>
-        <label className="fld"><span>Pay-period end</span><input type="date" value={payEnd} min="2026-01-01" max="2026-12-31" onChange={e => setPayEnd(e.target.value)} /></label>
-        <label className="fld"><span>Check number (blank = assign)</span><input className="num" inputMode="numeric" value={manualNo} onChange={e => setManualNo(e.target.value.trim())} placeholder={`Next ${nextNo}`} /></label>
+        <label className="fld"><span>Employee</span><select id="pay-employee" value={emp} onChange={e => pick(e.target.value)}>{EMPLOYEES.map(x => <option key={x.id} value={x.id}>{x.id} — {x.name}</option>)}</select></label>
+        <label className="fld"><span>Check date</span><input id="pay-check-date" type="date" value={checkDate} min="2026-01-01" max="2026-12-31" onChange={e => setCheckDate(e.target.value)} /></label>
+        <label className="fld"><span>Cash account</span><select id="pay-cash" value={cash} onChange={e => setCash(e.target.value)}>{liveChart().filter(a => a.type === 'Cash').map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}</select></label>
+        <label className="fld"><span>Pay-period end</span><input id="pay-period-end" type="date" value={payEnd} min="2026-01-01" max="2026-12-31" onChange={e => setPayEnd(e.target.value)} /></label>
+        <label className="fld"><span>Check number (blank = assign)</span><input id="pay-check-no" className="num" inputMode="numeric" value={manualNo} onChange={e => setManualNo(e.target.value.trim())} placeholder={`Next ${nextNo}`} /></label>
       </div>
       <p className="muted">Blank check number for a printed check; type the number for a handwritten one, as in the reference manual-paycheck flow.</p>
       {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
@@ -749,9 +749,9 @@ export function PayEntry({ checks, onAdd, onPost }: { checks: PayCheck[]; onAdd:
         <tbody>
           {earns.map((r, i) => (
             <tr key={i}>
-              <td><select value={r.level} onChange={e => setEarns(ls => ls.map((x, j) => (j === i ? { ...x, level: e.target.value } : x)))} aria-label={`Earning ${i + 1} pay level`}>{PAY_LEVELS.map(l => <option key={l}>{l}</option>)}</select></td>
-              <td><input className="num" type="number" min="0" step="0.01" value={r.hours} onChange={e => setEarns(ls => ls.map((x, j) => (j === i ? { ...x, hours: e.target.value } : x)))} aria-label={`Earning ${i + 1} hours`} /></td>
-              <td><input className="num" type="number" min="0" step="0.01" value={r.rate} onChange={e => setEarns(ls => ls.map((x, j) => (j === i ? { ...x, rate: e.target.value } : x)))} aria-label={`Earning ${i + 1} rate`} /></td>
+              <td><select id={`earn-${i + 1}-level`} value={r.level} onChange={e => setEarns(ls => ls.map((x, j) => (j === i ? { ...x, level: e.target.value } : x)))} aria-label={`Earning ${i + 1} pay level`}>{PAY_LEVELS.map(l => <option key={l}>{l}</option>)}</select></td>
+              <td><input id={`earn-${i + 1}-hours`} className="num" type="number" onChange={e => setEarns(ls => ls.map((x, j) => (j === i ? { ...x, hours: e.target.value } : x)))} aria-label={`Earning ${i + 1} hours`} /></td>
+              <td><input id={`earn-${i + 1}-rate`} className="num" type="number" min="0" step="0.01" value={r.rate} onChange={e => setEarns(ls => ls.map((x, j) => (j === i ? { ...x, rate: e.target.value } : x)))} aria-label={`Earning ${i + 1} rate`} /></td>
               <td className="num">{((Number(r.hours) || 0) * (Number(r.rate) || 0)).toFixed(2)}</td>
               <td><button className="btn sm" onClick={() => setEarns(ls => (ls.length > 1 ? ls.filter((_, j) => j !== i) : ls))} aria-label={`Remove earning ${i + 1}`}>✕</button></td>
             </tr>
@@ -766,8 +766,8 @@ export function PayEntry({ checks, onAdd, onPost }: { checks: PayCheck[]; onAdd:
         <tbody>
           {deds.map((r, i) => (
             <tr key={i}>
-              <td><input value={r.desc} onChange={e => setDeds(ls => ls.map((x, j) => (j === i ? { ...x, desc: e.target.value } : x)))} aria-label={`Deduction ${i + 1} description`} /></td>
-              <td><input className="num" type="number" min="0" step="0.01" value={r.amount} onChange={e => setDeds(ls => ls.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} aria-label={`Deduction ${i + 1} amount`} /></td>
+              <td><input id={`ded-${i + 1}-description`} value={r.desc} onChange={e => setDeds(ls => ls.map((x, j) => (j === i ? { ...x, desc: e.target.value } : x)))} aria-label={`Deduction ${i + 1} description`} /></td>
+              <td><input id={`ded-${i + 1}-amount`} className="num" type="number" min="0" step="0.01" value={r.amount} onChange={e => setDeds(ls => ls.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} aria-label={`Deduction ${i + 1} amount`} /></td>
               <td><button className="btn sm" onClick={() => setDeds(ls => (ls.length > 1 ? ls.filter((_, j) => j !== i) : ls))} aria-label={`Remove deduction ${i + 1}`}>✕</button></td>
             </tr>
           ))}
@@ -849,16 +849,16 @@ export function PayrollTaxTables() {
           {rows.map(r => (
             <tr key={r.id}>
               <td>{r.id}</td>
-              <td><input value={r.name} onChange={e => update(r.id, { name: e.target.value })} aria-label={`${r.id} name`} /></td>
-              <td><select value={r.kind} onChange={e => update(r.id, { kind: e.target.value as PayrollTax['kind'] })} aria-label={`${r.id} kind`}><option value="cpf">CPF</option><option value="sdl">SDL</option><option value="shg">SHG</option><option value="percent">Percent</option></select></td>
-              <td><input className="num" type="number" min="0" step="0.01" disabled={r.kind === 'cpf' || r.kind === 'shg'} value={r.rate} onChange={e => update(r.id, { rate: Number(e.target.value) })} aria-label={`${r.id} rate`} /></td>
-              <td><input className="num" type="number" min="0" step="0.01" disabled={r.kind === 'cpf' || r.kind === 'shg'} value={r.wageLimit} onChange={e => update(r.id, { wageLimit: Number(e.target.value) })} aria-label={`${r.id} wage limit`} /></td>
-              <td><input className="num" type="number" min="0" step="0.01" disabled={r.kind !== 'sdl'} value={r.minAmount} onChange={e => update(r.id, { minAmount: Number(e.target.value) })} aria-label={`${r.id} minimum`} /></td>
-              <td><input className="num" type="number" min="0" step="0.01" disabled={r.kind !== 'sdl'} value={r.maxAmount} onChange={e => update(r.id, { maxAmount: Number(e.target.value) })} aria-label={`${r.id} maximum`} /></td>
-              <td><select value={r.paidBy} disabled={r.kind === 'cpf' || r.kind === 'shg'} onChange={e => update(r.id, { paidBy: e.target.value as PayrollTax['paidBy'] })} aria-label={`${r.id} paid by`}><option>Employee</option><option>Employer</option><option>Both</option></select></td>
-              <td><select value={r.liabilityAccount} onChange={e => update(r.id, { liabilityAccount: e.target.value })} aria-label={`${r.id} liability account`}><option value=""> </option>{liveChart().map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}</select></td>
-              <td><select value={r.expenseAccount ?? ''} onChange={e => update(r.id, { expenseAccount: e.target.value })} aria-label={`${r.id} expense account`}><option value=""> </option>{liveChart().filter(a => /expense/i.test(a.type)).map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}</select></td>
-              <td><input type="checkbox" checked={!r.inactive} onChange={e => update(r.id, { inactive: !e.target.checked })} aria-label={`${r.id} active`} /></td>
+              <td><input id={`paytax-${r.id}-name`} value={r.name} onChange={e => update(r.id, { name: e.target.value })} aria-label={`${r.id} name`} /></td>
+              <td><select id={`paytax-${r.id}-kind`} value={r.kind} onChange={e => update(r.id, { kind: e.target.value as PayrollTax['kind'] })} aria-label={`${r.id} kind`}><option value="cpf">CPF</option><option value="sdl">SDL</option><option value="shg">SHG</option><option value="percent">Percent</option></select></td>
+              <td><input id={`paytax-${r.id}-rate`} className="num" type="number" min="0" step="0.01" disabled={r.kind === 'cpf' || r.kind === 'shg'} value={r.rate} onChange={e => update(r.id, { rate: Number(e.target.value) })} aria-label={`${r.id} rate`} /></td>
+              <td><input id={`paytax-${r.id}-wage-limit`} className="num" type="number" min="0" step="0.01" disabled={r.kind === 'cpf' || r.kind === 'shg'} value={r.wageLimit} onChange={e => update(r.id, { wageLimit: Number(e.target.value) })} aria-label={`${r.id} wage limit`} /></td>
+              <td><input id={`paytax-${r.id}-minimum`} className="num" type="number" min="0" step="0.01" disabled={r.kind !== 'sdl'} value={r.minAmount} onChange={e => update(r.id, { minAmount: Number(e.target.value) })} aria-label={`${r.id} minimum`} /></td>
+              <td><input id={`paytax-${r.id}-maximum`} className="num" type="number" min="0" step="0.01" disabled={r.kind !== 'sdl'} value={r.maxAmount} onChange={e => update(r.id, { maxAmount: Number(e.target.value) })} aria-label={`${r.id} maximum`} /></td>
+              <td><select id={`paytax-${r.id}-paid-by`} value={r.paidBy} disabled={r.kind === 'cpf' || r.kind === 'shg'} onChange={e => update(r.id, { paidBy: e.target.value as PayrollTax['paidBy'] })} aria-label={`${r.id} paid by`}><option>Employee</option><option>Employer</option><option>Both</option></select></td>
+              <td><select id={`paytax-${r.id}-liability`} value={r.liabilityAccount} onChange={e => update(r.id, { liabilityAccount: e.target.value })} aria-label={`${r.id} liability account`}><option value=""> </option>{liveChart().map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}</select></td>
+              <td><select id={`paytax-${r.id}-expense`} value={r.expenseAccount ?? ''} onChange={e => update(r.id, { expenseAccount: e.target.value })} aria-label={`${r.id} expense account`}><option value=""> </option>{liveChart().filter(a => /expense/i.test(a.type)).map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}</select></td>
+              <td><input id={`paytax-${r.id}-active`} name={`paytax-${r.id}-active`} type="checkbox" checked={!r.inactive} onChange={e => update(r.id, { inactive: !e.target.checked })} aria-label={`${r.id} active`} /></td>
               <td><button className="btn sm" onClick={() => remove(r.id)} aria-label={`Remove ${r.id}`}>✕</button></td>
             </tr>
           ))}

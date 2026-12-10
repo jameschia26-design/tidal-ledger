@@ -258,7 +258,7 @@ export function PayrollSetupWizard({ onClose }: { onClose?: () => void } = {}) {
                     </ul>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '0 0 12px' }}>
                       <label style={{ display: 'flex', alignItems: 'flex-start', gap: 6 }}>
-                        <input type="checkbox" style={{ marginTop: 2 }} title="I have already ordered Fig Tree Select Payroll or Fig Tree Simple Payroll: nothing is ordered or stored" />
+                        <input id="setup-tax-update-ordered" name="setup-tax-update-ordered" type="checkbox" style={{ marginTop: 2 }} title="I have already ordered Fig Tree Select Payroll or Fig Tree Simple Payroll: nothing is ordered or stored" />
                         <span>I have already ordered Fig Tree Select Payroll or Fig Tree Simple Payroll</span>
                       </label>
                     </div>
@@ -309,17 +309,17 @@ export function PayrollSetupWizard({ onClose }: { onClose?: () => void } = {}) {
                   </div>
                   <div style={S.row}>
                     <span style={S.rowLabel}>Federal Employer ID:</span>
-                    <input style={S.input} value={fedId} onChange={e => setFedId(e.target.value)}
+                    <input id="setup-fed-id" style={S.input} aria-label="Federal Employer ID" value={fedId} onChange={e => setFedId(e.target.value)}
                       title="Federal Employer ID: entered on this screen only; nothing is stored or filed" />
                   </div>
                   <div style={S.row}>
                     <span style={S.rowLabel}>State Employer ID:</span>
-                    <input style={S.input} value={stateId} onChange={e => setStateId(e.target.value)}
+                    <input id="setup-state-id" style={S.input} aria-label="State Employer ID" value={stateId} onChange={e => setStateId(e.target.value)}
                       title="State Employer ID: entered on this screen only; nothing is stored or filed" />
                   </div>
                   <div style={S.row}>
                     <span style={S.rowLabel}><span style={{ color: '#b03030' }}>*</span> State:</span>
-                    <select style={S.input} value={state} onChange={e => setState(e.target.value)} required
+                    <select id="setup-state" style={S.input} aria-label="State" value={state} onChange={e => setState(e.target.value)} required
                       title="State: required. Entered on this screen only; nothing is stored or filed">
                       <option value="">— Select —</option>
                       {US_STATES.map(s => <option key={s} value={s}>{s}</option>)}
@@ -328,7 +328,7 @@ export function PayrollSetupWizard({ onClose }: { onClose?: () => void } = {}) {
                   <div style={S.row}>
                     <span style={S.rowLabel}>State Unemployment ID:</span>
                     <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <input style={S.input} value={suiId} onChange={e => setSuiId(e.target.value)}
+                      <input id="setup-sui-id" style={S.input} aria-label="State Unemployment ID" value={suiId} onChange={e => setSuiId(e.target.value)}
                         title="State Unemployment ID: entered on this screen only; nothing is stored or filed" />
                       <Link help title="What is this?: opens the Payroll Setup Wizard help">What is this?</Link>
                     </span>

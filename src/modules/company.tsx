@@ -792,9 +792,9 @@ export function BackupPane({ company, periods, users, entries, savedId, binding,
         <h2 className="h2">Back Up Company Data</h2>
         <p>Download a company file, then open it with File ▸ Restore. Restore always creates a new company, so this saved company is never overwritten.</p>
         <div className="form">
-          <label className="fld"><span>File name</span><input value={companyFileName(company.name)} readOnly /></label>
-          <label className="fld"><span>Save in</span><input value="Browser downloads" readOnly /></label>
-          <label className="fld"><span>Include</span><input value="Company information, records, journal entries" readOnly /></label>
+          <label className="fld"><span>File name</span><input id="backup-file-name" name="backupFileName" value={companyFileName(company.name)} readOnly /></label>
+          <label className="fld"><span>Save in</span><input id="backup-save-in" name="backupSaveIn" value="Browser downloads" readOnly /></label>
+          <label className="fld"><span>Include</span><input id="backup-include" name="backupInclude" value="Company information, records, journal entries" readOnly /></label>
         </div>
         <div className="row-end">
           <span className="spacer" />
@@ -811,9 +811,9 @@ export function BackupPane({ company, periods, users, entries, savedId, binding,
         <h2 className="h2">Back Up Company Data</h2>
         <p>Fig Tree writes a <code>.ptb</code> backup and can include customized forms. Back Up writes a labelled demo JSON snapshot instead.</p>
         <div className="form">
-          <label className="fld"><span>File name</span><input value="figtree-demo-backup.json" readOnly /></label>
-          <label className="fld"><span>Save in</span><input value="Browser downloads" readOnly /></label>
-          <label className="fld"><span>Include</span><input value="Company information, periods, users" readOnly /></label>
+          <label className="fld"><span>File name</span><input id="demo-backup-file-name" name="demoBackupFileName" value="figtree-demo-backup.json" readOnly /></label>
+          <label className="fld"><span>Save in</span><input id="demo-backup-save-in" name="demoBackupSaveIn" value="Browser downloads" readOnly /></label>
+          <label className="fld"><span>Include</span><input id="demo-backup-include" name="demoBackupInclude" value="Company information, periods, users" readOnly /></label>
         </div>
         <p className="muted">Journal entries are not included ({entries.length} on hand). Nothing is written to disk outside your browser download.</p>
         <div className="row-end">

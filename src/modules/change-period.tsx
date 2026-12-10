@@ -107,7 +107,7 @@ export function ChangeAccountingPeriod({ onClose, onApply }: { onClose?: () => v
 
           <div>
             <p style={S.label}>Current Accounting Period:</p>
-            <input style={S.field} readOnly value={selected.label} aria-label="Current Accounting Period" />
+            <input id="change-period-current" name="currentPeriod" style={S.field} readOnly value={selected.label} aria-label="Current Accounting Period" />
             {PERIODS.find(p => p.n === pick)?.status === 'Closed' && <p style={{ ...S.label, marginTop: 4, color: '#8a4b16' }} role="status">Period {pick} is Closed; OK makes it the current period for this session.</p>}
 
             <p style={{ ...S.label, marginTop: 26 }}>Open Fiscal Years:</p>

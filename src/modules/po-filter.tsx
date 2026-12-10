@@ -87,7 +87,7 @@ export function SelectForPurchaseOrders({ onClose }: { onClose?: () => void } = 
                 <span style={{ fontSize: 11, width: 50, textAlign: 'right' }}>Item ID:</span>
                 <Radio group="po-item-id" value="all" checked={itemId === 'all'} onChange={setItemId}>All</Radio>
                 <Radio group="po-item-id" value="select" checked={itemId === 'select'} onChange={setItemId}>Select:</Radio>
-                <input style={{ ...S.inp, width: 118 }} value={itemIdText} onChange={e => setItemIdText(e.target.value)} aria-label="Item ID" />
+                <input id="po-filter-item-id" name="po-filter-item-id" style={{ ...S.inp, width: 118 }} value={itemIdText} onChange={e => setItemIdText(e.target.value)} aria-label="Item ID" />
               </div>
               {/* Item Class sits beside the item rows in the capture, so it is taken out of flow to keep the two rows one line apart. */}
               <div style={{ gridColumn: 2, gridRow: 1, position: 'relative', height: 0 }}>
@@ -95,7 +95,7 @@ export function SelectForPurchaseOrders({ onClose }: { onClose?: () => void } = 
                   <div style={{ fontSize: 11, marginBottom: 4 }}>Item Class:</div>
                   {Object.keys(classes).map(name => (
                     <label key={name} style={S.check}>
-                      <input type="checkbox" checked={classes[name]} onChange={e => setClasses({ ...classes, [name]: e.target.checked })} />
+                      <input id={`po-filter-class-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} name={`po-filter-class-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} type="checkbox" checked={classes[name]} onChange={e => setClasses({ ...classes, [name]: e.target.checked })} />
                       <span>{name}</span>
                     </label>
                   ))}
@@ -121,13 +121,13 @@ export function SelectForPurchaseOrders({ onClose }: { onClose?: () => void } = 
               <span style={{ fontSize: 11, width: 60, textAlign: 'right' }}>Vendor ID:</span>
               <Radio group="po-vendor-id" value="all" checked={vendorId === 'all'} onChange={setVendorId}>All</Radio>
               <Radio group="po-vendor-id" value="select" checked={vendorId === 'select'} onChange={setVendorId}>Select:</Radio>
-              <input style={{ ...S.inp, width: 118 }} value={vendorText} onChange={e => setVendorText(e.target.value)} aria-label="Vendor ID" />
+              <input id="po-filter-vendor-id" name="po-filter-vendor-id" style={{ ...S.inp, width: 118 }} value={vendorText} onChange={e => setVendorText(e.target.value)} aria-label="Vendor ID" />
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <span style={{ fontSize: 11, width: 60, textAlign: 'right' }}>Buyer ID:</span>
               <Radio group="po-buyer-id" value="all" checked={buyerId === 'all'} onChange={setBuyerId}>All</Radio>
               <Radio group="po-buyer-id" value="select" checked={buyerId === 'select'} onChange={setBuyerId}>Select:</Radio>
-              <input style={{ ...S.inp, width: 118 }} value={buyerText} onChange={e => setBuyerText(e.target.value)} aria-label="Buyer ID" />
+              <input id="po-filter-buyer-id" name="po-filter-buyer-id" style={{ ...S.inp, width: 118 }} value={buyerText} onChange={e => setBuyerText(e.target.value)} aria-label="Buyer ID" />
             </div>
           </Group>
 
@@ -140,7 +140,7 @@ export function SelectForPurchaseOrders({ onClose }: { onClose?: () => void } = 
                 <Radio group="po-based-on" value="onhand" checked={basedOn === 'onhand'} onChange={setBasedOn}>Quantity On Hand</Radio>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 12 }}>
                   <label htmlFor="po-as-of" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>As of:</label>
-                  <input id="po-as-of" type="date" style={{ ...S.inp, width: 120 }} value={asOf} onChange={e => setAsOf(e.target.value)} aria-label="As of" />
+                  <input id="po-as-of" name="po-as-of" type="date" style={{ ...S.inp, width: 120 }} value={asOf} onChange={e => setAsOf(e.target.value)} aria-label="As of" />
                 </div>
               </div>
               <div style={{ width: 155 }}>

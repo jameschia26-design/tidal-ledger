@@ -249,7 +249,7 @@ export function CashFlowManager({ onClose, onReports }: { onClose?: () => void; 
                 <tr key={r.key} onClick={() => setSelected(`${tab}|${r.key}`)}
                   style={{ background: selected === `${tab}|${r.key}` ? '#dfeade' : undefined }}>
                   <td style={S.td}>
-                    <input type="checkbox" checked={isIn(tab, r)} aria-label={`Include ${r.desc || 'new row'}`}
+                    <input type="checkbox" id={`cf-${r.key}-include`} name={`cf-${r.key}-include`} checked={isIn(tab, r)} aria-label={`Include ${r.desc || 'new row'}`}
                       onClick={e => e.stopPropagation()}
                       onChange={e => setIncluded(included => ({ ...included, [`${tab}|${r.key}`]: e.target.checked }))} />
                   </td>
@@ -258,17 +258,17 @@ export function CashFlowManager({ onClose, onReports }: { onClose?: () => void; 
                   </td>
                   <td style={S.td}>
                     {r.custom
-                      ? <input style={S.cellInp} value={r.account} aria-label={`Account ID for ${r.key}`} onClick={e => e.stopPropagation()} onChange={e => patchRow(r.key, { account: e.target.value })} />
+                      ? <input id={`cf-${r.key}-account`} name={`cf-${r.key}-account`} style={S.cellInp} value={r.account} aria-label={`Account ID for ${r.key}`} onClick={e => e.stopPropagation()} onChange={e => patchRow(r.key, { account: e.target.value })} />
                       : r.account}
                   </td>
                   <td style={S.td}>
                     {r.custom
-                      ? <input style={S.cellInp} value={r.desc} aria-label={`Description for ${r.key}`} onClick={e => e.stopPropagation()} onChange={e => patchRow(r.key, { desc: e.target.value })} />
+                      ? <input id={`cf-${r.key}-desc`} name={`cf-${r.key}-desc`} style={S.cellInp} value={r.desc} aria-label={`Description for ${r.key}`} onClick={e => e.stopPropagation()} onChange={e => patchRow(r.key, { desc: e.target.value })} />
                       : r.desc}
                   </td>
                   <td style={S.tdNum}>
                     {r.custom
-                      ? <input style={S.cellNum} value={r.amount} inputMode="decimal" aria-label={`Starting Balance for ${r.key}`} onClick={e => e.stopPropagation()} onChange={e => patchRow(r.key, { amount: e.target.value })} />
+                      ? <input id={`cf-${r.key}-amount`} name={`cf-${r.key}-amount`} style={S.cellNum} value={r.amount} inputMode="decimal" aria-label={`Starting Balance for ${r.key}`} onClick={e => e.stopPropagation()} onChange={e => patchRow(r.key, { amount: e.target.value })} />
                       : money(amountOf(r))}
                   </td>
                 </tr>
@@ -295,7 +295,7 @@ export function CashFlowManager({ onClose, onReports }: { onClose?: () => void; 
               <span style={S.legendItems}>
                 {([['balance', 'Balance'], ['incoming', 'Incoming'], ['outgoing', 'Outgoing']] as const).map(([k, label]) => (
                   <label key={k} style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-                    <input type="checkbox" checked={series[k]} onChange={e => setSeries(s => ({ ...s, [k]: e.target.checked }))} />
+                    <input type="checkbox" id={`cf-series-${k}`} name={`cf-series-${k}`} checked={series[k]} onChange={e => setSeries(s => ({ ...s, [k]: e.target.checked }))} />
                     {label}
                   </label>
                 ))}
@@ -348,7 +348,7 @@ export function CashFlowManager({ onClose, onReports }: { onClose?: () => void; 
           </div>
           <div style={S.introFoot}>
             <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              <input type="checkbox" checked={dontShow} onChange={e => setDontShow(e.target.checked)} />
+              <input type="checkbox" id="cf-intro-dont-show" name="cf-intro-dont-show" checked={dontShow} onChange={e => setDontShow(e.target.checked)} />
               Do not display this screen again
             </label>
             <button type="button" style={{ ...S.btn, marginLeft: 'auto' }} onClick={closeIntro} title="Close this introducing screen and show the Cash Flow Manager">Close</button>

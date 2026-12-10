@@ -146,7 +146,7 @@ export function FixedAssets({ entries, onJournal, onClose }: {
     <div className="page-heading"><div className="eyebrow">Maintain</div><h1>Fixed Assets</h1>
       <p>Straight-line depreciation, one journal entry per asset per month. This is a Fig Tree addition; the reference greys the entry out in this edition.</p></div>
     <div className="rtoolbar">
-      <label className="fld"><span>Depreciation month</span><input type="month" value={month} onChange={e => setMonth(e.target.value)} /></label>
+      <label className="fld"><span>Depreciation month</span><input id="fa-depreciation-month" name="depreciationMonth" type="month" value={month} onChange={e => setMonth(e.target.value)} /></label>
       <button className="btn" onClick={run}>Run depreciation</button>
       <span className="spacer" />
       <button className="btn" onClick={startNew}>New asset</button>
@@ -165,18 +165,18 @@ export function FixedAssets({ entries, onJournal, onClose }: {
     {draft && editing !== null && <div className="entry-card" style={{ marginTop: 12 }}>
       <h2 className="h2">{editing === 'new' ? 'New Fixed Asset' : `Maintain ${editingRow?.id ?? draft.id}`}</h2>
       <div className="form">
-        <label className="fld"><span>Asset ID</span><input value={draft.id} maxLength={64} onChange={e => setDraft({ ...draft, id: e.target.value })} /></label>
-        <label className="fld"><span>Description</span><input value={draft.description} maxLength={200} onChange={e => setDraft({ ...draft, description: e.target.value })} /></label>
-        <label className="fld"><span>Class</span><input value={draft.cls} maxLength={60} onChange={e => setDraft({ ...draft, cls: e.target.value })} /></label>
-        <label className="fld"><span>Date acquired</span><input type="date" value={draft.dateAcquired} onChange={e => setDraft({ ...draft, dateAcquired: e.target.value })} /></label>
-        <label className="fld"><span>Cost</span><input className="num" type="number" min="0" step="0.01" value={draft.cost} onChange={e => setDraft({ ...draft, cost: Number(e.target.value) })} /></label>
-        <label className="fld"><span>Salvage</span><input className="num" type="number" min="0" step="0.01" value={draft.salvage} onChange={e => setDraft({ ...draft, salvage: Number(e.target.value) })} /></label>
-        <label className="fld"><span>Life (months)</span><input className="num" type="number" min="1" step="1" value={draft.lifeMonths} onChange={e => setDraft({ ...draft, lifeMonths: Number(e.target.value) })} /></label>
-        <label className="fld"><span>Method</span><input value="Straight-line" readOnly /></label>
-        <label className="fld"><span>Asset account</span><select value={draft.assetAccount} onChange={e => setDraft({ ...draft, assetAccount: e.target.value })}><option value="">— none —</option>{assetAccounts.map(a => <option key={a.id} value={a.id}>{a.id} · {a.desc}</option>)}</select></label>
-        <label className="fld"><span>Accumulated depreciation</span><select value={draft.accumDepAccount} onChange={e => setDraft({ ...draft, accumDepAccount: e.target.value })}><option value="">— none —</option>{accumAccounts.map(a => <option key={a.id} value={a.id}>{a.id} · {a.desc}</option>)}</select></label>
-        <label className="fld"><span>Depreciation expense</span><select value={draft.expenseAccount} onChange={e => setDraft({ ...draft, expenseAccount: e.target.value })}><option value="">— none —</option>{expenseAccounts.map(a => <option key={a.id} value={a.id}>{a.id} · {a.desc}</option>)}</select></label>
-        <label className="check"><input type="checkbox" checked={Boolean(draft.inactive)} onChange={e => setDraft({ ...draft, inactive: e.target.checked })} />Inactive</label>
+        <label className="fld"><span>Asset ID</span><input id="fa-id" name="assetId" value={draft.id} maxLength={64} onChange={e => setDraft({ ...draft, id: e.target.value })} /></label>
+        <label className="fld"><span>Description</span><input id="fa-description" name="description" value={draft.description} maxLength={200} onChange={e => setDraft({ ...draft, description: e.target.value })} /></label>
+        <label className="fld"><span>Class</span><input id="fa-class" name="assetClass" value={draft.cls} maxLength={60} onChange={e => setDraft({ ...draft, cls: e.target.value })} /></label>
+        <label className="fld"><span>Date acquired</span><input id="fa-date-acquired" name="dateAcquired" type="date" value={draft.dateAcquired} onChange={e => setDraft({ ...draft, dateAcquired: e.target.value })} /></label>
+        <label className="fld"><span>Cost</span><input id="fa-cost" name="cost" className="num" type="number" min="0" step="0.01" value={draft.cost} onChange={e => setDraft({ ...draft, cost: Number(e.target.value) })} /></label>
+        <label className="fld"><span>Salvage</span><input id="fa-salvage" name="salvage" className="num" type="number" min="0" step="0.01" value={draft.salvage} onChange={e => setDraft({ ...draft, salvage: Number(e.target.value) })} /></label>
+        <label className="fld"><span>Life (months)</span><input id="fa-life-months" name="lifeMonths" className="num" type="number" min="1" step="1" value={draft.lifeMonths} onChange={e => setDraft({ ...draft, lifeMonths: Number(e.target.value) })} /></label>
+        <label className="fld"><span>Method</span><input id="fa-method" name="method" value="Straight-line" readOnly /></label>
+        <label className="fld"><span>Asset account</span><select id="fa-asset-account" name="assetAccount" value={draft.assetAccount} onChange={e => setDraft({ ...draft, assetAccount: e.target.value })}><option value="">— none —</option>{assetAccounts.map(a => <option key={a.id} value={a.id}>{a.id} · {a.desc}</option>)}</select></label>
+        <label className="fld"><span>Accumulated depreciation</span><select id="fa-accum-dep-account" name="accumDepAccount" value={draft.accumDepAccount} onChange={e => setDraft({ ...draft, accumDepAccount: e.target.value })}><option value="">— none —</option>{accumAccounts.map(a => <option key={a.id} value={a.id}>{a.id} · {a.desc}</option>)}</select></label>
+        <label className="fld"><span>Depreciation expense</span><select id="fa-expense-account" name="expenseAccount" value={draft.expenseAccount} onChange={e => setDraft({ ...draft, expenseAccount: e.target.value })}><option value="">— none —</option>{expenseAccounts.map(a => <option key={a.id} value={a.id}>{a.id} · {a.desc}</option>)}</select></label>
+        <label className="check"><input type="checkbox" id="fa-inactive" name="inactive" checked={Boolean(draft.inactive)} onChange={e => setDraft({ ...draft, inactive: e.target.checked })} />Inactive</label>
       </div>
       {editing !== 'new' && editingRow && dups.has(canonId(editingRow.id)) && <p className="muted">This ID is shared with another asset. Give one of them a different ID to resolve it; this row is not changed by saving the other.</p>}
       {assetAccounts.length === 0 && <p className="muted">This company has no account typed Fixed Assets, so a run will skip until one is added in the chart.</p>}

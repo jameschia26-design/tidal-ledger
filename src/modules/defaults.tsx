@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { ITEM_CLASSES, liveChart } from '../demo';
 import type { CompanyDefaults } from '../company';
 import { TYPES_1099, accountOptions, cloneDefaults, normalize1099, useCompanyDefaults } from '../defaults';
@@ -34,16 +34,26 @@ const ZERO = ['Always', 'Never', 'Only if activity'];
 const TERMS = ['C.O.D.', 'Prepaid', 'Due in number of days', 'Due on day of next month', 'Due by end of month'];
 
 function L({ children }: { children: React.ReactNode }) { return <span style={S.label}>{children}</span>; }
-function Txt({ value, onChange, width = 120, label }: { value: string; onChange: (v: string) => void; width?: number | string; label: string }) {
-  return <input style={{ ...S.inp, width }} value={value} onChange={e => onChange(e.target.value)} aria-label={label} />;
+// Every caller gets an id and name from its label; the useId suffix keeps repeats unique.
+// Pass id when the same label can appear twice in one window and a caller needs a fixed handle.
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'field';
+const fieldKey = (label: string, auto: string, id?: string) => id ?? `${slug(label)}-${auto.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+function Txt({ value, onChange, width = 120, label, id }: { value: string; onChange: (v: string) => void; width?: number | string; label: string; id?: string }) {
+  const auto = useId();
+  const key = fieldKey(label, auto, id);
+  return <input id={key} name={key} style={{ ...S.inp, width }} value={value} onChange={e => onChange(e.target.value)} aria-label={label} />;
 }
-function Sel({ value, onChange, options, width = 160, label }: { value: string; onChange: (v: string) => void; options: { value: string; label: string }[] | string[]; width?: number | string; label: string }) {
-  return <select style={{ ...S.inp, width }} value={value} onChange={e => onChange(e.target.value)} aria-label={label}>
+function Sel({ value, onChange, options, width = 160, label, id }: { value: string; onChange: (v: string) => void; options: { value: string; label: string }[] | string[]; width?: number | string; label: string; id?: string }) {
+  const auto = useId();
+  const key = fieldKey(label, auto, id);
+  return <select id={key} name={key} style={{ ...S.inp, width }} value={value} onChange={e => onChange(e.target.value)} aria-label={label}>
     {options.map(o => typeof o === 'string' ? <option key={o} value={o}>{o}</option> : <option key={o.value} value={o.value}>{o.label}</option>)}
   </select>;
 }
-function Chk({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: React.ReactNode }) {
-  return <label style={S.chk}><input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} />{children}</label>;
+function Chk({ checked, onChange, children, id }: { checked: boolean; onChange: (v: boolean) => void; children: React.ReactNode; id?: string }) {
+  const auto = useId();
+  const key = id ?? `chk-${auto.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  return <label style={S.chk}><input type="checkbox" id={key} name={key} checked={checked} onChange={e => onChange(e.target.checked)} />{children}</label>;
 }
 function Radios({ value, onChange, options, name }: { value: string; onChange: (v: string) => void; options: string[]; name: string }) {
   return <>{options.map(o => <label key={o} style={S.chk}><input type="radio" name={name} checked={value === o} onChange={() => onChange(o)} />{o}</label>)}</>;
@@ -56,9 +66,9 @@ function CustomFields({ value, onChange }: { value: { labels: string[]; enabled:
       <span /><strong>Field Labels</strong><strong>Enabled</strong>
       {Array.from({ length: 5 }, (_, i) => <span key={i} style={{ display: 'contents' }}>
         <span>{i + 1}.</span>
-        <input style={S.inp} value={value.labels[i] ?? ''} aria-label={`Custom field ${i + 1} label`}
+        <input id={`custom-field-${i + 1}-label`} name={`custom-field-${i + 1}-label`} style={S.inp} value={value.labels[i] ?? ''} aria-label={`Custom field ${i + 1} label`}
           onChange={e => { const labels = [...value.labels]; labels[i] = e.target.value; onChange({ ...value, labels }); }} />
-        <input type="checkbox" checked={!!value.enabled[i]} aria-label={`Enable custom field ${i + 1}`}
+        <input type="checkbox" id={`custom-field-${i + 1}-enabled`} name={`custom-field-${i + 1}-enabled`} checked={!!value.enabled[i]} aria-label={`Enable custom field ${i + 1}`}
           onChange={e => { const enabled = [...value.enabled]; enabled[i] = e.target.checked; onChange({ ...value, enabled }); }} />
       </span>)}
     </div>
@@ -153,7 +163,7 @@ export function VendorDefaultsDialog() {
     <div style={S.hint}>G/L accounts and the 1099 box used for new vendors. Every account currently in the chart is listed.</div>
     <table style={S.table}><thead><tr><th style={S.th}>G/L Account ID</th><th style={S.th}>G/L Account Description</th><th style={S.th}>1099 Settings</th></tr></thead>
       <tbody>{chart.map(a => <tr key={a.id}><td style={S.td}>{a.id}{a.inactive ? ' (inactive)' : ''}</td><td style={S.td}>{a.desc}</td><td style={S.td}>
-        <select style={{ ...S.inp, width: '100%' }} aria-label={`1099 setting for ${a.id}`} value={normalize1099(v.type1099[a.id])} onChange={e => edit(d => { d.vendors.type1099[a.id] = e.target.value; })}>
+        <select id={`vendor-1099-${a.id}`} name={`vendor-1099-${a.id}`} style={{ ...S.inp, width: '100%' }} aria-label={`1099 setting for ${a.id}`} value={normalize1099(v.type1099[a.id])} onChange={e => edit(d => { d.vendors.type1099[a.id] = e.target.value; })}>
           {TYPES_1099.map(o => <option key={o} value={o}>{o}</option>)}
         </select></td></tr>)}
         {chart.length === 0 && <tr><td style={S.td} colSpan={3}>This company has no chart accounts yet.</td></tr>}
@@ -220,17 +230,17 @@ export function InventoryDefaultsDialog() {
     </div>
   </> : tab === 'Taxes/Shipping' ? <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
     <table style={S.table}><thead><tr><th style={S.th}>#</th><th style={S.th}>Description</th><th style={S.th}>Tax</th></tr></thead><tbody>
-      {v.taxTypes.map((t, i) => <tr key={i}><td style={S.td}>{i + 1}</td><td style={S.td}><input style={{ ...S.inp, width: '100%' }} aria-label={`Tax type ${i + 1} description`} value={t.desc} onChange={e => edit(d => { d.items.taxTypes[i].desc = e.target.value; })} /></td><td style={S.td}><input type="checkbox" aria-label={`Tax type ${i + 1} taxable`} checked={t.taxable} onChange={e => edit(d => { d.items.taxTypes[i].taxable = e.target.checked; })} /></td></tr>)}
+      {v.taxTypes.map((t, i) => <tr key={i}><td style={S.td}>{i + 1}</td><td style={S.td}><input id={`tax-type-${i + 1}-description`} name={`tax-type-${i + 1}-description`} style={{ ...S.inp, width: '100%' }} aria-label={`Tax type ${i + 1} description`} value={t.desc} onChange={e => edit(d => { d.items.taxTypes[i].desc = e.target.value; })} /></td><td style={S.td}><input type="checkbox" id={`tax-type-${i + 1}-taxable`} name={`tax-type-${i + 1}-taxable`} aria-label={`Tax type ${i + 1} taxable`} checked={t.taxable} onChange={e => edit(d => { d.items.taxTypes[i].taxable = e.target.checked; })} /></td></tr>)}
     </tbody></table>
     <table style={S.table}><thead><tr><th style={S.th}>#</th><th style={S.th}>Ship Method</th></tr></thead><tbody>
-      {v.shipMethods.map((m, i) => <tr key={i}><td style={S.td}>{i + 1}</td><td style={S.td}><input style={{ ...S.inp, width: '100%' }} aria-label={`Ship method ${i + 1}`} value={m} onChange={e => edit(d => { d.items.shipMethods[i] = e.target.value; })} /></td></tr>)}
+      {v.shipMethods.map((m, i) => <tr key={i}><td style={S.td}>{i + 1}</td><td style={S.td}><input id={`ship-method-${i + 1}`} name={`ship-method-${i + 1}`} style={{ ...S.inp, width: '100%' }} aria-label={`Ship method ${i + 1}`} value={m} onChange={e => edit(d => { d.items.shipMethods[i] = e.target.value; })} /></td></tr>)}
     </tbody></table>
     <div style={{ ...S.hint, gridColumn: '1 / -1' }}>Tax Type is used to classify Sales Taxes for reporting. Ship Method is used for shipping on invoices; Field 1 is the default.</div>
   </div> : tab === 'Custom Fields' ? <CustomFields value={v.custom} onChange={x => edit(d => { d.items.custom = x; })} />
   : <>
     <div style={S.hint}>Price Levels are used in sales transactions to establish different item pricing categories. Field 1 is the default. Calculation editing is not captured, so every row starts at No Calculation.</div>
     <table style={{ ...S.table, marginTop: 6 }}><thead><tr><th style={S.th}>Price Level</th><th style={S.th}>Level Name</th><th style={S.th}>Enabled</th><th style={S.th}>Default Calculation</th><th style={S.th}><span className="vh">Edit</span></th></tr></thead><tbody>
-      {v.priceLevels.map((p, i) => <tr key={i}><td style={S.td}>Level {i + 1}</td><td style={S.td}><input style={{ ...S.inp, width: '100%' }} aria-label={`Price level ${i + 1} name`} value={p.name} onChange={e => edit(d => { d.items.priceLevels[i].name = e.target.value; })} /></td><td style={S.td}><input type="checkbox" aria-label={`Price level ${i + 1} enabled`} checked={p.enabled} onChange={e => edit(d => { d.items.priceLevels[i].enabled = e.target.checked; })} /></td><td style={S.td}>{p.calc}</td><td style={S.td}><button className="btn sm" disabled title="Price-level calculation editing was not captured">Edit</button></td></tr>)}
+      {v.priceLevels.map((p, i) => <tr key={i}><td style={S.td}>Level {i + 1}</td><td style={S.td}><input id={`price-level-${i + 1}-name`} name={`price-level-${i + 1}-name`} style={{ ...S.inp, width: '100%' }} aria-label={`Price level ${i + 1} name`} value={p.name} onChange={e => edit(d => { d.items.priceLevels[i].name = e.target.value; })} /></td><td style={S.td}><input type="checkbox" id={`price-level-${i + 1}-enabled`} name={`price-level-${i + 1}-enabled`} aria-label={`Price level ${i + 1} enabled`} checked={p.enabled} onChange={e => edit(d => { d.items.priceLevels[i].enabled = e.target.checked; })} /></td><td style={S.td}>{p.calc}</td><td style={S.td}><button className="btn sm" disabled title="Price-level calculation editing was not captured">Edit</button></td></tr>)}
     </tbody></table>
   </>;
   return <Frame title="Inventory Item Defaults" help="item-defaults" tabs={['General', 'Ordering', 'GL Accts/Costing', 'Taxes/Shipping', 'Custom Fields', 'Price Levels']} tab={tab} setTab={setTab}
@@ -256,8 +266,8 @@ export function StatementDefaultsDialog() {
     <div style={S.group}><span style={S.legend}>Activity and Balance Print Options</span>
       <div style={{ ...S.hint, marginBottom: 6 }}>Print statements for customer accounts with:</div>
       <Chk checked={v.printActivity} onChange={x => edit(d => { d.statements.printActivity = x; })}>Any activity since the last statement was printed</Chk>
-      <div style={{ ...S.chk, marginTop: 4 }}><input type="checkbox" checked readOnly disabled aria-label="Balances at least (always required)" />Balances at least: $<Txt value={v.balanceAtLeast} onChange={x => edit(d => { d.statements.balanceAtLeast = x; })} width={70} label="Balances at least" /></div>
-      <div style={{ ...S.chk, marginTop: 4 }}><input type="checkbox" checked readOnly disabled aria-label="At least one invoice past due (always required)" />At least one invoice <Txt value={v.invoiceDaysPastDue} onChange={x => edit(d => { d.statements.invoiceDaysPastDue = x; })} width={50} label="Invoice days past due" /> days past due</div>
+      <div style={{ ...S.chk, marginTop: 4 }}><input type="checkbox" id="statement-balance-required" name="statement-balance-required" checked readOnly disabled aria-label="Balances at least (always required)" />Balances at least: $<Txt value={v.balanceAtLeast} onChange={x => edit(d => { d.statements.balanceAtLeast = x; })} width={70} label="Balances at least" /></div>
+      <div style={{ ...S.chk, marginTop: 4 }}><input type="checkbox" id="statement-past-due-required" name="statement-past-due-required" checked readOnly disabled aria-label="At least one invoice past due (always required)" />At least one invoice <Txt value={v.invoiceDaysPastDue} onChange={x => edit(d => { d.statements.invoiceDaysPastDue = x; })} width={50} label="Invoice days past due" /> days past due</div>
       <div style={{ marginTop: 8 }}>
         <div style={{ ...S.grid, gridTemplateColumns: '120px 150px' }}><L>Negative balances:</L><Sel label="Negative balances" value={v.negativeBalances} onChange={x => edit(d => { d.statements.negativeBalances = x; })} options={NEGATIVE} /><L>Zero balances:</L><Sel label="Zero balances" value={v.zeroBalances} onChange={x => edit(d => { d.statements.zeroBalances = x; })} options={ZERO} /></div>
       </div>
@@ -269,10 +279,10 @@ export function StatementDefaultsDialog() {
     <div style={{ ...S.grid, gridTemplateColumns: 'auto 1fr', marginTop: 12 }}>
       {[0, 1, 2].map(i => <span key={i} style={{ display: 'contents' }}>
         <L>Invoices &lt; <Txt value={v.dunningDays[i] ?? ''} onChange={x => edit(d => { d.statements.dunningDays[i] = x; })} width={44} label={`Dunning threshold ${i + 1}`} /> days overdue:</L>
-        <textarea style={{ ...S.inp, width: '100%', height: 36, resize: 'vertical' }} aria-label={`Dunning message ${i + 1}`} value={v.dunning[i] ?? ''} onChange={e => edit(d => { d.statements.dunning[i] = e.target.value; })} />
+        <textarea id={`dunning-message-${i + 1}`} name={`dunning-message-${i + 1}`} style={{ ...S.inp, width: '100%', height: 36, resize: 'vertical' }} aria-label={`Dunning message ${i + 1}`} value={v.dunning[i] ?? ''} onChange={e => edit(d => { d.statements.dunning[i] = e.target.value; })} />
       </span>)}
       <L>All other invoices:</L>
-      <textarea style={{ ...S.inp, width: '100%', height: 36, resize: 'vertical' }} aria-label="Dunning message 4" value={v.dunning[3] ?? ''} onChange={e => edit(d => { d.statements.dunning[3] = e.target.value; })} />
+      <textarea id="dunning-message-4" name="dunning-message-4" style={{ ...S.inp, width: '100%', height: 36, resize: 'vertical' }} aria-label="Dunning message 4" value={v.dunning[3] ?? ''} onChange={e => edit(d => { d.statements.dunning[3] = e.target.value; })} />
     </div>
   </>;
   return <Frame title="Statement/Invoices Defaults" help="statement-defaults" tabs={['Statement Print Options', 'Dunning Messages']} tab={tab} setTab={setTab}
@@ -297,9 +307,9 @@ export function GLDefaultsDialog() {
     <div style={S.hint}>Account Structure: total includes the sum of the lengths plus the segment separators. Maximum account length is 15.</div>
     <table style={{ ...S.table, marginTop: 8 }}><thead><tr><th style={S.th} /><th style={S.th}>Segment Description</th><th style={S.th}>Length</th><th style={S.th}>Separator</th></tr></thead><tbody>
       {v.segments.map((s, i) => <tr key={i}><td style={S.td}>{i + 1}</td>
-        <td style={S.td}><input style={{ ...S.inp, width: '100%' }} aria-label={`Segment ${i + 1} description`} value={s.desc} onChange={e => edit(d => { d.gl.segments[i].desc = e.target.value; })} /></td>
-        <td style={S.td}><input style={{ ...S.inp, width: 55 }} aria-label={`Segment ${i + 1} length`} value={s.length} onChange={e => edit(d => { d.gl.segments[i].length = e.target.value.replace(/\D/g, '').slice(0, 2); })} /></td>
-        <td style={S.td}><select style={S.inp} aria-label={`Segment ${i + 1} separator`} value={s.separator} onChange={e => edit(d => { d.gl.segments[i].separator = e.target.value; })}>{['', '-', '/', '.', ' '].map(o => <option key={o} value={o}>{o || ' '}</option>)}</select></td></tr>)}
+        <td style={S.td}><input id={`segment-${i + 1}-description`} name={`segment-${i + 1}-description`} style={{ ...S.inp, width: '100%' }} aria-label={`Segment ${i + 1} description`} value={s.desc} onChange={e => edit(d => { d.gl.segments[i].desc = e.target.value; })} /></td>
+        <td style={S.td}><input id={`segment-${i + 1}-length`} name={`segment-${i + 1}-length`} style={{ ...S.inp, width: 55 }} aria-label={`Segment ${i + 1} length`} value={s.length} onChange={e => edit(d => { d.gl.segments[i].length = e.target.value.replace(/\D/g, '').slice(0, 2); })} /></td>
+        <td style={S.td}><select id={`segment-${i + 1}-separator`} name={`segment-${i + 1}-separator`} style={S.inp} aria-label={`Segment ${i + 1} separator`} value={s.separator} onChange={e => edit(d => { d.gl.segments[i].separator = e.target.value; })}>{['', '-', '/', '.', ' '].map(o => <option key={o} value={o}>{o || ' '}</option>)}</select></td></tr>)}
     </tbody></table>
     <div style={{ marginTop: 8, textAlign: 'right' }}>Total Account Length: <strong>{total}</strong>{total > 15 && <> — over the 15-character maximum</>}</div>
   </>;
