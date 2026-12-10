@@ -11,7 +11,7 @@ import {
   serialCsv, stockStatus, stockStatusCsv, timeTicketCsv, trialCsv, trialTotals, userCsv, vendorLedgerCsv, vendorLedgerRows,
   chartAccountUses, deleteChartAccount, liveChart, saveChartAccount, salesPurchDocs, savedDocsLoaded,
 } from '../demo';
-import type { Account, AssemblyBuild, BankTxn, CostCode, DemoBackup, DemoCompany, DemoRole, DemoUser, DepositSlip, DocLine, Employee, FixedAsset, GoodsReceipt, Invoice, Item, JEntry, JLine, Job, JobPhase, LedgerRow, Party, PayCheck, PayrollTaxRow, Period, PurchaseOrder, Quote, Receipt, ReportDef, ReportPreset, SalesOrder, SalesPurchDocs, SerialEntry, StockAdjustment, TimeTicket, TrialRow, VendorBill, VendorPayment } from '../demo';
+import type { Account, AppliedCredit, AssemblyBuild, BankTxn, CostCode, DemoBackup, DemoCompany, DemoRole, DemoUser, DepositSlip, DocLine, Employee, FixedAsset, GoodsReceipt, Invoice, Item, JEntry, JLine, Job, JobPhase, LedgerRow, Party, PayCheck, PayrollTaxRow, Period, PurchaseOrder, Quote, Receipt, ReportDef, ReportPreset, SalesOrder, SalesPurchDocs, SerialEntry, StockAdjustment, TimeTicket, TrialRow, VendorBill, VendorPayment } from '../demo';
 
 
 import { FindBox, type PostFilter } from '../ui/common';
@@ -1037,6 +1037,27 @@ const FIN_MONEY = (n: number) => n.toLocaleString('en-US', { minimumFractionDigi
 type BsGroup = { label: string; lines: { desc: string; amt: number }[]; total: number };
 type BsData = { assets: BsGroup[]; totalAssets: number; liabs: BsGroup[]; totalLiabs: number; capital: BsGroup; totalLiabCapital: number };
 
+/** A report's as-of date is a cut-off: a document dated after it has not happened yet,
+ *  and a receipt, payment or credit dated after it has not yet lowered a balance.
+ *  A credit applied on an invoice or bill carries no date of its own, so it follows
+ *  the date of its credit memo. */
+export const agingDocsAsOf = (docs: SalesPurchDocs, asOf: string): SalesPurchDocs => {
+  const applied = (credits: AppliedCredit[] | undefined, memos: { id: string; date: string }[]) => {
+    const memoDate = new Map(memos.map(m => [m.id, m.date]));
+    return credits?.filter(c => (memoDate.get(c.id) ?? asOf) <= asOf);
+  };
+  const upto = <T extends { date: string }>(list: T[]) => list.filter(d => d.date <= asOf);
+  return {
+    ...docs,
+    invoices: upto(docs.invoices).map(i => ({ ...i, credits: applied(i.credits, docs.credits) })),
+    receipts: upto(docs.receipts),
+    credits: upto(docs.credits),
+    bills: upto(docs.bills).map(b => ({ ...b, credits: applied(b.credits, docs.vendorCredits) })),
+    payments: upto(docs.payments),
+    vendorCredits: upto(docs.vendorCredits),
+  };
+};
+
 export type ReportViewProps = {
   group: string; report: ReportDef; entries: JEntry[]; onClose: () => void;
   onDrill?: (group: string, report: string, preset: ReportPreset) => void;
@@ -1402,7 +1423,10 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
       ? `Imported ${who.toLowerCase()} balances only: invoices and bills are not imported, so no ledger detail exists. Date range ${fmtDate(from)}–${fmtDate(to)}.`
       : `${who.toLowerCase()} ledger from this company's invoices/bills, receipts/payments and credit memos. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
   } else if (kind === 'aged-receivables' || kind === 'aged-payables') {
-    const aged = kind === 'aged-receivables' ? agedReceivables(docs, asOf) : agedPayables(docs, asOf);
+    // Aging is a point-in-time report: only documents dated on or before the as-of
+    // date are open, so the total ties to the A/R or A/P control balance on that date.
+    const asOfDocs = agingDocsAsOf(docs, asOf);
+    const aged = kind === 'aged-receivables' ? agedReceivables(asOfDocs, asOf) : agedPayables(asOfDocs, asOf);
     const arq = ref.toLowerCase();
     let alist = aged.filter(r => !arq || `${r.party} ${r.ref}`.toLowerCase().includes(arq));
     alist = [...alist].sort((a, b) => sort === 'ref' ? a.ref.localeCompare(b.ref) : a.party.localeCompare(b.party) || a.due.localeCompare(b.due));
@@ -1414,7 +1438,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
     csv = agingCsv(alist, awho);
     criteria = SEEDED && !savedDocsLoaded()
       ? `As of ${fmtDate(asOf)}. Imported ${awho.toLowerCase()} balances shown as one balance-forward line each; invoices and bills are not imported, so no ageing split is claimed. Sort by ${sort === 'ref' ? 'Reference' : awho}.`
-      : `Aging, net-30 due dates, as of ${fmtDate(asOf)}. This company's open invoices/bills after receipts/payments and credit memos. Sort by ${sort === 'ref' ? 'Reference' : awho + ' / Due'}.`;
+      : `Aging, net-30 due dates, as of ${fmtDate(asOf)}: only documents dated on or before the as-of date, so the total ties to the same-date ${awho === 'Customer' ? 'A/R' : 'A/P'} control balance. This company's open invoices/bills after receipts/payments and credit memos. Sort by ${sort === 'ref' ? 'Reference' : awho + ' / Due'}.`;
   } else if (kind === 'audit-trail') {
     const aq = ref.toLowerCase();
     const alist = auditTrailRows(filtered).filter(r => !aq || `${r.trxId} ${r.trxRef}`.toLowerCase().includes(aq));

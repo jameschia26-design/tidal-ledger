@@ -209,3 +209,81 @@ test('an imported company with no document section keeps its balance-forward agi
   const out = html(shared, 'Aged Receivables', []);
   assert.match(out, /Imported customer balances shown as one balance-forward line each/);
 });
+
+// The as-of date is a cut-off: a document dated after it does not exist yet, and a
+// receipt, payment or credit dated after it has not yet lowered a balance.
+// maxDate floors the default as-of at 2026-12-05, so the fixture sits one day later.
+async function asOfCo() {
+  const shared = await loadShared();
+  const { demo, session } = shared;
+  demo.applySeed({
+    company: 'As Of Co', accounts: ACCOUNTS,
+    customers: [{ id: 'C001', name: 'Cutoff Customer' }],
+    vendors: [{ id: 'V001', name: 'Cutoff Vendor' }], items: ITEMS,
+  });
+  const invoice = { id: 'INV001', customer: 'C001', date: '2026-12-06', quote: '', tax: 0, lines: [{ item: 'I001', qty: 5, price: 10 }] };
+  const bill = { id: 'BILL001', vendor: 'V001', invoiceNo: 'VINV-9', date: '2026-12-06', amount: 50, credits: [] };
+  session.setSessionValue('sales.invoices', [invoice]);
+  session.setSessionValue('sales.receipts', []);
+  session.setSessionValue('sales.credits', []);
+  session.setSessionValue('sales.quotes', []);
+  session.setSessionValue('sales.orders', []);
+  session.setSessionValue('purchase.bills', [bill]);
+  session.setSessionValue('purchase.payments', []);
+  session.setSessionValue('purchase.vendorCredits', []);
+  session.setSessionValue('purchase.orders', []);
+  session.setSessionValue('purchase.receipts', []);
+  const invoiceEntry = { id: 1, ...demo.documentEntry('invoice', invoice).entry };
+  const billEntry = { id: 2, ...demo.documentEntry('bill', bill).entry };
+  return { ...shared, entries: [invoiceEntry, billEntry] };
+}
+
+test('an invoice dated after the as-of date is not open on the aging report', async () => {
+  const shared = await asOfCo();
+  // No journal later than 12/5, so the report opens as of 12/5 while the session
+  // still holds the 12/6 invoice: the live audit's repro.
+  const before = html(shared, 'Aged Receivables', []);
+  assert.doesNotMatch(before, /INV001/, 'the 12/6 invoice is not a receivable on 12/5');
+  assert.doesNotMatch(before, /50\.00/, 'the as-of 12/5 aging total is 0.00');
+  assert.match(before, /TOTAL/);
+
+  const onDay = html(shared, 'Aged Receivables', shared.entries);
+  assert.match(onDay, /INV001/, 'the 12/6 invoice is a receivable on 12/6');
+  assert.match(onDay, /50\.00/);
+});
+
+test('a bill dated after the as-of date is not open on the payables aging report', async () => {
+  const shared = await asOfCo();
+  const before = html(shared, 'Aged Payables', []);
+  assert.doesNotMatch(before, /BILL001/, 'the 12/6 bill is not a payable on 12/5');
+  assert.doesNotMatch(before, /50\.00/, 'the as-of 12/5 aging total is 0.00');
+
+  const onDay = html(shared, 'Aged Payables', shared.entries);
+  assert.match(onDay, /BILL001/, 'the 12/6 bill is a payable on 12/6');
+  assert.match(onDay, /50\.00/);
+});
+
+test('aging buckets are measured from the as-of date', async () => {
+  const shared = await asOfCo();
+  const docs = shared.demo.salesPurchDocs();
+  const atDue = shared.demo.agedReceivables(shared.gl.agingDocsAsOf(docs, '2026-12-06'), '2026-12-06');
+  assert.equal(atDue.length, 1);
+  assert.equal(atDue[0].cur, 50, 'net-30 due 1/5/27 is current on 12/6');
+  const past = shared.demo.agedReceivables(shared.gl.agingDocsAsOf(docs, '2027-01-11'), '2027-01-11');
+  assert.equal(past[0].cur, 0);
+  assert.equal(past[0].d30, 50, 'six days past due lands in the 1-30 bucket');
+});
+
+test('an as-of aging total ties to the same-date A/R and A/P control balances', async () => {
+  const shared = await asOfCo();
+  const { demo, entries } = shared;
+  const docs = demo.salesPurchDocs();
+  const cents = (rows, f) => rows.reduce((n, r) => n + Math.round(f(r) * 100), 0);
+  for (const asOf of ['2026-12-05', '2026-12-06']) {
+    const bals = demo.balances(entries, asOf, false);
+    const ar = demo.agedReceivables(shared.gl.agingDocsAsOf(docs, asOf), asOf);
+    const ap = demo.agedPayables(shared.gl.agingDocsAsOf(docs, asOf), asOf);
+    assert.equal(cents(ar, r => r.balance), Math.round((bals.get('1100') ?? 0) * 100), `A/R aging total ties on ${asOf}`);
+    assert.equal(cents(ap, r => r.balance), Math.round(-(bals.get('2100') ?? 0) * 100) || 0, `A/P aging total ties on ${asOf}`);
+  }
+});

@@ -122,6 +122,7 @@ class Card323Assemblies(unittest.TestCase):
         page.get_by_role('dialog', name='Delete Item').get_by_role('button', name='Delete', exact=True).click()
         page.wait_for_timeout(300)
         self.assertIn('cannot be deleted', iwin.inner_text())
+        self.assertIn('assembly A1', iwin.inner_text())
         self.assertIn('bill of materials', iwin.inner_text())
         self.assertTrue(any(i['id'] == 'C1' for i in store['doc']['items']), 'the used component is still in the company')
 

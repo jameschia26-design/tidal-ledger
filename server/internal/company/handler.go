@@ -342,6 +342,21 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	write(w, http.StatusOK, summary)
 }
 
+// partyRefusal returns the store's plain sentence for a customer or vendor
+// record refusal. validateParties words every message with the party label, so
+// the response can name the card number, terms, duplicate ID or limit that is
+// wrong instead of dropping it behind the generic bad_request code.
+func partyRefusal(err error) (string, bool) {
+	if err == nil {
+		return "", false
+	}
+	message := err.Error()
+	if strings.HasPrefix(message, "customer ") || strings.HasPrefix(message, "vendor ") {
+		return message, true
+	}
+	return "", false
+}
+
 // saveRecords autosaves the sections the browser edits. Same guards as update:
 // origin + CSRF, a bound session, and the company must be in one of the caller's workspaces.
 func (h *Handler) saveRecords(w http.ResponseWriter, r *http.Request) {
@@ -384,6 +399,10 @@ func (h *Handler) saveRecords(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		if failEntry(w, err) {
+			return
+		}
+		if message, ok := partyRefusal(err); ok {
+			write(w, http.StatusBadRequest, map[string]string{"error": "bad_party", "message": message})
 			return
 		}
 		fail(w, http.StatusBadRequest, "bad_request")

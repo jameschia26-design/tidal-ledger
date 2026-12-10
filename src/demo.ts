@@ -2131,7 +2131,7 @@ export function restoreSyntheticCompany(): void {
 // ---- Record references (card 258). One place says what uses a record, and one
 // place renames or removes it, so a Change ID never leaves a stale ID behind.
 export type RefKind = 'customer' | 'vendor' | 'item' | 'employee' | 'job' | 'po' | 'receipt';
-export type RefUse = { where: string; count: number };
+export type RefUse = { where: string; count: number; ids?: string[] };
 type MemoBody = { customer?: string; vendor?: string; rep?: string; lines?: DocLine[] };
 const memoBody = (m: Memorized): MemoBody => (m.body && typeof m.body === 'object' ? m.body : {}) as MemoBody;
 const usesItem = (lines: DocLine[] | undefined, id: string) => (lines ?? []).some(l => l.item === id);
@@ -2151,7 +2151,7 @@ export function referencesTo(kind: RefKind, id: string, entries?: JEntry[]): Ref
   const memos = L<Memorized>('memorized', MEMORIZED), checks = L<PayCheck>('payChecks', PAY_CHECKS);
   const assets = L<FixedAsset>('fixedAssets', FIXED_ASSETS);
   const lined = [...invoices, ...quotes, ...orders, ...bills, ...pos, ...grs, ...credits, ...vcredits];
-  const uses: [string, number][] = [];
+  const uses: [string, number, string[]?][] = [];
   switch (kind) {
     case 'customer':
       uses.push(['sales invoices', invoices.filter(d => d.customer === id).length], ['quotes', quotes.filter(d => d.customer === id).length],
@@ -2164,13 +2164,16 @@ export function referencesTo(kind: RefKind, id: string, entries?: JEntry[]): Ref
         ['payments', payments.filter(d => d.vendor === id).length], ['vendor credit memos', vcredits.filter(d => d.vendor === id).length],
         ['memorized templates', memos.filter(m => memoBody(m).vendor === id).length], ['sales tax agencies', TAX_AGENCIES.filter(a => a.vendor === id).length]);
       break;
-    case 'item':
+    case 'item': {
+      const assemblies = ITEMS.filter(i => (i.components ?? []).some(x => x.item === id)).map(i => i.id);
+      const builds = sessionValue<AssemblyBuild[]>('inventory.builds', []).filter(b => b.assembly === id).map(b => b.id);
       uses.push(['documents and credit lines', lined.filter(d => usesItem(d.lines, id)).length],
         ['memorized templates', memos.filter(m => usesItem(memoBody(m).lines, id)).length],
         ['assembly bill of materials', ITEMS.filter(i => i.id === id && (i.components?.length ?? 0) > 0).length],
-        ['bill of materials components', ITEMS.filter(i => (i.components ?? []).some(x => x.item === id)).length],
-        ['assembly builds', sessionValue<AssemblyBuild[]>('inventory.builds', []).filter(b => b.assembly === id).length]);
+        ['bill of materials components', assemblies.length, assemblies],
+        ['assembly builds', builds.length, builds]);
       break;
+    }
     case 'employee':
       uses.push(['time tickets', TIME_TICKETS.filter(t => t.employee === id).length], ['pay checks', checks.filter(c => c.id === id).length],
         ['sales documents as rep', [...invoices, ...quotes, ...orders].filter(d => (d as { rep?: string }).rep === id).length],
@@ -2187,7 +2190,7 @@ export function referencesTo(kind: RefKind, id: string, entries?: JEntry[]): Ref
   }
   uses.push(['journal entries', journal.filter(e => e.ref === id).length]);
   uses.push(['fixed assets', assets.filter(a => Object.values(a).some(v => v === id)).length]);
-  return uses.filter(([, n]) => n > 0).map(([where, count]) => ({ where, count }));
+  return uses.filter(([, n]) => n > 0).map(([where, count, ids]) => (ids ? { where, count, ids } : { where, count }));
 }
 
 /** Why an item cannot be deleted, or '' when nothing uses it. One guard for every
@@ -2195,7 +2198,15 @@ export function referencesTo(kind: RefKind, id: string, entries?: JEntry[]): Ref
 export function itemDeleteProblem(id: string): string {
   const uses = referencesTo('item', id);
   if (!uses.length) return '';
-  return `${id} cannot be deleted: used by ${uses.map(u => `${u.count} ${u.where}`).join(', ')}. Mark it Inactive instead.`;
+  const named = uses.map(u => {
+    if (!u.ids?.length) return `${u.count} ${u.where}`;
+    const shown = u.ids.slice(0, 2).join(', ');
+    const more = u.ids.length > 2 ? ` and ${u.ids.length - 2} more` : '';
+    if (u.where === 'bill of materials components') return `${u.ids.length === 1 ? 'assembly' : 'assemblies'} ${shown}${more} (bill of materials)`;
+    if (u.where === 'assembly builds') return `${u.ids.length === 1 ? 'build' : 'builds'} ${shown}${more}`;
+    return `${u.where} ${shown}${more}`;
+  });
+  return `${id} cannot be deleted: used by ${named.join(', ')}. Mark it Inactive instead.`;
 }
 
 /** An account value saved by a defaults dialog may be the plain id (vendor, item,

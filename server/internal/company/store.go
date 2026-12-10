@@ -375,6 +375,17 @@ var RecordKeys = map[string]bool{
 const maxRecordList = 100000
 
 func validateRecords(records map[string]json.RawMessage) error {
+	return validateRecordLists(records, true)
+}
+
+// validateStoredRecords checks a company already on disk. Check numbers are not
+// re-checked: a company stored before the rule keeps its rows, so an unrelated
+// save can still be written back.
+func validateStoredRecords(records map[string]json.RawMessage) error {
+	return validateRecordLists(records, false)
+}
+
+func validateRecordLists(records map[string]json.RawMessage, incoming bool) error {
 	for key, raw := range records {
 		if !RecordKeys[key] {
 			return errors.New("unknown record list " + key)
@@ -393,9 +404,59 @@ func validateRecords(records map[string]json.RawMessage) error {
 		}
 	}
 	if raw, ok := records["bank.deposits"]; ok {
-		return validateDeposits(raw)
+		if err := validateDeposits(raw); err != nil {
+			return err
+		}
+	}
+	if incoming {
+		if raw, ok := records["bank.checks"]; ok {
+			return validateChecks(raw)
+		}
 	}
 	return nil
+}
+
+// A written check number is unique per account. A check is never deleted, only
+// voided, and a void is a reversal, so a voided check still occupies its number:
+// a number once used on an account is never reusable.
+func validateChecks(raw json.RawMessage) error {
+	var checks []struct {
+		Account string `json:"account"`
+		Number  string `json:"number"`
+	}
+	if err := json.Unmarshal(raw, &checks); err != nil {
+		return errors.New("record list bank.checks is not valid")
+	}
+	seen := map[string]bool{}
+	for _, c := range checks {
+		account := strings.TrimSpace(c.Account)
+		number := normCheckNumber(c.Number)
+		if account == "" || number == "" {
+			continue
+		}
+		key := account + "\x00" + number
+		if seen[key] {
+			return fmt.Errorf("duplicate check number %s for account %s; a voided check keeps its number, so a number once used is not reusable", strings.TrimSpace(c.Number), account)
+		}
+		seen[key] = true
+	}
+	return nil
+}
+
+// normCheckNumber matches the browser: leading zeros are ignored so 0103 and 103
+// name the same check.
+func normCheckNumber(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	if strings.Trim(s, "0123456789") != "" {
+		return s
+	}
+	if t := strings.TrimLeft(s, "0"); t != "" {
+		return t
+	}
+	return "0"
 }
 
 func depositCents(v float64) int64 { return int64(math.Round(v * 100)) }
@@ -907,7 +968,7 @@ func validatedRaw(doc Doc, previous []Entry, checkEntries bool) ([]byte, error) 
 		}
 		seenAccounts[key] = true
 	}
-	if err := validateRecords(doc.Records); err != nil {
+	if err := validateStoredRecords(doc.Records); err != nil {
 		return nil, err
 	}
 	if err := validateParties("customer", doc.Customers); err != nil {

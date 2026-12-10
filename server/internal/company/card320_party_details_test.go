@@ -2,6 +2,7 @@ package company
 
 import (
 	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -82,5 +83,45 @@ func TestPartyValidationRefusesBadValues(t *testing.T) {
 	// A zero limit is still a valid, explicit limit.
 	if err := validate(Doc{Company: "One", Customers: []Party{{ID: "C1", Name: "One", CreditLimitCents: &zero}}}); err != nil {
 		t.Fatalf("zero credit limit refused: %v", err)
+	}
+}
+
+// Card 320 follow-up: a records save refused for a party field must carry the
+// store's plain sentence in the response body, not the generic bad_request code.
+// The browser can then name the card number, terms or duplicate ID that is wrong.
+func TestHandlerPartyRefusalKeepsTheSentence(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+		want string
+	}{
+		{"card number", `{"rev":1,"customers":[{"id":"C1","name":"One","balance":0,"details":{"cardNo":"4111 1111 1111 1111"}}]}`, "card numbers are not stored; keep only the last four digits"},
+		{"unknown terms", `{"rev":1,"vendors":[{"id":"V1","name":"One","balance":0,"details":{"terms":"Net 45"}}]}`, "terms must be one of the listed credit terms"},
+		{"duplicate id", `{"rev":1,"customers":[{"id":"C1","name":"One","balance":0},{"id":"c1","name":"Two","balance":0}]}`, "customer ids must be unique"},
+		{"overlong detail", `{"rev":1,"vendors":[{"id":"V1","name":"One","balance":0,"details":{"addr1":"` + strings.Repeat("x", maxPartyDetailValue+1) + `"}}]}`, "vendor detail"},
+		{"negative limit", `{"rev":1,"customers":[{"id":"C1","name":"One","balance":0,"creditLimitCents":-1}]}`, "credit limit must be a non-negative"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFakeStore()
+			store.docs[testID] = Doc{Rev: 1, Company: "Synthetic Co"}
+			store.tenants[testID] = "owner-a"
+			h := NewHandler(store, &fakeAuth{principal: owner("owner-a")})
+			w := do(t, h, http.MethodPut, "/api/v1/companies/"+testID+"/records", tc.body, nil)
+			if w.Code != http.StatusBadRequest {
+				t.Fatalf("refused save: %d %s, want 400", w.Code, w.Body.String())
+			}
+			var got map[string]string
+			decodeBody(t, w, &got)
+			if got["error"] != "bad_party" {
+				t.Errorf("error code = %q, want bad_party", got["error"])
+			}
+			if !strings.Contains(got["message"], tc.want) {
+				t.Errorf("message %q does not contain %q", got["message"], tc.want)
+			}
+			if len(store.docs[testID].Customers) != 0 || len(store.docs[testID].Vendors) != 0 {
+				t.Fatalf("a refused save stored parties: %+v %+v", store.docs[testID].Customers, store.docs[testID].Vendors)
+			}
+		})
 	}
 }

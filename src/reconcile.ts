@@ -10,7 +10,7 @@ export type MergeConflict = {
   reason: 'edited-both' | 'deleted-both' | 'duplicate-id' | 'unkeyed-ambiguous';
 };
 
-export type MergeResult = { ok: true; edit: RecordsEdit } | { ok: false; conflicts: MergeConflict[] };
+export type MergeResult = { ok: true; edit: RecordsEdit; notices?: string[] } | { ok: false; conflicts: MergeConflict[] };
 
 // The record-document keys buildEdit sends in RecordsEdit.records. The lists that
 // travel as their own document sections (credits, memorized, assets, payroll) are
@@ -376,6 +376,27 @@ function mergeSection(section: string, base: unknown, local: unknown, remote: un
   return mergeValue(base, local, remote, section, section, conflicts);
 }
 
+// A build this screen added with the same id and content the server already holds
+// is one entry, not two. Name it so the merge can say so instead of folding silently.
+function foldedBuildNotices(base: unknown, local: unknown, remote: unknown): string[] {
+  const builds = (value: unknown): unknown[] => {
+    if (!isPlainObject(value)) return [];
+    const records = value.records;
+    if (!isPlainObject(records)) return [];
+    const rows = records['inventory.builds'];
+    return Array.isArray(rows) ? rows : [];
+  };
+  const inBase = new Set(builds(base).map(idOf));
+  const remoteById = new Map(builds(remote).map(row => [idOf(row), row]));
+  const ids = builds(local).flatMap(row => {
+    const id = idOf(row);
+    if (id === undefined || inBase.has(id)) return [];
+    const other = remoteById.get(id);
+    return other !== undefined && deepEqual(row, other) ? [id] : [];
+  });
+  return [...new Set(ids)];
+}
+
 export function mergeCompanyEdit(base: RecordsEdit | null | undefined, local: RecordsEdit, remote: RecordsEdit): MergeResult {
   const conflicts: MergeConflict[] = [];
   const b = (base ?? {}) as Plain;
@@ -398,7 +419,8 @@ export function mergeCompanyEdit(base: RecordsEdit | null | undefined, local: Re
     if (merged !== undefined) out[key] = merged;
   }
   if (conflicts.length > 0) return { ok: false, conflicts };
-  return { ok: true, edit: out as RecordsEdit };
+  const notices = foldedBuildNotices(b, l, r);
+  return notices.length ? { ok: true, edit: out as RecordsEdit, notices } : { ok: true, edit: out as RecordsEdit };
 }
 
 // The document shape buildEdit sends. Optional sections become empty lists so a
@@ -426,7 +448,7 @@ export function docToEdit(doc: CompanyDoc): RecordsEdit {
     payChecks: doc.payChecks ?? [],
     customers: doc.customers.map(p => ({ id: p.id, name: p.name, phone: p.phone, balance: p.balance, details: p.details, flags: p.flags, creditLimitCents: p.creditLimitCents })),
     vendors: doc.vendors.map(p => ({ id: p.id, name: p.name, phone: p.phone, balance: p.balance, details: p.details, flags: p.flags, creditLimitCents: p.creditLimitCents })),
-    items: doc.items.map(i => ({ id: i.id, desc: i.desc, cls: i.cls, price: i.price, cost: i.cost, onHand: i.onHand, reorder: i.reorder, inactive: i.inactive })),
+    items: doc.items.map(i => ({ id: i.id, desc: i.desc, cls: i.cls, price: i.price, cost: i.cost, onHand: i.onHand, reorder: i.reorder, inactive: i.inactive, ...(i.components?.length ? { components: i.components.map(c => ({ item: c.item, qty: c.qty })) } : {}) })),
   };
 }
 

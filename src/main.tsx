@@ -526,6 +526,7 @@ function App() {
     resolvingRef.current = true;
     if (retryTimer.current) { clearTimeout(retryTimer.current); retryTimer.current = null; }
     retryDelay.current = 1000;
+    const recordedNote = (ids?: string[]) => (ids?.length ? ` Already recorded, so not added twice: ${ids.join(', ')}.` : '');
     setSaveStatus('saving');
     try {
       for (let attempt = 0; attempt < 3; attempt++) {
@@ -558,7 +559,7 @@ function App() {
           if (editSeqRef.current !== seq) continue;
           applyRecordsEdit(merged.edit);
           markEditsPending(false);
-          setSaveStatus('saved'); setImportErr(false); setImportMsg('');
+          setSaveStatus('saved'); setImportErr(false); setImportMsg(recordedNote(merged.notices).trim());
           writeSaveAck(safeSessionStorage(), target.binding, target.id, docRev.current, seq);
           return;
         }
@@ -576,7 +577,7 @@ function App() {
           baselineRef.current = structuredClone(merged.edit);
           markEditsPending(false);
           setSaveStatus('saved'); setImportErr(false);
-          setImportMsg('Changes merged with the saved version and saved.');
+          setImportMsg(`Changes merged with the saved version and saved.${recordedNote(merged.notices)}`);
           if (retryTimer.current) { clearTimeout(retryTimer.current); retryTimer.current = null; }
           writeSaveAck(safeSessionStorage(), target.binding, target.id, docRev.current, seq);
           return;

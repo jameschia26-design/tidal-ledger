@@ -17,6 +17,18 @@ const storedTerms = (id?: string): string => {
   return terms === 'Use default terms' ? '' : terms;
 };
 
+/** The vendor's stored remit-to address, from the same record Maintain Vendors saves. */
+const vendorRemitAddress = (id?: string): string => {
+  const details = VENDORS.find(v => v.id === id)?.details ?? {};
+  const addr1 = details.addr1 || VENDOR_DETAILS.find(v => v.id === id)?.address || '';
+  return [addr1, details.addr2, [details.city, details.st, details.zip].filter(Boolean).join(' '), details.country]
+    .filter(Boolean).join(', ');
+};
+
+// The bill record keeps the terms and remit-to address the form showed, like the
+// PO form's ship-to block, without widening the shared demo document type.
+type BillRecord = VendorBill & { terms?: string; remitTo?: string };
+
 type PostFn = (kind: 'bill' | 'payment' | 'vendorCredit', doc: VendorBill | VendorPayment | VendorCreditMemo) => PostResult;
 
 export function PurchaseWorkspace({ initialTab, onPost, entries, onOpenEntry, onReports }: {
@@ -37,7 +49,7 @@ export function PurchaseWorkspace({ initialTab, onPost, entries, onOpenEntry, on
     if (bills.some(b => b.po === po.id)) { setTab('Vendor Bills'); return; }
     const id = nextDocNo('BILL', bills);
     const lines = po.lines.map(l => ({ ...l }));
-    const doc = { id, vendor: po.vendor, invoiceNo: `PO-${po.id}`, date: '2026-12-05', amount: docTotal(lines), po: po.id, lines };
+    const doc: BillRecord = { id, vendor: po.vendor, invoiceNo: `PO-${po.id}`, date: '2026-12-05', amount: docTotal(lines), po: po.id, lines, terms: storedTerms(po.vendor), remitTo: vendorRemitAddress(po.vendor) };
     const why = periodProblem(doc.date);
     if (why) { setPostMsg(why, true); return; }
     // Post first: a refused post leaves the purchase order and the bill list unchanged.
@@ -663,10 +675,16 @@ function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, on
 
 function VendorBillList({ bills, payments, onAdd }: { bills: VendorBill[]; payments: VendorPayment[]; onAdd: (b: VendorBill) => boolean }) {
   const [find, setFind] = useState(''); const [vendor, setVendor] = useState(VENDORS[0]?.id ?? ''); const [invoiceNo, setInvoiceNo] = useState('');
-  const [date, setDate] = useState('2026-12-05'); const [terms, setTerms] = useState('Net 30'); const [shipVia, setShipVia] = useState(''); const [discount, setDiscount] = useState('0');
+  const [date, setDate] = useState('2026-12-05'); const [terms, setTerms] = useState(() => storedTerms(VENDORS[0]?.id)); const [termsEdited, setTermsEdited] = useState(false);
+  const [shipVia, setShipVia] = useState(''); const [discount, setDiscount] = useState('0');
   const [lines, setLines] = useState<LineDraft[]>([blankDocLine()]); const [errs, setErrs] = useState<string[]>([]);
   const [memoMsg, setMemoMsg] = useState(''); const [, setMemorized] = useMemorized();
+  const remitTo = vendorRemitAddress(vendor);
   const shown = bills.filter(b => !find || `${b.id} ${b.vendor} ${b.invoiceNo}`.toLowerCase().includes(find.toLowerCase()));
+  function pickVendor(id: string) {
+    setVendor(id);
+    if (!termsEdited) setTerms(storedTerms(id));
+  }
   function save() {
     const parsed = docLinesOf(lines); const e = [...parsed.errs]; if (!invoiceNo.trim()) e.push('Vendor invoice number is required.');
     const id = nextDocNo('BILL', bills);
@@ -675,8 +693,9 @@ function VendorBillList({ bills, payments, onAdd }: { bills: VendorBill[]; payme
     const total = docTotal(parsed.lines), disc = Number(discount || 0);
     if (!Number.isFinite(disc) || disc < 0) e.push('Discount must be zero or more.'); else if (disc - total > .004) e.push('Discount must not exceed the line total.');
     setErrs(e); if (e.length) return;
-    if (!onAdd({ id, vendor, invoiceNo: invoiceNo.trim(), date, amount: roundMoney(Math.max(0, total - disc)), lines: parsed.lines })) return;
-    setInvoiceNo(''); setLines([blankDocLine()]); setDiscount('0'); setErrs([]); setMemoMsg('');
+    const bill: BillRecord = { id, vendor, invoiceNo: invoiceNo.trim(), date, amount: roundMoney(Math.max(0, total - disc)), lines: parsed.lines, terms: terms.trim(), remitTo };
+    if (!onAdd(bill)) return;
+    setInvoiceNo(''); setLines([blankDocLine()]); setDiscount('0'); setTerms(storedTerms(vendor)); setTermsEdited(false); setErrs([]); setMemoMsg('');
   }
   function memorize() {
     const parsed = docLinesOf(lines); const e = [...parsed.errs]; if (e.length) { setErrs(e); return; }
@@ -689,10 +708,11 @@ function VendorBillList({ bills, payments, onAdd }: { bills: VendorBill[]; payme
     <div className="rtoolbar"><FindBox find={find} onFind={setFind} /><span className="spacer" /><button className="btn" onClick={() => download('vendor-bills.csv', billListCsv(shown, payments))}>Export CSV</button></div>
     {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
     <div className="entry-card"><h2 className="h2">Enter Bill / Purchase</h2><div className="form">
-      <label className="fld"><span>Vendor ID</span><select id="bill-vendor" name="bill-vendor" value={vendor} onChange={e => setVendor(e.target.value)}>{VENDORS.map(v => <option key={v.id} value={v.id}>{v.id} — {v.name}</option>)}</select></label>
+      <label className="fld"><span>Vendor ID</span><select id="bill-vendor" name="bill-vendor" value={vendor} onChange={e => pickVendor(e.target.value)}>{VENDORS.map(v => <option key={v.id} value={v.id}>{v.id} — {v.name}</option>)}</select></label>
+      <label className="fld"><span>Remit to</span><input id="bill-remit-to" name="bill-remit-to" value={remitTo} readOnly title="Remit to comes from the vendor record; read-only here" /></label>
       <label className="fld"><span>Date</span><input id="bill-date" name="bill-date" type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
       <label className="fld"><span>Vendor invoice number</span><input id="bill-invoice-no" name="bill-invoice-no" value={invoiceNo} onChange={e => setInvoiceNo(e.target.value)} placeholder="VINV-103" /></label>
-      <label className="fld"><span>Terms</span><input id="bill-terms" name="bill-terms" value={terms} onChange={e => setTerms(e.target.value)} /></label><label className="fld"><span>Ship via</span><input id="bill-ship-via" name="bill-ship-via" value={shipVia} onChange={e => setShipVia(e.target.value)} /></label>
+      <label className="fld"><span>Terms</span><input id="bill-terms" name="bill-terms" value={terms} onChange={e => { setTerms(e.target.value); setTermsEdited(true); }} /></label><label className="fld"><span>Ship via</span><input id="bill-ship-via" name="bill-ship-via" value={shipVia} onChange={e => setShipVia(e.target.value)} /></label>
       <label className="fld"><span>Discount</span><input id="bill-discount" name="bill-discount" className="num" type="number" min="0" step="0.01" value={discount} onChange={e => setDiscount(e.target.value)} /></label>
     </div><LineEditor lines={lines} onChange={setLines} />
     <p className="muted">Line tax is not calculated. Shipping and discount are layout fields; the discount reduces the saved bill amount.</p>{memoMsg && <p className="ok" role="status">{memoMsg}</p>}<div className="row-end"><button className="btn" onClick={memorize} title="Save this form as a template; no document is created or posted">Memorize</button><button className="btn primary" onClick={save}>Save bill</button></div>

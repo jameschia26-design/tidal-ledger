@@ -28,6 +28,7 @@ async function load(entry, stubImports = false) {
 
 const demo = await load('src/demo.ts');
 const inventory = await load('src/modules/inventory.tsx', true);
+const reconcile = await load('src/reconcile.ts');
 
 const ACCOUNTS = [{ id: '1000', desc: 'Cash', type: 'Asset', typeCode: '1' }];
 const item = (id, cls, onHand, components) => ({
@@ -144,6 +145,17 @@ test('an item used as a component cannot be deleted', () => {
   assert.match(demo.itemDeleteProblem('A1'), /bill of materials/, 'an assembly with a bill is refused too');
 });
 
+test('the delete refusal names the assembly that uses the component', () => {
+  demo.applySeed(seed([
+    item('A1', 'Assembly', 0, [{ item: 'C1', qty: 1 }]),
+    item('C1', 'Stock', 5),
+  ]));
+  demo.setInventoryRecords('inventory.builds', []);
+  const why = demo.itemDeleteProblem('C1');
+  assert.match(why, /assembly A1/, 'the reason names the assembly that uses the component');
+  assert.match(why, /bill of materials/, 'the reason still says what kind of use it is');
+});
+
 test('renaming an item rewrites the bill of materials that names it', () => {
   demo.applySeed(seed([
     item('A1', 'Assembly', 0, [{ item: 'C1', qty: 2 }]),
@@ -161,5 +173,34 @@ test('a recorded build follows an assembly Change ID and keeps the item in use',
   demo.renameReferences('item', 'A1', 'A9');
   assert.deepEqual(demo.inventoryRecords('inventory.builds'), [{ id: 'BLD-001', date: '2026-12-05', assembly: 'A9', qty: 3, action: 'build' }],
     'the build record names the renamed assembly');
-  assert.match(demo.itemDeleteProblem('A9'), /assembly builds/, 'an assembly with history cannot be deleted');
+  assert.match(demo.itemDeleteProblem('A9'), /build BLD-001/, 'an assembly with history names the build that uses it');
+});
+
+test('the server document keeps an item bill of materials when it is read back', () => {
+  const bom = [{ item: 'C1', qty: 2 }];
+  const edit = reconcile.docToEdit({
+    company: 'Assembly Co', rev: 3, accounts: [], employees: [], customers: [], vendors: [], entries: [],
+    items: [{ id: 'A1', desc: 'Synthetic A1', cls: 'Assembly', price: 10, cost: 5, onHand: 0, reorder: 0, inactive: false, components: bom }],
+  });
+  assert.deepEqual(edit.items[0].components, bom, 'the bill of materials survives reading the saved company back');
+});
+
+test('a stale save retry keeps the BOM and folds an identical build once', () => {
+  const bom = [{ item: 'C1', qty: 2 }];
+  const assembly = onHand => ({ id: 'A1', desc: 'Synthetic A1', cls: 'Assembly', price: 10, cost: 5, onHand, reorder: 0, inactive: false, components: bom });
+  const part = onHand => ({ id: 'C1', desc: 'Synthetic C1', cls: 'Stock', price: 10, cost: 5, onHand, reorder: 0, inactive: false });
+  const build = { id: 'BLD-003', date: '2026-12-05', assembly: 'A1', qty: 2, action: 'build' };
+  const base = { rev: 1, items: [assembly(0), part(10)], records: { 'inventory.builds': [] } };
+  const local = { rev: 1, items: [assembly(2), part(6)], records: { 'inventory.builds': [build] } };
+  const remoteDoc = {
+    company: 'Assembly Co', rev: 2, accounts: [], employees: [], customers: [], vendors: [], entries: [],
+    items: [assembly(2), part(6)], records: { 'inventory.builds': [build] },
+  };
+  const remote = reconcile.docToEdit(remoteDoc);
+  const merged = reconcile.mergeCompanyEdit(base, local, remote);
+  assert.equal(merged.ok, true);
+  assert.deepEqual(merged.edit.items.find(i => i.id === 'A1').components, bom,
+    'the merged screen keeps the bill of materials');
+  assert.equal(merged.edit.records['inventory.builds'].length, 1, 'the identical build is not applied twice');
+  assert.deepEqual(merged.notices, ['BLD-003'], 'the user is told the build was already recorded');
 });
