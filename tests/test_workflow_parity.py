@@ -206,8 +206,9 @@ class WorkflowParity(unittest.TestCase):
             self.assertIn(label, norm(text))
         for column in ('Status', 'Reference', 'Deposit/Bank Credit', 'Check/Bank Debit', 'Payee/Description'):
             self.assertIn(column, norm(text))
-        for action in ('Discard changes', 'OK', 'Range', 'Print', 'Find', 'Row', 'Banking', 'Import', 'Detail', 'Adjust', 'Reports', 'Help'):
+        for action in ('OK', 'Range', 'Print', 'Find', 'Row', 'Banking', 'Import', 'Detail', 'Adjust', 'Reports', 'Help'):
             self.assertIn(action, norm(text))
+        self.assertNotIn('Discard changes', norm(text), 'recon has one exit: title-bar Close, not a toolbar Discard')
         page.close()
 
     def test_deposit_matches_p31(self):

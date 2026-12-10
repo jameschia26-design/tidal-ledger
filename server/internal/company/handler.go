@@ -305,6 +305,24 @@ func (h *Handler) changes(w http.ResponseWriter, r *http.Request) {
 	write(w, http.StatusOK, map[string]any{"changes": rows})
 }
 
+// sameEntries reports whether two journals hold the same rows, matched the way
+// the closed-period check matches them: by backup key when a row has one, else
+// by content as a multiset. The company editor never shows the journal, so a
+// whole-document body whose entries differ from storage is refused instead of
+// silently dropped.
+func sameEntries(incoming, stored []Entry) bool {
+	if len(incoming) != len(stored) {
+		return false
+	}
+	byKey, fingerprints := indexEntries(stored, hasUnkeyed(incoming))
+	for _, e := range incoming {
+		if !entryUnchanged(e, byKey, fingerprints) {
+			return false
+		}
+	}
+	return true
+}
+
 // update saves the company name and Company Information. Like an import it is an
 // unsafe method, so origin + CSRF must pass and the session binding must match
 // the cookie that is acting.
@@ -325,6 +343,36 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	doc, ok := decode(w, r)
 	if !ok {
 		return
+	}
+	// The company editor only saves the name and Company Information; a body
+	// that carries journal entries is a whole-document save on the wrong
+	// endpoint. The store would ignore them, so refuse instead of answering
+	// success while silently dropping rows.
+	if doc.Entries != nil {
+		stored, err := h.store.Get(r.Context(), a, id)
+		if errors.Is(err, auth.ErrNotFound) {
+			fail(w, http.StatusNotFound, "not_found")
+			return
+		}
+		if err != nil {
+			fail(w, http.StatusServiceUnavailable, "unavailable")
+			return
+		}
+		if !sameEntries(doc.Entries, stored.Entries) {
+			info := stored.CompanyInfo
+			if doc.CompanyInfo != nil {
+				info = doc.CompanyInfo
+			}
+			if cerr := validateClosedPeriods(doc.Entries, stored.Entries, info); cerr != nil {
+				if failEntry(w, cerr) {
+					return
+				}
+				fail(w, http.StatusBadRequest, "bad_request")
+				return
+			}
+			write(w, http.StatusBadRequest, map[string]string{"error": "unsupported", "message": "This editor only saves the company name and Company Information; journal entries save from the records editor, so nothing changed."})
+			return
+		}
 	}
 	summary, err := h.store.Update(r.Context(), a, id, doc)
 	if errors.Is(err, auth.ErrNotFound) {

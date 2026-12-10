@@ -2,6 +2,7 @@ package company
 
 import (
 	"encoding/json"
+	"net/http"
 	"testing"
 )
 
@@ -204,6 +205,62 @@ func TestWholeDocumentPutRefusesClosedEntryInsteadOfDropping(t *testing.T) {
 }
 
 func docPresent(d Doc) bool { return len(d.Entries) == 2 }
+
+// A whole-document PUT that carries journal entries reaches the metadata
+// endpoint, which leaves stored rows untouched. It must refuse a new
+// closed-period row as 422 period_closed with the stored company unchanged, and
+// refuse a new open-period row as unsupported instead of silently dropping it.
+func TestHandlerWholeDocumentPutWithEntries(t *testing.T) {
+	newStore := func() *fakeStore {
+		_, storedPtr := closedDoc(t)
+		stored := *storedPtr
+		stored.Rev = 1
+		s := newFakeStore()
+		s.docs[testID] = stored
+		s.tenants[testID] = "owner-a"
+		return s
+	}
+	entry := func(date, ref string) string {
+		return `{"date":"` + date + `","ref":"` + ref + `","posted":true,"lines":[{"account":"1000","debit":5},{"account":"2000","credit":5}]}`
+	}
+	closedBody := func() string {
+		open := entry("2026-01-05", "OPEN")
+		sneak := entry("2026-02-01", "SNEAK")
+		return `{"company":"Closed Co","companyInfo":{"name":"Closed Co","fiscalYearStart":"2026-01-01","closedThrough":"2026-03-31"},"accounts":[{"id":"1000","desc":"Cash"},{"id":"2000","desc":"Revenue"}],"entries":[` + open + `,` + sneak + `]}`
+	}
+
+	store := newStore()
+	h := NewHandler(store, &fakeAuth{principal: owner("owner-a")})
+	before := store.docs[testID]
+	w := do(t, h, http.MethodPut, "/api/v1/companies/"+testID, closedBody(), nil)
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("closed entry PUT: %d body=%s, want 422", w.Code, w.Body.String())
+	}
+	var refused map[string]string
+	decodeBody(t, w, &refused)
+	if refused["error"] != "period_closed" {
+		t.Fatalf("closed entry PUT error = %q body=%s, want period_closed", refused["error"], w.Body.String())
+	}
+	if store.docs[testID].Rev != before.Rev || len(store.docs[testID].Entries) != len(before.Entries) {
+		t.Fatalf("refused PUT changed the company: rev=%d entries=%d, want rev=%d entries=%d", store.docs[testID].Rev, len(store.docs[testID].Entries), before.Rev, len(before.Entries))
+	}
+	if got := store.docs[testID]; got.Company != before.Company {
+		t.Fatalf("refused PUT renamed the company: %q", got.Company)
+	}
+
+	open := entry("2026-01-05", "OPEN")
+	fresh := entry("2026-04-01", "FRESH")
+	openBody := `{"company":"Closed Co","entries":[` + open + `,` + fresh + `]}`
+	store = newStore()
+	h = NewHandler(store, &fakeAuth{principal: owner("owner-a")})
+	before = store.docs[testID]
+	if w := do(t, h, http.MethodPut, "/api/v1/companies/"+testID, openBody, nil); w.Code != http.StatusBadRequest {
+		t.Fatalf("open entry PUT: %d body=%s, want 400", w.Code, w.Body.String())
+	}
+	if store.docs[testID].Rev != before.Rev || len(store.docs[testID].Entries) != len(before.Entries) {
+		t.Fatalf("unsupported PUT changed the company: rev=%d entries=%d, want rev=%d entries=%d", store.docs[testID].Rev, len(store.docs[testID].Entries), before.Rev, len(before.Entries))
+	}
+}
 
 func TestHandlerRecordsClosedPeriodIs422(t *testing.T) {
 	closed, storedPtr := closedDoc(t)

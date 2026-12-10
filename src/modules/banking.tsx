@@ -762,11 +762,6 @@ export function ReconcilePane({ entries, checks, deposits, sessionRows, recs, on
       ? 'OK: the reconciliation is saved with this company. Cleared marks and the statement balance survive reload.'
       : `OK: reconciliation saved with the Unreconciled Difference still ${Number.isFinite(diff) ? diff.toFixed(2) : '—'}.`);
   }
-  function cancel() {
-    setFind(''); setRangeOpen(false); setFindOpen(false); setInterest(''); setCharge(''); setNote('');
-    setNote("Cancel: this window's unsaved choices were discarded. Cleared marks already saved stay in the reconciliation.");
-  }
-
   const num = (v: number) => v.toFixed(2);
 
   return (
@@ -783,7 +778,6 @@ export function ReconcilePane({ entries, checks, deposits, sessionRows, recs, on
       </div>
       <div style={RC.caption}>Account Reconciliation</div>
       <div style={RC.bar} role="toolbar" aria-label="Account Reconciliation toolbar">
-        <RecToolBtn icon="✕" label="Discard changes" onClick={cancel} title="Discard changes: throw away this window's unsaved choices. Nothing was stored." />
         <RecToolBtn icon="✔" label="OK" onClick={ok} title="OK: save this reconciliation with the company. Cleared marks and the statement balance survive reload." />
         <RecToolBtn icon="↔" label="Range" onClick={() => setRangeOpen(o => !o)} title="Range: clear checks and deposits by number on this screen only." />
         <RecToolBtn icon="⎙" label="Print" disabled title="Not available yet." />
