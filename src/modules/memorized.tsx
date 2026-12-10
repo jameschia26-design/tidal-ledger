@@ -58,7 +58,7 @@ export function dueCount(nextDate: string, frequency: Memorized['frequency'], on
 
 export function MemorizedList({ onPost, onJournal, onClose, journalEntries = [] }: {
   onPost?: (kind: 'invoice' | 'bill', doc: Invoice | VendorBill) => PostResult;
-  onJournal?: (e: { date: string; ref: string; memo: string; posted: boolean; lines: JLine[] }) => void;
+  onJournal?: (e: { date: string; ref: string; memo: string; posted: boolean; lines: JLine[] }) => boolean;
   onClose?: () => void;
   journalEntries?: { ref: string }[];
 }) {
@@ -130,7 +130,9 @@ export function MemorizedList({ onPost, onJournal, onClose, journalEntries = [] 
       // A template holds no document number: every run takes the next free one, so two runs
       // never share a reference and the journal list and drill-to-reference stay unambiguous.
       const ref = nextJournalRef(journalEntries);
-      onJournal({ date, ref, memo: b.memo || m.name, posted: true, lines });
+      const accepted = onJournal({ date, ref, memo: b.memo || m.name, posted: true, lines });
+      // A refused row leaves nextDate where it was and is not reported as posted.
+      if (accepted === false) { setMsg(`${m.name}: the general journal refused this entry, so nothing was posted and the next date is unchanged. The reason is shown above.`); setBad(true); return; }
       setMsg(`Posted journal ${ref} dated ${fmtDate(date)}.`);
     }
     const next = advanceDate(date, m.frequency);

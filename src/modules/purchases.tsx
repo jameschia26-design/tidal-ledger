@@ -33,8 +33,11 @@ export function PurchaseWorkspace({ initialTab, onPost, entries, onOpenEntry, on
     const doc = { id, vendor: po.vendor, invoiceNo: `PO-${po.id}`, date: '2026-12-05', amount: docTotal(lines), po: po.id, lines };
     const why = periodProblem(doc.date);
     if (why) { setPostMsg(why, true); return; }
+    // Post first: a refused post leaves the purchase order and the bill list unchanged.
+    const result = onPost?.('bill', doc);
+    if (result && !result.ok) { setPostMsg(result.reason, true); return; }
     setBills(ls => [...ls, doc]);
-    setPostMsg(postText(onPost?.('bill', doc)));
+    setPostMsg(postText(result));
     if (po.lines.every(l => receivedFor(po.id, l.item) >= l.qty)) setPos(ls => ls.map(x => (x.id === po.id ? { ...x, status: 'Received' } : x)));
     setTab('Vendor Bills');
   }
@@ -122,9 +125,26 @@ export function PurchaseWorkspace({ initialTab, onPost, entries, onOpenEntry, on
     {tab === 'Purchase Orders' && <PurchaseOrderList pos={pos} grs={grs} bills={bills} entries={entries ?? []} onOpenEntry={onOpenEntry} onReports={onReports} onAdd={p => setPos(ls => [...ls, p])} onToBill={convertPo} onDelete={deletePo} onRename={renamePo} />}
     {tab === 'Receive Inventory' && <ReceiveGoodsList grs={grs} pos={pos} entries={entries ?? []} onOpenEntry={onOpenEntry} onReports={onReports} onAdd={g => setGrs(ls => [...ls, g])} onToBill={convertPo} onDelete={deleteGr} onRename={renameGr} />}
     {postMsg && <p className={postBad ? 'alert' : 'ok'} role={postBad ? 'alert' : 'status'}>{postMsg}</p>}
-    {tab === 'Vendor Bills' && <VendorBillList bills={bills} payments={payments} onAdd={b => { setBills(ls => [...ls, b]); setPostMsg(postText(onPost?.('bill', b), '')); }} />}
-    {tab === 'Pay Bills' && <PayBillList payments={payments} bills={bills} onAdd={p => { setPayments(ls => [...ls, p]); setPostMsg(postText(onPost?.('payment', p), '')); }} />}
-    {tab === 'Apply Payment' && <ApplyPaymentPane bills={bills} payments={payments} onAdd={p => { setPayments(ls => [...ls, p]); setPostMsg(postText(onPost?.('payment', p), '')); }} />}
+    {tab === 'Vendor Bills' && <VendorBillList bills={bills} payments={payments} onAdd={b => {
+      // Post first: a refused post is not a saved bill, so its lines stay typed.
+      const out = onPost?.('bill', b);
+      if (out && !out.ok) { setPostMsg(out.reason, true); return false; }
+      setBills(ls => [...ls, b]);
+      setPostMsg(postText(out, ''));
+      return true;
+    }} />}
+    {tab === 'Pay Bills' && <PayBillList payments={payments} bills={bills} onAdd={p => {
+      const out = onPost?.('payment', p);
+      if (out && !out.ok) return out;
+      setPayments(ls => [...ls, p]);
+      return out ?? { ok: true, message: '' };
+    }} />}
+    {tab === 'Apply Payment' && <ApplyPaymentPane bills={bills} payments={payments} onAdd={p => {
+      const out = onPost?.('payment', p);
+      if (out && !out.ok) return out;
+      setPayments(ls => [...ls, p]);
+      return out ?? { ok: true, message: '' };
+    }} />}
     {tab === 'Credit Memos' && <VendorCreditPane credits={vendorCredits} bills={bills} payments={payments} entries={entries ?? []} onOpenEntry={onOpenEntry} onAdd={addVendorCredit} onApply={applyVendorCredit} />}
     {tab === 'Vendor Ledgers' && <VendorLedgerView docs={docs} />}
   </div>;
@@ -634,7 +654,7 @@ function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, on
   </div>;
 }
 
-function VendorBillList({ bills, payments, onAdd }: { bills: VendorBill[]; payments: VendorPayment[]; onAdd: (b: VendorBill) => void }) {
+function VendorBillList({ bills, payments, onAdd }: { bills: VendorBill[]; payments: VendorPayment[]; onAdd: (b: VendorBill) => boolean }) {
   const [find, setFind] = useState(''); const [vendor, setVendor] = useState(VENDORS[0]?.id ?? ''); const [invoiceNo, setInvoiceNo] = useState('');
   const [date, setDate] = useState('2026-12-05'); const [terms, setTerms] = useState('Net 30'); const [shipVia, setShipVia] = useState(''); const [discount, setDiscount] = useState('0');
   const [lines, setLines] = useState<LineDraft[]>([blankDocLine()]); const [errs, setErrs] = useState<string[]>([]);
@@ -648,7 +668,7 @@ function VendorBillList({ bills, payments, onAdd }: { bills: VendorBill[]; payme
     const total = docTotal(parsed.lines), disc = Number(discount || 0);
     if (!Number.isFinite(disc) || disc < 0) e.push('Discount must be zero or more.'); else if (disc - total > .004) e.push('Discount must not exceed the line total.');
     setErrs(e); if (e.length) return;
-    onAdd({ id, vendor, invoiceNo: invoiceNo.trim(), date, amount: Math.max(0, total - disc), lines: parsed.lines });
+    if (!onAdd({ id, vendor, invoiceNo: invoiceNo.trim(), date, amount: Math.max(0, total - disc), lines: parsed.lines })) return;
     setInvoiceNo(''); setLines([blankDocLine()]); setDiscount('0'); setErrs([]); setMemoMsg('');
   }
   function memorize() {
@@ -676,13 +696,17 @@ function VendorBillList({ bills, payments, onAdd }: { bills: VendorBill[]; payme
   </div>;
 }
 
-function PayBillList({ payments, bills, onAdd }: { payments: VendorPayment[]; bills: VendorBill[]; onAdd: (p: VendorPayment) => void }) {
+function PayBillList({ payments, bills, onAdd }: { payments: VendorPayment[]; bills: VendorBill[]; onAdd: (p: VendorPayment) => PostResult }) {
   const [find, setFind] = useState(''); const [vendor, setVendor] = useState(VENDORS[0]?.id ?? ''); const [amounts, setAmounts] = useState<Record<string, string>>({}); const [date, setDate] = useState('2026-12-05'); const [discounts, setDiscounts] = useState<Record<string, string>>({}); const [errs, setErrs] = useState<string[]>([]);
   const open = bills.filter(b => b.vendor === vendor && billBalance(b, payments) > 0.004); const total = open.reduce((n, b) => n + (Number(amounts[b.id]) || 0) + (Number(discounts[b.id]) || 0), 0);
   function save() { const e: string[] = []; if (!open.length) e.push('No open bills for this vendor.'); if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.'); else { const why = periodProblem(date); if (why) e.push(why); }
     open.forEach(b => { const due = billBalance(b, payments), a = Number(amounts[b.id] || 0), d = Number(discounts[b.id] || 0); if (!Number.isFinite(a) || a < 0 || !Number.isFinite(d) || d < 0) e.push(`Payment and discount for ${b.id} must be zero or more.`); else if (a + d - due > .004) e.push(`Payment plus discount exceeds ${due.toFixed(2)} due on ${b.id}.`); });
     if (total <= 0) e.push('Enter a payment or discount against at least one bill.'); setErrs(e); if (e.length) return;
-    const applyId = nextDocNo('PAY', payments); open.forEach(b => { const a = Number(amounts[b.id] || 0), d = Number(discounts[b.id] || 0); if (a + d > 0) onAdd({ id: `${applyId}-${b.id}`, vendor, bill: b.id, date, amount: a + d, applyId }); }); setAmounts({}); setDiscounts({}); setErrs([]);
+    const applyId = nextDocNo('PAY', payments); const failures: string[] = [];
+    open.forEach(b => { const a = Number(amounts[b.id] || 0), d = Number(discounts[b.id] || 0); if (a + d > 0) { const out = onAdd({ id: `${applyId}-${b.id}`, vendor, bill: b.id, date, amount: a + d, applyId }); if (!out.ok) failures.push(out.reason); } });
+    // A refused payment keeps the amounts typed; accepted rows are already on the list.
+    if (failures.length) { setErrs(failures); return; }
+    setAmounts({}); setDiscounts({}); setErrs([]);
   }
   const shown = payments.filter(p => !find || `${p.id} ${p.vendor} ${p.bill}`.toLowerCase().includes(find.toLowerCase()));
   function payAll() { setAmounts(Object.fromEntries(open.map(b => [b.id, billBalance(b, payments).toFixed(2)]))); }
@@ -695,14 +719,17 @@ function PayBillList({ payments, bills, onAdd }: { payments: VendorPayment[]; bi
   </div>;
 }
 
-function ApplyPaymentPane({ bills, payments, onAdd }: { bills: VendorBill[]; payments: VendorPayment[]; onAdd: (p: VendorPayment) => void }) {
+function ApplyPaymentPane({ bills, payments, onAdd }: { bills: VendorBill[]; payments: VendorPayment[]; onAdd: (p: VendorPayment) => PostResult }) {
   const [vendor, setVendor] = useState(VENDORS[0]?.id ?? ''); const [date, setDate] = useState('2026-12-05'); const [amounts, setAmounts] = useState<Record<string, string>>({}); const [errs, setErrs] = useState<string[]>([]); const [saved, setSaved] = useState('');
   const open = bills.filter(b => b.vendor === vendor && billBalance(b, payments) > .004); const total = open.reduce((n, b) => n + (Number(amounts[b.id]) || 0), 0);
   function applyAll() { setAmounts(Object.fromEntries(open.map(b => [b.id, billBalance(b, payments).toFixed(2)]))); }
   function save() { const e: string[] = []; if (!open.length) e.push('No open bills for this vendor in this session.'); if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.'); else { const why = periodProblem(date); if (why) e.push(why); } let sum = 0;
     open.forEach(b => { const a = amounts[b.id] === undefined || amounts[b.id] === '' ? 0 : Number(amounts[b.id]), due = billBalance(b, payments); if (!Number.isFinite(a) || a < 0) e.push(`Amount for ${b.id} must be zero or more.`); else if (a - due > .004) e.push(`Over-apply on ${b.id}: ${due.toFixed(2)} is due.`); else sum += a; });
-    if (sum <= 0) e.push('Enter an amount against at least one bill.'); setErrs(e); if (e.length) { setSaved(''); return; } const applyId = nextDocNo('PA', payments);
-    open.forEach(b => { const a = Number(amounts[b.id] || 0); if (a > .004) onAdd({ id: `${applyId}-${b.id}`, vendor, bill: b.id, date, amount: a, applyId }); }); setAmounts({}); setErrs([]); setSaved(`Applied ${sum.toFixed(2)} as ${applyId}.`);
+    if (sum <= 0) e.push('Enter an amount against at least one bill.'); setErrs(e); if (e.length) { setSaved(''); return; } const applyId = nextDocNo('PA', payments); const failures: string[] = [];
+    open.forEach(b => { const a = Number(amounts[b.id] || 0); if (a > .004) { const out = onAdd({ id: `${applyId}-${b.id}`, vendor, bill: b.id, date, amount: a, applyId }); if (!out.ok) failures.push(out.reason); } });
+    // A refused row keeps the amounts typed; accepted rows are already on the list.
+    if (failures.length) { setErrs(failures); setSaved(''); return; }
+    setAmounts({}); setErrs([]); setSaved(`Applied ${sum.toFixed(2)} as ${applyId}.`);
   }
   return <div>{errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}{saved && <p className="ok" role="status">{saved}</p>}
     <div className="entry-card"><h2 className="h2">Apply Payment to Invoices</h2><div className="form"><label className="fld"><span>Vendor ID</span><select id="apply-vendor" name="apply-vendor" value={vendor} onChange={e => { setVendor(e.target.value); setAmounts({}); }}>{VENDORS.map(v => <option key={v.id} value={v.id}>{v.id} — {v.name}</option>)}</select></label><label className="fld"><span>Payment date</span><input id="apply-date" name="apply-date" type="date" value={date} onChange={e => setDate(e.target.value)} /></label></div>

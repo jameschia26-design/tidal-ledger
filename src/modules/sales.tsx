@@ -159,10 +159,13 @@ export function SalesWorkspace({ initialTab, onPost, entries, onOpenEntry }: {
     const why = periodProblem(TODAY);
     if (why) { setMsg(why, true); return; }
     const doc = { id, customer: q.customer, date: TODAY, quote: q.id, tax: 0, lines: q.lines.map(l => ({ ...l })), ...carry(q) };
+    // Post first: a refused post leaves the quote unaccepted and the list unchanged.
+    const result = onPost?.('invoice', doc);
+    if (result && !result.ok) { setMsg(result.reason, true); return; }
     setInvoices(ls => [...ls, doc]);
     setQuotes(ls => ls.map(x => (x.id === q.id ? { ...x, status: 'Accepted' } : x)));
     setTab('Sales Invoices');
-    setMsg(`Invoice ${id} created from quote ${q.id}. ${postText(onPost?.('invoice', doc))}`);
+    setMsg(`Invoice ${id} created from quote ${q.id}. ${postText(result)}`);
   }
   function convertOrder(o: OrderX) {
     const id = nextDocNo('INV', ...salesDocLists());
@@ -170,10 +173,13 @@ export function SalesWorkspace({ initialTab, onPost, entries, onOpenEntry }: {
     const why = periodProblem(TODAY);
     if (why) { setMsg(why, true); return; }
     const doc = { id, customer: o.customer, date: TODAY, quote: o.quote ?? '', order: o.id, tax: 0, lines: o.lines.map(l => ({ ...l })), ...carry(o) };
+    // Post first: a refused post leaves the order unfulfilled and the list unchanged.
+    const result = onPost?.('invoice', doc);
+    if (result && !result.ok) { setMsg(result.reason, true); return; }
     setInvoices(ls => [...ls, doc]);
     setOrders(ls => ls.map(x => (x.id === o.id ? { ...x, status: 'Fulfilled' } : x)));
     setTab('Sales Invoices');
-    setMsg(`Invoice ${id} created from sales order ${o.id}. Order marked Fulfilled. ${postText(onPost?.('invoice', doc))}`);
+    setMsg(`Invoice ${id} created from sales order ${o.id}. Order marked Fulfilled. ${postText(result)}`);
   }
   // Save a credit memo and, when it is applied at entry, put the credit on the invoice.
   // The journal entry comes first: a memo the chart cannot post is not saved, and
@@ -212,9 +218,26 @@ export function SalesWorkspace({ initialTab, onPost, entries, onOpenEntry }: {
       </div>
       {tab === 'Quotes' && <QuoteList quotes={quotes} onAdd={q => setQuotes(ls => [...ls, q])} onToOrder={convertQuote} onToInvoice={convertQuoteDirect} />}
       {tab === 'Sales Orders' && <SalesOrderList orders={orders} onAdd={o => setOrders(ls => [...ls, o])} onToInvoice={convertOrder} />}
-      {tab === 'Sales Invoices' && <InvoiceList invoices={invoices} receipts={receipts} entries={entries ?? []} onOpenEntry={onOpenEntry} onAdd={i => { setInvoices(ls => [...ls, i]); setMsg(postText(onPost?.('invoice', i), '')); }} />}
-      {tab === 'Receive Money' && <ReceiveMoneyPane invoices={invoices} receipts={receipts} entries={entries ?? []} onOpenEntry={onOpenEntry} cash={cash} onCash={setCash} onAdd={r => { setReceipts(ls => [...ls, r]); setMsg(postText(onPost?.('receipt', r, cash), '')); }} />}
-      {tab === 'Apply Receipts' && <ApplyReceiptPane invoices={invoices} receipts={receipts} cash={cash} onAdd={r => { setReceipts(ls => [...ls, r]); return onPost?.('receipt', r, cash) ?? { ok: false, reason: 'Nothing posted.' }; }} />}
+      {tab === 'Sales Invoices' && <InvoiceList invoices={invoices} receipts={receipts} entries={entries ?? []} onOpenEntry={onOpenEntry} onAdd={i => {
+        // Post first: a refused post is not a saved invoice, so its lines stay typed.
+        const r = onPost?.('invoice', i);
+        if (r && !r.ok) { setMsg(postText(r), true); return false; }
+        setInvoices(ls => [...ls, i]);
+        setMsg(postText(r, ''));
+        return true;
+      }} />}
+      {tab === 'Receive Money' && <ReceiveMoneyPane invoices={invoices} receipts={receipts} entries={entries ?? []} onOpenEntry={onOpenEntry} cash={cash} onCash={setCash} onAdd={r => {
+        const out = onPost?.('receipt', r, cash);
+        if (out && !out.ok) return out;
+        setReceipts(ls => [...ls, r]);
+        return out ?? { ok: true, message: '' };
+      }} />}
+      {tab === 'Apply Receipts' && <ApplyReceiptPane invoices={invoices} receipts={receipts} cash={cash} onAdd={r => {
+        const out = onPost?.('receipt', r, cash);
+        if (out && !out.ok) return out;
+        setReceipts(ls => [...ls, r]);
+        return out ?? { ok: true, message: '' };
+      }} />}
       {tab === 'Credit Memos' && <CreditMemoPane credits={credits} invoices={invoices} receipts={receipts} entries={entries ?? []} onOpenEntry={onOpenEntry} onAdd={addCredit} onApply={applyCredit} />}
       {tab === 'Customer Ledgers' && <CustomerLedgerView docs={docs} />}
     </div>
@@ -331,7 +354,7 @@ function SalesOrderList({ orders, onAdd, onToInvoice }: { orders: OrderX[]; onAd
 }
 
 function InvoiceList({ invoices, receipts, entries, onOpenEntry, onAdd }: {
-  invoices: InvoiceX[]; receipts: Receipt[]; entries: JEntry[]; onOpenEntry?: (ref: string) => void; onAdd: (i: InvoiceX) => void;
+  invoices: InvoiceX[]; receipts: Receipt[]; entries: JEntry[]; onOpenEntry?: (ref: string) => void; onAdd: (i: InvoiceX) => boolean;
 }) {
   const [find, setFind] = useState('');
   const h = useDocHeader();
@@ -354,7 +377,7 @@ function InvoiceList({ invoices, receipts, entries, onOpenEntry, onAdd }: {
     else { const why = periodProblem(h.date); if (why) e.push(why); }
     setErrs(e);
     if (e.length) return;
-    onAdd({ id: nextDocNo('INV', ...salesDocLists()), customer: h.customer, date: h.date, quote: '', tax, taxCode: taxRec?.id, lines: parsed.lines, terms: h.terms, shipTo: h.shipTo, rep: h.rep, po: h.po });
+    if (!onAdd({ id: nextDocNo('INV', ...salesDocLists()), customer: h.customer, date: h.date, quote: '', tax, taxCode: taxRec?.id, lines: parsed.lines, terms: h.terms, shipTo: h.shipTo, rep: h.rep, po: h.po })) return;
     setLines([blankDocLine()]); setTaxCode(''); setErrs([]); setMemoMsg('');
   }
   function memorize() {
@@ -410,7 +433,7 @@ function InvoiceList({ invoices, receipts, entries, onOpenEntry, onAdd }: {
 /* Receive Money: pick customer, then its open invoices with remaining balance.
    Fig Tree's Pay button fills the whole balance; a partial amount is allowed. */
 function ReceiveMoneyPane({ receipts, invoices, entries, onOpenEntry, onAdd, cash, onCash }: {
-  receipts: Receipt[]; invoices: InvoiceX[]; entries: JEntry[]; onOpenEntry?: (ref: string) => void; onAdd: (r: Receipt) => void; cash: string; onCash: (id: string) => void;
+  receipts: Receipt[]; invoices: InvoiceX[]; entries: JEntry[]; onOpenEntry?: (ref: string) => void; onAdd: (r: Receipt) => PostResult; cash: string; onCash: (id: string) => void;
 }) {
   const [find, setFind] = useState('');
   const [cust, setCust] = useState(CUSTOMERS[0]?.id ?? '');
@@ -440,10 +463,17 @@ function ReceiveMoneyPane({ receipts, invoices, entries, onOpenEntry, onAdd, cas
     setErrs(e);
     if (e.length) { setSaved(''); return; }
     const seen: { id: string }[][] = [salesDocLists().flat()];
+    const failures: string[] = [];
     for (const i of open) {
       const a = Number(amounts[i.id] || 0);
-      if (a > 0.004) { const id = nextDocNo('R', ...seen); seen.push([{ id }]); onAdd({ id, customer: cust, invoice: i.id, date, amount: a }); }
+      if (a > 0.004) {
+        const id = nextDocNo('R', ...seen); seen.push([{ id }]);
+        const out = onAdd({ id, customer: cust, invoice: i.id, date, amount: a });
+        if (!out.ok) failures.push(out.reason);
+      }
     }
+    // A refused receipt keeps the amounts typed; only accepted rows are on the list.
+    if (failures.length) { setErrs(failures); setSaved(''); return; }
     setAmounts({}); setErrs([]);
     setSaved(`Receipt recorded for ${sum.toFixed(2)} across ${open.filter(i => Number(amounts[i.id] || 0) > 0).length} invoice(s). Posted to the general journal; no bank transaction is created.`);
   }
@@ -550,10 +580,9 @@ function ApplyReceiptPane({ invoices, receipts, cash, onAdd }: { invoices: Invoi
         if (!posted.ok) failures.push(posted.reason);
       }
     }
+    if (failures.length) { setErrs(failures); setSaved(''); return; }
     setAmounts({}); setErrs([]);
-    setSaved(failures.length
-      ? `Recorded ${applyId} across ${hit} invoice(s), but the journal posting failed: ${failures[0]}`
-      : `Applied ${sum.toFixed(2)} as ${applyId} across ${hit} invoice(s). Posted to the general journal.`);
+    setSaved(`Applied ${sum.toFixed(2)} as ${applyId} across ${hit} invoice(s). Posted to the general journal.`);
   }
   return (
     <div>

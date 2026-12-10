@@ -74,7 +74,7 @@ export function planRun(assetsIn: FixedAsset[], entries: { key?: string }[], mon
 }
 
 export function FixedAssets({ entries, onJournal, onClose }: {
-  entries: JEntry[]; onJournal: (e: { key?: string; date: string; ref: string; memo: string; posted: boolean; lines: JLine[] }) => void; onClose?: () => void;
+  entries: JEntry[]; onJournal: (e: { key?: string; date: string; ref: string; memo: string; posted: boolean; lines: JLine[] }) => boolean; onClose?: () => void;
 }) {
   // Every row carries its stable key from the start, including the sample register, which never loads through a saved company.
   const [assets, setAssets] = useSessionState<FixedAsset[]>('fixedAssets', withAssetKeys(FIXED_ASSETS));
@@ -127,17 +127,28 @@ export function FixedAssets({ entries, onJournal, onClose }: {
       return;
     }
     const posted: string[] = [];
+    const applied = new Map<string, number>();
     for (const p of posts) {
       const { asset: a, key, amount } = p;
-      onJournal({ key, date, ref: `DEP-${keyOf(a)}-${month}`, memo: `Depreciation ${keyOf(a)} ${month}`, posted: true, lines: [
+      const accepted = onJournal({ key, date, ref: `DEP-${keyOf(a)}-${month}`, memo: `Depreciation ${keyOf(a)} ${month}`, posted: true, lines: [
         { account: a.expenseAccount, desc: `Depreciation ${keyOf(a)}`, debit: amount, credit: 0 },
         { account: a.accumDepAccount, desc: `Accumulated depreciation ${keyOf(a)}`, debit: 0, credit: amount },
       ] });
+      // Apply only the rows the journal accepted: a refusal stops the run before
+      // that asset's accumulated depreciation moves, and keeps the rest unposted.
+      if (accepted === false) {
+        setAssets(ls => withAssetKeys(ls).map(a => a.assetKey && applied.has(a.assetKey) ? { ...a, accumulated: Math.round((a.accumulated + applied.get(a.assetKey)!) * 100) / 100 } : a));
+        setBad(true);
+        setMsg([posted.length ? `Posted depreciation for ${posted.join(', ')}.` : '',
+          `Depreciation for ${a.id.trim()} was refused, so the run stopped there and its accumulated depreciation is unchanged. The reason is shown above.`,
+          skipped.length ? `Skipped: ${skipped.join('; ')}.` : ''].filter(Boolean).join(' '));
+        return;
+      }
+      if (a.assetKey) applied.set(a.assetKey, amount);
       posted.push(`${a.id.trim()} ${money(amount)}`);
     }
     // Applied by row key, not position: the register can change between planning and saving.
-    const updates = new Map(posts.map(p => [p.asset.assetKey, p.amount]));
-    setAssets(ls => withAssetKeys(ls).map(a => updates.has(a.assetKey) ? { ...a, accumulated: Math.round((a.accumulated + updates.get(a.assetKey)!) * 100) / 100 } : a));
+    setAssets(ls => withAssetKeys(ls).map(a => a.assetKey && applied.has(a.assetKey) ? { ...a, accumulated: Math.round((a.accumulated + applied.get(a.assetKey)!) * 100) / 100 } : a));
     setBad(false);
     setMsg([`Posted depreciation for ${posted.join(', ')}.`, skipped.length ? `Skipped: ${skipped.join('; ')}.` : ''].filter(Boolean).join(' '));
   }

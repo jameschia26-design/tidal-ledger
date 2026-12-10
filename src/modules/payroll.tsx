@@ -20,7 +20,7 @@ type TaxLine = { id: string; name: string; employee: number; employer: number; l
 
 type PayPane = 'home' | 'Employees' | 'Sales Reps' | 'Pay Employees' | 'Check Register' | 'Payroll Setup';
 
-export function EmployeeWorkspace({ initialTab, onReports, onJournal, onVoidCheck }: { initialTab?: string; onReports?: (report?: string) => void; onJournal?: (entry: Omit<JEntry, 'id'>) => void; onVoidCheck?: (check: PayCheck, voided: boolean, date: string) => { check: PayCheck } | { reason: string } } = {}) {
+export function EmployeeWorkspace({ initialTab, onReports, onJournal, onVoidCheck }: { initialTab?: string; onReports?: (report?: string) => void; onJournal?: (entry: Omit<JEntry, 'id'>) => boolean; onVoidCheck?: (check: PayCheck, voided: boolean, date: string) => { check: PayCheck } | { reason: string } } = {}) {
   const [pane, setPane] = useState<PayPane>((initialTab as PayPane) ?? 'home');
   const [employees, setEmployees] = useState<Employee[]>(EMPLOYEES);
   const [sel, setSel] = useState((initialTab === 'Sales Reps' ? EMPLOYEES.filter(isSalesRep)[0] : EMPLOYEES[0])?.id ?? '');
@@ -652,7 +652,7 @@ export function CheckRegister({ checks, onToggleVoid }: { checks: PayCheck[]; on
   );
 }
 
-export function PayEntry({ checks, onAdd, onPost }: { checks: PayCheck[]; onAdd: (c: PayCheck) => void; onPost?: (entry: Omit<JEntry, 'id'>) => void }) {
+export function PayEntry({ checks, onAdd, onPost }: { checks: PayCheck[]; onAdd: (c: PayCheck) => void; onPost?: (entry: Omit<JEntry, 'id'>) => boolean }) {
   const [emp, setEmp] = useState(EMPLOYEES[0]?.id ?? '');
   const [checkDate, setCheckDate] = useState('2026-12-05');
   const [cash, setCash] = useState(() => liveChart().find(a => a.type === 'Cash')?.id ?? '');
@@ -725,7 +725,9 @@ export function PayEntry({ checks, onAdd, onPost }: { checks: PayCheck[]; onAdd:
     if (onPost) {
       const out = documentEntry('payroll', preview, preview.cash);
       if ('reason' in out) { setErrs([out.reason]); return; }
-      onPost(out.entry);
+      const accepted = onPost(out.entry);
+      // A refused journal post records no check and keeps the previewed input.
+      if (accepted === false) { setErrs(['The general journal refused this check, so nothing was recorded. The reason is shown above the form.']); return; }
     }
     onAdd(preview);
     setPreview(null);

@@ -1232,7 +1232,9 @@ function App() {
   function postDocument(kind: 'invoice' | 'receipt' | 'bill' | 'payment' | 'creditMemo' | 'vendorCredit' | 'payroll', doc: unknown, cashId?: string): PostResult {
     const out = documentEntry(kind, doc as never, cashId);
     if ('reason' in out) return { ok: false, reason: out.reason };
-    addEntry(out.entry);
+    // The document is only reported as posted when the journal accepted its row.
+    const accepted = addEntry(out.entry);
+    if (!accepted) return { ok: false, reason: periodProblem(out.entry.date) || PAYROLL_OWNED };
     return { ok: true, message: `Posted ${out.entry.ref} to the general journal.` };
   }
   function togglePost(id: number) {
