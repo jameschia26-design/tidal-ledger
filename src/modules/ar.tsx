@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import {
-  CUSTOMER_DETAILS, CUSTOMERS, VENDOR_DETAILS, VENDORS, setParties,
-  customerLedgerCsv, customerLedgerRows, deleteRecord, download, fmtDate, liveChart, referencesTo, renameReferences, vendorLedgerCsv, vendorLedgerRows,
+  CUSTOMERS, VENDORS, setParties,
+  customerLedgerCsv, customerLedgerRows, deleteRecord, download, fmtDate, liveChart, partyDetailOf, partyIdProblem, partySaveChanged, partyTermsProblem, parseCreditLimit, referencesTo, renameReferences, vendorLedgerCsv, vendorLedgerRows, PARTY_TERMS,
 } from '../demo';
 import type { DemoCompany, DemoUser, Party, Period, SalesPurchDocs } from '../demo';
 import { FindBox } from '../ui/common';
@@ -17,7 +17,8 @@ import { openHelp } from '../ui/help';
 
 type PartyDetail = { id: string; contact: string; address: string; terms: string; credit: number };
 
-const DETAILS: Record<'Customer' | 'Vendor', PartyDetail[]> = { Customer: CUSTOMER_DETAILS, Vendor: VENDOR_DETAILS };
+/* Details are read live from the stored party records (partyDetailOf), so a company
+   switch never leaves the previous company's or the sample's details on screen. */
 
 /* ---------- captured chrome (inline: this file owns no stylesheet) ---------- */
 
@@ -64,7 +65,7 @@ function matches(rows: Party[], find: string, field = 'Customer ID') {
   if (!find) return rows;
   const q = find.toLowerCase();
   return rows.filter(p => {
-    const d = DETAILS.Customer.concat(DETAILS.Vendor).find(x => x.id === p.id);
+    const d = (partyDetailOf('Customer', p.id) ?? partyDetailOf('Vendor', p.id)) as PartyDetail | undefined;
     const map: Record<string, string> = {
       'Customer ID': p.id, 'Vendor ID': p.id, 'Customer Name': p.name, 'Vendor Name': p.name,
       Contact: d?.contact ?? '', 'Telephone 1': p.phone, Type: '',
@@ -106,7 +107,7 @@ function ListWindow({ kind, rows, sel, onOpen, onNew, onClose }: {
   const [applied, setApplied] = useState('');
   const [field, setField] = useState(SEARCH_FIELDS[kind][0]);
   const shown = matches(rows, applied, field);
-  const det = (id: string) => DETAILS[kind].find(d => d.id === id);
+  const det = (id: string) => partyDetailOf(kind, id) as PartyDetail | undefined;
   return (
     <Win title={`${kind} List`} onClose={onClose} bar={<>
       <TBtn icon="✚" label="New" onClick={onNew} />
@@ -201,10 +202,9 @@ function PartyWorkspace({ kind }: { kind: 'Customer' | 'Vendor' }) {
   useEffect(() => { setParties(kind === 'Customer' ? 'customer' : 'vendor', rows); }, [rows, kind]);
   const kindKey = kind.toLowerCase() as 'customer' | 'vendor';
   const changeId = (from: string, to: string): string => {
+    const problem = partyIdProblem(rows, from, to);
+    if (problem) return problem;
     const next = to.trim();
-    if (!next) return 'The new ID cannot be blank or spaces only. Nothing changed.';
-    if (next.length > 20) return 'The new ID is limited to 20 characters in this demo. Nothing changed.';
-    if (next !== from && rows.some(p => p.id.toUpperCase() === next.toUpperCase())) return `${next} already exists (IDs are not case-sensitive). Nothing changed.`;
     if (next === from) return '';
     renameReferences(kindKey, from, next);
     setRows(ls => ls.map(p => (p.id === from ? { ...p, id: next } : p)));
@@ -236,7 +236,7 @@ function PartyWorkspace({ kind }: { kind: 'Customer' | 'Vendor' }) {
       <p className="muted">No {kind.toLowerCase()} records in this company yet. Use New to add the first one.</p>
     </div>
   );
-  const det = DETAILS[kind].find(d => d.id === row.id);
+  const det = partyDetailOf(kind, row.id) as PartyDetail | undefined;
   return (
     <div>
       <ListWindow kind={kind} rows={rows} sel={row.id} onOpen={setSel} onNew={addNew} />
@@ -280,15 +280,18 @@ function Text({ k, v, set, width, readOnly, placeholder, label, prefix }: {
   k: string; v: Record<string, string>; set: (k: string, x: string) => void; width?: number | string; readOnly?: boolean; placeholder?: string;
   label?: string; prefix?: string;
 }) {
-  return <input id={partyFieldId(prefix ?? CUSTOMER_FIELD_PREFIX, k)} name={k} style={{ ...S.inp, width: width ?? '100%', background: readOnly ? '#e3dfd0' : '#fff' }} value={v[k]} readOnly={readOnly} placeholder={placeholder} onChange={e => set(k, e.target.value)} aria-label={partyFieldLabel(label, k)} />;
+  // The contact form shares labels but must not share values with the general tab.
+  const key = prefix === CONTACT_FIELD_PREFIX ? `contact_${k}` : k;
+  return <input id={partyFieldId(prefix ?? CUSTOMER_FIELD_PREFIX, k)} name={key} style={{ ...S.inp, width: width ?? '100%', background: readOnly ? '#e3dfd0' : '#fff' }} value={v[key] ?? ''} readOnly={readOnly} placeholder={placeholder} onChange={e => set(key, e.target.value)} aria-label={partyFieldLabel(label, k)} />;
 }
 
 function Pick({ k, v, set, options, width, label, prefix }: {
   k: string; v: Record<string, string>; set: (k: string, x: string) => void; options: string[]; width?: number | string;
   label?: string; prefix?: string;
 }) {
+  const key = prefix === CONTACT_FIELD_PREFIX ? `contact_${k}` : k;
   return (
-    <select id={partyFieldId(prefix ?? CUSTOMER_FIELD_PREFIX, k)} name={k} style={{ ...S.inp, width: width ?? '100%' }} value={v[k]} onChange={e => set(k, e.target.value)} aria-label={partyFieldLabel(label, k)}>
+    <select id={partyFieldId(prefix ?? CUSTOMER_FIELD_PREFIX, k)} name={key} style={{ ...S.inp, width: width ?? '100%' }} value={v[key] ?? ''} onChange={e => set(key, e.target.value)} aria-label={partyFieldLabel(label, k)}>
       {options.map(o => <option key={o}>{o}</option>)}
     </select>
   );
@@ -331,9 +334,10 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
   const freshCustomer = blankParty && kind === 'customer' ? newCustomerFields(customerDefaults) : undefined;
   const expenseNote = blankParty && kind === 'vendor' ? missingAccountNote(vendorDefaults.expenseAccount) : '';
   const [tab, setTab] = useState('General');
-  const seedV = (): Record<string, string> => ({
+  const seedV = (): Record<string, string> => {
+    const defaults: Record<string, string> = {
     name: base.name, phone1: base.phone, phone2: '', fax: '', email: '', web: '',
-    billContact: detail?.contact ?? '', accountNo: '', addr1: detail?.address ?? '', addr2: '', city: '', st: '', zip: '',
+    billContact: '', accountNo: '', addr1: '', addr2: '', city: '', st: '', zip: '',
     country: 'USA', salesTax: 'Tax code 1', custType: '', custom1: '', custom2: '', custom3: '', custom4: '', custom5: '',
     salRep: '', glSales: freshCustomer?.glSales ?? '', openPO: '', shipVia: 'Airborne', resale: '', priceLevel: 'Price Level 1',
     cardName: '', cardAddr: '', cardCity: '', cardSt: '', cardZip: '', cardCountry: 'USA', cardNo: '', expMonth: '', expYear: '',
@@ -342,16 +346,27 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
     nameTitle: 'Title', gender: '', jobTitle: '', terms: freshVendor?.terms ?? freshCustomer?.terms ?? 'Use default terms', useCompany: 'Company Name', addrKind: 'Bill To',
     copyTo: kind === 'customer' ? 'Ship to Address 1' : 'Remit to Address 1',
     defPay: 'Mailing Address', defPO: 'Mailing Address', defShip: 'Mailing Address',
-  });
+    };
+    // What this record saved wins over the defaults; the name and phone always come
+    // from the list row, and the limit is stored as whole cents.
+    return {
+      ...defaults, ...(base.details ?? {}),
+      name: base.name, phone1: base.phone,
+      creditLimit: base.creditLimitCents !== undefined
+        ? (base.creditLimitCents / 100).toFixed(2)
+        : (((kind === 'customer' ? customerDefaults.creditLimit : vendorDefaults.creditLimit) || '0.00')),
+    };
+  };
   const seedB = (): Record<string, boolean> => ({
     prospect: false, inactive: false, defaultShipContact: false, emailRep: false, replaceItem: false,
     useLastReceipt: true, useDefaultTerms: true,
+    ...(base.flags ?? {}),
   });
   const [v, setV] = useState<Record<string, string>>(() => draft?.v ?? seedV());
   const [b, setB] = useState<Record<string, boolean>>(() => draft?.b ?? seedB());
   const termDefaults = kind === 'customer' ? customerDefaults : vendorDefaults;
-  const termsOptions = Array.from(new Set(['Use default terms', ...(termDefaults.terms ? [termDefaults.terms] : []), 'Net 30', 'Net 15', 'Due on receipt']));
-  const termsShown = termsFor(kind === 'customer' && !blankParty ? { ...termDefaults, creditLimit: (detail?.credit ?? 0).toFixed(2) } : termDefaults, v.terms);
+  const termsOptions = Array.from(new Set([...PARTY_TERMS.filter(Boolean), ...(termDefaults.terms ? [termDefaults.terms] : [])]));
+  const termsShown = { ...termsFor(termDefaults, v.terms), creditLimit: v.creditLimit || '0.00' };
   // Keep edits that differ from a fresh record; a clean record leaves no draft behind.
   useEffect(() => {
     const clean = JSON.stringify(v) === JSON.stringify(seedV()) && JSON.stringify(b) === JSON.stringify(seedB());
@@ -367,7 +382,24 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
 
   function save(andNew = false) {
     if (!v.name.trim()) { setSaved('Enter a name before saving. Nothing was changed.'); return; }
-    onSave({ ...base, name: v.name.trim(), phone: v.phone1 });
+    const termsProblem = partyTermsProblem(v.terms);
+    if (termsProblem) { setSaved(termsProblem); return; }
+    const limit = parseCreditLimit(v.creditLimit);
+    if ('error' in limit) { setSaved(limit.error); return; }
+    // Every value on every tab is stored with the company. A credit limit is kept
+    // separately as whole cents, so it is the one field not copied into details.
+    // A full card number is never stored: only the last four digits are kept (card 320).
+    const cardDigits = (v.cardNo ?? '').replace(/\D/g, '');
+    const details = Object.fromEntries(Object.entries({ ...v, cardNo: cardDigits.length > 4 ? `•••• ${cardDigits.slice(-4)}` : v.cardNo }).filter(([key]) => key !== 'creditLimit'));
+    const tooLong = Object.entries(details).find(([key, value]) => key.length > 80 || value.length > 500);
+    if (tooLong) { setSaved(`The ${tooLong[0]} value is too long; keep it to 500 characters. Nothing changed.`); return; }
+    const next: Party = { ...base, name: v.name.trim(), phone: v.phone1, details, flags: { ...b }, creditLimitCents: limit.cents };
+    if (!partySaveChanged(base, next)) {
+      setSaved(`${base.id} was not changed, so nothing was saved.`);
+      if (andNew) onNew();
+      return;
+    }
+    onSave(next);
     setSaved(`Updated ${base.id}.`);
     if (andNew) onNew();
   }
@@ -530,10 +562,10 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
             <L>Contact name:</L>
             <div style={{ display: 'grid', gridTemplateColumns: '50px 1fr 32px 52px 44px', gap: 2 }}>
               <Pick k="nameTitle" v={v} set={set} options={['Title', 'Mr.', 'Ms.', 'Dr.']} prefix={CONTACT_FIELD_PREFIX} label={CONTACT_EXTRA_LABELS.nameTitle} />
-              <input style={S.inp} id="contact-first" name="contact-first" aria-label="First name" placeholder="First" />
-              <input style={S.inp} id="contact-mi" name="contact-mi" aria-label="MI" placeholder="MI" />
-              <input style={S.inp} id="contact-last" name="contact-last" aria-label="Last name" placeholder="Last" />
-              <input style={S.inp} id="contact-suffix" name="contact-suffix" aria-label="Suffix" placeholder="Suffix" />
+              <Text k="first" v={v} set={set} prefix={CONTACT_FIELD_PREFIX} placeholder="First" label="First name" />
+              <Text k="mi" v={v} set={set} prefix={CONTACT_FIELD_PREFIX} placeholder="MI" label="MI" />
+              <Text k="last" v={v} set={set} prefix={CONTACT_FIELD_PREFIX} placeholder="Last" label="Last name" />
+              <Text k="suffix" v={v} set={set} prefix={CONTACT_FIELD_PREFIX} placeholder="Suffix" label="Suffix" />
             </div>
             {CONTACT_FIELDS.map(f => (
               <Fragment key={f.k}>
@@ -554,7 +586,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
           </div>
           <div style={{ marginTop: 8 }}>
             <div style={{ fontSize: 12 }}>Notes:</div>
-            <textarea id="contact-notes" name="contact-notes" style={{ ...S.inp, width: '100%', height: 56, resize: 'none' }} aria-label="Notes" />
+            <textarea id="contact-notes" name="contact_notes" style={{ ...S.inp, width: '100%', height: 56, resize: 'none' }} aria-label="Notes" value={v.contact_notes ?? ''} onChange={e => set('contact_notes', e.target.value)} />
             <div style={{ fontSize: 10, color: '#7a7666', textAlign: 'right' }}>Use Ctrl+Enter to move to the next line.</div>
           </div>
           <div style={{ marginTop: 10 }}>
@@ -688,7 +720,9 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
             <div>Net due in {termsShown.netDays} days</div>
             <div>Discount in {termsShown.discDays} days</div>
             <div>Discount Percent: {termsShown.discPct} %</div>
-            <div>Credit Limit: ${termsShown.creditLimit}</div>
+            <div style={{ display: 'grid', gridTemplateColumns: '110px 90px', alignItems: 'center', gap: 4 }}>
+              <span>Credit Limit: $</span><Text k="creditLimit" v={v} set={set} width={90} label="Credit Limit" />
+            </div>
             <div>Credit status: {blankParty ? (customerDefaults.creditStatus || '(not set)') : 'Notify over limit'}</div>
           </div>
         </div>
@@ -778,7 +812,9 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
           <div>Net due in {termsShown.netDays} days</div>
           <div>Discount in {termsShown.discDays} days</div>
           <div>Discount Percent: {termsShown.discPct} %</div>
-          <div>Credit Limit: ${termsShown.creditLimit}</div>
+          <div style={{ display: 'grid', gridTemplateColumns: '110px 90px', alignItems: 'center', gap: 4 }}>
+            <span>Credit Limit: $</span><Text k="creditLimit" v={v} set={set} width={90} label="Credit Limit" />
+          </div>
         </div>
       </div>
     </>

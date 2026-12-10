@@ -9,7 +9,7 @@ import {
   jobCostRows, jobCsv, journalCsv, maxDate, parseDemoBackup, partyCsv, payCheckCsv, paymentListCsv, payrollEarningsCsv, payrollTaxCsv,
   periodCsv, phaseCsv, poListCsv, purchaseJournalCsv, quoteRegisterCsv, receiptListCsv, reportEntries, salesJournalCsv, salesOrderListCsv,
   serialCsv, stockStatus, stockStatusCsv, timeTicketCsv, trialCsv, trialTotals, userCsv, vendorLedgerCsv, vendorLedgerRows,
-  chartAccountUses, deleteChartAccount, liveChart, saveChartAccount,
+  chartAccountUses, deleteChartAccount, liveChart, saveChartAccount, salesPurchDocs, savedDocsLoaded,
 } from '../demo';
 import type { Account, AssemblyBuild, BankTxn, CostCode, DemoBackup, DemoCompany, DemoRole, DemoUser, DepositSlip, DocLine, Employee, FixedAsset, GoodsReceipt, Invoice, Item, JEntry, JLine, Job, JobPhase, LedgerRow, Party, PayCheck, PayrollTaxRow, Period, PurchaseOrder, Quote, Receipt, ReportDef, ReportPreset, SalesOrder, SalesPurchDocs, SerialEntry, StockAdjustment, TimeTicket, TrialRow, VendorBill, VendorPayment } from '../demo';
 
@@ -1049,8 +1049,13 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
   const [menu, setMenu] = useState<string | null>(null);
   const [find, setFind] = useState(preset?.find ?? '');
   const [asOf, setAsOf] = useState(latest);
-  const [from, setFrom] = useState('2026-12-01');
-  const [to, setTo] = useState('2026-12-31');
+  // The reporter's range follows the open company's own period list, so a saved
+  // company opens on its current period instead of the sample's December 2026.
+  const currentPeriodRow = currentPeriod();
+  const firstPeriodStart = PERIODS[0]?.start ?? currentPeriodRow.start;
+  const lastPeriodEnd = PERIODS[PERIODS.length - 1]?.end ?? currentPeriodRow.end;
+  const [from, setFrom] = useState(currentPeriodRow.start);
+  const [to, setTo] = useState(currentPeriodRow.end);
   const [ref, setRef] = useState(preset?.ref ?? '');
   const [posted, setPosted] = useState<PostFilter>('all');
   const [sort, setSort] = useState<string>('id');
@@ -1062,6 +1067,8 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
   const vendDet = useMemo(() => new Map(VENDOR_DETAILS.map(d => [d.id, d])), []);
 
   const kind = report.run ?? null;
+  // Documents come from the saved company's own Records, never the seed arrays.
+  const docs = salesPurchDocs();
   // Read the open company's chart at render time; a useMemo here pinned the seed.
   const chart = liveChart();
   const accDesc = new Map(chart.map(a => [a.id, a.desc]));
@@ -1089,6 +1096,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
   let totalRow: (string | number)[] | null = null;
   let csv = '';
   let criteria = '';
+  let notice = '';
   let fin: { rev: FinSection; cos: FinSection; exp: FinSection; gross: FinCol; net: FinCol } | null = null;
   let bs: BsData | null = null;
 
@@ -1237,6 +1245,56 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
     rows = jlist.map(j => ({ cells: [j.id, j.desc, j.customer || '—', j.status, j.estimate.toFixed(2), j.actual.toFixed(2)], numIdx: [4, 5] }));
     csv = jobCsv(jlist);
     criteria = `Job records. Estimate versus actual uses sample data. ${ref ? `Reference contains “${ref}”. ` : ''}Sort by ${sort === 'desc' ? 'Description' : 'ID'}. ${posted === 'all' ? 'Posted and unposted.' : posted + '.'}`;
+  } else if (kind === 'stock-status') {
+    const rq = ref.toLowerCase();
+    let ilist = ITEMS.filter(i => !i.inactive && (!rq || `${i.id} ${i.desc} ${i.cls}`.toLowerCase().includes(rq)));
+    ilist = [...ilist].sort((a, b) => sort === 'desc' ? a.desc.localeCompare(b.desc) : a.id.localeCompare(b.id));
+    headers = ['Item ID', 'Description', 'On Hand', 'Reorder', 'Status'];
+    rows = ilist.map(i => ({ cells: [i.id, i.desc, String(i.onHand), String(i.reorder), stockStatus(i)], numIdx: [2, 3] }));
+    csv = stockStatusCsv(ilist);
+    criteria = `Quantity on hand against the reorder level, from this company's item records. ${ref ? `Reference contains “${ref}”. ` : ''}Sort by ${sort === 'desc' ? 'Description' : 'ID'}.`;
+  } else if (kind === 'inventory-valuation') {
+    const rq = ref.toLowerCase();
+    let ilist = ITEMS.filter(i => !i.inactive && i.onHand > 0 && (!rq || `${i.id} ${i.desc} ${i.cls}`.toLowerCase().includes(rq)));
+    ilist = [...ilist].sort((a, b) => sort === 'desc' ? a.desc.localeCompare(b.desc) : a.id.localeCompare(b.id));
+    headers = ['Item ID', 'Description', 'Class', 'On Hand', 'Unit Cost', 'Value'];
+    rows = ilist.map(i => ({ cells: [i.id, i.desc, i.cls || '—', String(i.onHand), i.cost.toFixed(2), itemValue(i).toFixed(2)], numIdx: [3, 4, 5] }));
+    totalRow = ['TOTAL', '', '', '', '', fromCents(ilist.reduce((n, i) => n + toCents(itemValue(i)), 0)).toFixed(2)];
+    csv = inventoryValuationCsv(ilist);
+    criteria = `On-hand quantity times unit cost, from this company's item records. Items with no stock are left out. ${ref ? `Reference contains “${ref}”. ` : ''}Sort by ${sort === 'desc' ? 'Description' : 'ID'}.`;
+  } else if (kind === 'job-cost' || kind === 'time-tickets') {
+    const rq = ref.toLowerCase();
+    // Jobs and time tickets have no company record section yet, so a saved company
+    // has none to read. Say so rather than showing another list's sample rows.
+    const saved = SEEDED && JOBS.length === 0 && TIME_TICKETS.length === 0;
+    if (kind === 'job-cost') {
+      headers = ['Job', 'Description', 'Estimate', 'Actual', 'Ticket Hours', 'Ticket Value', 'Total Cost', 'Variance'];
+      if (saved) {
+        notice = 'Job cost is not available yet: jobs and job phases are not saved with a company, so there is no company data to report. Nothing is shown rather than sample amounts.';
+        criteria = notice;
+      } else {
+        let list = jobCostRows(JOBS, TIME_TICKETS, EMPLOYEES).filter(r => !rq || `${r.job} ${r.desc}`.toLowerCase().includes(rq));
+        list = [...list].sort((a, b) => sort === 'ref' ? a.job.localeCompare(b.job) : a.desc.localeCompare(b.desc) || a.job.localeCompare(b.job));
+        rows = list.map(r => ({ cells: [r.job, r.desc, r.estimate.toFixed(2), r.actual.toFixed(2), String(r.ticketHours), r.ticketValue.toFixed(2), (r.actual + r.ticketValue).toFixed(2), (r.estimate - r.actual - r.ticketValue).toFixed(2)], numIdx: [2, 3, 4, 5, 6, 7] }));
+        csv = jobCostCsv(list);
+        criteria = `Job estimate and actual cost, plus ticket hours valued at the employee rate. ${ref ? `Reference contains “${ref}”. ` : ''}Sort by ${sort === 'ref' ? 'Job' : 'Description'}.`;
+      }
+    } else {
+      headers = ['Ticket ID', 'Date', 'Employee', 'Job', 'Hours', 'Description'];
+      if (saved) {
+        notice = 'Time and expense is not available yet: time tickets are not saved with a company, so there is no company data to report. Nothing is shown rather than sample amounts.';
+        criteria = notice;
+      } else {
+        const inRange = (d: string) => d >= from && d <= to;
+        let list = TIME_TICKETS.filter(t => inRange(t.date) && (!rq || `${t.id} ${t.employee} ${t.job} ${t.desc}`.toLowerCase().includes(rq)));
+        list = [...list].sort((a, b) => sort === 'ref' ? a.id.localeCompare(b.id) : a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+        rows = list.map(t => ({ cells: [t.id, fmtDate(t.date), t.employee, t.job, String(t.hours), t.desc], numIdx: [4] }));
+        const hours = list.reduce((n, t) => n + t.hours, 0);
+        totalRow = ['TOTAL', '', '', '', String(hours), ''];
+        csv = timeTicketCsv(list);
+        criteria = `Time tickets by employee and job. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
+      }
+    }
   } else if (kind === 'periods') {
     headers = ['Period', 'Start', 'End', 'Status'];
     rows = PERIODS.map(p => ({ cells: [String(p.n), fmtDate(p.start), fmtDate(p.end), p.status], numIdx: [0] }));
@@ -1266,7 +1324,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
     const rq = ref.toLowerCase();
     const inRange = (d: string) => d >= from && d <= to;
     if (kind === 'sales-journal') {
-      let list = INVOICES.filter(i => inRange(i.date) && (!rq || `${i.id} ${i.customer}`.toLowerCase().includes(rq)));
+      let list = docs.invoices.filter(i => inRange(i.date) && (!rq || `${i.id} ${i.customer}`.toLowerCase().includes(rq)));
       list = [...list].sort((a, b) => sort === 'ref' ? a.id.localeCompare(b.id) : a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
       headers = ['Date', 'Invoice No', 'Customer', 'Debit', 'Credit'];
       rows = list.map(i => ({ cells: [fmtDate(i.date), i.id, i.customer, invoiceTotal(i).toFixed(2), invoiceTotal(i).toFixed(2)], numIdx: [3, 4], refText: i.id }));
@@ -1275,7 +1333,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
       csv = salesJournalCsv(list);
       criteria = `Sales invoices. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
     } else if (kind === 'cash-receipts') {
-      let list = RECEIPTS.filter(r => inRange(r.date) && (!rq || `${r.id} ${r.customer} ${r.invoice}`.toLowerCase().includes(rq)));
+      let list = docs.receipts.filter(r => inRange(r.date) && (!rq || `${r.id} ${r.customer} ${r.invoice}`.toLowerCase().includes(rq)));
       list = [...list].sort((a, b) => sort === 'ref' ? a.id.localeCompare(b.id) : a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
       headers = ['Date', 'Reference', 'Customer', 'Invoice', 'Debit', 'Credit'];
       rows = list.map(r => ({ cells: [fmtDate(r.date), r.id, r.customer, r.invoice, r.amount.toFixed(2), r.amount.toFixed(2)], numIdx: [4, 5], refText: r.invoice }));
@@ -1284,7 +1342,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
       csv = cashReceiptsCsv(list);
       criteria = `Receipts. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
     } else if (kind === 'purchase-journal') {
-      let list = VENDOR_BILLS.filter(b => inRange(b.date) && (!rq || `${b.id} ${b.vendor} ${b.invoiceNo}`.toLowerCase().includes(rq)));
+      let list = docs.bills.filter(b => inRange(b.date) && (!rq || `${b.id} ${b.vendor} ${b.invoiceNo}`.toLowerCase().includes(rq)));
       list = [...list].sort((a, b) => sort === 'ref' ? a.id.localeCompare(b.id) : a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
       headers = ['Date', 'Reference', 'Vendor Invoice', 'Vendor', 'Debit', 'Credit'];
       rows = list.map(b => ({ cells: [fmtDate(b.date), b.id, b.invoiceNo, b.vendor, b.amount.toFixed(2), b.amount.toFixed(2)], numIdx: [4, 5], refText: b.id }));
@@ -1293,7 +1351,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
       csv = purchaseJournalCsv(list);
       criteria = `Vendor bills. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
     } else if (kind === 'cash-disbursements') {
-      let list = VENDOR_PAYMENTS.filter(p => inRange(p.date) && (!rq || `${p.id} ${p.vendor} ${p.bill}`.toLowerCase().includes(rq)));
+      let list = docs.payments.filter(p => inRange(p.date) && (!rq || `${p.id} ${p.vendor} ${p.bill}`.toLowerCase().includes(rq)));
       list = [...list].sort((a, b) => sort === 'ref' ? a.id.localeCompare(b.id) : a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
       headers = ['Date', 'Reference', 'Bill', 'Vendor', 'Debit', 'Credit'];
       rows = list.map(p => ({ cells: [fmtDate(p.date), p.id, p.bill, p.vendor, p.amount.toFixed(2), p.amount.toFixed(2)], numIdx: [4, 5], refText: p.bill }));
@@ -1302,17 +1360,17 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
       csv = cashDisbursementsCsv(list);
       criteria = `Vendor payments. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
     } else if (kind === 'invoice-register') {
-      let list = INVOICES.filter(i => inRange(i.date) && (!rq || `${i.id} ${i.customer} ${i.quote} ${i.order ?? ''}`.toLowerCase().includes(rq)));
+      let list = docs.invoices.filter(i => inRange(i.date) && (!rq || `${i.id} ${i.customer} ${i.quote} ${i.order ?? ''}`.toLowerCase().includes(rq)));
       list = [...list].sort((a, b) => sort === 'ref' ? a.id.localeCompare(b.id) : a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
       headers = ['Invoice ID', 'Customer', 'Date', 'From', 'Total', 'Balance'];
-      rows = list.map(i => ({ cells: [i.id, i.customer, fmtDate(i.date), docSource(i), invoiceTotal(i).toFixed(2), invoiceBalance(i, RECEIPTS).toFixed(2)], numIdx: [4, 5], refText: i.id }));
+      rows = list.map(i => ({ cells: [i.id, i.customer, fmtDate(i.date), docSource(i), invoiceTotal(i).toFixed(2), invoiceBalance(i, docs.receipts).toFixed(2)], numIdx: [4, 5], refText: i.id }));
       const t = list.reduce((a, i) => a + invoiceTotal(i), 0);
-      const b = list.reduce((a, i) => a + invoiceBalance(i, RECEIPTS), 0);
+      const b = list.reduce((a, i) => a + invoiceBalance(i, docs.receipts), 0);
       totalRow = ['TOTAL', '', '', '', t.toFixed(2), b.toFixed(2)];
-      csv = invoiceRegisterCsv(list, RECEIPTS);
-      criteria = `Invoice register. Balances use seed receipts. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
+      csv = invoiceRegisterCsv(list, docs.receipts);
+      criteria = `Invoice register. Balances use this company's receipts. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
     } else {
-      let list = QUOTES.filter(qq => qq.date >= from && qq.date <= to && (!rq || `${qq.id} ${qq.customer}`.toLowerCase().includes(rq)));
+      let list = docs.quotes.filter(qq => qq.date >= from && qq.date <= to && (!rq || `${qq.id} ${qq.customer}`.toLowerCase().includes(rq)));
       list = [...list].sort((a, b) => sort === 'ref' ? a.id.localeCompare(b.id) : a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
       headers = ['Quote ID', 'Customer', 'Date', 'Good Thru', 'Status', 'Amount'];
       rows = list.map(qq => ({ cells: [qq.id, qq.customer, fmtDate(qq.date), fmtDate(qq.goodThru), qq.status, docTotal(qq.lines).toFixed(2)], numIdx: [5], refText: qq.id }));
@@ -1323,12 +1381,7 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
     }
   } else if (kind === 'customer-ledger' || kind === 'vendor-ledger') {
     const rq = ref.toLowerCase();
-    const seedDocs = {
-      quotes: QUOTES, orders: SALES_ORDERS, invoices: INVOICES, receipts: RECEIPTS,
-      pos: PURCHASE_ORDERS, grs: GOODS_RECEIPTS, bills: VENDOR_BILLS, payments: VENDOR_PAYMENTS,
-      credits: CREDIT_MEMOS, vendorCredits: VENDOR_CREDIT_MEMOS,
-    };
-    let lrows: LedgerRow[] = kind === 'customer-ledger' ? customerLedgerRows(seedDocs) : vendorLedgerRows(seedDocs);
+    let lrows: LedgerRow[] = kind === 'customer-ledger' ? customerLedgerRows(docs) : vendorLedgerRows(docs);
     lrows = lrows.filter(r => r.date >= from && r.date <= to && (!rq || `${r.party} ${r.ref} ${r.applied}`.toLowerCase().includes(rq)));
     lrows.sort((a, b) => sort === 'ref' ? a.ref.localeCompare(b.ref) : a.party.localeCompare(b.party) || a.date.localeCompare(b.date) || a.ref.localeCompare(b.ref));
     const who = kind === 'customer-ledger' ? 'Customer' : 'Vendor';
@@ -1342,31 +1395,26 @@ export function ReportView({ group, report, entries, onClose, onDrill, preset }:
     });
     rows = out;
     groupHeads = at;
-    const tc = lrows.reduce((a, r) => a + r.charge, 0), tp = lrows.reduce((a, r) => a + r.payment, 0);
-    totalRow = ['TOTAL', '', '', '', '', tc.toFixed(2), tp.toFixed(2), (tc - tp).toFixed(2)];
+    const tc = lrows.reduce((a, r) => a + toCents(r.charge), 0), tp = lrows.reduce((a, r) => a + toCents(r.payment), 0);
+    totalRow = ['TOTAL', '', '', '', '', fromCents(tc).toFixed(2), fromCents(tp).toFixed(2), fromCents(tc - tp).toFixed(2)];
     csv = kind === 'customer-ledger' ? customerLedgerCsv(lrows) : vendorLedgerCsv(lrows);
-    criteria = SEEDED
+    criteria = SEEDED && !savedDocsLoaded()
       ? `Imported ${who.toLowerCase()} balances only: invoices and bills are not imported, so no ledger detail exists. Date range ${fmtDate(from)}–${fmtDate(to)}.`
-      : `${who.toLowerCase()} ledger from seed invoices/bills and receipts/payments. Session edits are not reflected here. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
+      : `${who.toLowerCase()} ledger from this company's invoices/bills, receipts/payments and credit memos. Date range ${fmtDate(from)}–${fmtDate(to)}.`;
   } else if (kind === 'aged-receivables' || kind === 'aged-payables') {
-    const aseed: SalesPurchDocs = {
-      quotes: QUOTES, orders: SALES_ORDERS, invoices: INVOICES, receipts: RECEIPTS,
-      pos: PURCHASE_ORDERS, grs: GOODS_RECEIPTS, bills: VENDOR_BILLS, payments: VENDOR_PAYMENTS,
-      credits: CREDIT_MEMOS, vendorCredits: VENDOR_CREDIT_MEMOS,
-    };
-    const aged = kind === 'aged-receivables' ? agedReceivables(aseed, asOf) : agedPayables(aseed, asOf);
+    const aged = kind === 'aged-receivables' ? agedReceivables(docs, asOf) : agedPayables(docs, asOf);
     const arq = ref.toLowerCase();
     let alist = aged.filter(r => !arq || `${r.party} ${r.ref}`.toLowerCase().includes(arq));
     alist = [...alist].sort((a, b) => sort === 'ref' ? a.ref.localeCompare(b.ref) : a.party.localeCompare(b.party) || a.due.localeCompare(b.due));
     const awho = kind === 'aged-receivables' ? 'Customer' : 'Vendor';
     headers = [awho, 'Reference', 'Date', 'Due', 'Balance', 'Current', '1–30', '31–60', '61+'];
     rows = alist.map(r => ({ cells: [r.party, r.ref, fmtDate(r.date), fmtDate(r.due), r.balance.toFixed(2), r.cur.toFixed(2), r.d30.toFixed(2), r.d60.toFixed(2), r.d90.toFixed(2)], numIdx: [4, 5, 6, 7, 8], refText: r.ref }));
-    const asum = (f: (r: (typeof alist)[number]) => number) => alist.reduce((a, r) => a + f(r), 0);
+    const asum = (f: (r: (typeof alist)[number]) => number) => fromCents(alist.reduce((a, r) => a + toCents(f(r)), 0));
     totalRow = ['TOTAL', '', '', '', asum(r => r.balance).toFixed(2), asum(r => r.cur).toFixed(2), asum(r => r.d30).toFixed(2), asum(r => r.d60).toFixed(2), asum(r => r.d90).toFixed(2)];
     csv = agingCsv(alist, awho);
-    criteria = SEEDED
+    criteria = SEEDED && !savedDocsLoaded()
       ? `As of ${fmtDate(asOf)}. Imported ${awho.toLowerCase()} balances shown as one balance-forward line each; invoices and bills are not imported, so no ageing split is claimed. Sort by ${sort === 'ref' ? 'Reference' : awho}.`
-      : `Aging, net-30 due dates, as of ${fmtDate(asOf)}. Seed invoices/bills minus seed receipts/payments; session edits are not reflected here. Sort by ${sort === 'ref' ? 'Reference' : awho + ' / Due'}.`;
+      : `Aging, net-30 due dates, as of ${fmtDate(asOf)}. This company's open invoices/bills after receipts/payments and credit memos. Sort by ${sort === 'ref' ? 'Reference' : awho + ' / Due'}.`;
   } else if (kind === 'audit-trail') {
     const aq = ref.toLowerCase();
     const alist = auditTrailRows(filtered).filter(r => !aq || `${r.trxId} ${r.trxRef}`.toLowerCase().includes(aq));
@@ -1780,13 +1828,13 @@ function DrillCell({ row, kind, onDrill }: { row: FlatRow; kind: string; onDrill
                 )}
               </Fragment>
             ))}
-            {shown.length === 0 && <tr><td colSpan={headers.length}>{kind === 'journal' || kind === 'ledger' || kind === 'trial' ? 'No transactions match the current filters.' : 'No records match the current filters.'}</td></tr>}
+            {shown.length === 0 && <tr><td colSpan={headers.length}>{notice || (kind === 'journal' || kind === 'ledger' || kind === 'trial' ? 'No transactions match the current filters.' : 'No records match the current filters.')}</td></tr>}
             {totalRow && <tr className="total-row">{totalRow.map((c, j) => <td key={j} className="num">{c}</td>)}</tr>}
           </tbody>
         </table>
       )}
         <div style={{ marginTop: 12, borderTop: '1px solid var(--line)', padding: '8px 14px', fontSize: 11.5, color: 'var(--muted)', display: 'flex', justifyContent: 'space-between', gap: 12, background: 'var(--surface-quiet)' }}>
-          <span>{SEEDED ? 'Local company loaded from a backup copy. Figures follow the supplied export.' : 'Demo data. No company records were read.'}</span>
+          <span>{!SEEDED ? 'Demo data. No company records were read.' : savedDocsLoaded() ? 'Saved company records. Figures come from this company’s own documents and journal.' : 'Local company loaded from a backup copy. Figures follow the supplied export.'}</span>
           <span>{report.name} · Page 1</span>
         </div>
       </div>
@@ -1796,12 +1844,12 @@ function DrillCell({ row, kind, onDrill }: { row: FlatRow; kind: string; onDrill
             <div className="dialog-title" id="opt-title">{report.name} — Options<button className="x" onClick={() => setOptsOpen(false)} aria-label="Close options">✕</button></div>
             <div className="form">
               {(kind === 'trial' || kind === 'chart' || kind === 'aged-receivables' || kind === 'aged-payables') && (
-                <label className="fld"><span>As of date</span><input id="report-as-of" name="asOf" type="date" value={asOf} min="2026-01-01" max="2026-12-31" onChange={e => setAsOf(e.target.value)} /></label>
+                <label className="fld"><span>As of date</span><input id="report-as-of" name="asOf" type="date" value={asOf} min={firstPeriodStart} max={lastPeriodEnd} onChange={e => setAsOf(e.target.value)} /></label>
               )}
               {(kind === 'journal' || kind === 'ledger' || kind === 'sales-journal' || kind === 'cash-receipts' || kind === 'purchase-journal' || kind === 'cash-disbursements' || kind === 'customer-ledger' || kind === 'vendor-ledger' || kind === 'invoice-register' || kind === 'quote-register' || kind === 'payroll-checks' || kind === 'payroll-earnings' || kind === 'payroll-tax' || kind === 'time-tickets' || kind === 'aged-receivables' || kind === 'aged-payables' || kind === 'audit-trail') && (
                 <>
-                  <label className="fld"><span>From date</span><input id="report-from" name="from" type="date" value={from} min="2026-01-01" max="2026-12-31" onChange={e => setFrom(e.target.value)} /></label>
-                  <label className="fld"><span>To date</span><input id="report-to" name="to" type="date" value={to} min="2026-01-01" max="2026-12-31" onChange={e => setTo(e.target.value)} /></label>
+                  <label className="fld"><span>From date</span><input id="report-from" name="from" type="date" value={from} min={firstPeriodStart} max={lastPeriodEnd} onChange={e => setFrom(e.target.value)} /></label>
+                  <label className="fld"><span>To date</span><input id="report-to" name="to" type="date" value={to} min={firstPeriodStart} max={lastPeriodEnd} onChange={e => setTo(e.target.value)} /></label>
                 </>
               )}
               {kind !== 'customers' && kind !== 'vendors' && kind !== 'sales-journal' && kind !== 'cash-receipts' && kind !== 'purchase-journal' && kind !== 'cash-disbursements' && kind !== 'customer-ledger' && kind !== 'vendor-ledger' && kind !== 'invoice-register' && kind !== 'quote-register' && kind !== 'aged-receivables' && kind !== 'aged-payables' && (

@@ -88,35 +88,82 @@ export function seedEntries(): JEntry[] {
   }];
 }
 
-export type Party = { id: string; name: string; phone: string; balance: number };
+/* One party record holds the whole record: the list row and every field the
+   Maintain Customers/Vendors tabs show. `details` is keyed exactly as the field
+   is on screen, so a value this build does not know is kept and shown again. */
+export type Party = {
+  id: string; name: string; phone: string; balance: number;
+  details?: Record<string, string>;
+  flags?: Record<string, boolean>;
+  /** Credit limit in whole cents. Missing means no limit was set. */
+  creditLimitCents?: number;
+};
 
 let CUSTOMER_DATA: Party[] = [
-  { id: 'C001', name: 'Synthetic Customer A', phone: '(555) 010-0001', balance: 0 },
-  { id: 'C002', name: 'Synthetic Customer B', phone: '(555) 010-0002', balance: 0 },
-  { id: 'C003', name: 'Synthetic Customer C', phone: '(555) 010-0003', balance: 0 },
+  { id: 'C001', name: 'Synthetic Customer A', phone: '(555) 010-0001', balance: 0, creditLimitCents: 500000,
+    details: { billContact: 'Synthetic Contact A', addr1: '1 Synthetic Way', city: 'Synthetic City', st: 'CA', zip: '90001', country: 'USA', salesTax: 'Tax code 1', terms: 'Net 30' } },
+  { id: 'C002', name: 'Synthetic Customer B', phone: '(555) 010-0002', balance: 0, creditLimitCents: 250000,
+    details: { billContact: 'Synthetic Contact B', addr1: '2 Synthetic Way', city: 'Synthetic City', st: 'CA', zip: '90002', country: 'USA', salesTax: 'Tax code 1', terms: 'Net 15' } },
+  { id: 'C003', name: 'Synthetic Customer C', phone: '(555) 010-0003', balance: 0, creditLimitCents: 100000,
+    details: { billContact: 'Synthetic Contact C', addr1: '3 Synthetic Way', city: 'Synthetic City', st: 'CA', zip: '90003', country: 'USA', salesTax: 'Non-taxable', terms: 'Due on receipt' } },
 ];
 
 let VENDOR_DATA: Party[] = [
-  { id: 'V001', name: 'Synthetic Vendor A', phone: '(555) 020-0001', balance: 0 },
-  { id: 'V002', name: 'Synthetic Vendor B', phone: '(555) 020-0002', balance: 0 },
+  { id: 'V001', name: 'Synthetic Vendor A', phone: '(555) 020-0001', balance: 0, creditLimitCents: 500000,
+    details: { billContact: 'Synthetic Buyer A', addr1: '4 Synthetic Way', city: 'Synthetic City', st: 'CA', zip: '90004', country: 'USA', terms: 'Net 30', type1099: 'None' } },
+  { id: 'V002', name: 'Synthetic Vendor B', phone: '(555) 020-0002', balance: 0, creditLimitCents: 250000,
+    details: { billContact: 'Synthetic Buyer B', addr1: '5 Synthetic Way', city: 'Synthetic City', st: 'CA', zip: '90005', country: 'USA', terms: 'Net 15', type1099: 'MISC' } },
 ];
 
 // Synthetic maintain-form fixtures. Invented demo values only; never real company data.
+export type BillComponent = { item: string; qty: number };
 export type Item = {
   id: string; desc: string; cls: string; price: number; cost: number;
   onHand: number; reorder: number; inactive: boolean;
   commission?: boolean;
+  // What one unit of an Assembly item is built from. Missing means no bill.
+  components?: BillComponent[];
 };
 
 export const ITEM_CLASSES = [
   'Stock', 'Non-stock', 'Service', 'Labor', 'Assembly', 'Activity', 'Charge', 'Description Only',
 ];
 
+/** Why a bill of materials cannot be saved, or '' when it can. One rule for the
+ *  item form and any later reader: known component, not itself, no duplicate and
+ *  no cycle, with a quantity above zero. */
+export function bomProblem(items: Item[], assemblyId: string, components: BillComponent[]): string {
+  const ids = new Set(items.map(i => i.id));
+  const seen = new Set<string>();
+  for (const row of components) {
+    const id = (row.item ?? '').trim();
+    const qty = Number(row.qty);
+    if (!id) return 'Every bill-of-materials row needs a component item.';
+    if (id === assemblyId) return `${assemblyId} cannot use itself as a component.`;
+    if (!ids.has(id)) return `Component ${id} does not exist in this company.`;
+    if (!Number.isFinite(qty) || qty <= 0) return `Component ${id} needs a quantity above zero.`;
+    if (seen.has(id)) return `Component ${id} is listed twice in the bill of materials.`;
+    seen.add(id);
+  }
+  const own = new Map(items.map(i => [i.id, i.components ?? [] as BillComponent[]]));
+  own.set(assemblyId, components);
+  const reaches = (id: string, path: Set<string>): boolean => {
+    if (id === assemblyId) return true;
+    if (path.has(id)) return false;
+    path.add(id);
+    return (own.get(id) ?? []).some(c => reaches(c.item, path));
+  };
+  for (const row of components) {
+    if (reaches(row.item, new Set())) return `Component ${row.item} already contains ${assemblyId}; that would make a cycle.`;
+  }
+  return '';
+}
+
 export let ITEMS: Item[] = [
   { id: 'I001', desc: 'Synthetic Stock Widget', cls: 'Stock', price: 25, cost: 12, onHand: 100, reorder: 20, inactive: false },
   { id: 'I002', desc: 'Synthetic Service Hour', cls: 'Service', price: 85, cost: 0, onHand: 0, reorder: 0, inactive: false },
   { id: 'I003', desc: 'Synthetic Labor Hour', cls: 'Labor', price: 45, cost: 18, onHand: 0, reorder: 0, inactive: false },
-  { id: 'I004', desc: 'Synthetic Assembly Kit', cls: 'Assembly', price: 120, cost: 60, onHand: 10, reorder: 5, inactive: false },
+  { id: 'I004', desc: 'Synthetic Assembly Kit', cls: 'Assembly', price: 120, cost: 60, onHand: 10, reorder: 5, inactive: false, components: [{ item: 'I001', qty: 2 }, { item: 'I005', qty: 1 }] },
   { id: 'I005', desc: 'Synthetic Non-stock Supply', cls: 'Non-stock', price: 9.5, cost: 4, onHand: 0, reorder: 0, inactive: false },
   { id: 'I006', desc: 'Synthetic Retired Part', cls: 'Stock', price: 15, cost: 7, onHand: 0, reorder: 0, inactive: true },
 ];
@@ -185,16 +232,17 @@ export let JOBS: Job[] = [
 
 // Session-only inventory + job fixtures. Invented demo values only.
 export type StockAdjustment = { id: string; date: string; item: string; change: number; reason: string };
-export type AssemblyBuild = { id: string; date: string; assembly: string; qty: number };
+export type AssemblyBuild = { id: string; date: string; assembly: string; qty: number; action?: 'build' | 'unbuild' };
 export type SerialEntry = { item: string; serial: string };
 export type CostCode = { code: string; desc: string };
 export type JobPhase = { id: string; job: string; code: string; desc: string; estimate: number; actual: number };
 export type TimeTicket = { id: string; date: string; employee: string; job: string; hours: number; desc: string };
 export type JobCostRow = { job: string; desc: string; estimate: number; actual: number; ticketHours: number; ticketValue: number };
 
-export let ASSEMBLY_COMPONENTS: Record<string, { item: string; qty: number }[]> = {
-  I004: [{ item: 'I001', qty: 2 }, { item: 'I005', qty: 1 }],
-};
+// Legacy mirror of the bills carried on item records. Screens read the item's
+// own components; this map stays for callers that ask one record for its bill.
+const billMap = (items: Item[]) => Object.fromEntries(items.filter(i => i.components?.length).map(i => [i.id, i.components!]));
+export let ASSEMBLY_COMPONENTS: Record<string, BillComponent[]> = billMap(ITEMS);
 
 export let COST_CODES: CostCode[] = [
   { code: 'LAB', desc: 'Synthetic labor' },
@@ -391,6 +439,24 @@ export function openFiscalYears(today = isoToday()): string[] {
 
 export type BankTxn = { date: string; ref: string; desc: string; payment: number; deposit: number; cleared: boolean; void?: boolean; account?: string; payee?: string };
 
+/** A written check, stored in the company's records. The ID and journal key are
+ *  `check:<cash account>:<number>`, so saving or retrying the same check posts once. */
+export type BankCheck = {
+  id: string; account: string; number: string; date: string; payee: string; amount: number;
+  expense: string; memo?: string; description?: string; void?: boolean; voidDate?: string;
+};
+
+/** One saved reconciliation: the statement date, ending balance in whole cents and
+ *  the stable register keys the person cleared. A later save for the account replaces it. */
+export type BankRec = { account: string; date: string; endingCents: number; cleared: string[] };
+
+/** A register row built from the journal, saved checks, deposits or the session
+ *  fixture. `rowKey` is what a reconciliation stores so a clear mark survives reload. */
+export type RegisterRow = BankTxn & {
+  rowKey: string; source: 'journal' | 'check' | 'deposit' | 'session';
+  checkId?: string; journalId?: number; gl?: string;
+};
+
 export let BANK_TXNS: BankTxn[] = [
   { date: '2026-12-01', ref: 'DEP-101', desc: 'Synthetic receipt batch', payment: 0, deposit: 500, cleared: true },
   { date: '2026-12-03', ref: '101', desc: 'Synthetic vendor payment', payment: 200, deposit: 0, cleared: true, payee: 'Synthetic Vendor A' },
@@ -404,20 +470,14 @@ export type CustomerDetail = {
   id: string; contact: string; address: string; terms: string; credit: number; taxable: boolean;
 };
 
-export let CUSTOMER_DETAILS: CustomerDetail[] = [
-  { id: 'C001', contact: 'Synthetic Contact A', address: '1 Synthetic Way', terms: 'Net 30', credit: 5000, taxable: true },
-  { id: 'C002', contact: 'Synthetic Contact B', address: '2 Synthetic Way', terms: 'Net 15', credit: 2500, taxable: true },
-  { id: 'C003', contact: 'Synthetic Contact C', address: '3 Synthetic Way', terms: 'Due on receipt', credit: 1000, taxable: false },
-];
+// Derived from the party records below; never a second stored copy.
+export let CUSTOMER_DETAILS: CustomerDetail[] = [];
 
 export type VendorDetail = {
   id: string; contact: string; address: string; terms: string; credit: number; form1099: string;
 };
 
-export let VENDOR_DETAILS: VendorDetail[] = [
-  { id: 'V001', contact: 'Synthetic Buyer A', address: '4 Synthetic Way', terms: 'Net 30', credit: 5000, form1099: 'None' },
-  { id: 'V002', contact: 'Synthetic Buyer B', address: '5 Synthetic Way', terms: 'Net 15', credit: 2500, form1099: 'MISC' },
-];
+export let VENDOR_DETAILS: VendorDetail[] = [];
 
 let COMPANY_DATA = {
   name: 'Synthetic Demo Co.', address: '1 Synthetic Way', phone: '(555) 000-0000',
@@ -468,6 +528,93 @@ export function chartAccountsForSave(): CompanyAccount[] {
 }
 export let CUSTOMERS: Party[] = CUSTOMER_DATA;
 export let VENDORS: Party[] = VENDOR_DATA;
+
+/** The stored terms a party record may carry. Same list as the Customer Defaults
+ *  dialog and the document Terms pickers, so no party ever holds free text. */
+export const PARTY_TERMS = ['', 'Use default terms', 'Net 30', 'Net 15', 'Due on receipt', 'C.O.D.', 'Prepaid',
+  'Due in number of days', 'Due on day of next month', 'Due by end of month'];
+
+export function partyTermsProblem(terms: string): string {
+  return terms && !PARTY_TERMS.includes(terms)
+    ? `${terms} is not one of the credit terms this build stores. Choose a listed term. Nothing changed.` : '';
+}
+
+/** A credit limit is a non-negative amount with at most two decimal places, stored as whole cents. */
+export function parseCreditLimit(text: string): { cents: number } | { error: string } {
+  const raw = text.trim().replace(/[$,]/g, '');
+  if (!raw) return { cents: 0 };
+  if (!/^\d+(\.\d{1,2})?$/.test(raw)) {
+    return { error: 'Credit limit must be a non-negative amount with at most two decimal places. Nothing changed.' };
+  }
+  return { cents: toCents(Number(raw)) };
+}
+
+/** The one duplicate-ID check for every party create and rename path. */
+export function partyIdProblem(rows: Party[], from: string, to: string): string {
+  const next = to.trim();
+  if (!next) return 'The new ID cannot be blank or spaces only. Nothing changed.';
+  if (next.length > 20) return 'The new ID is limited to 20 characters in this demo. Nothing changed.';
+  if (next !== from && rows.some(p => p.id.toUpperCase() === next.toUpperCase())) {
+    return `${next} already exists (IDs are not case-sensitive). Nothing changed.`;
+  }
+  return '';
+}
+
+/** Rebuild the form-facing detail lists from the company's party records. The
+ *  parties are the one stored copy: switching companies replaces them, and these
+ *  lists with them, so no synthetic detail can reach a saved company. */
+export function refreshPartyDetails(): void {
+  CUSTOMER_DETAILS = CUSTOMERS.map(p => {
+    const d = p.details ?? {};
+    return {
+      id: p.id, contact: d.billContact ?? '', address: d.addr1 ?? '', terms: d.terms ?? '',
+      credit: (p.creditLimitCents ?? 0) / 100, taxable: d.salesTax !== 'Non-taxable',
+    };
+  });
+  VENDOR_DETAILS = VENDORS.map(p => {
+    const d = p.details ?? {};
+    return {
+      id: p.id, contact: d.billContact ?? '', address: d.addr1 ?? '', terms: d.terms ?? '',
+      credit: (p.creditLimitCents ?? 0) / 100, form1099: d.type1099 || 'None',
+    };
+  });
+}
+refreshPartyDetails();
+
+/** This party's detail row, read live from the stored record. */
+export function partyDetailOf(kind: 'Customer' | 'Vendor', id: string): CustomerDetail | VendorDetail | undefined {
+  return (kind === 'Customer' ? CUSTOMER_DETAILS : VENDOR_DETAILS).find(d => d.id === id);
+}
+
+/** This party's credit limit in whole cents, or 0 when none is set. */
+export function partyCreditLimitCents(kind: 'Customer' | 'Vendor', id: string): number {
+  const row = (kind === 'Customer' ? CUSTOMERS : VENDORS).find(p => p.id === id);
+  return row?.creditLimitCents ?? 0;
+}
+
+/** Whether a save would actually change the stored party. Empty values and a missing
+ *  flag read the same as an absent one, so pressing Save twice does not say Updated.
+ *  A limit of 0 and no stored limit are the same: no limit. */
+export function partySaveChanged(base: Party, next: Party): boolean {
+  const details = (d?: Record<string, string>) => JSON.stringify(Object.entries(d ?? {})
+    .filter(([, value]) => value !== '').sort(([a], [b]) => a.localeCompare(b)));
+  const flags = (f?: Record<string, boolean>) => JSON.stringify(Object.keys(f ?? {}).filter(k => f?.[k]).sort());
+  return base.name !== next.name || (base.phone ?? '') !== (next.phone ?? '')
+    || (base.creditLimitCents ?? 0) !== (next.creditLimitCents ?? 0)
+    || details(base.details) !== details(next.details)
+    || flags(base.flags) !== flags(next.flags);
+}
+
+/** What a save carries for a party list: every stored field, not just the columns. */
+export function partyRowsForSave(kind: 'customer' | 'vendor'): Party[] {
+  const row = (p: Party): Party => ({
+    id: p.id, name: p.name, phone: p.phone, balance: p.balance,
+    details: p.details ? { ...p.details } : undefined,
+    flags: p.flags ? { ...p.flags } : undefined,
+    creditLimitCents: p.creditLimitCents,
+  });
+  return (kind === 'customer' ? CUSTOMERS : VENDORS).map(row);
+}
 export let COMPANY_INFO = COMPANY_DATA;
 // Opening balances from a supplied list export. Empty for the synthetic demo.
 export let OPENING_BALANCES: Map<string, number> = new Map();
@@ -477,10 +624,10 @@ export let SEEDED = false;
 export type LocalSeed = {
   company: string;
   accounts: { id: string; desc: string; type?: string; typeCode?: string; inactive?: boolean; balance?: number }[];
-  customers: { name: string; id?: string; balance?: number }[];
-  vendors: { name: string; id?: string; balance?: number }[];
+  customers: { name: string; id?: string; phone?: string; balance?: number; details?: Record<string, string>; flags?: Record<string, boolean>; creditLimitCents?: number }[];
+  vendors: { name: string; id?: string; phone?: string; balance?: number; details?: Record<string, string>; flags?: Record<string, boolean>; creditLimitCents?: number }[];
   employees?: { id?: string; name: string; payMethod?: string; frequency?: string; rate?: number; phone?: string; address?: string; taxStatus?: string; allowances?: number; kind?: EmployeeKind; commission?: number; inactive?: boolean }[];
-  items?: { id?: string; desc: string; cls?: string; price?: number; cost?: number; onHand?: number; reorder?: number; inactive?: boolean }[];
+  items?: { id?: string; desc: string; cls?: string; price?: number; cost?: number; onHand?: number; reorder?: number; inactive?: boolean; components?: BillComponent[] }[];
   salesTaxes?: SalesTax[];
   taxAgencies?: TaxAgency[];
   entries?: { key?: string; date: string; ref?: string; memo?: string; lines: JLine[] }[];
@@ -509,8 +656,14 @@ export function applySeed(seed: LocalSeed): void {
   }
   OPENING_BALANCES = new Map(seed.accounts.filter(a => typeof a.balance === 'number')
     .map(a => [a.id, fromCents(toCents(a.balance as number) - (moved.get(a.id) ?? 0))]));
-  CUSTOMERS = seed.customers.map((c, i) => ({ id: c.id || `C${String(i + 1).padStart(3, '0')}`, name: c.name, phone: '', balance: c.balance ?? 0 }));
-  VENDORS = seed.vendors.map((v, i) => ({ id: v.id || `V${String(i + 1).padStart(3, '0')}`, name: v.name, phone: '', balance: v.balance ?? 0 }));
+  CUSTOMERS = seed.customers.map((c, i) => ({
+    id: c.id || `C${String(i + 1).padStart(3, '0')}`, name: c.name, phone: c.phone ?? c.details?.phone1 ?? '', balance: c.balance ?? 0,
+    details: c.details, flags: c.flags, creditLimitCents: c.creditLimitCents,
+  }));
+  VENDORS = seed.vendors.map((v, i) => ({
+    id: v.id || `V${String(i + 1).padStart(3, '0')}`, name: v.name, phone: v.phone ?? v.details?.phone1 ?? '', balance: v.balance ?? 0,
+    details: v.details, flags: v.flags, creditLimitCents: v.creditLimitCents,
+  }));
   EMPLOYEES = (seed.employees ?? []).map((e, i) => ({
     id: e.id || `E${String(i + 1).padStart(3, '0')}`, name: e.name,
     payMethod: e.payMethod || 'Hourly', frequency: e.frequency ?? '', rate: e.rate ?? 0, phone: e.phone ?? '',
@@ -520,10 +673,13 @@ export function applySeed(seed: LocalSeed): void {
   ITEMS = (seed.items ?? []).map(i => ({
     id: i.id || '', desc: i.desc, cls: i.cls || '', price: i.price ?? 0,
     cost: i.cost ?? 0, onHand: i.onHand ?? 0, reorder: i.reorder ?? 0, inactive: i.inactive ?? false,
+    ...(i.components?.length ? { components: i.components.map(c => ({ item: c.item, qty: c.qty })) } : {}),
   }));
+  ASSEMBLY_COMPONENTS = billMap(ITEMS);
   TAX_AGENCIES = (seed.taxAgencies ?? []).map(a => ({ ...a }));
   SALES_TAXES = (seed.salesTaxes ?? []).map(t => ({ ...t, agencies: [...t.agencies] }));
   COMPANY_INFO = { ...COMPANY_DATA, name: seed.company };
+  refreshPartyDetails();
 }
 
 export type DemoRole = 'Admin' | 'Accountant' | 'Viewer';
@@ -576,11 +732,12 @@ function clearCompanyRecords(): void {
   ACCOUNTS = []; CUSTOMERS = []; VENDORS = []; ITEMS = []; EMPLOYEES = [];
   TAX_AGENCIES = []; SALES_TAXES = [];
   JOBS = []; ASSEMBLY_COMPONENTS = {}; COST_CODES = []; JOB_PHASES = []; TIME_TICKETS = [];
-  BANK_TXNS = []; CUSTOMER_DETAILS = []; VENDOR_DETAILS = [];
+  BANK_TXNS = [];
   QUOTES = []; SALES_ORDERS = []; INVOICES = []; RECEIPTS = [];
   CREDIT_MEMOS = []; VENDOR_CREDIT_MEMOS = []; MEMORIZED = []; FIXED_ASSETS = []; PAYROLL_TAXES = [];
   PURCHASE_ORDERS = []; GOODS_RECEIPTS = []; VENDOR_BILLS = []; VENDOR_PAYMENTS = [];
   PAY_CHECKS = []; PAYROLL_TAX_ROWS = [];
+  refreshPartyDetails();
 }
 
 
@@ -1036,6 +1193,24 @@ export type SalesPurchDocs = {
   credits: CreditMemo[]; vendorCredits: VendorCreditMemo[];
 };
 
+/** Every report, statement and form reads the open company's documents through this
+ *  one accessor, so a saved company shows its own Records and never sample rows. A
+ *  sample company has no session list, so the fixture is its document set. */
+export function salesPurchDocs(): SalesPurchDocs {
+  return {
+    quotes: sessionValue('sales.quotes', QUOTES), orders: sessionValue('sales.orders', SALES_ORDERS),
+    invoices: sessionValue('sales.invoices', INVOICES), receipts: sessionValue('sales.receipts', RECEIPTS),
+    pos: sessionValue('purchase.orders', PURCHASE_ORDERS), grs: sessionValue('purchase.receipts', GOODS_RECEIPTS),
+    bills: sessionValue('purchase.bills', VENDOR_BILLS), payments: sessionValue('purchase.payments', VENDOR_PAYMENTS),
+    credits: sessionValue('sales.credits', CREDIT_MEMOS), vendorCredits: sessionValue('purchase.vendorCredits', VENDOR_CREDIT_MEMOS),
+  };
+}
+
+/** A saved company always seeds the credit-memo lists into the session store, even when
+ *  they are empty. An imported company has no session document list at all, so it keeps
+ *  the balance-forward aging its export supplied. */
+export const savedDocsLoaded = (): boolean => sessionValue<unknown>('sales.credits', undefined) !== undefined;
+
 const creditSum = (credits?: AppliedCredit[]): number => sumCents((credits ?? []).map(c => c.amount));
 
 // Applied credits lower the open balance like a receipt or payment would, but they
@@ -1134,9 +1309,19 @@ const balanceForward = (parties: Party[], asOf: string): AgingRow[] =>
     balance: p.balance, cur: p.balance, d30: 0, d60: 0, d90: 0,
   })).sort((a, b) => a.party.localeCompare(b.party));
 
-export const agedReceivables = (docs: SalesPurchDocs, asOf: string): AgingRow[] =>
-  SEEDED ? balanceForward(CUSTOMERS, asOf) :
-  docs.invoices
+const creditBalance = (m: { id: string; date: string; party: string; total: number }, target: { credits?: AppliedCredit[] } | undefined): AgingRow | null => {
+  const unapplied = toCents(m.total) - toCents(creditMemoApplied(m, target));
+  if (unapplied <= 0) return null;
+  // The whole memo posted to the control account; only the applied part lowers an
+  // invoice. The rest is a party credit, so it must show here too or the aging total
+  // would exceed the A/R (or A/P) balance on the trial balance.
+  const amount = fromCents(-unapplied);
+  return { party: m.party, ref: m.id, date: m.date, due: m.date, balance: amount, cur: amount, d30: 0, d60: 0, d90: 0 };
+};
+
+export const agedReceivables = (docs: SalesPurchDocs, asOf: string): AgingRow[] => {
+  if (SEEDED && !savedDocsLoaded()) return balanceForward(CUSTOMERS, asOf);
+  const open = docs.invoices
     .map(i => {
       const bal = invoiceBalance(i, docs.receipts);
       if (toCents(bal) <= 0) return null;
@@ -1144,12 +1329,16 @@ export const agedReceivables = (docs: SalesPurchDocs, asOf: string): AgingRow[] 
       const [cur, d30, d60, d90] = bucket(daysBetween(asOf, due), bal);
       return { party: i.customer, ref: i.id, date: i.date, due, balance: bal, cur, d30, d60, d90 };
     })
-    .filter((r): r is AgingRow => r !== null)
-    .sort((a, b) => a.party.localeCompare(b.party) || a.due.localeCompare(b.due));
+    .filter((r): r is AgingRow => r !== null);
+  const credits = docs.credits
+    .map(m => creditBalance({ id: m.id, date: m.date, party: m.customer, total: creditMemoTotal(m) }, docs.invoices.find(i => i.id === m.appliedTo)))
+    .filter((r): r is AgingRow => r !== null);
+  return [...open, ...credits].sort((a, b) => a.party.localeCompare(b.party) || a.due.localeCompare(b.due));
+};
 
-export const agedPayables = (docs: SalesPurchDocs, asOf: string): AgingRow[] =>
-  SEEDED ? balanceForward(VENDORS, asOf) :
-  docs.bills
+export const agedPayables = (docs: SalesPurchDocs, asOf: string): AgingRow[] => {
+  if (SEEDED && !savedDocsLoaded()) return balanceForward(VENDORS, asOf);
+  const open = docs.bills
     .map(b => {
       const bal = billBalance(b, docs.payments);
       if (toCents(bal) <= 0) return null;
@@ -1157,8 +1346,12 @@ export const agedPayables = (docs: SalesPurchDocs, asOf: string): AgingRow[] =>
       const [cur, d30, d60, d90] = bucket(daysBetween(asOf, due), bal);
       return { party: b.vendor, ref: b.id, date: b.date, due, balance: bal, cur, d30, d60, d90 };
     })
-    .filter((r): r is AgingRow => r !== null)
-    .sort((a, b) => a.party.localeCompare(b.party) || a.due.localeCompare(b.due));
+    .filter((r): r is AgingRow => r !== null);
+  const credits = docs.vendorCredits
+    .map(m => creditBalance({ id: m.id, date: m.date, party: m.vendor, total: vendorCreditMemoTotal(m) }, docs.bills.find(b => b.id === m.appliedTo)))
+    .filter((r): r is AgingRow => r !== null);
+  return [...open, ...credits].sort((a, b) => a.party.localeCompare(b.party) || a.due.localeCompare(b.due));
+};
 
 export const addDays = (iso: string, days: number): string => {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -1315,7 +1508,68 @@ export let PAYROLL_TAX_ROWS: PayrollTaxRow[] = [
   { id: 'E002', name: 'Synthetic Employee B', quarter: 'Q4 2026', gross: 1200, withholding: 120, fica: 91.8 },
 ];
 
-export type DepositSlip = { id: string; date: string; account: string; receipts: string[]; total: number; memo: string };
+export type DepositLine = { receipt: string; amount: number };
+export type DepositSlip = { id: string; date: string; account: string; receipts: string[]; total: number; memo: string; lines?: DepositLine[] };
+
+/** The receipts this session or company holds. Receive Money writes this key; the
+ *  receipt list, Apply Receipts and Select for Deposit all read it here. */
+export function savedReceipts(): Receipt[] {
+  return sessionValue<Receipt[]>('sales.receipts', RECEIPTS);
+}
+
+/** Deposit tickets the company carries. A company that never stored one has none. */
+export function savedDeposits(): DepositSlip[] {
+  return sessionValue<DepositSlip[]>('bank.deposits', []);
+}
+
+export function setSavedDeposits(rows: DepositSlip[], notify = false): void {
+  setSessionValue('bank.deposits', rows);
+  if (notify) notifyRecordsChanged();
+}
+
+export function depositedReceiptIds(deposits: DepositSlip[]): Set<string> {
+  return new Set(deposits.flatMap(d => d.receipts));
+}
+
+/** Receipts no deposit ticket covers yet. */
+export function openDepositReceipts(receipts: Receipt[], deposits: DepositSlip[]): Receipt[] {
+  const covered = depositedReceiptIds(deposits);
+  return receipts.filter(r => !covered.has(r.id));
+}
+
+/** One exact-cent line per covered receipt, and their integer sum as dollars. */
+export function depositLinesFor(receipts: Receipt[], ids: string[]): { lines: DepositLine[]; total: number } | { reason: string } {
+  const lines: DepositLine[] = [];
+  for (const id of ids) {
+    const r = receipts.find(x => x.id === id);
+    if (!r) return { reason: `Receipt ${id} is no longer in this company, so nothing was saved.` };
+    lines.push({ receipt: r.id, amount: fromCents(toCents(r.amount)) });
+  }
+  return { lines, total: fromCents(sumCents(lines.map(l => l.amount))) };
+}
+
+/** Why a deposit ticket may not be saved; empty when it may. Existing tickets are
+ *  checked at save time so a receipt already on one is never covered twice. */
+export function depositProblem(d: DepositSlip, receipts: Receipt[], existing: DepositSlip[]): string {
+  const owners = new Map<string, string>();
+  for (const other of existing) if (other.id !== d.id) for (const id of other.receipts) owners.set(id, other.id);
+  const seen = new Set<string>();
+  for (const id of d.receipts) {
+    if (seen.has(id)) return `Receipt ${id} is listed twice on deposit ${d.id}, so nothing was saved.`;
+    seen.add(id);
+    if (owners.has(id)) return `Receipt ${id} is already on deposit ${owners.get(id)}, so nothing was saved.`;
+    if (!receipts.some(r => r.id === id)) return `Receipt ${id} is no longer in this company, so nothing was saved.`;
+  }
+  const built = depositLinesFor(receipts, d.receipts);
+  if ('reason' in built) return built.reason;
+  if (toCents(d.total) !== toCents(built.total)) {
+    return `Deposit ${d.id} total ${fromCents(toCents(d.total)).toFixed(2)} does not equal its receipts ${built.total.toFixed(2)}, so nothing was saved.`;
+  }
+  if (d.lines && (d.lines.length !== built.lines.length || d.lines.some((l, i) => l.receipt !== built.lines[i]?.receipt || toCents(l.amount) !== toCents(built.lines[i]?.amount ?? 0)))) {
+    return `Deposit ${d.id} lines do not match the receipts it covers, so nothing was saved.`;
+  }
+  return '';
+}
 
 export function payCheckCsv(list: PayCheck[]): string {
   const body = list.map(c => [c.date, c.checkNo ?? '', c.id, c.name, c.gross.toFixed(2), (c.deductions ?? c.gross - c.net).toFixed(2), c.net.toFixed(2), c.cash, c.void ? 'VOID' : ''].join(','));
@@ -1352,7 +1606,7 @@ export function download(name: string, text: string): void {
    id; when a needed account is missing the document is saved but nothing posts, and
    the caller tells the user why. Balances and reports read those entries. */
 
-export type PostKind = 'invoice' | 'receipt' | 'bill' | 'payment' | 'creditMemo' | 'vendorCredit' | 'payroll';
+export type PostKind = 'invoice' | 'receipt' | 'bill' | 'payment' | 'creditMemo' | 'vendorCredit' | 'payroll' | 'check';
 
 export type PostOutcome = { entry: Omit<JEntry, 'id'> } | { reason: string };
 
@@ -1446,7 +1700,7 @@ function taxShares(tax: number, taxCode: string | undefined, label: string): Tax
 
 /** Entry for a business document, or the reason the chart cannot carry it. An entry
     that would not balance to the cent is refused rather than posted. */
-export function documentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBill | VendorPayment | CreditMemo | VendorCreditMemo | PayCheck, cashId?: string): PostOutcome {
+export function documentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBill | VendorPayment | CreditMemo | VendorCreditMemo | PayCheck | BankCheck, cashId?: string): PostOutcome {
   // One check for every document that reaches the journal: a closed period posts nothing.
   const why = periodProblem(doc.date);
   if (why) return { reason: why };
@@ -1461,7 +1715,7 @@ export function documentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBil
   return out;
 }
 
-function buildDocumentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBill | VendorPayment | CreditMemo | VendorCreditMemo | PayCheck, cashId?: string): PostOutcome {
+function buildDocumentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBill | VendorPayment | CreditMemo | VendorCreditMemo | PayCheck | BankCheck, cashId?: string): PostOutcome {
   // Built per call: a chart edit made after the company opened must be what posts.
   const chart = liveChart();
   const a = postingAccounts(chart);
@@ -1568,6 +1822,25 @@ function buildDocumentEntry(kind: PostKind, doc: Invoice | Receipt | VendorBill 
       // The key makes posting idempotent: the same check can never add a second journal row.
       return { entry: { key: `pay-${p.checkNo ?? p.id}`, date: p.date, ref: `PAY-${p.checkNo ?? p.id}`, memo: `Payroll check ${p.checkNo ?? p.id}, ${p.name}`, posted: true, lines } };
     }
+    if (kind === 'check') {
+      const c = doc as BankCheck;
+      const amount = toCents(c.amount);
+      if (amount <= 0) return { reason: 'Check Amount must exceed zero, so nothing posted.' };
+      if (!c.payee.trim()) return { reason: 'A check needs a payee, so nothing posted.' };
+      const cash = need(chart.find(x => x.id === c.account && !x.inactive), 'cash');
+      const expense = need(chart.find(x => x.id === c.expense && !x.inactive), 'expense');
+      return { entry: {
+        key: `check:${c.account}:${c.number}`,
+        date: c.date,
+        ref: c.number,
+        memo: `Check ${c.number}, ${c.payee}`,
+        posted: true,
+        lines: [
+          { account: expense.id, desc: c.description || c.memo || `Check ${c.number}`, debit: fromCents(amount), credit: 0 },
+          { account: cash.id, desc: `Check ${c.number}`, debit: 0, credit: fromCents(amount) },
+        ],
+      } };
+    }
     if (kind === 'vendorCredit') {
       const v = doc as VendorCreditMemo;
       const amount = fromCents(toCents(docTotal(v.lines)));
@@ -1653,6 +1926,118 @@ export function applyPayVoid(entries: JEntry[], check: PayCheck, voided: boolean
   return { entries: [...entries, { ...reversal, id }], check: done };
 }
 
+/* Written checks live in the company's records and post through the same journal
+   path as every other document. The number is never reused: it is computed from the
+   stored checks and the register rows, and a duplicate for the same account is refused. */
+export const checkKey = (account: string, number: string): string => `check:${account}:${normCheckNo(number)}`;
+
+export function nextCheckNumber(checks: BankCheck[], rows: BankTxn[], account: string): string {
+  let top = 102;
+  for (const c of checks) {
+    if (c.account !== account) continue;
+    const n = Number(normCheckNo(c.number));
+    if (Number.isFinite(n)) top = Math.max(top, n);
+  }
+  for (const r of rows) {
+    if (r.account && r.account !== account) continue;
+    if (r.payment <= 0 || !/^\d+$/.test(r.ref)) continue;
+    top = Math.max(top, Number(r.ref));
+  }
+  return String(top + 1);
+}
+
+export function checkNumberInUse(checks: BankCheck[], rows: BankTxn[], account: string, number: string): boolean {
+  const wanted = normCheckNo(number);
+  if (checks.some(c => c.account === account && normCheckNo(c.number) === wanted)) return true;
+  return rows.some(r => (!r.account || r.account === account) && r.payment > 0 && normCheckNo(r.ref) === wanted);
+}
+
+export type CheckVoidOutcome = { entry: Omit<JEntry, 'id'> } | { reason: string };
+
+/** The reversing entry for a written check. The check's own row is never edited; the
+ *  reversal is a separate keyed row dated on the void date, so earlier balances stay. */
+export function checkVoidEntry(check: BankCheck, original: JEntry | undefined, date: string, periods: Period[] = PERIODS, chart: Account[] = liveChart()): CheckVoidOutcome {
+  if (check.void) return { reason: `Check ${check.number} is already void.` };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { reason: 'Void date must be a date (YYYY-MM-DD).' };
+  if (date < check.date) return { reason: `The void date ${fmtDate(date)} is before the check date ${fmtDate(check.date)}, so nothing changed.` };
+  const why = periodProblem(date, periods);
+  if (why) return { reason: why };
+  if (!original) return { reason: `Check ${check.number} has no posted journal entry to reverse, so nothing changed.` };
+  for (const l of original.lines) {
+    if (!chart.some(a => a.id === l.account)) return { reason: `Account ${l.account} is missing from the chart, so nothing was voided.` };
+  }
+  return { entry: {
+    key: `void-check:${check.account}:${check.number}`,
+    date,
+    ref: `VOID-${check.number}`,
+    memo: `Void check ${check.number}, ${check.payee}`,
+    posted: true,
+    lines: original.lines.map(l => ({ account: l.account, desc: `Void ${l.desc}`, debit: l.credit, credit: l.debit })),
+  } };
+}
+
+/** One register for a cash account: posted journal cash lines, saved checks, saved
+ *  deposits, then any session-only rows (the demo fixture or an unsaved adjustment).
+ *  A reconciliation's cleared keys are applied here, so a tick survives reload. */
+export function bankRegisterRows(input: {
+  account: string; entries: JEntry[]; checks: BankCheck[]; deposits: DepositSlip[];
+  session: BankTxn[]; recs: BankRec[];
+}): RegisterRow[] {
+  const { account, entries, checks, deposits, session, recs } = input;
+  let rec: BankRec | undefined;
+  for (const r of recs) if (r.account === account) rec = r;
+  const cleared = new Set(rec?.cleared ?? []);
+  const rows: RegisterRow[] = [];
+  for (const entry of entries) {
+    if (entry.void || entry.posted === false) continue;
+    // A written check is listed from its stored record, not again from its journal
+    // row; its void reversal is shown as the check's void mark.
+    if (entry.key && (entry.key.startsWith('void-check:') || checks.some(c => checkKey(c.account, c.number) === entry.key))) continue;
+    entry.lines.forEach((line, k) => {
+      if (line.account !== account) return;
+      const cents = toCents(line.debit) - toCents(line.credit);
+      if (cents === 0) return;
+      const rowKey = `je:${entry.key ?? `id-${entry.id}`}${k ? `:${k}` : ''}`;
+      rows.push({
+        date: entry.date, ref: entry.ref, desc: line.desc || entry.memo,
+        payment: cents < 0 ? fromCents(-cents) : 0, deposit: cents > 0 ? fromCents(cents) : 0,
+        cleared: cleared.has(rowKey), account, rowKey, source: 'journal', journalId: entry.id,
+      });
+    });
+  }
+  for (const c of checks) {
+    if (c.account !== account) continue;
+    const rowKey = checkKey(c.account, c.number);
+    const desc = [c.payee, c.memo, c.description].filter(Boolean).join(' — ') || `Check ${c.number}`;
+    rows.push({
+      date: c.date, ref: c.number,
+      desc: c.void && c.voidDate ? `${desc} — voided ${fmtDate(c.voidDate)}` : desc,
+      payment: fromCents(toCents(c.amount)), deposit: 0, cleared: cleared.has(rowKey),
+      account, rowKey, source: 'check', checkId: c.id || rowKey, void: c.void, payee: c.payee, gl: c.expense,
+    });
+  }
+  for (const d of deposits) {
+    if (d.account && d.account !== account) continue;
+    const rowKey = `dep:${d.id}`;
+    rows.push({
+      date: d.date, ref: d.id, desc: d.memo || 'Synthetic deposit', payment: 0,
+      deposit: fromCents(toCents(d.total)), cleared: cleared.has(rowKey),
+      account: d.account || account, rowKey, source: 'deposit',
+    });
+  }
+  const listedCash = new Set(rows.filter(r => r.source === 'journal').map(r => `${r.date}|${r.ref}|${r.payment}|${r.deposit}`));
+  session.forEach((r, i) => {
+    if (r.account && r.account !== account) return;
+    // A saved check, deposit or posted journal line is not shown twice.
+    if (deposits.some(d => d.id === r.ref)) return;
+    if (checks.some(c => c.account === (r.account ?? account) && normCheckNo(c.number) === normCheckNo(r.ref))) return;
+    if (listedCash.has(`${r.date}|${r.ref}|${r.payment}|${r.deposit}`)) return;
+    const rowKey = (r as RegisterRow).rowKey ?? `bank:${i}`;
+    rows.push({ ...r, account: r.account ?? account, rowKey, source: 'session', cleared: !!r.cleared || cleared.has(rowKey) });
+  });
+  return rows;
+}
+
 /* Payroll owns a check's own journal row (pay-) and its void reversal (void-). Changing either
    by hand (un-posting, or editing and re-saving it in the General Journal) would move a dated
    balance, so both paths refuse with this reason and leave the entries untouched. */
@@ -1717,8 +2102,6 @@ export function restoreSyntheticCompany(): void {
   TIME_TICKETS = structuredClone(SYNTHETIC.TIME_TICKETS);
   PERIODS = structuredClone(SYNTHETIC.PERIODS);
   BANK_TXNS = structuredClone(SYNTHETIC.BANK_TXNS);
-  CUSTOMER_DETAILS = structuredClone(SYNTHETIC.CUSTOMER_DETAILS);
-  VENDOR_DETAILS = structuredClone(SYNTHETIC.VENDOR_DETAILS);
   QUOTES = structuredClone(SYNTHETIC.QUOTES);
   SALES_ORDERS = structuredClone(SYNTHETIC.SALES_ORDERS);
   INVOICES = structuredClone(SYNTHETIC.INVOICES);
@@ -1742,6 +2125,7 @@ export function restoreSyntheticCompany(): void {
   FISCAL_CONFIRMED = true;
   OPENING_BALANCES = new Map();
   SEEDED = false;
+  refreshPartyDetails();
 }
 
 // ---- Record references (card 258). One place says what uses a record, and one
@@ -1783,8 +2167,9 @@ export function referencesTo(kind: RefKind, id: string, entries?: JEntry[]): Ref
     case 'item':
       uses.push(['documents and credit lines', lined.filter(d => usesItem(d.lines, id)).length],
         ['memorized templates', memos.filter(m => usesItem(memoBody(m).lines, id)).length],
-        ['assembly bill of materials', Object.keys(ASSEMBLY_COMPONENTS).includes(id) ? 1 : 0],
-        ['bill of materials components', Object.values(ASSEMBLY_COMPONENTS).filter(c => c.some(x => x.item === id)).length]);
+        ['assembly bill of materials', ITEMS.filter(i => i.id === id && (i.components?.length ?? 0) > 0).length],
+        ['bill of materials components', ITEMS.filter(i => (i.components ?? []).some(x => x.item === id)).length],
+        ['assembly builds', sessionValue<AssemblyBuild[]>('inventory.builds', []).filter(b => b.assembly === id).length]);
       break;
     case 'employee':
       uses.push(['time tickets', TIME_TICKETS.filter(t => t.employee === id).length], ['pay checks', checks.filter(c => c.id === id).length],
@@ -1803,6 +2188,14 @@ export function referencesTo(kind: RefKind, id: string, entries?: JEntry[]): Ref
   uses.push(['journal entries', journal.filter(e => e.ref === id).length]);
   uses.push(['fixed assets', assets.filter(a => Object.values(a).some(v => v === id)).length]);
   return uses.filter(([, n]) => n > 0).map(([where, count]) => ({ where, count }));
+}
+
+/** Why an item cannot be deleted, or '' when nothing uses it. One guard for every
+ *  delete path, so a component a bill needs is refused with the same reason. */
+export function itemDeleteProblem(id: string): string {
+  const uses = referencesTo('item', id);
+  if (!uses.length) return '';
+  return `${id} cannot be deleted: used by ${uses.map(u => `${u.count} ${u.where}`).join(', ')}. Mark it Inactive instead.`;
 }
 
 /** An account value saved by a defaults dialog may be the plain id (vendor, item,
@@ -1844,6 +2237,7 @@ export function chartAccountUses(id: string, entries?: JEntry[], templates?: Mem
     ['payroll taxes', payrollTaxes.filter(t => refsAccount([t.liabilityAccount, t.expenseAccount], id)).length],
     ['pay checks', checks.filter(c => accountIdOf(c.cash) === id || (c.taxes ?? []).some(t => refsAccount([t.liability, t.expense], id))).length],
     ['bank register', bank.filter(r => accountIdOf(r.account) === id).length],
+    ['deposit tickets', savedDeposits().filter(d => accountIdOf(d.account) === id).length],
     // A nonzero balance is money on that account, not a preference.
     ['opening balances', toCents(OPENING_BALANCES.get(id) ?? 0) !== 0 ? 1 : 0],
   ];
@@ -1912,6 +2306,8 @@ function renameAccountReferences(from: string, to: string): void {
   }));
   editList('bank.rows', () => BANK_TXNS, v => { BANK_TXNS = v; },
     rows => rows.map(r => ({ ...r, account: r.account ? swap(r.account) : r.account })));
+  const deposits = savedDeposits();
+  if (deposits.some(d => d.account === from)) setSavedDeposits(deposits.map(d => ({ ...d, account: d.account === from ? to : d.account })));
 }
 
 // Store-backed document list: the session value when a screen has written one, otherwise the module fixture. Both are rewritten so reports and screens agree.
@@ -1956,21 +2352,27 @@ export function renameReferences(kind: RefKind, from: string, to: string): void 
       memos(memo(b => (b.customer === from ? { ...b, customer: to } : b)));
       JOBS = swap(JOBS, 'customer');
       CUSTOMERS = swap(CUSTOMERS, 'id');
-      CUSTOMER_DETAILS = swap(CUSTOMER_DETAILS, 'id');
       break;
     case 'vendor':
       docs('vendor')(rows => swap(rows, 'vendor'));
       memos(memo(b => (b.vendor === from ? { ...b, vendor: to } : b)));
       TAX_AGENCIES = swap(TAX_AGENCIES, 'vendor');
       VENDORS = swap(VENDORS, 'id');
-      VENDOR_DETAILS = swap(VENDOR_DETAILS, 'id');
       break;
     case 'item':
       docs('*')(rows => relines(rows));
       memos(memo(b => ({ ...b, lines: b.lines ? b.lines.map(l => (l.item === from ? { ...l, item: to } : l)) : b.lines })));
-      ASSEMBLY_COMPONENTS = Object.fromEntries(Object.entries(ASSEMBLY_COMPONENTS).map(([k, c]) =>
-        [k === from ? to : k, c.map(x => (x.item === from ? { ...x, item: to } : x))]));
-      ITEMS = swap(ITEMS, 'id');
+      ITEMS = swap(ITEMS, 'id').map(i => (i.components
+        ? { ...i, components: i.components.map(c => (c.item === from ? { ...c, item: to } : c)) }
+        : i));
+      ASSEMBLY_COMPONENTS = billMap(ITEMS);
+      // Recorded builds name the assembly, so they follow a Change ID too.
+      {
+        const buildRows = sessionValue<AssemblyBuild[]>('inventory.builds', []);
+        if (buildRows.some(b => b.assembly === from)) {
+          setSessionValue('inventory.builds', buildRows.map(b => (b.assembly === from ? { ...b, assembly: to } : b)));
+        }
+      }
       break;
     case 'employee':
       docs('rep')(rows => swap(rows, 'rep'));
@@ -1999,6 +2401,7 @@ export function renameReferences(kind: RefKind, from: string, to: string): void 
       journalRefRename?.(from, to);
       break;
   }
+  refreshPartyDetails();
   notifyRecordsChanged();
 }
 
@@ -2016,7 +2419,8 @@ export function onJournalAccountRename(fn: ((from: string, to: string) => void) 
 export function setItemRecords(rows: Item[]): void {
   // A screen that mounts with the company's own list is not an edit.
   if (sameRows(rows, ITEMS)) return;
-  ITEMS = rows.map(i => ({ ...i }));
+  ITEMS = rows.map(i => (i.components ? { ...i, components: i.components.map(c => ({ ...c })) } : { ...i }));
+  ASSEMBLY_COMPONENTS = billMap(ITEMS);
   notifyRecordsChanged();
 }
 
@@ -2059,19 +2463,21 @@ export function setParties(kind: 'customer' | 'vendor', rows: Party[]): void {
   if (sameRows(rows, current)) return;
   const copy = rows.map(p => ({ ...p }));
   if (kind === 'customer') CUSTOMERS = copy; else VENDORS = copy;
+  refreshPartyDetails();
   notifyRecordsChanged();
 }
 
 export function deleteRecord(kind: RefKind, id: string): void {
   const drop = <T extends { id: string }>(rows: T[]): T[] => rows.filter(r => r.id !== id);
   switch (kind) {
-    case 'customer': CUSTOMERS = drop(CUSTOMERS); CUSTOMER_DETAILS = drop(CUSTOMER_DETAILS); break;
-    case 'vendor': VENDORS = drop(VENDORS); VENDOR_DETAILS = drop(VENDOR_DETAILS); break;
+    case 'customer': CUSTOMERS = drop(CUSTOMERS); break;
+    case 'vendor': VENDORS = drop(VENDORS); break;
     case 'item': ITEMS = drop(ITEMS); break;
     case 'employee': EMPLOYEES = drop(EMPLOYEES); break;
     case 'job': JOBS = drop(JOBS); break;
     case 'po': editList('purchase.orders', () => PURCHASE_ORDERS, v => { PURCHASE_ORDERS = v; }, drop); break;
     case 'receipt': editList('purchase.receipts', () => GOODS_RECEIPTS, v => { GOODS_RECEIPTS = v; }, drop); break;
   }
+  refreshPartyDetails();
   notifyRecordsChanged();
 }

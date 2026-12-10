@@ -4,7 +4,7 @@ import {
   CUSTOMER_DETAILS, CUSTOMERS, EMPLOYEES, GOODS_RECEIPTS, INVOICES, ITEMS, JOBS, PURCHASE_ORDERS, QUOTES, RECEIPTS, SALES_ORDERS, SALES_TAXES, VENDOR_BILLS, VENDOR_CREDIT_MEMOS, VENDOR_PAYMENTS, isActiveSalesRep,
   CREDIT_MEMOS, creditApplyAmount, creditMemoApplied, creditMemoListCsv, creditMemoTotal,
   docSource, docTotal, documentEntryFor, download, fmtDate, invoiceBalance, invoiceRegisterCsv, invoiceTotal, taxAmount, periodProblem,
-  quoteRegisterCsv, receiptListCsv, salesOrderListCsv,
+  quoteRegisterCsv, receiptListCsv, salesOrderListCsv, partyCreditLimitCents,
 } from '../demo';
 import type { CreditMemo, DocLine, Invoice, JEntry, PostResult, Quote, Receipt, SalesOrder, SalesPurchDocs } from '../demo';
 
@@ -368,6 +368,11 @@ function InvoiceList({ invoices, receipts, entries, onOpenEntry, onAdd }: {
   const taxRec = SALES_TAXES.find(t => t.id === taxCode && !t.inactive);
   const net = lines.reduce((a, l) => a + (Number(l.qty) || 0) * (Number(l.price) || 0), 0);
   const tax = taxRec ? taxAmount(net, taxRec.rate) : 0;
+  // The stored credit limit is the one the customer record saved; over it, the form
+  // warns but never blocks the operator.
+  const limitCents = partyCreditLimitCents('Customer', h.customer);
+  const dueCents = toCents(CUSTOMERS.find(c => c.id === h.customer)?.balance ?? 0) + toCents(net + tax);
+  const overLimit = limitCents > 0 && dueCents > limitCents;
   // The form posts on save, so Journal shows the entry for the newest invoice in this list.
   const newest = invoices[invoices.length - 1];
   const posted = newest ? documentEntryFor(entries, newest.id) : undefined;
@@ -412,6 +417,7 @@ function InvoiceList({ invoices, receipts, entries, onOpenEntry, onAdd }: {
           <label className="fld"><span>Tax amount</span><input id="invoice-tax-amount" name="taxAmount" className="num" readOnly value={tax.toFixed(2)} aria-label="Tax amount" /></label>
         </div>
         <LineEditor lines={lines} onChange={setLines} taxable={custDetail(h.customer)?.taxable ?? true} />
+        {overLimit && <p className="alert" role="status">This invoice takes {h.customer} to {fromCents(dueCents).toFixed(2)}, over its stored credit limit of {fromCents(limitCents).toFixed(2)}. Saving is still allowed.</p>}
         {memoMsg && <p className="ok" role="status">{memoMsg}</p>}
         <div className="row-end"><button className="btn" disabled={!posted} onClick={() => newest && onOpenEntry?.(newest.id)} title={posted ? `Journal: show the posted entry for invoice ${newest?.id}` : 'This document has no journal entry'}>Journal</button><button className="btn" onClick={memorize} title="Save this form as a template; no document is created or posted">Memorize</button><button className="btn primary" onClick={save}>Save invoice</button></div>
         <p className="muted">Tax is {taxRec ? `${taxRec.rate}% of ${net.toFixed(2)}` : 'not charged'} on this invoice; it posts to each agency's payable account when the chart carries them. Legacy invoices keep their stored tax amount.</p>

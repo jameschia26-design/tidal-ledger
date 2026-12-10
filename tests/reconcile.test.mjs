@@ -241,5 +241,6 @@ test('docToEdit mirrors buildEdit and fills optional lists', () => {
   assert.deepEqual(RECORD_KEYS, [
     'sales.quotes', 'sales.orders', 'sales.invoices', 'sales.receipts',
     'purchase.orders', 'purchase.receipts', 'purchase.bills', 'purchase.payments',
+    'bank.deposits', 'bank.checks', 'bank.reconciliations',
   ]);
 });

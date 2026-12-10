@@ -536,8 +536,9 @@ class WorkflowParity(unittest.TestCase):
         self.assertEqual(page.get_by_label('1099 Type', exact=True).input_value(), 'None')
         page.get_by_role('tab', name='Purchase Info', exact=True).click()
         text = page.locator('.workarea').inner_text()
-        for expected in ('Net due in 0 days', 'Discount in 0 days', 'Discount Percent: 0.00 %', 'Credit Limit: $0.00'):
+        for expected in ('Net due in 0 days', 'Discount in 0 days', 'Discount Percent: 0.00 %'):
             self.assertIn(expected, text)
+        self.assertEqual(page.get_by_label('Credit Limit', exact=True).input_value(), '0.00')
 
         # Customer defaults start empty too; nothing is borrowed from the sample company.
         page.get_by_role('button', name='Maintain', exact=True).click()

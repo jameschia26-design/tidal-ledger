@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -128,6 +129,12 @@ type Party struct {
 	Name    string  `json:"name"`
 	Phone   string  `json:"phone,omitempty"`
 	Balance float64 `json:"balance"`
+	// Details is every value the Maintain Customers/Vendors windows store, keyed
+	// by the field on screen. Missing means a blank form.
+	Details map[string]string `json:"details,omitempty"`
+	Flags   map[string]bool   `json:"flags,omitempty"`
+	// CreditLimitCents is a whole number of cents; nil means no limit was set.
+	CreditLimitCents *int64 `json:"creditLimitCents,omitempty"`
 }
 
 type Employee struct {
@@ -151,15 +158,23 @@ type Employee struct {
 	SHGOverride string  `json:"shgOverride,omitempty"`
 }
 
+// ItemComponent is one line of an assembly's bill of materials: the component
+// item id and how many of it one assembly unit needs.
+type ItemComponent struct {
+	Item string  `json:"item"`
+	Qty  float64 `json:"qty"`
+}
+
 type Item struct {
-	ID       string  `json:"id"`
-	Desc     string  `json:"desc"`
-	Cls      string  `json:"cls,omitempty"`
-	Price    float64 `json:"price,omitempty"`
-	Cost     float64 `json:"cost,omitempty"`
-	OnHand   float64 `json:"onHand,omitempty"`
-	Reorder  float64 `json:"reorder,omitempty"`
-	Inactive bool    `json:"inactive,omitempty"`
+	ID         string          `json:"id"`
+	Desc       string          `json:"desc"`
+	Cls        string          `json:"cls,omitempty"`
+	Price      float64         `json:"price,omitempty"`
+	Cost       float64         `json:"cost,omitempty"`
+	OnHand     float64         `json:"onHand,omitempty"`
+	Reorder    float64         `json:"reorder,omitempty"`
+	Inactive   bool            `json:"inactive,omitempty"`
+	Components []ItemComponent `json:"components,omitempty"`
 }
 
 // TaxAgency is one taxing authority inside a sales tax: its own rate and the
@@ -354,6 +369,7 @@ var RecordKeys = map[string]bool{
 	"sales.quotes": true, "sales.orders": true, "sales.invoices": true, "sales.receipts": true,
 	"purchase.orders": true, "purchase.receipts": true, "purchase.bills": true, "purchase.payments": true,
 	"inventory.adjustments": true, "inventory.builds": true, "inventory.serials": true,
+	"bank.deposits": true, "bank.checks": true, "bank.reconciliations": true,
 }
 
 const maxRecordList = 100000
@@ -373,6 +389,73 @@ func validateRecords(records map[string]json.RawMessage) error {
 		for _, it := range items {
 			if t := strings.TrimSpace(string(it)); len(t) == 0 || t[0] != '{' {
 				return errors.New("record list " + key + " holds a non-object")
+			}
+		}
+	}
+	if raw, ok := records["bank.deposits"]; ok {
+		return validateDeposits(raw)
+	}
+	return nil
+}
+
+func depositCents(v float64) int64 { return int64(math.Round(v * 100)) }
+
+// A receipt can sit on one deposit ticket only: two tickets covering it would
+// count the same money twice. A ticket's total must be the exact cents of the
+// receipts it lists. A receipt the company no longer holds is not refused here,
+// so a stored ticket with a stale id still loads and can be seen.
+func validateDeposits(raw json.RawMessage) error {
+	type line struct {
+		Receipt string   `json:"receipt"`
+		Amount  *float64 `json:"amount"`
+	}
+	var deposits []struct {
+		ID       string   `json:"id"`
+		Receipts []string `json:"receipts"`
+		Total    *float64 `json:"total"`
+		Lines    []line   `json:"lines"`
+	}
+	if err := json.Unmarshal(raw, &deposits); err != nil {
+		return errors.New("record list bank.deposits is not valid")
+	}
+	on := map[string]string{}
+	for _, d := range deposits {
+		seen := map[string]bool{}
+		for _, id := range d.Receipts {
+			id = strings.TrimSpace(id)
+			if id == "" {
+				return errors.New("a deposit ticket has an empty receipt id")
+			}
+			if seen[id] {
+				return errors.New("deposit " + d.ID + " lists receipt " + id + " twice")
+			}
+			seen[id] = true
+			if other, ok := on[id]; ok {
+				return errors.New("receipt " + id + " is already on deposit " + other)
+			}
+			on[id] = d.ID
+		}
+		if d.Lines == nil {
+			continue
+		}
+		var sum int64
+		covered := map[string]bool{}
+		for _, l := range d.Lines {
+			if l.Amount == nil {
+				return errors.New("deposit " + d.ID + " has a line without an amount")
+			}
+			covered[strings.TrimSpace(l.Receipt)] = true
+			sum += depositCents(*l.Amount)
+		}
+		if d.Total == nil {
+			return errors.New("deposit " + d.ID + " has no total")
+		}
+		if depositCents(*d.Total) != sum {
+			return errors.New("deposit " + d.ID + " total does not equal the receipts it covers")
+		}
+		for _, id := range d.Receipts {
+			if !covered[strings.TrimSpace(id)] {
+				return errors.New("deposit " + d.ID + " has no amount for receipt " + id)
 			}
 		}
 	}
@@ -827,6 +910,12 @@ func validatedRaw(doc Doc, previous []Entry, checkEntries bool) ([]byte, error) 
 	if err := validateRecords(doc.Records); err != nil {
 		return nil, err
 	}
+	if err := validateParties("customer", doc.Customers); err != nil {
+		return nil, err
+	}
+	if err := validateParties("vendor", doc.Vendors); err != nil {
+		return nil, err
+	}
 	if checkEntries {
 		if err := validateEntriesAgainst(doc.Entries, previous, doc.Accounts); err != nil {
 			return nil, err
@@ -962,6 +1051,66 @@ func validatePeriodDates(info *CompanyInfo) error {
 	}
 	if !validPeriodDate(info.ClosedThrough) {
 		return errors.New("closedThrough must be a YYYY-MM-DD date or empty")
+	}
+	return nil
+}
+
+// partyTerms are the only credit terms a party record may store. Same list as the
+// browser's picker, so a saved party never holds free text.
+var partyTerms = map[string]bool{
+	"": true, "Use default terms": true, "Net 30": true, "Net 15": true, "Due on receipt": true,
+	"C.O.D.": true, "Prepaid": true, "Due in number of days": true,
+	"Due on day of next month": true, "Due by end of month": true,
+}
+
+const (
+	maxPartyID          = 64
+	maxPartyName        = 200
+	maxPartyDetailKey   = 80
+	maxPartyDetailValue = 500
+	maxPartyDetails     = 200
+	maxPartyFlags       = 100
+)
+
+// validateParties is the one party check for every write path: required id and
+// name, unique ids, bounded detail values, stored terms from the allowed list and
+// a credit limit that is a non-negative whole number of cents.
+func validateParties(label string, parties []Party) error {
+	seen := make(map[string]bool, len(parties))
+	for _, p := range parties {
+		id := strings.TrimSpace(p.ID)
+		if id == "" || len(p.ID) > maxPartyID || len(p.Name) > maxPartyName {
+			return fmt.Errorf("%s needs an id of at most %d characters and a name of at most %d characters", label, maxPartyID, maxPartyName)
+		}
+		key := strings.ToLower(id)
+		if seen[key] {
+			return fmt.Errorf("%s ids must be unique: %s is used twice", label, id)
+		}
+		seen[key] = true
+		if len(p.Details) > maxPartyDetails || len(p.Flags) > maxPartyFlags {
+			return fmt.Errorf("%s details are too long", label)
+		}
+		for k, v := range p.Details {
+			if len(k) > maxPartyDetailKey || len(v) > maxPartyDetailValue {
+				return fmt.Errorf("%s detail %q is too long", label, k)
+			}
+		}
+		// A full card number must never be stored; only the last four digits may be.
+		digits := 0
+		for _, r := range p.Details["cardNo"] {
+			if r >= '0' && r <= '9' {
+				digits++
+			}
+		}
+		if digits > 4 {
+			return fmt.Errorf("%s card numbers are not stored; keep only the last four digits", label)
+		}
+		if !partyTerms[p.Details["terms"]] {
+			return fmt.Errorf("%s terms must be one of the listed credit terms", label)
+		}
+		if p.CreditLimitCents != nil && *p.CreditLimitCents < 0 {
+			return fmt.Errorf("%s credit limit must be a non-negative whole number of cents", label)
+		}
 	}
 	return nil
 }

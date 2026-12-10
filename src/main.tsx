@@ -5,7 +5,7 @@ import Inspector from './Inspector';
 import SignIn from './SignIn';
 import * as auth from './auth';
 import { sessionChecks } from './session-check';
-import { CUSTOMERS, EMPLOYEES, INVENTORY_RECORD_KEYS, ITEMS, PERIODS, VENDORS, REPORT_GROUPS, SALES_TAXES, TAX_AGENCIES, applyCompanyPeriods, applyPayVoid, applySeed, balances, chartAccountsForSave, createBlankCompany, deleteChartAccount, documentEntry, fiscalSetup, inventoryRecordRows, liveChart, loadInventoryRecords, migrateLegacyPayVoids, onJournalAccountRename, onJournalRefRename, periodProblem, restoreSyntheticCompany, saveChartAccount, seedEntries, setCompanyInfo, setEmployeeRecords, setItemRecords, setParties, setTaxRecords, togglePosted, isPayrollRow, PAYROLL_OWNED } from './demo';
+import { CUSTOMERS, EMPLOYEES, INVENTORY_RECORD_KEYS, ITEMS, PERIODS, VENDORS, REPORT_GROUPS, SALES_TAXES, TAX_AGENCIES, applyCompanyPeriods, applyPayVoid, applySeed, balances, chartAccountsForSave, createBlankCompany, deleteChartAccount, documentEntry, fiscalSetup, inventoryRecordRows, liveChart, loadInventoryRecords, migrateLegacyPayVoids, onJournalAccountRename, onJournalRefRename, partyRowsForSave, periodProblem, restoreSyntheticCompany, saveChartAccount, seedEntries, setCompanyInfo, setEmployeeRecords, setItemRecords, setParties, setTaxRecords, togglePosted, isPayrollRow, PAYROLL_OWNED } from './demo';
 import type { JEntry, JLine, LocalSeed, PayCheck, PostResult, ReportDef, ReportPreset } from './demo';
 import { BrandMark, HeroArtwork, ModuleHome, OpenDialog, StartupScreen, Wordmark } from './ui/common';
 import { NavIcon, TipIcon } from './ui/icons';
@@ -304,9 +304,9 @@ function App() {
       fixedAssets: (snap['fixedAssets'] ?? []) as CompanyFixedAsset[],
       payrollTaxes: (snap['payrollTaxes'] ?? []) as CompanyPayrollTax[],
       payChecks: (snap['payChecks'] ?? []) as CompanyPayCheck[],
-      customers: CUSTOMERS.map(p => ({ id: p.id, name: p.name, phone: p.phone, balance: p.balance })),
-      vendors: VENDORS.map(p => ({ id: p.id, name: p.name, phone: p.phone, balance: p.balance })),
-      items: ITEMS.map(i => ({ id: i.id, desc: i.desc, cls: i.cls, price: i.price, cost: i.cost, onHand: i.onHand, reorder: i.reorder, inactive: i.inactive })),
+      customers: partyRowsForSave('customer'),
+      vendors: partyRowsForSave('vendor'),
+      items: ITEMS.map(i => ({ id: i.id, desc: i.desc, cls: i.cls, price: i.price, cost: i.cost, onHand: i.onHand, reorder: i.reorder, inactive: i.inactive, ...(i.components?.length ? { components: i.components.map(c => ({ item: c.item, qty: c.qty })) } : {}) })),
     };
   };
   const saveQueue = useRef<SaveQueue | null>(null);
@@ -390,11 +390,12 @@ function App() {
       if (edit.salesTaxes && edit.taxAgencies) {
         setTaxRecords(edit.salesTaxes.map(tax => ({ ...tax, agencies: [...tax.agencies] })), edit.taxAgencies.map(agency => ({ ...agency })));
       }
-      if (edit.customers) setParties('customer', edit.customers.map(party => ({ id: party.id, name: party.name, phone: party.phone ?? '', balance: party.balance })));
-      if (edit.vendors) setParties('vendor', edit.vendors.map(party => ({ id: party.id, name: party.name, phone: party.phone ?? '', balance: party.balance })));
+      if (edit.customers) setParties('customer', edit.customers.map(party => ({ ...party, phone: party.phone ?? '' })));
+      if (edit.vendors) setParties('vendor', edit.vendors.map(party => ({ ...party, phone: party.phone ?? '' })));
       if (edit.items) setItemRecords(edit.items.map(item => ({
         id: item.id, desc: item.desc, cls: item.cls ?? '', price: item.price ?? 0, cost: item.cost ?? 0,
         onHand: item.onHand ?? 0, reorder: item.reorder ?? 0, inactive: item.inactive ?? false,
+        ...(item.components?.length ? { components: item.components.map(c => ({ item: c.item, qty: c.qty })) } : {}),
       })));
       if (edit.creditMemos) setSessionValue('sales.credits', edit.creditMemos);
       if (edit.vendorCreditMemos) setSessionValue('purchase.vendorCredits', edit.vendorCreditMemos);
@@ -994,7 +995,7 @@ function App() {
         binding
           ? { label: 'Delete Company…', go: () => { if (!guardSwitch()) return; setDeleteDlg(true); } }
           : { label: 'Delete Company…', hint: 'Sign in to manage saved companies' },
-        { label: 'Save Deposit Ticket', hint: 'Deposits are kept on this screen until you leave it' },
+        { label: 'Save Deposit Ticket', hint: 'Deposit tickets save with the company; open Lists → Deposits' },
         { label: 'Print…', go: () => window.print() },
         { label: 'Exit', go: () => { if (!guardSwitch()) return; flushSave(); setCompany(null); setCompanyId(null); go({ name: 'business' }); } },
       ],
@@ -1231,9 +1232,9 @@ function App() {
     if (why) { setImportErr(true); setImportMsg(why); return false; }
     setEntries(es => {
       if (d.id) return es.map(e => (e.id === d.id ? { ...e, ...d, id: e.id } : e));
-      // A payroll check posts once. A second entry for the same check number is refused
-      // here, not overwritten: the first row keeps its lines and date.
-      if (d.key?.startsWith('pay-') && es.some(e => e.key === d.key)) return es;
+      // A keyed document (a payroll check, a written bank check or its void) posts once.
+      // A second row with the same key is refused, not appended: the first keeps its lines.
+      if (d.key && es.some(e => e.key === d.key)) return es;
       // A row made on this screen gets its key once, here, so its first save can
       // upsert that row instead of uploading the journal; retries keep the same key.
       const key = d.key?.trim() || newEntryKey(es.map(e => e.key));
@@ -1427,7 +1428,7 @@ function App() {
     if (view.name === 'items') return <ItemWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
     if (view.name === 'jobs') return <JobWorkspace key={view.tab ?? 'default'} initialTab={view.tab} />;
     if (view.name === 'payroll') return <EmployeeWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onReports={r => go(openSelector('Payroll', r ?? ''))} onJournal={addEntry} onVoidCheck={voidPayCheck} />;
-    if (view.name === 'banking') return <ReconcileWorkspace key={view.tab ?? 'default'} initialTab={view.tab} onReceiveMoney={() => go({ name: 'sales', tab: 'Receive Money' })} />;
+    if (view.name === 'banking') return <ReconcileWorkspace key={view.tab ?? 'default'} initialTab={view.tab} entries={entries} onJournal={addEntry} onReceiveMoney={() => go({ name: 'sales', tab: 'Receive Money' })} />;
     if (view.name === 'company') return <CompanyWorkspace key={`${view.tab ?? 'default'}-${seedVersion}`} initialTab={view.tab} savedId={companyId} binding={binding} saveStatus={saveStatus} editsPending={editsPending} onInfoSaved={applyCompanyInfo} onRefresh={refreshSavedCompany} memberships={typeof identity === 'object' ? identity.memberships : undefined} tenantId={companyTenant ?? undefined} currentEmail={accountEmail} onAccessLost={loseAccess} />;
     if (view.name === 'customer-defaults') return <CustomerDefaultsDialog />;
     if (view.name === 'vendor-defaults') return <VendorDefaultsDialog />;

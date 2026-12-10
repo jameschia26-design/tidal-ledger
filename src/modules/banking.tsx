@@ -1,22 +1,24 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { checkPage, formContext, showForm } from './forms';
-import { useSessionState } from '../session';
+import { isPersisting, useSessionState } from '../session';
 import {
   ASSEMBLY_COMPONENTS, BANK_TXNS, COMPANY_INFO, COST_CODES, CUSTOMER_DETAILS, CUSTOMERS, DEMO_USERS, EMPLOYEES,
   GOODS_RECEIPTS, INVOICES, ITEM_CLASSES, ITEMS, JOB_PHASES, JOBS, PAYROLL_TAX_ROWS, PAY_CHECKS, PERIODS, PURCHASE_ORDERS, QUOTES,
-  RECEIPTS, REPORT_GROUPS, SALES_ORDERS, TIME_TICKETS, USER_ROLES, VENDOR_BILLS, VENDOR_DETAILS, VENDOR_PAYMENTS, VENDORS,
+  REPORT_GROUPS, SALES_ORDERS, TIME_TICKETS, USER_ROLES, VENDOR_BILLS, VENDOR_DETAILS, VENDOR_PAYMENTS, VENDORS,
   addDays, agedPayables, agedReceivables, agingCsv, adjustmentCsv, balances, bankTxnCsv, billBalance, billListCsv, buildCsv, buildDemoBackup, cashDisbursementsCsv, cashReceiptsCsv, chartCsv,
-  costCodeCsv, customerLedgerCsv, customerLedgerRows, depositSlipCsv, docSource, docTotal, download, employeeCsv, fmtCell, fmtDate,
+  costCodeCsv, customerLedgerCsv, customerLedgerRows, depositSlipCsv, depositLinesFor, depositProblem, docSource, docTotal, download, employeeCsv, fmtCell, fmtDate,
   companyInfoCsv, goodsReceiptListCsv, inventoryValuationCsv, invoiceBalance, invoiceRegisterCsv, invoiceTotal, itemCsv, itemValue, jobCostCsv, liveChart,
-  jobCostRows, jobCsv, journalCsv, maxDate, parseDemoBackup, partyCsv, payCheckCsv, paymentListCsv, payrollEarningsCsv, payrollTaxCsv,
+  jobCostRows, jobCsv, journalCsv, maxDate, openDepositReceipts, parseDemoBackup, partyCsv, payCheckCsv, paymentListCsv, payrollEarningsCsv, payrollTaxCsv,
   periodCsv, phaseCsv, poListCsv, purchaseJournalCsv, quoteRegisterCsv, receiptListCsv, salesJournalCsv, salesOrderListCsv,
+  savedDeposits, savedReceipts,
+  bankRegisterRows, checkKey, checkNumberInUse, checkVoidEntry, documentEntry, nextCheckNumber,
   periodProblem,
   serialCsv, stockStatus, stockStatusCsv, timeTicketCsv, trialCsv, userCsv, vendorLedgerCsv, vendorLedgerRows,
 } from '../demo';
-import type { AssemblyBuild, BankTxn, CostCode, DemoBackup, DemoCompany, DemoRole, DemoUser, DepositSlip, DocLine, Employee, GoodsReceipt, Invoice, Item, JEntry, JLine, Job, JobPhase, LedgerRow, Party, PayCheck, PayrollTaxRow, Period, PurchaseOrder, Quote, Receipt, ReportDef, ReportPreset, SalesOrder, SalesPurchDocs, SerialEntry, StockAdjustment, TimeTicket, TrialRow, VendorBill, VendorPayment } from '../demo';
+import type { AssemblyBuild, BankCheck, BankRec, BankTxn, CostCode, DemoBackup, DemoCompany, DemoRole, DemoUser, DepositSlip, DocLine, Employee, GoodsReceipt, Invoice, Item, JEntry, JLine, Job, JobPhase, LedgerRow, Party, PayCheck, PayrollTaxRow, Period, PurchaseOrder, Quote, Receipt, RegisterRow, ReportDef, ReportPreset, SalesOrder, SalesPurchDocs, SerialEntry, StockAdjustment, TimeTicket, TrialRow, VendorBill, VendorPayment } from '../demo';
 import { openHelp } from '../ui/help';
 import { WIN } from '../ui/win-theme';
-import { fromCents, sumCents } from '../money';
+import { fromCents, roundMoney, sumCents, toCents } from '../money';
 
 
 
@@ -32,26 +34,98 @@ function firstAccount(types: string[]): string {
   return a ? `${a.id} — ${a.desc}` : '—';
 }
 
-export function ReconcileWorkspace({ initialTab, onReceiveMoney }: { initialTab?: string; onReceiveMoney?: () => void } = {}) {
+export function ReconcileWorkspace({ initialTab, entries = [], onJournal, onReceiveMoney }: {
+  initialTab?: string; entries?: JEntry[]; onJournal?: (entry: Omit<JEntry, 'id'>) => boolean; onReceiveMoney?: () => void;
+} = {}) {
   const [tab, setTab] = useState(initialTab ?? 'Banking Tasks');
   // Session store, not autosaved: a void or payee set here must still print from the Forms window after navigating away.
-  const [rows, setRows] = useSessionState<BankTxn[]>('bank.rows', BANK_TXNS, false);
-  const [deposits, setDeposits] = useState<DepositSlip[]>([]);
+  // The sample fixture only seeds an unsaved company; a saved company reads its own journal.
+  const [rows, setRows] = useSessionState<BankTxn[]>('bank.rows', isPersisting() ? [] : BANK_TXNS, false);
+  // Deposit tickets and written checks are records, so a saved company keeps them across reload.
+  const [deposits, setDeposits] = useSessionState<DepositSlip[]>('bank.deposits', []);
+  const [checks, setChecks] = useSessionState<BankCheck[]>('bank.checks', []);
+  const [recs, setRecs] = useSessionState<BankRec[]>('bank.reconciliations', []);
+  // Keep the session list that Reports & Forms prints from in step with saved records.
+  useEffect(() => {
+    setRows(prev => {
+      const keep = prev.filter(r => !checks.some(c => r.payment > 0 && r.ref === c.number && (r.account ?? c.account) === c.account)
+        && !deposits.some(d => r.ref === d.id));
+      return [
+        ...keep,
+        ...checks.map(c => ({
+          date: c.date, ref: c.number,
+          desc: [c.payee, c.memo, c.description].filter(Boolean).join(' — ') || `Check ${c.number}`,
+          payment: fromCents(toCents(c.amount)), deposit: 0, cleared: false,
+          account: c.account, payee: c.payee, void: c.void,
+        } as BankTxn)),
+        ...deposits.map(d => ({
+          date: d.date, ref: d.id, desc: d.memo || 'Synthetic deposit', payment: 0,
+          deposit: fromCents(toCents(d.total)), cleared: false, account: d.account,
+        } as BankTxn)),
+      ];
+    });
+  }, [checks, deposits, setRows]);
+  function statementDate(): string {
+    const p = PERIODS.find(x => x.status === 'Current') ?? PERIODS[PERIODS.length - 1];
+    return p.end;
+  }
+  // One update path for a stored reconciliation: the latest stored row is read inside
+  // the state update, so two quick clear clicks cannot drop each other's mark.
+  function updateRec(account: string, fn: (current: BankRec) => BankRec): void {
+    setRecs(rs => {
+      const at = rs.findIndex(r => r.account === account);
+      const current = at < 0 ? { account, date: statementDate(), endingCents: 0, cleared: [] } : rs[at];
+      const next = { ...fn(current), account };
+      return at < 0 ? [...rs, next] : rs.map((r, i) => (i === at ? next : r));
+    });
+  }
+  function writeRec(account: string, patch: Partial<Omit<BankRec, 'account'>>): void {
+    updateRec(account, current => ({ ...current, ...patch }));
+  }
+  function toggleRec(account: string, rowKeys: string[], cleared: boolean, patch?: { date?: string; endingCents?: number }): void {
+    updateRec(account, current => {
+      const keys = new Set(current.cleared);
+      for (const key of rowKeys) { if (cleared) keys.add(key); else keys.delete(key); }
+      return { ...current, ...patch, cleared: [...keys] };
+    });
+    for (const key of rowKeys) {
+      if (!key.startsWith('bank:')) continue;
+      const i = Number(key.slice(5));
+      setRows(rs => rs.map((r, j) => (j === i ? { ...r, cleared } : r)));
+    }
+  }
+  function setCleared(account: string, rowKey: string, cleared: boolean, patch?: { date?: string; endingCents?: number }): void {
+    toggleRec(account, [rowKey], cleared, patch);
+  }
+  function setManyCleared(account: string, rowKeys: string[], cleared: boolean, patch?: { date?: string; endingCents?: number }): void {
+    toggleRec(account, rowKeys, cleared, patch);
+  }
+  function toggleVoid(row: RegisterRow): string {
+    if (row.source === 'check') {
+      const check = checks.find(c => c.id === row.checkId || checkKey(c.account, c.number) === row.rowKey);
+      if (!check) return `Check ${row.ref} is no longer stored with this company, so nothing changed.`;
+      if (check.void) return `Check ${check.number} is already void.`;
+      const original = entries.find(e => e.key === checkKey(check.account, check.number) || e.key === `check:${check.account}:${check.number}`);
+      const out = checkVoidEntry(check, original, check.date);
+      if ('reason' in out) return out.reason;
+      if (!onJournal || !onJournal(out.entry)) return `Check ${check.number} was not voided: the journal refused the reversing row, so nothing changed.`;
+      setChecks(cs => cs.map(c => (c.id === check.id || checkKey(c.account, c.number) === checkKey(check.account, check.number))
+        ? { ...c, void: true, voidDate: check.date } : c));
+      setRows(rs => rs.map(r => (r.ref === check.number && (r.account ?? check.account) === check.account ? { ...r, void: true } : r)));
+      return `Check ${check.number} voided: a reversing entry dated ${fmtDate(check.date)} was posted. The check stays listed for audit.`;
+    }
+    if (row.source === 'journal') return 'A journal cash line is voided from the General Journal, not the register.';
+    if (row.source === 'deposit') return 'A deposit ticket is not a check; it is removed from Select for Deposit.';
+    const i = Number(row.rowKey.slice(5));
+    setRows(rs => rs.map((r, j) => (j === i ? { ...r, void: !r.void } : r)));
+    return '';
+  }
   function addTxn(t: BankTxn) { setRows(rs => [...rs, t]); }
   function addDeposit(d: DepositSlip) {
     setDeposits(ds => [...ds, d]);
-    setRows(rs => [...rs, { date: d.date, ref: d.id, desc: d.memo || 'Synthetic deposit', payment: 0, deposit: d.total, cleared: false, account: d.account }]);
   }
-  function toggleClear(i: number) { setRows(rs => rs.map((r, j) => (j === i ? { ...r, cleared: !r.cleared } : r))); }
-  function toggleVoid(i: number) { setRows(rs => rs.map((r, j) => (j === i ? { ...r, void: !r.void } : r))); }
-  function setAll(cleared: boolean) { setRows(rs => rs.map(r => ({ ...r, cleared }))); }
-  function clearRange(a: number, b: number) {
-    setRows(rs => rs.map(r => {
-      const n = Number(r.ref.replace(/[^0-9]/g, ''));
-      if (Number.isFinite(n) && n >= Math.min(a, b) && n <= Math.max(a, b)) return { ...r, cleared: true };
-      return r;
-    }));
-  }
+  function addCheck(c: BankCheck) { setChecks(cs => [...cs, c]); }
+  function saveRec(rec: BankRec) { writeRec(rec.account, { date: rec.date, endingCents: rec.endingCents, cleared: rec.cleared }); }
   return (
     <div>
       <div className="page-heading"><div className="eyebrow">Tasks</div><h1>Banking</h1><p>Register, deposits, checks and reconciliation.</p></div>
@@ -60,16 +134,16 @@ export function ReconcileWorkspace({ initialTab, onReceiveMoney }: { initialTab?
       </div>
       {tab === 'Banking Tasks' && <div className="entry-card">
         <h2 className="h2">Banking Tasks</h2>
-        <p className="muted">Banking changes are lost on reload. Checks and deposits here do not post to the journal; reconciliations are not saved.</p>
+        <p className="muted">Written checks post to the journal and are saved with the company. Deposit tickets and reconciliations are saved too; the register reads the posted cash lines.</p>
         <div className="tiles">
           {[['Write Checks', 'Quick expense check'], ['Account Register', 'Cash account activity'], ['Select for Deposit', 'Group receipts into a ticket'], ['Receive Money', 'Record a customer receipt'], ['Account Reconciliation', 'Clear statement items']].map(([label, sub]) => <button key={label} className="tile" onClick={() => label === 'Receive Money' && onReceiveMoney ? onReceiveMoney() : setTab(label)}><span className="tile-label">{label}</span><span className="tile-sub">{sub}</span><span className="tile-arrow" aria-hidden="true">▾</span></button>)}
         </div>
         <p className="muted">Find reports under Reports &amp; Forms. Online banking is unavailable.</p>
       </div>}
-      {tab === 'Account Register' && <BankRegister rows={rows} onToggleClear={toggleClear} onToggleVoid={toggleVoid} />}
+      {tab === 'Account Register' && <BankRegister entries={entries} checks={checks} deposits={deposits} sessionRows={rows} recs={recs} onToggleClear={setCleared} onToggleVoid={toggleVoid} />}
       {tab === 'Select for Deposit' && <DepositList deposits={deposits} onAdd={addDeposit} />}
-      {tab === 'Write Checks' && <WriteChecks rows={rows} onAdd={addTxn} />}
-      {tab === 'Account Reconciliation' && <ReconcilePane rows={rows} onToggleClear={toggleClear} onClearRange={clearRange} onSetAll={setAll} onAdjust={addTxn} />}
+      {tab === 'Write Checks' && <WriteChecks entries={entries} checks={checks} deposits={deposits} sessionRows={rows} recs={recs} onAddCheck={addCheck} onJournal={onJournal} />}
+      {tab === 'Account Reconciliation' && <ReconcilePane entries={entries} checks={checks} deposits={deposits} sessionRows={rows} recs={recs} onToggleClear={setCleared} onClearRange={setManyCleared} onAdjust={addTxn} onSaveRec={saveRec} />}
     </div>
   );
 }
@@ -104,12 +178,18 @@ function BankToolBtn({ icon, label, onClick, disabled, title, chevron }: {
 
 // The fixture only carries a description, so Type and GL Account are derived for the capture's columns.
 function bankType(r: BankTxn) { return r.payment > 0 ? 'Payment' : /^JE/i.test(r.ref) ? 'Journal Entry' : 'Receipt'; }
-function bankGl(r: BankTxn) { return r.payment > 0 ? firstAccount(EXPENSE_TYPES) : /^JE/i.test(r.ref) ? firstAccount(INCOME_TYPES) : firstAccount(['Accounts Receivable']); }
+function bankGl(r: BankTxn) {
+  const row = r as RegisterRow;
+  if (row.source === 'check' && row.gl) return `${row.gl} — ${liveChart().find(a => a.id === row.gl)?.desc ?? ''}`.replace(/ — $/, '');
+  return r.payment > 0 ? firstAccount(EXPENSE_TYPES) : /^JE/i.test(r.ref) ? firstAccount(INCOME_TYPES) : firstAccount(['Accounts Receivable']);
+}
 
 const BLANK_ENTRY = { date: '12/25/26', type: 'Payment', ref: '', payee: '', gl: '', memo: '', payment: '', receipt: '' };
 
-export function BankRegister({ rows, onToggleClear, onToggleVoid, account, show = 'This Period', sort = 'Date' }: {
-  rows: BankTxn[]; onToggleClear: (i: number) => void; onToggleVoid: (i: number) => void;
+export function BankRegister({ entries, checks, deposits, sessionRows, recs, onToggleClear, onToggleVoid, account, show = 'This Period', sort = 'Date' }: {
+  entries: JEntry[]; checks: BankCheck[]; deposits: DepositSlip[]; sessionRows: BankTxn[]; recs: BankRec[];
+  onToggleClear: (account: string, rowKey: string, cleared: boolean) => void;
+  onToggleVoid: (row: RegisterRow) => string;
   account?: string; show?: string; sort?: string;
 }) {
   // Default to a cash account the open company actually has, not the sample seed's 1000.
@@ -123,6 +203,10 @@ export function BankRegister({ rows, onToggleClear, onToggleVoid, account, show 
   const [entry, setEntry] = useState(BLANK_ENTRY);
   const setField = (k: keyof typeof BLANK_ENTRY) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => { setEntry(v => ({ ...v, [k]: e.target.value })); setNote(''); };
 
+  // The register is the posted journal for this cash account plus saved checks and
+  // deposits; the cleared marks come from the stored reconciliation.
+  const rows = useMemo(() => bankRegisterRows({ account: acct, entries, checks, deposits, session: sessionRows, recs }),
+    [acct, entries, checks, deposits, sessionRows, recs]);
   const period = PERIODS.find(p => p.status === 'Current') ?? PERIODS[PERIODS.length - 1];
   const listed = useMemo(() => {
     const pairs = rows.map((r, i) => ({ r, i }))
@@ -139,7 +223,7 @@ export function BankRegister({ rows, onToggleClear, onToggleVoid, account, show 
 
   function refresh() {
     setAcct(defaultAcct); setShowFor(show); setSortBy(sort); setEntry(BLANK_ENTRY);
-    setNote('Refresh: redrew this register from the session rows; nothing was reloaded from disk.');
+    setNote('Refresh: redrew the register from the posted journal, saved checks and deposits. Nothing was reloaded from disk.');
   }
   function newEntry() {
     setEntry(BLANK_ENTRY);
@@ -169,7 +253,7 @@ export function BankRegister({ rows, onToggleClear, onToggleVoid, account, show 
             <BankToolBtn icon="🖨" label="Print" chevron onClick={() => setPrintOpen(o => !o)} title="Print: opens the print menu. Export Register (CSV) downloads the register rows." />
             {printOpen && <span style={BR.printMenu} role="menu" aria-label="Print menu">
               <button type="button" role="menuitem" disabled style={{ ...BR.printItem, opacity: 0.5, cursor: 'default' }} title="Not available yet.">Print Register</button>
-              <button type="button" role="menuitem" style={BR.printItem} onClick={() => { download('bank-register.csv', bankTxnCsv(rows)); setPrintOpen(false); setNote('Export Register: wrote the session rows to CSV. Nothing was printed or posted.'); }} title="Export the session register rows to CSV.">Export Register (CSV)</button>
+              <button type="button" role="menuitem" style={BR.printItem} onClick={() => { download('bank-register.csv', bankTxnCsv(rows)); setPrintOpen(false); setNote('Export Register: wrote the register rows to CSV. Nothing was printed or posted.'); }} title="Export the register rows to CSV.">Export Register (CSV)</button>
             </span>}
           </span>
           <BankToolBtn icon="🗑" label="Delete" disabled title="Not available yet." />
@@ -232,11 +316,13 @@ export function BankRegister({ rows, onToggleClear, onToggleVoid, account, show 
                     {listed.map(({ r, i }, k) => (
                       <tr key={i}>
                         <td style={BR.td}>
-                          <button type="button" style={{ ...BR.icon, cursor: r.void ? 'default' : 'pointer' }} disabled={r.void} onClick={() => onToggleClear(i)}
-                            title={r.void ? 'Cleared: a void row cannot be cleared.' : r.cleared ? 'Cleared: click to mark outstanding. Kept until you leave the screen.' : 'Outstanding: click to mark cleared. Kept until you leave the screen.'}
+                          <button type="button" style={{ ...BR.icon, cursor: r.void ? 'default' : 'pointer' }} disabled={r.void} onClick={() => onToggleClear(acct, r.rowKey, !r.cleared)}
+                            title={r.void ? 'Cleared: a void row cannot be cleared.' : r.cleared ? 'Cleared: click to mark outstanding. The stored reconciliation keeps the mark.' : 'Outstanding: click to mark cleared. The stored reconciliation keeps the mark.'}
                             aria-label={`${r.cleared ? 'Unclear' : 'Clear'} ${r.ref}`}>{r.cleared ? '✔' : '○'}</button>
-                          <button type="button" style={{ ...BR.icon, marginLeft: 2 }} onClick={() => onToggleVoid(i)}
-                            title={r.void ? 'Void: click to restore this row. Kept until you leave the screen.' : 'Void: strike this row. Kept until you leave the screen.'}
+                          <button type="button" style={{ ...BR.icon, marginLeft: 2, cursor: r.void || r.source === 'journal' || r.source === 'deposit' ? 'default' : 'pointer' }}
+                            disabled={r.void || r.source === 'journal' || r.source === 'deposit'}
+                            onClick={() => { const msg = onToggleVoid(r); if (msg) setNote(msg); }}
+                            title={r.source === 'check' ? 'Void: post a reversing entry and keep the check listed for audit.' : r.source === 'journal' ? 'Void: a journal entry is voided from the General Journal.' : r.source === 'deposit' ? 'Void: a deposit ticket is removed from Select for Deposit.' : r.void ? 'Void: click to restore this row. Kept until you leave the screen.' : 'Void: strike this row. Kept until you leave the screen.'}
                             aria-label={`${r.void ? 'Unvoid' : 'Void'} ${r.ref}`}>{r.void ? '↺' : '⚑'}</button>
                         </td>
                         <td style={r.void ? { ...BR.td, color: '#7a7666' } : BR.td}>{fmtDate(r.date)}</td>
@@ -268,7 +354,7 @@ export function BankRegister({ rows, onToggleClear, onToggleVoid, account, show 
           </>
         )}
       </section>
-      <p className="muted">Clearing, voiding and the entry row are kept until you leave the screen.</p>
+      <p className="muted">Clearing is kept in the saved reconciliation. Voiding a check posts a reversing entry; the check stays for audit.</p>
       <div role="status" aria-live="polite" className="muted">{note}</div>
     </>
   );
@@ -307,7 +393,7 @@ export function DepositList({ deposits, onAdd }: { deposits: DepositSlip[]; onAd
   const [errs, setErrs] = useState<string[]>([]);
   const [note, setNote] = useState('');
   const [closed, setClosed] = useState(false);
-  const open = RECEIPTS.filter(r => !deposits.some(d => d.receipts.includes(r.id)));
+  const open = openDepositReceipts(savedReceipts(), deposits);
   const listed = open.map((r, i) => ({
     r,
     method: DEP_METHODS[i % DEP_METHODS.length],
@@ -322,20 +408,32 @@ export function DepositList({ deposits, onAdd }: { deposits: DepositSlip[]; onAd
   function nextTicket() { return String(103 + deposits.length); }
   function save() {
     const e: string[] = [];
+    const receipts = savedReceipts();
+    const id = ticket.trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Deposit Ticket Date must be YYYY-MM-DD.');
     else {
       const why = periodProblem(date);
       if (why) e.push(why);
     }
-    if (!ticket.trim()) e.push('Deposit Ticket ID is required.');
-    if (deposits.some(d => d.id === ticket.trim())) e.push('Deposit Ticket ID is already used this session.');
+    if (!id) e.push('Deposit Ticket ID is required.');
+    if (savedDeposits().some(d => d.id === id)) e.push(`Deposit Ticket ID ${id} is already used, so nothing was saved.`);
     if (!cashAccounts.some(a => a.id === account.trim())) e.push("Account ID must be a cash account in this company's chart.");
     if (sel.length === 0) e.push('Select at least one receipt in the Deposit column.');
+    // Re-read the saved tickets at save time: a receipt covered since this screen
+    // rendered must be refused here, not silently put on two tickets.
+    const built = depositLinesFor(receipts, sel);
+    if ('reason' in built) e.push(built.reason);
+    const draft: DepositSlip = {
+      id, date, account: account.trim(), receipts: sel, memo: 'Synthetic deposit ticket',
+      total: 'total' in built ? built.total : 0, lines: 'lines' in built ? built.lines : [],
+    };
+    const why = depositProblem(draft, receipts, savedDeposits());
+    if (why) e.push(why);
     setErrs(e);
     if (e.length) return;
-    onAdd({ id: ticket.trim(), date, account: account.trim(), receipts: sel, total, memo: 'Synthetic deposit ticket' });
+    onAdd(draft);
     setSel([]); setErrs([]); setTicket(nextTicket());
-    setNote(`Deposit ticket ${ticket.trim()} recorded. Kept until you leave the screen.`);
+    setNote(`Deposit ticket ${id} saved${isPersisting() ? ' with this company' : ' for this session'}.`);
   }
   function newTicket() {
     setSel([]); setErrs([]); setTicket(nextTicket());
@@ -356,8 +454,8 @@ export function DepositList({ deposits, onAdd }: { deposits: DepositSlip[]; onAd
         <div style={DP.bar} role="toolbar" aria-label="Select for Deposit toolbar">
           <DepToolBtn icon="✕" label="Close" onClick={() => setClosed(true)} title="Close: hide this window on screen. Switch tabs to reopen; nothing is stored." />
           <DepToolBtn icon="▤" label="New" onClick={newTicket} title="New: clear the receipt selection and start the next ticket on this screen." />
-          <DepToolBtn icon="📂" label="Open" onClick={() => setNote(`${deposits.length} saved deposit ticket(s) this session are listed under the window. Nothing is loaded or changed.`)} title="Open: saved tickets this session are listed under the window." />
-          <DepToolBtn icon="💾" label="Save" onClick={save} title="Add this ticket to the register. Kept until you leave the screen." />
+          <DepToolBtn icon="📂" label="Open" onClick={() => setNote(`${deposits.length} saved deposit ticket(s) are listed under the window. Nothing is loaded or changed.`)} title="Open: saved tickets are listed under the window." />
+          <DepToolBtn icon="💾" label="Save" onClick={save} title="Save this ticket with the company. A receipt already on another ticket is refused." />
           <DepToolBtn icon="🖨" label="Print ▾" disabled title="Not available yet. Use Print/Export Tickets under the window for CSV." />
           <DepToolBtn icon="🗑" label="Delete" onClick={() => { setSel([]); setNote('Delete: cleared the receipt selection on this screen; saved tickets are unchanged.'); }} disabled={sel.length === 0} title={sel.length ? 'Delete: clear the selected receipts from this ticket on screen only.' : 'Delete: select receipts in the Deposit column first.'} />
           <DepToolBtn icon="☑" label="All" disabled title="All: disabled in the p-31 capture; select receipts in the Deposit column." />
@@ -438,12 +536,12 @@ export function DepositList({ deposits, onAdd }: { deposits: DepositSlip[]; onAd
           </div>
         )}
         <div style={DP.foot}>
-          <div>Tickets, selections and dates are kept until you leave the screen.</div>
+          <div>{isPersisting() ? 'Tickets and dates are saved with this company; a selection not yet saved is kept until you leave the screen.' : 'Tickets, selections and dates are kept until you leave the screen.'}</div>
           <div role="status" aria-live="polite">{note}</div>
         </div>
       </section>
       <div className="row-end wrap">
-        <span className="muted">Saved deposit tickets: {deposits.length} this session.</span>
+        <span className="muted">Saved deposit tickets: {deposits.length} {isPersisting() ? 'saved with this company' : 'this session'}.</span>
         <span className="spacer" />
         <button className="btn" disabled={deposits.length === 0} onClick={() => download('deposit-tickets.csv', depositSlipCsv(deposits))}>Print/Export Tickets (CSV)</button>
       </div>
@@ -451,14 +549,17 @@ export function DepositList({ deposits, onAdd }: { deposits: DepositSlip[]; onAd
         <thead><tr><th scope="col">Deposit Ticket ID</th><th scope="col">Date</th><th scope="col">Cash Account</th><th scope="col">Receipts</th><th scope="col" className="num">Total</th></tr></thead>
         <tbody>
           {deposits.map(d => <tr key={d.id}><td>{d.id}</td><td>{fmtDate(d.date)}</td><td>{d.account}</td><td>{d.receipts.join(', ')}</td><td className="num">{d.total.toFixed(2)}</td></tr>)}
-          {deposits.length === 0 && <tr><td colSpan={5}>No deposit tickets saved in this session.</td></tr>}
+          {deposits.length === 0 && <tr><td colSpan={5}>No deposit tickets saved yet. A receipt already on a ticket is not offered again.</td></tr>}
         </tbody>
       </table>
     </div>
   );
 }
 
-export function WriteChecks({ rows, onAdd }: { rows: BankTxn[]; onAdd: (t: BankTxn) => void }) {
+export function WriteChecks({ entries, checks, deposits, sessionRows, recs, onAddCheck, onJournal }: {
+  entries: JEntry[]; checks: BankCheck[]; deposits: DepositSlip[]; sessionRows: BankTxn[]; recs: BankRec[];
+  onAddCheck: (c: BankCheck) => void; onJournal?: (entry: Omit<JEntry, 'id'>) => boolean;
+}) {
   // The check is drawn on a cash account this company actually has; nothing is
   // assumed from the sample chart. Without one, Save refuses instead of posting.
   const cashAccounts = liveChart().filter(a => a.type === 'Cash' && !a.inactive);
@@ -473,9 +574,11 @@ export function WriteChecks({ rows, onAdd }: { rows: BankTxn[]; onAdd: (t: BankT
   const [errs, setErrs] = useState<string[]>([]);
   const [saved, setSaved] = useState('');
   const [lastRef, setLastRef] = useState('');
-  const nums = rows.map(r => Number(r.ref.replace(/[^0-9]/g, ''))).filter(Number.isFinite);
-  const next = String((nums.length ? Math.max(...nums) : 102) + 1);
-  const cashBal = rows.filter(r => !r.void && (!r.account || r.account === cash)).reduce((a, r) => a + r.deposit - r.payment, 0);
+  const rows = useMemo(() => bankRegisterRows({ account: cash, entries, checks, deposits, session: sessionRows, recs }),
+    [cash, entries, checks, deposits, sessionRows, recs]);
+  // The next number comes from stored checks and register rows, so a number is never reused.
+  const next = nextCheckNumber(checks, rows, cash);
+  const cashBal = rows.filter(r => !r.void).reduce((a, r) => a + r.deposit - r.payment, 0);
   function save() {
     const e: string[] = [];
     const a = Number(amount);
@@ -487,12 +590,24 @@ export function WriteChecks({ rows, onAdd }: { rows: BankTxn[]; onAdd: (t: BankT
       const why = periodProblem(date);
       if (why) e.push(why);
     }
+    if (checkNumberInUse(checks, rows, cash, next)) e.push(`Check ${next} is already used for this account, so nothing was saved.`);
     setErrs(e);
     if (e.length) { setSaved(''); return; }
-    onAdd({ date, ref: next, desc: `${payee.trim()}${memo ? ` — ${memo}` : ''}${lineDesc ? ` (${lineDesc})` : ''}`, payment: a, deposit: 0, cleared: false, account: cash, payee: payee.trim() });
+    const expenseId = expense.split(/\s+[·—]\s+/)[0]?.trim() ?? '';
+    const check: BankCheck = {
+      id: checkKey(cash, next), account: cash, number: next, date, payee: payee.trim(),
+      amount: roundMoney(a), expense: expenseId, memo: memo.trim() || undefined,
+      description: lineDesc.trim() || undefined,
+    };
+    const out = documentEntry('check', check);
+    if ('reason' in out) { setErrs([out.reason]); setSaved(''); return; }
+    if (!onJournal || !onJournal(out.entry)) {
+      setErrs(['The journal refused this check, so nothing was saved.']); setSaved(''); return;
+    }
+    onAddCheck(check);
     setLastRef(next);
     setPayee(''); setVendor(''); setAmount(''); setMemo(''); setLineDesc(''); setErrs([]);
-    setSaved(`Check ${next} for ${payee.trim()} added to the Account Register (uncleared). Kept until you leave the screen.`);
+    setSaved(`Check ${next} for ${payee.trim()} saved and posted: debit ${expenseId}, credit ${cash}.`);
   }
   return (
     <div className="entry-card">
@@ -515,11 +630,11 @@ export function WriteChecks({ rows, onAdd }: { rows: BankTxn[]; onAdd: (t: BankT
         <label className="fld"><span>Description</span><input id="check-description" name="description" value={lineDesc} onChange={e => setLineDesc(e.target.value)} placeholder="Synthetic expense" /></label>
       </div>
       <div className="row-end wrap">
-        <span className="muted">The check appears in the Account Register and is kept until you leave the screen. Print opens a print preview.</span>
+        <span className="muted">The check posts to the journal and appears in the Account Register. A duplicate number is refused; Print opens a print preview.</span>
         <span className="spacer" />
         <button className="btn" disabled={!lastRef} title={lastRef ? `Print check ${lastRef}: opens a print preview` : 'Save a check first, then print it'}
           onClick={() => { const r = rows.find(x => x.ref === lastRef && x.payment > 0); if (!r) { setSaved('That check is not in the register this session.'); return; } const p = checkPage(r, formContext({ checks: rows })); if ('error' in p) setSaved(p.error); else showForm(p); }}>Print</button>
-        <button className="btn" onClick={() => setSaved(rows.length ? `${rows.length} register rows this session. Use the Account Register task to view checks.` : 'No checks in this session.')}>List</button>
+        <button className="btn" onClick={() => setSaved(checks.length ? `${checks.length} saved check(s) for this company. Use the Account Register task to view them.` : 'No written checks saved yet.')}>List</button>
         <button className="btn primary" onClick={save}>Save</button>
       </div>
     </div>
@@ -549,10 +664,22 @@ function RecToolBtn({ icon, label, onClick, disabled, title }: {
   );
 }
 
-export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onAdjust }: { rows: BankTxn[]; onToggleClear: (i: number) => void; onClearRange: (a: number, b: number) => void; onSetAll: (cleared: boolean) => void; onAdjust: (t: BankTxn) => void }) {
-  const [acct, setAcct] = useState(() => liveChart().find(a => a.type === 'Cash')?.id ?? '');
-  const [stmtDate, setStmtDate] = useState('2026-12-31');
-  const [ending, setEnding] = useState('1325.00');
+export function ReconcilePane({ entries, checks, deposits, sessionRows, recs, onToggleClear, onClearRange, onAdjust, onSaveRec }: {
+  entries: JEntry[]; checks: BankCheck[]; deposits: DepositSlip[]; sessionRows: BankTxn[]; recs: BankRec[];
+  onToggleClear: (account: string, rowKey: string, cleared: boolean, patch: { date: string; endingCents: number }) => void;
+  onClearRange: (account: string, rowKeys: string[], cleared: boolean, patch: { date: string; endingCents: number }) => void;
+  onAdjust: (t: BankTxn) => void; onSaveRec: (rec: BankRec) => void;
+}) {
+  const lastRec = (account: string): BankRec | undefined => {
+    let found: BankRec | undefined;
+    for (const r of recs) if (r.account === account) found = r;
+    return found;
+  };
+  const firstAcct = liveChart().find(a => a.type === 'Cash')?.id ?? '';
+  const startRec = lastRec(firstAcct);
+  const [acct, setAcct] = useState(firstAcct);
+  const [stmtDate, setStmtDate] = useState(startRec?.date ?? '2026-12-31');
+  const [ending, setEnding] = useState(startRec ? fromCents(startRec.endingCents).toFixed(2) : '1325.00');
   const [show, setShow] = useState('All');
   const [find, setFind] = useState('');
   const [findOpen, setFindOpen] = useState(false);
@@ -568,9 +695,10 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
   const [note, setNote] = useState('');
   const [errs, setErrs] = useState<string[]>([]);
 
+  const rows = useMemo(() => bankRegisterRows({ account: acct, entries, checks, deposits, session: sessionRows, recs }),
+    [acct, entries, checks, deposits, sessionRows, recs]);
   const live = rows.filter(r => !r.void);
-  const liveIdx = live.map(r => rows.indexOf(r));
-  const pairs = live.map((r, k) => ({ r, i: liveIdx[k] }));
+  const pairs = live.map(r => ({ r, i: r.rowKey }));
   const listed = (show === 'Deposits and Bank Credits First'
     ? [...pairs].sort((a, b) => Number(b.r.deposit > 0) - Number(a.r.deposit > 0))
     : pairs
@@ -588,13 +716,32 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
   const period = PERIODS.find(p => p.status === 'Current') ?? PERIODS[PERIODS.length - 1];
   const inPeriod = stmtDate >= period.start && stmtDate <= period.end;
 
-  function toggle(i: number) { onToggleClear(i); setNote(''); }
+  function toggle(rowKey: string, cleared: boolean) {
+    onToggleClear(acct, rowKey, cleared, { date: stmtDate, endingCents: endCents() });
+    setNote(cleared ? 'Cleared: the mark is saved with this reconciliation.' : 'Outstanding: the mark is saved with this reconciliation.');
+  }
+  function endCents(): number {
+    const n = Number(ending);
+    return Number.isFinite(n) ? toCents(n) : 0;
+  }
+  function pickAccount(value: string) {
+    setAcct(value);
+    const rec = lastRec(value);
+    const period = PERIODS.find(p => p.status === 'Current') ?? PERIODS[PERIODS.length - 1];
+    setStmtDate(rec?.date ?? period.end);
+    setEnding(rec ? fromCents(rec.endingCents).toFixed(2) : '0.00');
+    setNote(rec ? 'Loaded the saved reconciliation for this account.' : 'No reconciliation saved for this account yet.');
+  }
   function clearRange() {
     const a = Number(from), b = Number(to);
     if (!Number.isFinite(a) || !Number.isFinite(b)) return;
-    onClearRange(a, b);
+    const keys = live.filter(r => {
+      const n = Number(r.ref.replace(/[^0-9]/g, ''));
+      return Number.isFinite(n) && n >= Math.min(a, b) && n <= Math.max(a, b);
+    }).map(r => r.rowKey);
+    onClearRange(acct, keys, true, { date: stmtDate, endingCents: endCents() });
     setRangeOpen(false);
-    setNote(`Range: cleared checks and deposits with numbers ${Math.min(a, b)}–${Math.max(a, b)} on this screen only. Nothing is stored.`);
+    setNote(`Range: cleared ${keys.length} item(s) with numbers ${Math.min(a, b)}–${Math.max(a, b)} and saved the reconciliation.`);
   }
   function adjust() {
     const iv = Number(interest), cv = Number(charge);
@@ -605,20 +752,21 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
     if (addCharge) { const why = periodProblem(chargeDate); if (why) e.push(why); }
     if (e.length) { setErrs(e); setNote(''); return; }
     const bits: string[] = [];
-    if (addInterest) { onAdjust({ date: interestDate, ref: 'INT', desc: `Synthetic interest — ${interestAcct}`, payment: 0, deposit: iv, cleared: true }); bits.push(`interest ${iv.toFixed(2)}`); }
-    if (addCharge) { onAdjust({ date: chargeDate, ref: 'FEE', desc: `Synthetic service charge — ${chargeAcct}`, payment: cv, deposit: 0, cleared: true }); bits.push(`service charges ${cv.toFixed(2)}`); }
+    if (addInterest) { onAdjust({ date: interestDate, ref: 'INT', desc: `Synthetic interest — ${interestAcct}`, payment: 0, deposit: iv, cleared: true, account: acct }); bits.push(`interest ${iv.toFixed(2)}`); }
+    if (addCharge) { onAdjust({ date: chargeDate, ref: 'FEE', desc: `Synthetic service charge — ${chargeAcct}`, payment: cv, deposit: 0, cleared: true, account: acct }); bits.push(`service charges ${cv.toFixed(2)}`); }
     if (!bits.length) { setErrs(['Adjust: enter an Interest Income or Service Charges amount first. Nothing was added.']); setNote(''); return; }
     setInterest(''); setCharge(''); setErrs([]);
     setNote(`Adjust: added ${bits.join(' and ')} as cleared items in the register. No journal entry is created. Kept until you leave the screen.`);
   }
   function ok() {
+    onSaveRec({ account: acct, date: stmtDate, endingCents: endCents(), cleared: live.filter(r => r.cleared).map(r => r.rowKey) });
     setNote(balanced
-      ? 'OK: no reconciliation record is stored. Cleared marks are kept until you leave the screen.'
-      : `OK: the Unreconciled Difference is still ${Number.isFinite(diff) ? diff.toFixed(2) : '—'}. No reconciliation record is stored.`);
+      ? 'OK: the reconciliation is saved with this company. Cleared marks and the statement balance survive reload.'
+      : `OK: reconciliation saved with the Unreconciled Difference still ${Number.isFinite(diff) ? diff.toFixed(2) : '—'}.`);
   }
   function cancel() {
     setFind(''); setRangeOpen(false); setFindOpen(false); setInterest(''); setCharge(''); setNote('');
-    setNote("Cancel: this window's unsaved choices were discarded. Cleared marks already toggled stay in this session; nothing was stored or posted.");
+    setNote("Cancel: this window's unsaved choices were discarded. Cleared marks already saved stay in the reconciliation.");
   }
 
   const num = (v: number) => v.toFixed(2);
@@ -638,7 +786,7 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
       <div style={RC.caption}>Account Reconciliation</div>
       <div style={RC.bar} role="toolbar" aria-label="Account Reconciliation toolbar">
         <RecToolBtn icon="✕" label="Cancel" onClick={cancel} title="Cancel: discard this window's unsaved choices. Nothing was stored." />
-        <RecToolBtn icon="✔" label="OK" onClick={ok} title="OK: finish on this screen. No reconciliation record is stored." />
+        <RecToolBtn icon="✔" label="OK" onClick={ok} title="OK: save this reconciliation with the company. Cleared marks and the statement balance survive reload." />
         <RecToolBtn icon="↔" label="Range" onClick={() => setRangeOpen(o => !o)} title="Range: clear checks and deposits by number on this screen only." />
         <RecToolBtn icon="⎙" label="Print" disabled title="Not available yet." />
         <RecToolBtn icon="🔍" label="Find" onClick={() => setFindOpen(o => !o)} title="Find: filter the listed transactions by reference or description." />
@@ -655,7 +803,7 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 14px', alignItems: 'center' }}>
           <div style={RC.row}>
             <span>Account to Reconcile:</span>
-            <select id="reconcile-account" name="account" style={{ ...RC.inp, width: 186 }} value={acct} onChange={e => { setAcct(e.target.value); setNote(''); }} aria-label="Account to Reconcile">
+            <select id="reconcile-account" name="account" style={{ ...RC.inp, width: 186 }} value={acct} onChange={e => pickAccount(e.target.value)} aria-label="Account to Reconcile">
               {liveChart().filter(a => a.type === 'Cash').map(a => <option key={a.id} value={a.id}>{a.id} — {a.desc}</option>)}
             </select>
           </div>
@@ -710,7 +858,7 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
             <tbody>
               {listed.map(({ r, i }) => (
                 <tr key={i}>
-                  <td><input id={`reconcile-cleared-${i}`} name={`reconcile-cleared-${i}`} type="checkbox" checked={r.cleared} onChange={() => toggle(i)} aria-label={`${r.cleared ? 'Unclear' : 'Clear'} ${r.ref}`} title={r.cleared ? 'Cleared' : 'Uncleared'} /></td>
+                  <td><input id={`reconcile-cleared-${r.rowKey.replace(/[^a-zA-Z0-9_-]/g, '-')}`} name={`reconcile-cleared-${r.rowKey}`} type="checkbox" checked={r.cleared} onChange={() => toggle(r.rowKey, !r.cleared)} aria-label={`${r.cleared ? 'Unclear' : 'Clear'} ${r.ref}`} title={r.cleared ? 'Cleared' : 'Uncleared'} /></td>
                   <td>{r.ref}</td>
                   <td className="num">{r.deposit ? r.deposit.toFixed(2) : ''}</td>
                   <td className="num">{r.payment ? r.payment.toFixed(2) : ''}</td>
@@ -757,7 +905,7 @@ export function ReconcilePane({ rows, onToggleClear, onClearRange, onSetAll, onA
         </div>
       </div>
       <div style={RC.foot}>
-        <div>Cleared marks, interest and service charges are kept until you leave the screen. No reconciliation record is stored.</div>
+        <div>Cleared marks and the statement ending balance are saved with the company when you clear an item or click OK. Interest and service charges stay on this screen.</div>
         <div role="status" aria-live="polite">{note}</div>
       </div>
     </section>

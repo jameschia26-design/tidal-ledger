@@ -277,9 +277,9 @@ export const HELP: Record<string, HelpEntry> = {
   'select-for-deposit': {
     title: 'Select for Deposit',
     body: [
-      'Lists customer receipts that are not on a deposit ticket yet; tick the ones going to the bank.',
-      'A ticket needs a date, a unique ticket ID, a cash account from the chart and at least one receipt.',
-      'Saving adds the ticket for this session and a deposit row to the Account Register; nothing posts to the journal, and the cash, check and other split uses placeholder methods.',
+      'Lists the receipts this company holds that are not on a deposit ticket yet; tick the ones going to the bank. A receipt already on a ticket is never offered twice.',
+      'A ticket needs a date, a unique ticket ID, a cash account from the chart and at least one receipt; its total is the exact cent sum of those receipts.',
+      'Saving keeps the ticket with the company and adds a deposit row to the Account Register. Nothing posts to the journal: Receive Money already debited the cash account for each receipt, so a second entry would count the same money twice. The cash, check and other split uses placeholder methods.',
     ],
   },
   'reconciliation': {

@@ -52,10 +52,11 @@ test('an adjustment posted through the client path is in the saved records docum
     'the on-hand quantity reflects the adjustment after reload, and is not applied twice');
 });
 
-test('every conditional item tab is disabled and explains itself in visible text', () => {
-  const conditional = ['Bill of Materials', 'Item Attributes', 'Serial Numbers'];
+test('conditional item tabs are enabled only where they have a pane, and say why otherwise', () => {
   for (const cls of ['Stock', 'Non-stock', 'Service', 'Labor', 'Assembly', 'Activity', 'Charge', 'Description Only']) {
-    for (const tab of conditional) {
+    assert.equal(inventory.itemTabDisabled(cls, 'Bill of Materials'), cls !== 'Assembly', `Bill of Materials class rule for ${cls}`);
+    assert.equal(inventory.itemTabHasPane('Bill of Materials'), true, 'the bill of materials has a panel');
+    for (const tab of ['Item Attributes', 'Serial Numbers']) {
       assert.equal(inventory.itemTabDisabled(cls, tab), true, `${tab} must stay disabled for ${cls}`);
       assert.equal(inventory.itemTabHasPane(tab), false, `${tab} must never open an empty panel`);
       assert.equal(inventory.itemTabUnavailable(tab), `${tab} is not available yet.`, `${tab} needs a visible reason`);

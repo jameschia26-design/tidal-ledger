@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   BANK_TXNS, COMPANY_INFO, CREDIT_MEMOS, CUSTOMER_DETAILS, CUSTOMERS, GOODS_RECEIPTS, INVOICES, ITEMS, PURCHASE_ORDERS, QUOTES,
   RECEIPTS, SALES_ORDERS, SALES_TAXES, VENDOR_BILLS, VENDOR_CREDIT_MEMOS, VENDOR_PAYMENTS, creditMemoApplied, creditMemoTotal,
-  customerLedgerRows, docTotal, fmtDate, invoiceBalance, invoiceTotal,
+  customerLedgerRows, docTotal, fmtDate, invoiceBalance, invoiceTotal, salesPurchDocs,
 } from '../demo';
 import type { BankTxn, CreditMemo, CustomerDetail, DemoCompany, Invoice, Item, Party, Receipt, SalesPurchDocs, SalesTax } from '../demo';
 import type { CompanyInfo } from '../company';
@@ -143,17 +143,10 @@ export function checkPage(row: BankTxn, ctx: FormCtx): FormPage | { error: strin
 /** Context for a print, read from the session store the screens write to. Callers may pass what they hold. */
 export function formContext(over: Partial<Omit<FormCtx, 'docs'>> & { docs?: Partial<SalesPurchDocs> } = {}): FormCtx {
   const { docs, ...rest } = over;
-  const session: SalesPurchDocs = {
-    quotes: sessionValue('sales.quotes', QUOTES), orders: sessionValue('sales.orders', SALES_ORDERS),
-    invoices: sessionValue('sales.invoices', INVOICES), receipts: sessionValue<Receipt[]>('sales.receipts', RECEIPTS),
-    pos: sessionValue('purchase.orders', PURCHASE_ORDERS), grs: sessionValue('purchase.receipts', GOODS_RECEIPTS),
-    bills: sessionValue('purchase.bills', VENDOR_BILLS), payments: sessionValue('purchase.payments', VENDOR_PAYMENTS),
-    credits: sessionValue<CreditMemo[]>('sales.credits', CREDIT_MEMOS), vendorCredits: sessionValue('purchase.vendorCredits', VENDOR_CREDIT_MEMOS),
-  };
   return {
     company: COMPANY_INFO, customers: CUSTOMERS, details: CUSTOMER_DETAILS, items: ITEMS, taxes: SALES_TAXES,
     checks: sessionValue<BankTxn[]>('bank.rows', BANK_TXNS),
-    docs: { ...session, ...docs },
+    docs: { ...salesPurchDocs(), ...docs },
     ...rest,
   };
 }

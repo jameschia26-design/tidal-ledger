@@ -396,8 +396,9 @@ class Persistence(unittest.TestCase):
         self.assertEqual(page.get_by_label('1099 Type', exact=True).input_value(), 'MISC')
         page.get_by_role('tab', name='Purchase Info', exact=True).click()
         text = page.locator('.workarea').inner_text()
-        for expected in ('Net due in 45 days', 'Discount in 8 days', 'Discount Percent: 1.50 %', 'Credit Limit: $7,500.00'):
+        for expected in ('Net due in 45 days', 'Discount in 8 days', 'Discount Percent: 1.50 %'):
             self.assertIn(expected, text)
+        self.assertEqual(page.get_by_label('Credit Limit', exact=True).input_value(), '7,500.00')
 
         # The saved defaults come back with the company, not just this session.
         self.close_and_reopen(page)
@@ -479,8 +480,9 @@ class Persistence(unittest.TestCase):
             self.assertEqual(win.get_by_label('glSales', exact=True).input_value(), '4000 · Synthetic Sales')
             win.get_by_role('tab', name='Payment & Credit', exact=True).click()
             text = win.inner_text()
-            for expected in ('Net due in 20 days', 'Discount Percent: 2.00 %', 'Credit Limit: $8,000.00', 'Credit status: Hold Over Limit'):
+            for expected in ('Net due in 20 days', 'Discount Percent: 2.00 %', 'Credit status: Hold Over Limit'):
                 self.assertIn(expected, text)
+            self.assertEqual(win.get_by_label('Credit Limit', exact=True).input_value(), '8,000.00')
 
         self.go_new_customer(page)
         check_customer()

@@ -11,6 +11,12 @@ import { advanceDate, useMemorized } from './memorized';
 import { openHelp } from '../ui/help';
 import { WIN } from '../ui/win-theme';
 
+/** The stored vendor's own terms; "Use default terms" means the document picks its own. */
+const storedTerms = (id?: string): string => {
+  const terms = VENDOR_DETAILS.find(v => v.id === id)?.terms ?? '';
+  return terms === 'Use default terms' ? '' : terms;
+};
+
 type PostFn = (kind: 'bill' | 'payment' | 'vendorCredit', doc: VendorBill | VendorPayment | VendorCreditMemo) => PostResult;
 
 export function PurchaseWorkspace({ initialTab, onPost, entries, onOpenEntry, onReports }: {
@@ -160,7 +166,7 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
   const [find, setFind] = useState(''); const [listOpen, setListOpen] = useState(true); const [closed, setClosed] = useState(false);
   const [vendor, setVendor] = useState(VENDORS[0]?.id ?? ''); const [number, setNumber] = useState('');
   const [date, setDate] = useState('2026-12-05'); const [goodThru, setGoodThru] = useState(addDays('2026-12-05', 30));
-  const [terms, setTerms] = useState(''); const [shipVia, setShipVia] = useState(SHIP_VIA[0]);
+  const [terms, setTerms] = useState(() => storedTerms(VENDORS[0]?.id)); const [shipVia, setShipVia] = useState(SHIP_VIA[0]);
   const [discount, setDiscount] = useState('0.00');
   // A/P shown on a new PO comes from the open company's chart, not the sample seed.
   const [ap, setAp] = useState(() => liveChart().find(a => a.type === 'Accounts Payable' && !a.inactive)?.id ?? '');
@@ -187,7 +193,7 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
     const d = VENDOR_DETAILS.find(v => v.id === id);
     return { name: VENDORS.find(v => v.id === id)?.name ?? '', line1: d?.address ?? '', line2: '', city: '', state: '', zip: '', country: 'United States' };
   }
-  function pickVendor(id: string) { setVendor(id); setTerms(''); setShip(shipFor(id)); setShipSource('mail'); setErrs([]); setWarn(''); }
+  function pickVendor(id: string) { setVendor(id); setTerms(storedTerms(id)); setShip(shipFor(id)); setShipSource('mail'); setErrs([]); setWarn(''); }
   function setLine(i: number, patch: Partial<RcvLine>) { setLines(ls => ls.map((l, n) => (n === i ? { ...l, ...patch } : l))); }
   function pickItem(i: number, id: string) { const it = ITEMS.find(x => x.id === id); setLine(i, { item: id, desc: it?.desc ?? '', price: it ? String(it.cost || it.price) : '' }); }
   function reset() {

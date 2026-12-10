@@ -104,7 +104,8 @@ def check_vendor_record(page, label):
     check(f'{label}: 1099 NEC', win.get_by_label('1099 Type', exact=True).input_value() == 'NEC')
     win.get_by_role('tab', name='Purchase Info', exact=True).click()
     text = win.inner_text()
-    check(f'{label}: saved terms numbers', 'Net due in 45 days' in text and 'Discount Percent: 1.50 %' in text and 'Credit Limit: $7,500.00' in text)
+    check(f'{label}: saved terms numbers', 'Net due in 45 days' in text and 'Discount Percent: 1.50 %' in text
+          and win.get_by_label('Credit Limit', exact=True).input_value() == '7,500.00')
     win.get_by_role('tab', name='General', exact=True).click()
 
 
@@ -197,8 +198,8 @@ def main():
         ctext = cwin.inner_text()
         check('customer: saved terms numbers',
               'Net due in 20 days' in ctext and 'Discount in 2 days' in ctext
-              and 'Discount Percent: 2.00 %' in ctext and 'Credit Limit: $8,000.00' in ctext
-              and 'Credit status: Hold Over Limit' in ctext, ctext[:400])
+              and 'Discount Percent: 2.00 %' in ctext and 'Credit status: Hold Over Limit' in ctext
+              and cwin.get_by_label('Credit Limit', exact=True).input_value() == '8,000.00', ctext[:400])
 
         # --- item path ---
         open_module(page, 'Inventory & Services', 'Inventory Items')

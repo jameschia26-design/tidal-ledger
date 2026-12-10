@@ -4,10 +4,10 @@
 
 import { useEffect, useState } from 'react';
 import {
-  ASSEMBLY_COMPONENTS, EMPLOYEES, ITEM_CLASSES, ITEMS, VENDORS, deleteRecord, inventoryRecords, liveChart, referencesTo, renameReferences,
+  EMPLOYEES, ITEM_CLASSES, ITEMS, VENDORS, bomProblem, deleteRecord, inventoryRecords, itemDeleteProblem, liveChart, renameReferences,
   adjustmentCsv, buildCsv, download, fmtDate, itemCsv, serialCsv, setInventoryRecords, setItemRecords,
 } from '../demo';
-import type { AssemblyBuild, Item, SerialEntry, StockAdjustment } from '../demo';
+import type { AssemblyBuild, BillComponent, Item, SerialEntry, StockAdjustment } from '../demo';
 import { FindBox } from '../ui/common';
 import { roundMoney } from '../money';
 import { missingAccountNote, usableAccount, useCompanyDefaults } from '../defaults';
@@ -88,10 +88,13 @@ export function ItemWorkspace({ initialTab }: { initialTab?: string } = {}) {
     setInventoryRecords('inventory.adjustments', posted.adjustments);
     setItems(posted.items);
   }
-  function addBuild(b: AssemblyBuild) {
-    const next = [...builds, b];
-    setBuilds(next);
-    setInventoryRecords('inventory.builds', next);
+  function addBuild(b: AssemblyBuild): string {
+    const posted = postAssemblyBuild(builds, items, b);
+    if (posted.reason) return posted.reason;
+    setBuilds(posted.builds);
+    setInventoryRecords('inventory.builds', posted.builds);
+    setItems(posted.items);
+    return '';
   }
   function addSerial(s: SerialEntry) {
     const next = [...serials, s];
@@ -108,13 +111,17 @@ export function ItemWorkspace({ initialTab }: { initialTab?: string } = {}) {
   function renameItem(from: string, to: string): string {
     if (to !== from && items.some(i => i.id.toUpperCase() === to.toUpperCase())) return `That Item ID already exists (IDs are not case-sensitive). Nothing changed.`;
     renameReferences('item', from, to);
-    setItems(ls => ls.map(i => (i.id === from ? { ...i, id: to } : i)));
+    setItems(ls => ls.map(i => {
+      const row = i.id === from ? { ...i, id: to } : i;
+      return row.components ? { ...row, components: row.components.map(c => (c.item === from ? { ...c, item: to } : c)) } : row;
+    }));
+    setBuilds(bs => bs.map(b => (b.assembly === from ? { ...b, assembly: to } : b)));
     setSel(to);
     return '';
   }
   function deleteItem(id: string): string {
-    const uses = referencesTo('item', id);
-    if (uses.length) return `${id} cannot be deleted: used by ${uses.map(u => `${u.count} ${u.where}`).join(', ')}. Mark it Inactive instead.`;
+    const why = itemDeleteProblem(id);
+    if (why) return why;
     deleteRecord('item', id);
     setItems(ls => ls.filter(i => i.id !== id));
     setSel(items.find(i => i.id !== id)?.id ?? '');
@@ -144,7 +151,7 @@ export function ItemWorkspace({ initialTab }: { initialTab?: string } = {}) {
           </table>
           {(draft || item) ? <ItemMaintain key={draft ? 'new' : item!.id} item={draft ? { id: '', desc: '', cls: companyDefaults.items.defaultClass || 'Stock', price: 0, cost: 0, onHand: 0, reorder: 0, inactive: false } : item!}
             defaults={companyDefaults}
-            isNew={draft} existingIds={items.map(i => i.id)} onSave={save} onRename={renameItem} onDelete={deleteItem}
+            isNew={draft} existingIds={items.map(i => i.id)} items={items} onSave={save} onRename={renameItem} onDelete={deleteItem}
             onNew={() => setDraft(true)}
             onPrev={idx > 0 ? () => { setSel(items[idx - 1].id); setDraft(false); } : undefined}
             onNext={idx >= 0 && idx < items.length - 1 ? () => { setSel(items[idx + 1].id); setDraft(false); } : undefined} /> : <p className="muted">No inventory items in this company yet. Use New Item to add the first one.</p>}
@@ -166,6 +173,53 @@ export function postStockAdjustment(adjustments: StockAdjustment[], items: Item[
   return {
     adjustments: [...adjustments, entry],
     items: items.map(i => (i.id === entry.item ? { ...i, onHand: i.onHand + entry.change } : i)),
+  };
+}
+
+/** The next unused build number, so a reload or a gap cannot reuse an ID. */
+export function nextBuildId(builds: AssemblyBuild[]): string {
+  const n = builds.reduce((max, b) => {
+    const m = /^BLD-(\d+)$/.exec(b.id);
+    return m ? Math.max(max, Number(m[1])) : max;
+  }, 0);
+  return `BLD-${String(n + 1).padStart(3, '0')}`;
+}
+
+const roundQty = (n: number) => Math.round(n * 10000) / 10000;
+
+/** One path for build and unbuild: refuse with a plain reason and change nothing,
+ *  or move every component and the assembly on hand in one item list plus one build
+ *  row. The row's ID is the idempotency key, so the same build is never recorded
+ *  twice; a reload reads the stored quantities instead of replaying builds. */
+export function postAssemblyBuild(builds: AssemblyBuild[], items: Item[], entry: AssemblyBuild): {
+  builds: AssemblyBuild[]; items: Item[]; reason?: string;
+} {
+  const same = { builds, items };
+  const action = entry.action ?? 'build';
+  const unit = items.find(i => i.id === entry.assembly);
+  if (!unit) return { ...same, reason: 'Pick an assembly.' };
+  if (unit.cls !== 'Assembly') return { ...same, reason: `${unit.id} is not an Assembly item.` };
+  const comps = unit.components ?? [];
+  if (!comps.length) return { ...same, reason: `${unit.id} has no bill of materials. Add one on its Bill of Materials tab first.` };
+  if (!Number.isInteger(entry.qty) || entry.qty <= 0) return { ...same, reason: 'Quantity must be a whole number above zero.' };
+  if (builds.some(b => b.id === entry.id)) return { ...same, reason: `Build ${entry.id} is already recorded.` };
+  if (action === 'unbuild') {
+    if (unit.onHand < entry.qty) return { ...same, reason: `Cannot unbuild ${entry.qty} × ${unit.id}: only ${roundQty(unit.onHand)} on hand.` };
+  } else {
+    for (const c of comps) {
+      const ci = items.find(i => i.id === c.item);
+      const need = roundQty(c.qty * entry.qty);
+      if (!ci) return { ...same, reason: `Cannot build ${entry.qty} × ${unit.id}: component ${c.item} is not in this company.` };
+      if (ci.onHand < need) return { ...same, reason: `Cannot build ${entry.qty} × ${unit.id}: ${c.item} has ${roundQty(ci.onHand)} on hand, ${need} required.` };
+    }
+  }
+  const sign = action === 'build' ? 1 : -1;
+  const delta = new Map<string, number>();
+  for (const c of comps) delta.set(c.item, (delta.get(c.item) ?? 0) - sign * roundQty(c.qty * entry.qty));
+  delta.set(unit.id, (delta.get(unit.id) ?? 0) + sign * entry.qty);
+  return {
+    builds: [...builds, { ...entry, action }],
+    items: items.map(i => (delta.has(i.id) ? { ...i, onHand: roundQty(i.onHand + (delta.get(i.id) ?? 0)) } : i)),
   };
 }
 
@@ -278,17 +332,19 @@ function AdjustmentPane({ adjustments, onAdd, items = ITEMS }: {
 }
 
 function BuildPane({ builds, onAdd, items = ITEMS }: {
-  builds: AssemblyBuild[]; onAdd: (b: AssemblyBuild) => void; items?: Item[];
+  builds: AssemblyBuild[]; onAdd: (b: AssemblyBuild) => string; items?: Item[];
 }) {
-  const keys = Object.keys(ASSEMBLY_COMPONENTS);
+  const assemblies = items.filter(i => i.cls === 'Assembly' && (i.components?.length ?? 0) > 0);
+  const keys = assemblies.map(i => i.id);
   const [date, setDate] = useState('2026-12-05');
   const [assembly, setAssembly] = useState(keys[0] ?? '');
+  const [action, setAction] = useState<'build' | 'unbuild'>('build');
   const [qty, setQty] = useState('1');
   const [supervisor, setSupervisor] = useState('');
   const [reason, setReason] = useState('');
   const [errs, setErrs] = useState<string[]>([]);
-  const comps = (ASSEMBLY_COMPONENTS as Record<string, { item: string; qty: number }[]>)[assembly] ?? [];
   const unit = items.find(i => i.id === assembly);
+  const comps = unit?.components ?? [];
   const onHand = unit?.onHand ?? 0;
   const need = Number(qty) || 0;
   const idx = keys.indexOf(assembly);
@@ -297,12 +353,13 @@ function BuildPane({ builds, onAdd, items = ITEMS }: {
   function save() {
     const e: string[] = [];
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.push('Date must be YYYY-MM-DD.');
-    if (!keys.includes(assembly)) e.push('Pick an assembly.');
+    if (!keys.includes(assembly)) e.push('Pick an assembly with a bill of materials.');
     const q = Number(qty);
     if (!Number.isInteger(q) || q <= 0) e.push('Quantity must be a whole number above zero.');
     setErrs(e);
     if (e.length) return;
-    onAdd({ id: `BLD-${String(builds.length + 1).padStart(3, '0')}`, date, assembly, qty: q });
+    const why = onAdd({ id: nextBuildId(builds), date, assembly, qty: q, action });
+    if (why) { setErrs([why]); return; }
     reset();
   }
   const roNum = { ...S.ro, width: 104, textAlign: 'right' as const, color: '#1c2733' };
@@ -323,7 +380,7 @@ function BuildPane({ builds, onAdd, items = ITEMS }: {
         <TBtn icon="▤" label="Reports" caret disabled title="Assembly reports are not available yet." />
         <TBtn icon="?" label="Help" onClick={() => openHelp('assemblies')} title="Help: how this window works" />
       </>}
-        foot="Saved with the company. Components are shown, not relieved.">
+        foot="Saved with the company. A build relieves each component and adds the assembly; a quantity-only movement, no costing or G/L posting.">
         <div style={S.hdr}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -337,8 +394,8 @@ function BuildPane({ builds, onAdd, items = ITEMS }: {
             <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '78px 1fr', columnGap: 6, rowGap: 5, alignItems: 'center', flex: '1 1 320px' }}>
               <L>Item ID:</L>
               <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
-                <select id="inv-build-item" name="assembly" style={{ ...S.inp, width: 132 }} value={assembly} onChange={e => setAssembly(e.target.value)} aria-label="Item ID" title="Item lookup: only items with a bill of materials can be built">
-                  {items.map(i => <option key={i.id} value={i.id} disabled={!keys.includes(i.id)}>{i.id}</option>)}
+                <select id="inv-build-item" name="assembly" style={{ ...S.inp, width: 132 }} value={assembly} onChange={e => setAssembly(e.target.value)} aria-label="Item ID" title="Item lookup: only assembly items with a bill of materials can be built">
+                  {assemblies.map(i => <option key={i.id} value={i.id}>{i.id}</option>)}
                 </select>
               </div>
 
@@ -353,8 +410,8 @@ function BuildPane({ builds, onAdd, items = ITEMS }: {
               <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                 <span style={S.label}>Action:</span>
                 <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                  <label style={S.chk}><input type="radio" name="build-action" checked readOnly title="Build is the recorded action; the company save carries it" />Build</label>
-                  <label style={{ ...S.chk, color: '#9a958a' }} title={`Unbuild: ${SESSION_ONLY}; a build record holds no direction, so Unbuild is disabled`}><input type="radio" name="build-action" disabled />Unbuild</label>
+                  <label style={S.chk}><input type="radio" name="build-action" checked={action === 'build'} onChange={() => setAction('build')} />Build</label>
+                  <label style={S.chk}><input type="radio" name="build-action" checked={action === 'unbuild'} onChange={() => setAction('unbuild')} />Unbuild</label>
                 </div>
                 <span style={{ ...S.label, marginLeft: 12 }}>Reference:</span>
                 <input id="inv-build-reference" name="reference" style={{ ...S.ro, width: 132 }} readOnly value="" placeholder="BLD-###" aria-label="Reference" title="The company build number (BLD-001, BLD-002 …) is assigned on Save" />
@@ -366,24 +423,24 @@ function BuildPane({ builds, onAdd, items = ITEMS }: {
             <div style={{ display: 'grid', gridTemplateColumns: '104px 112px', columnGap: 6, rowGap: 4, alignItems: 'center' }}>
               <L>Qty Available:</L><input id="inv-build-qty-available" name="qtyAvailable" style={roNum} readOnly value={onHand.toFixed(2)} aria-label="Qty Available" title="Base on hand of the assembly item" />
               <L>Qty on Hand:</L><input id="inv-build-qty-on-hand" name="qtyOnHand" style={roNum} readOnly value={onHand.toFixed(2)} aria-label="Qty on Hand" title="Base on hand of the assembly item" />
-              <L>Qty to Build: +</L><input id="inv-build-qty-to-build" name="qtyToBuild" style={roNum} readOnly value={need.toFixed(2)} aria-label="Qty to Build" title="Mirrors the Qty field" />
-              <L>New Qty on Hand:</L><input id="inv-build-new-qty-on-hand" name="newQtyOnHand" style={roNum} readOnly value={(onHand + need).toFixed(2)} aria-label="New Qty on Hand" title="Base on hand plus Qty to Build" />
+              <L>{action === 'build' ? 'Qty to Build: +' : 'Qty to Unbuild: -'}</L><input id="inv-build-qty-to-build" name="qtyToBuild" style={roNum} readOnly value={need.toFixed(2)} aria-label={action === 'build' ? 'Qty to Build' : 'Qty to Unbuild'} title="Mirrors the Qty field" />
+              <L>New Qty on Hand:</L><input id="inv-build-new-qty-on-hand" name="newQtyOnHand" style={roNum} readOnly value={((action === 'build' ? onHand + need : onHand - need)).toFixed(2)} aria-label="New Qty on Hand" title={action === 'build' ? 'Base on hand plus Qty to Build' : 'Base on hand less Qty to Unbuild'} />
             </div>
           </div>
         </div>
         <div style={S.body}>
           {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
-          <div style={{ fontWeight: 700, margin: '2px 0 4px' }}>Components Used in Build</div>
+          <div style={{ fontWeight: 700, margin: '2px 0 4px' }}>{action === 'build' ? 'Components Used in Build' : 'Components Returned by Unbuild'}</div>
           {comps.length > 0 ? (
             <table className="grid">
               <thead><tr><th scope="col">Item ID</th><th scope="col">Description</th><th scope="col" className="num">Qty Required</th><th scope="col" className="num">Qty on Hand</th></tr></thead>
               <tbody>{comps.map(c => {
                 const ci = items.find(i => i.id === c.item);
-                return <tr key={c.item}><td>{c.item}</td><td>{ci?.desc ?? ''}</td><td className="num">{c.qty * need}</td><td className="num">{(ci?.onHand ?? 0).toFixed(2)}</td></tr>;
+                return <tr key={c.item}><td>{c.item}</td><td>{ci?.desc ?? ''}</td><td className="num">{roundQty(c.qty * need)}</td><td className="num">{(ci?.onHand ?? 0).toFixed(2)}</td></tr>;
               })}</tbody>
             </table>
           ) : <p className="muted">No component list for this assembly.</p>}
-          <p className="muted">Builds are saved with the company. Components are not relieved; no costing or posting occurs.</p>
+          <p className="muted">Builds are saved with the company. A build relieves each component and adds the assembly; an unbuild reverses it. Quantity only: no costing or G/L posting.</p>
         </div>
         <div style={{ ...S.foot, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '6px 12px' }}>
           <span>Supervisor:</span>
@@ -396,10 +453,10 @@ function BuildPane({ builds, onAdd, items = ITEMS }: {
         </div>
       </Win>
       <table className="grid">
-        <thead><tr><th scope="col">Build</th><th scope="col">Date</th><th scope="col">Assembly</th><th scope="col" className="num">Qty</th></tr></thead>
+        <thead><tr><th scope="col">Build</th><th scope="col">Date</th><th scope="col">Action</th><th scope="col">Assembly</th><th scope="col" className="num">Qty</th></tr></thead>
         <tbody>
-          {builds.map(b => <tr key={b.id}><td>{b.id}</td><td>{fmtDate(b.date)}</td><td>{b.assembly}</td><td className="num">{b.qty}</td></tr>)}
-          {builds.length === 0 && <tr><td colSpan={4}>No builds in this company yet. Record one above.</td></tr>}
+          {builds.map(b => <tr key={b.id}><td>{b.id}</td><td>{fmtDate(b.date)}</td><td>{b.action === 'unbuild' ? 'Unbuild' : 'Build'}</td><td>{b.assembly}</td><td className="num">{b.qty}</td></tr>)}
+          {builds.length === 0 && <tr><td colSpan={5}>No builds in this company yet. Record one above.</td></tr>}
         </tbody>
       </table>
     </div>
@@ -456,16 +513,17 @@ const COST_METHODS = ['FIFO', 'LIFO', 'Average Cost', 'Specific Unit'];
 const LOCATIONS = ['', 'Warehouse 1', 'Warehouse 2'];
 const STOCKING_UM = ['', 'Each', 'Case', 'Pound', 'Hour'];
 export const ITEM_TABS = ['General', 'Custom Fields', 'History', 'Bill of Materials', 'Item Attributes', 'Serial Numbers'];
-// Conditional tabs are captured but their panes are not built yet. They stay
-// disabled for every class and say so in text a mouse can read, never a tooltip.
+// Conditional tabs: Bill of Materials works for an Assembly item; the other two
+// are captured but not built, so they stay disabled and say so in visible text.
 export const ITEM_TAB_REASONS: Record<string, string> = {
-  'Bill of Materials': 'Bill of Materials is not available yet.',
+  'Bill of Materials': 'Bill of Materials is available for Assembly items only.',
   'Item Attributes': 'Item Attributes is not available yet.',
   'Serial Numbers': 'Serial Numbers is not available yet.',
 };
-const ITEM_PANES = new Set(['General', 'Custom Fields', 'History']);
-/** A conditional tab has no pane, so it is disabled for every item class. */
-export function itemTabDisabled(_cls: string, tab: string) {
+const ITEM_PANES = new Set(['General', 'Custom Fields', 'History', 'Bill of Materials']);
+/** A conditional tab has a pane only for the class it belongs to. */
+export function itemTabDisabled(cls: string, tab: string) {
+  if (tab === 'Bill of Materials') return cls !== 'Assembly';
   return Boolean(ITEM_TAB_REASONS[tab]);
 }
 /** The visible sentence beside the tab strip. Empty for a tab that works. */
@@ -489,8 +547,8 @@ function Qty({ label, value }: { label: string; value: string }) {
 }
 
 
-export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext, onNew, defaults, onRename, onDelete }: {
-  item: Item; isNew: boolean; existingIds: string[]; onSave: (p: Item, isNew: boolean, previousId?: string) => void; defaults?: import('../company').CompanyDefaults;
+export function ItemMaintain({ item, isNew, existingIds, items, onSave, onPrev, onNext, onNew, defaults, onRename, onDelete }: {
+  item: Item; isNew: boolean; existingIds: string[]; items: Item[]; onSave: (p: Item, isNew: boolean, previousId?: string) => void; defaults?: import('../company').CompanyDefaults;
   onPrev?: () => void; onNext?: () => void; onNew?: () => void;
   onRename?: (from: string, to: string) => string; onDelete?: (id: string) => string;
 }) {
@@ -508,6 +566,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
   const [reorder, setReorder] = useState(item.reorder.toFixed(2));
   const [inactive, setInactive] = useState(item.inactive);
   const [commission, setCommission] = useState(Boolean(item.commission));
+  const [components, setComponents] = useState<BillComponent[]>(() => (item.components ?? []).map(c => ({ ...c })));
   const [level, setLevel] = useState(PRICE_LEVELS[0]);
   const classDefault = isNew ? defaults?.items.gl[item.cls] : undefined;
   const baseAccount = (id?: string) => (id ? usableAccount(id) : '');
@@ -533,6 +592,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
     setId(item.id); setDesc(item.desc); setCls(item.cls);
     setPrice(item.price.toFixed(2)); setCost(item.cost.toFixed(2)); setReorder(item.reorder.toFixed(2));
     setInactive(item.inactive); setCommission(false); setErrs([]); setMsg('');
+    setComponents((item.components ?? []).map(c => ({ ...c })));
   }
 
   function save() {
@@ -545,9 +605,17 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
     if (!desc.trim()) e.push('Description is required.');
     const p = Number(price), c = Number(cost), r = Number(reorder);
     if (![p, c, r].every(Number.isFinite) || p < 0 || c < 0 || r < 0) e.push('Price, last unit cost and reorder quantity must be zero or more.');
+    const bill = components.map(row => ({ item: (row.item ?? '').trim(), qty: Number(row.qty) }));
+    if (cls === 'Assembly') {
+      const why = bomProblem(items, nid, bill);
+      if (why) e.push(why);
+    }
     setErrs(e);
     if (e.length) return;
-    onSave({ id: nid, desc: desc.trim(), cls, price: roundMoney(p), cost: roundMoney(c), onHand: item.onHand, reorder: r, inactive, commission }, isNew, item.id);
+    onSave({
+      id: nid, desc: desc.trim(), cls, price: roundMoney(p), cost: roundMoney(c), onHand: item.onHand, reorder: r, inactive, commission,
+      ...(cls === 'Assembly' ? (bill.length ? { components: bill } : {}) : (item.components?.length ? { components: item.components } : {})),
+    }, isNew, item.id);
     setMsg(`Saved ${nid}. Items are saved with a saved company; demo changes are kept in this browser and are not saved to an account.`);
   }
 
@@ -677,6 +745,36 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
     </div>
   );
 
+  const billOfMaterials = (
+    <div style={{ marginTop: 6 }}>
+      <p style={{ margin: '0 0 6px' }}>One unit of {desc.trim() || id || 'this assembly'} is built from:</p>
+      <table className="grid">
+        <thead><tr><th scope="col">Component Item ID</th><th scope="col">Description</th><th scope="col">Quantity per Assembly</th><th scope="col"><span className="vh">Actions</span></th></tr></thead>
+        <tbody>
+          {components.map((row, i) => {
+            const ci = items.find(x => x.id === row.item);
+            return (
+              <tr key={`${i}-${row.item}`}>
+                <td>
+                  <select id={`inv-item-component-${i + 1}`} name={`componentItem${i + 1}`} aria-label="Component Item ID" value={row.item} onChange={e => setComponents(cs => cs.map((r, j) => (j === i ? { ...r, item: e.target.value } : r)))} style={{ ...S.inp, width: 160 }}>
+                    <option value=""> </option>
+                    {items.filter(x => x.id !== id).map(x => <option key={x.id} value={x.id}>{x.id} — {x.desc}</option>)}
+                  </select>
+                </td>
+                <td>{ci?.desc ?? ''}</td>
+                <td><input id={`inv-item-component-qty-${i + 1}`} name={`componentQty${i + 1}`} aria-label="Quantity per Assembly" type="number" min="0" step="any" value={row.qty} onChange={e => setComponents(cs => cs.map((r, j) => (j === i ? { ...r, qty: Number(e.target.value) } : r)))} style={{ ...S.inp, width: 90, textAlign: 'right' }} /></td>
+                <td><button type="button" className="btn sm" aria-label={`Remove component ${i + 1}`} onClick={() => setComponents(cs => cs.filter((_, j) => j !== i))}>Remove</button></td>
+              </tr>
+            );
+          })}
+          {components.length === 0 && <tr><td colSpan={4}>No components yet. Use Add Component to list what one assembly needs.</td></tr>}
+        </tbody>
+      </table>
+      <div className="row-end"><button type="button" className="btn sm" onClick={() => setComponents(cs => [...cs, { item: '', qty: 1 }])}>Add Component</button></div>
+      <p style={{ fontSize: 11, color: '#7a7666', margin: '8px 0 0' }}>The bill of materials is saved with the item when you use Save. A build uses these rows to relieve components.</p>
+    </div>
+  );
+
   // A conditional tab can never leave an empty pane on screen.
   const shownTab = itemTabDisabled(cls, tab) || !itemTabHasPane(tab) ? 'General' : tab;
   return (
@@ -785,6 +883,7 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
           {shownTab === 'General' && general}
           {shownTab === 'Custom Fields' && customFields}
           {shownTab === 'History' && history}
+          {shownTab === 'Bill of Materials' && billOfMaterials}
         </div>
         {bb && (
           <div style={{ border: '1px solid #8b94a1', marginTop: 8, background: '#f4f1e6' }}>

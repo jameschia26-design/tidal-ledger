@@ -79,17 +79,20 @@ test('contact fields are announced with the caption on screen, not the key', () 
 
 const CONDITIONAL = ['Bill of Materials', 'Item Attributes', 'Serial Numbers'];
 
-// Card 316 follow-up: those conditional panes were never built, so they stay
-// disabled for every class instead of opening an empty panel.
-test('a conditional item tab is disabled for every item class', () => {
+// Card 316 follow-up: the conditional panes were never built. Card 323 built the
+// bill of materials for Assembly items; the other two keep their honest reason.
+test('a conditional item tab is enabled only where it has a real pane', () => {
   for (const cls of ['Stock', 'Non-stock', 'Service', 'Labor', 'Assembly', 'Activity', 'Charge', 'Description Only']) {
-    for (const tab of CONDITIONAL) {
+    assert.equal(inventory.itemTabDisabled(cls, 'Bill of Materials'), cls !== 'Assembly', `Bill of Materials class rule for ${cls}`);
+    assert.equal(inventory.itemTabHasPane('Bill of Materials'), true, 'the bill of materials has a panel');
+    for (const tab of ['Item Attributes', 'Serial Numbers']) {
       assert.equal(inventory.itemTabDisabled(cls, tab), true, `${tab} must be disabled for ${cls}`);
       assert.equal(inventory.itemTabUnavailable(tab), `${tab} is not available yet.`, `${tab} needs a visible reason`);
       assert.equal(inventory.itemTabHasPane(tab), false, `${tab} must not open an empty pane`);
     }
     assert.equal(inventory.itemTabDisabled(cls, 'General'), false, 'General is always enabled');
   }
+  assert.equal(inventory.itemTabUnavailable('Bill of Materials'), 'Bill of Materials is available for Assembly items only.', 'a non-Assembly item sees why the tab is shut');
 });
 
 test('no class leaves every tab disabled', () => {

@@ -18,6 +18,7 @@ export type MergeResult = { ok: true; edit: RecordsEdit } | { ok: false; conflic
 export const RECORD_KEYS = [
   'sales.quotes', 'sales.orders', 'sales.invoices', 'sales.receipts',
   'purchase.orders', 'purchase.receipts', 'purchase.bills', 'purchase.payments',
+  'bank.deposits', 'bank.checks', 'bank.reconciliations',
 ] as const;
 
 const KEYED_SECTIONS = new Set([
@@ -423,8 +424,8 @@ export function docToEdit(doc: CompanyDoc): RecordsEdit {
     fixedAssets: doc.fixedAssets ?? [],
     payrollTaxes: doc.payrollTaxes ?? [],
     payChecks: doc.payChecks ?? [],
-    customers: doc.customers.map(p => ({ id: p.id, name: p.name, phone: p.phone, balance: p.balance })),
-    vendors: doc.vendors.map(p => ({ id: p.id, name: p.name, phone: p.phone, balance: p.balance })),
+    customers: doc.customers.map(p => ({ id: p.id, name: p.name, phone: p.phone, balance: p.balance, details: p.details, flags: p.flags, creditLimitCents: p.creditLimitCents })),
+    vendors: doc.vendors.map(p => ({ id: p.id, name: p.name, phone: p.phone, balance: p.balance, details: p.details, flags: p.flags, creditLimitCents: p.creditLimitCents })),
     items: doc.items.map(i => ({ id: i.id, desc: i.desc, cls: i.cls, price: i.price, cost: i.cost, onHand: i.onHand, reorder: i.reorder, inactive: i.inactive })),
   };
 }
