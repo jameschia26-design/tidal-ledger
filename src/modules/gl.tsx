@@ -591,7 +591,9 @@ const padLines = (ls: DraftLine[]) => [...ls, ...Array.from({ length: Math.max(0
 
 function JournalEntryForm({ entries, onSave, draft, onBack }: {
   entries: JEntry[];
-  onSave: (e: { id?: number; key?: string; date: string; ref: string; memo: string; posted: boolean; void?: boolean; lines: JLine[] }) => void;
+  // True when the save was accepted. A refusal (a closed period, a payroll-owned
+  // row) keeps every typed value on screen with the reason, so nothing is lost.
+  onSave: (e: { id?: number; key?: string; date: string; ref: string; memo: string; posted: boolean; void?: boolean; lines: JLine[] }) => boolean;
   draft: JEntry | null;
   onBack: () => void;
 }) {
@@ -649,7 +651,10 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
     const { errs, parsed } = collect();
     setErrors(errs);
     if (errs.length) return;
-    onSave({ id: draft?.id, key: draft?.key, date, ref: ref || nextJournalRef(entries), memo: parsed[0].desc, posted: draft?.posted ?? true, void: draft?.void, lines: parsed });
+    const accepted = onSave({ id: draft?.id, key: draft?.key, date, ref: ref || nextJournalRef(entries), memo: parsed[0].desc, posted: draft?.posted ?? true, void: draft?.void, lines: parsed });
+    // A refused save leaves the form exactly as typed; the shell shows the reason,
+    // so clearing it would throw the entry away.
+    if (accepted === false) return;
     blank(); setMemoMsg('');
   }
   function memorize() {
@@ -763,7 +768,9 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
 
 export function JournalScreen({ entries, onSave, onTogglePost, onClose, initialRef }: {
   entries: JEntry[];
-  onSave: (e: { id?: number; key?: string; date: string; ref: string; memo: string; posted: boolean; void?: boolean; lines: JLine[] }) => void;
+  // True when the save was accepted. A refusal (a closed period, a payroll-owned
+  // row) keeps every typed value on screen with the reason, so nothing is lost.
+  onSave: (e: { id?: number; key?: string; date: string; ref: string; memo: string; posted: boolean; void?: boolean; lines: JLine[] }) => boolean;
   onTogglePost: (id: number) => void;
   onClose?: () => void;
   initialRef?: string;

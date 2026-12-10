@@ -316,11 +316,15 @@ export function tooLargeMessage(err: unknown): string {
 
 // A journal validation refusal is a permanent 400 naming the entry, date or amount
 // that is wrong, and a closed period is a permanent 422 with the same plain
-// sentence periodProblem shows. Retrying the same screen can never succeed, so the
-// save stops and keeps the edits until the operator fixes them.
+// sentence periodProblem shows. A membership or workspace refusal (403
+// admin_required or forbidden, 400 bad_tenant) is just as final: retrying the same
+// screen with the same account can never succeed. Retrying the save stops and the
+// edits stay, with the plain sentence the shared helper gives the code.
 export function saveRefusal(err: unknown): { status: 'failed'; message: string; retry: false } | null {
   if (!(err instanceof AuthError)) return null;
-  const permanent = (err.status === 400 && err.code.startsWith('entry_')) || (err.status === 422 && err.code === 'period_closed');
+  const permanent = (err.status === 400 && (err.code.startsWith('entry_') || err.code === 'bad_tenant'))
+    || (err.status === 422 && err.code === 'period_closed')
+    || (err.status === 403 && (err.code === 'admin_required' || err.code === 'forbidden'));
   return permanent ? { status: 'failed', message: err.message, retry: false } : null;
 }
 

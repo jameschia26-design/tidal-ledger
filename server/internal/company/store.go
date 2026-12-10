@@ -1421,13 +1421,18 @@ func entryKey(e Entry) string {
 	return "k:" + key
 }
 
+// fingerprint is the content identity of a keyless (imported) row. It covers every
+// field the stored row carries, because a change to any of them (posted, void, a
+// line's description or amount) changes a dated balance and must stay visible to
+// the closed-period check and to the import duplicate match.
 func fingerprint(e Entry) string {
 	lines := make([]string, 0, len(e.Lines))
 	for _, l := range e.Lines {
-		lines = append(lines, strings.ToUpper(strings.TrimSpace(l.Account))+"|"+
+		lines = append(lines, strings.ToUpper(strings.TrimSpace(l.Account))+"|"+l.Desc+"|"+
 			strconv.FormatFloat(l.Debit, 'f', 2, 64)+"|"+
 			strconv.FormatFloat(l.Credit, 'f', 2, 64))
 	}
 	sort.Strings(lines)
-	return "f:" + e.Date + "|" + e.Ref + "|" + e.Memo + "|" + strings.Join(lines, ";")
+	return "f:" + e.Date + "|" + e.Ref + "|" + e.Memo + "|" +
+		strconv.FormatBool(e.Posted) + "|" + strconv.FormatBool(e.Void) + "|" + strings.Join(lines, ";")
 }

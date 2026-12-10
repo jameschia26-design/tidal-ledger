@@ -92,29 +92,39 @@ func hasUnkeyed(entries []Entry) bool {
 	return false
 }
 
-func indexEntries(entries []Entry, withFingerprints bool) (map[string]Entry, map[string]bool) {
+// indexEntries counts stored fingerprints, not just records them: two identical
+// keyless rows are two records, so each stored row may satisfy one incoming row.
+func indexEntries(entries []Entry, withFingerprints bool) (map[string]Entry, map[string]int) {
 	byKey := make(map[string]Entry, len(entries))
-	var fingerprints map[string]bool
+	var fingerprints map[string]int
 	if withFingerprints {
-		fingerprints = make(map[string]bool, len(entries))
+		fingerprints = make(map[string]int, len(entries))
 	}
 	for _, e := range entries {
 		if key := entryKey(e); key != "" {
 			byKey[key] = e
 		}
 		if withFingerprints {
-			fingerprints[fingerprint(e)] = true
+			fingerprints[fingerprint(e)]++
 		}
 	}
 	return byKey, fingerprints
 }
 
-func entryUnchanged(e Entry, byKey map[string]Entry, fingerprints map[string]bool) bool {
+// entryUnchanged reports whether e is already stored. A keyless match consumes one
+// stored occurrence, so two identical stored rows absorb exactly two identical
+// incoming rows and removing one of them stays a visible change.
+func entryUnchanged(e Entry, byKey map[string]Entry, fingerprints map[string]int) bool {
 	if key := entryKey(e); key != "" {
 		previous, ok := byKey[key]
 		return ok && sameEntry(previous, e)
 	}
-	return fingerprints[fingerprint(e)]
+	fp := fingerprint(e)
+	if fingerprints[fp] == 0 {
+		return false
+	}
+	fingerprints[fp]--
+	return true
 }
 
 func sameEntry(a, b Entry) bool {

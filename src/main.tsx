@@ -423,6 +423,22 @@ function App() {
       applyingRemoteRef.current = false;
     }
   };
+  // A period change is shown the moment it is clicked. When the server refuses it
+  // (a member may not reopen a period, or the workspace is not this account's),
+  // the screen must not keep claiming the period is open: the calendar is rebuilt
+  // from the stored company, which is what the server still holds, and the mounted
+  // screens are remounted so their list is the rebuilt one.
+  const revertPeriods = async (target: { id: string; binding: string }) => {
+    try {
+      const fresh = await getCompany(target.binding, target.id);
+      if (saveTarget.current !== target) return;
+      applyCompanyPeriods(fresh.companyInfo, entriesRef.current.map(e => e.date));
+      setSeedVersion(v => v + 1);
+    } catch {
+      // Nothing to revert from; the message already says nothing was saved, and
+      // reopening the company shows the stored periods.
+    }
+  };
   const sendSave = async (): Promise<SaveOutcome> => {
     const target = saveTarget.current;
     if (!target) return 'saved';
@@ -461,7 +477,13 @@ function App() {
       // A journal validation 400 names the entry that is wrong. Retrying the same
       // screen cannot succeed, so stop and keep the edits for the operator to fix.
       const refusal = saveRefusal(err);
-      if (refusal) { markEditsPending(true); setSaveStatus(refusal.status); setImportErr(true); setImportMsg(refusal.message); return 'stop'; }
+      if (refusal) {
+        markEditsPending(true); setSaveStatus(refusal.status); setImportErr(true); setImportMsg(refusal.message);
+        // Only a save that carried a calendar change can leave the period list
+        // claiming something the server did not store.
+        if (edit.periods) await revertPeriods(target);
+        return 'stop';
+      }
       const tooLarge = tooLargeMessage(err);
       if (tooLarge) { markEditsPending(true); setSaveStatus('failed'); setImportErr(true); setImportMsg(tooLarge); return 'stop'; }
       markEditsPending(true);
@@ -527,10 +549,11 @@ function App() {
           writeSaveAck(safeSessionStorage(), target.binding, target.id, docRev.current, seq);
           return;
         }
+        // The merge result is the whole document, so send only the parts the
+        // server does not already hold from that fresh revision. It is built
+        // outside the try so a refusal can still see whether it moved the calendar.
+        const sendable = { ...diffEdit(remote, merged.edit), rev: fresh.rev ?? docRev.current };
         try {
-          // The merge result is the whole document, so send only the parts the
-          // server does not already hold from that fresh revision.
-          const sendable = { ...diffEdit(remote, merged.edit), rev: fresh.rev ?? docRev.current };
           const saved = await saveRecords(target.binding, target.id, sendable);
           if (saveTarget.current !== target) return;
           docRev.current = typeof saved.rev === 'number' ? saved.rev : (fresh.rev ?? docRev.current) + 1;
@@ -555,6 +578,7 @@ function App() {
           markEditsPending(true);
           setSaveStatus('failed'); setImportErr(true);
           setImportMsg(refusal?.message || tooLarge || `Changes could not be saved: ${err instanceof Error ? err.message : 'unknown error'}. They are still on screen; retrying automatically.`);
+          if (refusal && sendable.periods) await revertPeriods(target);
           if (!refusal && !tooLarge) scheduleRetry(target);
           return;
         }
