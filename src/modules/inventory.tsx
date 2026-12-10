@@ -78,7 +78,6 @@ export function ItemWorkspace({ initialTab }: { initialTab?: string } = {}) {
   const [sel, setSel] = useState(ITEMS[0]?.id ?? '');
   const [find, setFind] = useState('');
   const [draft, setDraft] = useState(false);
-  const effective = (id: string) => items.find(i => i.id === id)?.onHand ?? 0;
   const shown = items.filter(i => !find || `${i.id} ${i.desc} ${i.cls}`.toLowerCase().includes(find.toLowerCase()));
   const item = items.find(i => i.id === sel) ?? items[0];
   const idx = item ? items.findIndex(i => i.id === item.id) : -1;
@@ -139,7 +138,7 @@ export function ItemWorkspace({ initialTab }: { initialTab?: string } = {}) {
           <table className="grid">
             <thead><tr><th scope="col">Item ID</th><th scope="col">Description</th><th scope="col">Class</th><th scope="col" className="num">On Hand</th><th scope="col" className="num">Price</th><th scope="col" className="num">Cost</th><th scope="col">Status</th><th scope="col"><span className="vh">Actions</span></th></tr></thead>
             <tbody>
-              {shown.map(i => <tr key={i.id} className={i.id === sel && !draft ? 'group-row' : undefined} onDoubleClick={() => { setSel(i.id); setDraft(false); }}><td>{i.id}</td><td>{i.desc}</td><td>{i.cls}</td><td className="num">{effective(i.id)}</td><td className="num">{i.price.toFixed(2)}</td><td className="num">{i.cost.toFixed(2)}</td><td>{i.inactive ? 'Inactive' : 'Active'}</td><td><button className="btn sm" onClick={() => { setSel(i.id); setDraft(false); }}>Open</button></td></tr>)}
+              {shown.map(i => <tr key={i.id} className={i.id === sel && !draft ? 'group-row' : undefined} onDoubleClick={() => { setSel(i.id); setDraft(false); }}><td>{i.id}</td><td>{i.desc}</td><td>{i.cls}</td><td className="num">{i.onHand}</td><td className="num">{i.price.toFixed(2)}</td><td className="num">{i.cost.toFixed(2)}</td><td>{i.inactive ? 'Inactive' : 'Active'}</td><td><button className="btn sm" onClick={() => { setSel(i.id); setDraft(false); }}>Open</button></td></tr>)}
               {shown.length === 0 && <tr><td colSpan={8}>No inventory items match. Clear the Find box or add a new item.</td></tr>}
             </tbody>
           </table>
@@ -151,8 +150,8 @@ export function ItemWorkspace({ initialTab }: { initialTab?: string } = {}) {
             onNext={idx >= 0 && idx < items.length - 1 ? () => { setSel(items[idx + 1].id); setDraft(false); } : undefined} /> : <p className="muted">No inventory items in this company yet. Use New Item to add the first one.</p>}
         </div>
       )}
-      {tab === 'Adjustments' && <AdjustmentPane adjustments={adjustments} onAdd={addAdjustment} />}
-      {tab === 'Build Assemblies' && <BuildPane builds={builds} onAdd={addBuild} />}
+      {tab === 'Adjustments' && <AdjustmentPane adjustments={adjustments} onAdd={addAdjustment} items={items} />}
+      {tab === 'Build Assemblies' && <BuildPane builds={builds} onAdd={addBuild} items={items} />}
       {tab === 'Serial Numbers' && <SerialPane serials={serials} onAdd={addSerial} />}
     </div>
   );

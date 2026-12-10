@@ -55,3 +55,45 @@ func TestSaveRecordsRefusesStaleRevision(t *testing.T) {
 		t.Fatalf("save at current rev: %v", err)
 	}
 }
+
+// A save that carries nothing new must not bump the revision: a screen that only
+// displayed data (or a retry of an already-applied edit) would otherwise look
+// like an edit and refuse every other tab's next save.
+func TestSaveRecordsNoOpKeepsRevision(t *testing.T) {
+	s := testPG(t)
+	ctx := context.Background()
+	created, err := s.Create(ctx, acc("owner-a"), "owner-a", Doc{Company: "Synthetic No-op Co", Accounts: []Account{{ID: "1000", Desc: "Cash"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rev := created.Rev
+	sum, err := s.SaveRecords(ctx, acc("owner-a"), created.ID, RecordsDoc{Rev: &rev})
+	if err != nil {
+		t.Fatalf("no-op save: %v", err)
+	}
+	if sum.Rev != created.Rev {
+		t.Fatalf("no-op save moved rev %d -> %d", created.Rev, sum.Rev)
+	}
+	got, err := s.Get(ctx, acc("owner-a"), created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Rev != created.Rev {
+		t.Fatalf("stored rev = %d after a no-op save, want %d", got.Rev, created.Rev)
+	}
+	// The same values sent explicitly are still not an edit.
+	if _, err := s.SaveRecords(ctx, acc("owner-a"), created.ID, RecordsDoc{Rev: &rev, Accounts: &[]Account{{ID: "1000", Desc: "Cash"}}}); err != nil {
+		t.Fatalf("same-values save: %v", err)
+	}
+	if got, err = s.Get(ctx, acc("owner-a"), created.ID); err != nil || got.Rev != created.Rev {
+		t.Fatalf("same-values save moved rev to %d (err %v)", got.Rev, err)
+	}
+	// One real edit moves it by exactly one.
+	edited := []Account{{ID: "1000", Desc: "Cash on hand"}}
+	if sum, err = s.SaveRecords(ctx, acc("owner-a"), created.ID, RecordsDoc{Rev: &rev, Accounts: &edited}); err != nil {
+		t.Fatalf("real edit: %v", err)
+	}
+	if sum.Rev != created.Rev+1 {
+		t.Fatalf("real edit rev = %d, want %d", sum.Rev, created.Rev+1)
+	}
+}

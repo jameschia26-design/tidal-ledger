@@ -348,6 +348,13 @@ export type RecordsEdit = {
   records?: Record<string, unknown[]>; defaults?: CompanyDefaults; memorized?: CompanyMemorized[]; fixedAssets?: CompanyFixedAsset[]; payrollTaxes?: CompanyPayrollTax[]; payChecks?: CompanyPayCheck[];
   customers?: CompanyParty[]; vendors?: CompanyParty[]; items?: CompanyItem[];
 };
+// A save whose only content is the revision it was built from. A screen that
+// merely displayed data produces one; sending it would bump the company revision
+// with no edit, so every save path skips it instead.
+const EDIT_SECTIONS = ['periods', 'accounts', 'employees', 'salesTaxes', 'taxAgencies', 'creditMemos', 'vendorCreditMemos', 'entries', 'entryPatch', 'records', 'defaults', 'memorized', 'fixedAssets', 'payrollTaxes', 'payChecks', 'customers', 'vendors', 'items'] as const;
+export function recordsEditIsEmpty(edit: RecordsEdit): boolean {
+  return EDIT_SECTIONS.every(key => (edit as Record<string, unknown>)[key] === undefined);
+}
 export async function saveRecords(binding: string, id: string, edit: RecordsEdit, keepalive = false): Promise<SavedCompany> {
   const saved = await apiPut<SavedCompany>(`/companies/${encodeURIComponent(id)}/records`, edit, binding, keepalive);
   if (typeof saved?.id !== 'string' || !saved.id) throw new Error('The changes could not be saved.');

@@ -16,7 +16,7 @@ import { DEFAULTS_KEY, demoDefaults, emptyDefaults, mergeDefaults } from './defa
 import { NewCompanyDialog } from './NewCompany';
 import { DeleteCompanyDialog } from './DeleteCompany';
 import { ImportCompanyDialog } from './ImportCompany';
-import { companyFileSizeError, createCompany as saveCompany, getCompany, listCompanies, parseCompanyFile, restoreTarget, saveRecords, saveRefusal, tooLargeMessage } from './company';
+import { companyFileSizeError, createCompany as saveCompany, getCompany, listCompanies, parseCompanyFile, recordsEditIsEmpty, restoreTarget, saveRecords, saveRefusal, tooLargeMessage } from './company';
 import type { CompanyDefaults, CompanyDoc, CompanyEntry, CompanyFixedAsset, CompanyInfo, CompanyMemorized, CompanyPayCheck, CompanyPayrollTax, RecordsEdit } from './company';
 import { createSaveQueue } from './save-queue';
 import type { SaveOutcome, SaveQueue, SaveStatus } from './save-queue';
@@ -449,6 +449,14 @@ function App() {
     // Only what differs from the last saved document travels; the server keeps
     // the rest of the stored company as it is.
     const edit = diffEdit(baselineRef.current, buildEdit());
+    // Nothing differs from what the server holds: a screen that only displayed
+    // data must not write. Sending the revision alone would still bump it.
+    if (recordsEditIsEmpty(edit)) {
+      markEditsPending(false);
+      setSaveStatus('saved');
+      setImportErr(false);
+      return 'saved';
+    }
     const seq = editSeqRef.current;
     setSaveStatus('saving');
     try {
@@ -608,6 +616,7 @@ function App() {
     if (saveQueue.current?.busy()) return;
     if (!(editsPendingRef.current || saveQueue.current?.pending() || saveTimer.current || retryTimer.current)) return;
     const edit = diffEdit(baselineRef.current, buildEdit());
+    if (recordsEditIsEmpty(edit)) return;
     const seq = editSeqRef.current;
     const body = JSON.stringify(edit);
     if (new Blob([body]).size > 60 * 1024) return;

@@ -3,6 +3,23 @@
 import type { CompanyAccount, CompanyDefaults, CompanyFixedAsset, CompanyInfo, CompanyMemorized, CompanyPayrollTax } from './company';
 import { fromCents, mulRate, roundMoney, sumCents, toCents } from './money';
 import { notifyRecordsChanged, sessionValue, setSessionValue } from './session';
+
+/** Same values, whatever the key order: a screen that only re-reads its list is
+ *  not an edit, so it must not notify (and therefore must not autosave). */
+function sameRows(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => sameRows(v, b[i]));
+  }
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    const left = a as Record<string, unknown>, right = b as Record<string, unknown>;
+    const ka = Object.keys(left).filter(k => left[k] !== undefined).sort();
+    const kb = Object.keys(right).filter(k => right[k] !== undefined).sort();
+    return ka.length === kb.length && ka.every((k, i) => k === kb[i] && sameRows(left[k], right[k]));
+  }
+  return false;
+}
+
 export type Account = { id: string; desc: string; type: string; typeCode: string; inactive?: boolean; balance?: number };
 
 // Heading hints mirror seed_import.py. Used only when an import carries no type;
@@ -139,12 +156,14 @@ export let SALES_TAXES: SalesTax[] = [
 /** Tax setup is session-only, like invoices: the wizard writes this pair so the
  *  invoice form and posting engine read the same records it just edited. */
 export function setTaxRecords(taxes: SalesTax[], agencies: TaxAgency[]): void {
+  if (sameRows(taxes, SALES_TAXES) && sameRows(agencies, TAX_AGENCIES)) return;
   SALES_TAXES = taxes; TAX_AGENCIES = agencies;
   notifyRecordsChanged();
 }
 
 /** Employee and sales rep edits write here so every screen reads one list. */
 export function setEmployeeRecords(next: Employee[]): void {
+  if (sameRows(next, EMPLOYEES)) return;
   EMPLOYEES = next;
   notifyRecordsChanged();
 }
@@ -461,7 +480,7 @@ export type LocalSeed = {
   customers: { name: string; id?: string; balance?: number }[];
   vendors: { name: string; id?: string; balance?: number }[];
   employees?: { id?: string; name: string; payMethod?: string; frequency?: string; rate?: number; phone?: string; address?: string; taxStatus?: string; allowances?: number; kind?: EmployeeKind; commission?: number; inactive?: boolean }[];
-  items?: { id?: string; desc: string; cls?: string; price?: number; cost?: number }[];
+  items?: { id?: string; desc: string; cls?: string; price?: number; cost?: number; onHand?: number; reorder?: number; inactive?: boolean }[];
   salesTaxes?: SalesTax[];
   taxAgencies?: TaxAgency[];
   entries?: { key?: string; date: string; ref?: string; memo?: string; lines: JLine[] }[];
@@ -500,7 +519,7 @@ export function applySeed(seed: LocalSeed): void {
   }));
   ITEMS = (seed.items ?? []).map(i => ({
     id: i.id || '', desc: i.desc, cls: i.cls || '', price: i.price ?? 0,
-    cost: i.cost ?? 0, onHand: 0, reorder: 0, inactive: false,
+    cost: i.cost ?? 0, onHand: i.onHand ?? 0, reorder: i.reorder ?? 0, inactive: i.inactive ?? false,
   }));
   TAX_AGENCIES = (seed.taxAgencies ?? []).map(a => ({ ...a }));
   SALES_TAXES = (seed.salesTaxes ?? []).map(t => ({ ...t, agencies: [...t.agencies] }));
@@ -1995,6 +2014,8 @@ export function onJournalAccountRename(fn: ((from: string, to: string) => void) 
 // The party screens keep their own list state; the company save reads the module arrays, so a
 // record added, renamed or edited on screen must be written back here before the next autosave.
 export function setItemRecords(rows: Item[]): void {
+  // A screen that mounts with the company's own list is not an edit.
+  if (sameRows(rows, ITEMS)) return;
   ITEMS = rows.map(i => ({ ...i }));
   notifyRecordsChanged();
 }
@@ -2009,8 +2030,9 @@ export function inventoryRecords<T>(key: InventoryRecordKey): T[] {
 }
 
 export function setInventoryRecords<T>(key: InventoryRecordKey, rows: T[], notify = true): void {
+  const changed = !sameRows(rows, sessionValue<unknown[]>(key, []));
   setSessionValue(key, rows);
-  if (notify) notifyRecordsChanged();
+  if (notify && changed) notifyRecordsChanged();
 }
 
 /** What one save carries: only lists that hold a row, so an empty company sends nothing. */
@@ -2032,6 +2054,9 @@ export function loadInventoryRecords(records: Record<string, unknown[]> | undefi
 }
 
 export function setParties(kind: 'customer' | 'vendor', rows: Party[]): void {
+  const current = kind === 'customer' ? CUSTOMERS : VENDORS;
+  // Opening the list must not look like an edit when the rows already match.
+  if (sameRows(rows, current)) return;
   const copy = rows.map(p => ({ ...p }));
   if (kind === 'customer') CUSTOMERS = copy; else VENDORS = copy;
   notifyRecordsChanged();

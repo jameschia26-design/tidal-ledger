@@ -627,6 +627,18 @@ func (s *PG) SaveRecords(ctx context.Context, a Access, id string, in RecordsDoc
 		if reopenedPeriods(before.CompanyInfo, stored.CompanyInfo) && !a.IsAdmin(tenant) {
 			return ErrForbiddenRole
 		}
+		changes := diffDocs("update", before, stored)
+		// A save that carries nothing new is not an edit. Bumping the revision for
+		// it would make a screen that only displayed data look like a change and
+		// would refuse every other tab's next save.
+		if len(changes) == 0 {
+			var at time.Time
+			if err := tx.QueryRow(ctx, `SELECT updated_at FROM companies WHERE id = $1`, id).Scan(&at); err != nil {
+				return err
+			}
+			sum = Summary{ID: id, TenantID: tenant, Rev: stored.Rev, Name: stored.Company, UpdatedAt: at, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}
+			return nil
+		}
 		stored.Rev++
 		// A stored entry that predates the rule is grandfathered: only new or
 		// changed entries are validated on a records save. The marshal comes back
@@ -646,7 +658,7 @@ func (s *PG) SaveRecords(ctx context.Context, a Access, id string, in RecordsDoc
 		if err := tx.QueryRow(ctx, `UPDATE companies SET data = $2, updated_at = now() WHERE id = $1 RETURNING updated_at`, id, updated).Scan(&at); err != nil {
 			return err
 		}
-		if err := writeChanges(ctx, tx, id, a.UserID, "update", diffDocs("update", before, stored)); err != nil {
+		if err := writeChanges(ctx, tx, id, a.UserID, "update", changes); err != nil {
 			return err
 		}
 		sum = Summary{ID: id, TenantID: tenant, Rev: stored.Rev, Name: stored.Company, UpdatedAt: at, Accounts: len(stored.Accounts), Entries: len(stored.Entries)}
