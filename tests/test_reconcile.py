@@ -20,10 +20,12 @@ class ReconcileTests(unittest.TestCase):
         result = reconcile(CHART, JOURNAL, date(2026, 12, 31))
         self.assertIsInstance(result, Reconciliation)
         self.assertEqual(result.as_of, date(2026, 12, 31))
-        self.assertEqual(result.journal_sums,
-                         (("1000", Decimal("1250.00")), ("3000", Decimal("-1250.00"))))
-        self.assertEqual((result.total_debit, result.total_credit),
-                         (Decimal("1250.00"), Decimal("1250.00")))
+        self.assertEqual(
+            result.journal_sums, (("1000", Decimal("1250.00")), ("3000", Decimal("-1250.00")))
+        )
+        self.assertEqual(
+            (result.total_debit, result.total_credit), (Decimal("1250.00"), Decimal("1250.00"))
+        )
         self.assertEqual(len(result.chart), 3)
 
     def test_as_of_filters_future_rows(self):
@@ -35,20 +37,22 @@ class ReconcileTests(unittest.TestCase):
     def test_mismatch(self):
         bad_chart = CHART.replace(
             "3000,Synthetic Capital,16,FALSE,,,-1250.00,0",
-            "3000,Synthetic Capital,16,FALSE,,,-1249.00,0")
+            "3000,Synthetic Capital,16,FALSE,,,-1249.00,0",
+        )
         with self.assertRaisesRegex(ValueError, "differs|missing|net"):
             reconcile(bad_chart, JOURNAL, date(2026, 12, 31))
 
     def test_unbalanced_journal(self):
         bad = JOURNAL.replace(
             "12/5/26,,,2,3000,Synthetic funding,-1250.00,,FALSE,26,1,FALSE,0,0",
-            "12/5/26,,,2,3000,Synthetic funding,-1249.00,,FALSE,26,1,FALSE,0,0")
+            "12/5/26,,,2,3000,Synthetic funding,-1249.00,,FALSE,26,1,FALSE,0,0",
+        )
         with self.assertRaises(ValueError):
             reconcile(CHART, bad, date(2026, 12, 31))
 
     def test_invalid_as_of(self):
         with self.assertRaises(ValueError):
-            reconcile(CHART, JOURNAL, "2026-12-31")
+            reconcile(CHART, JOURNAL, "2026-12-31")  # type: ignore[arg-type]
 
 
 if __name__ == "__main__":

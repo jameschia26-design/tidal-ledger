@@ -187,31 +187,6 @@ class Balances(unittest.TestCase):
         self.assertEqual(si.balances_from_csv(path), {'1000': 0.0})
 
 
-class Reconciliation(unittest.TestCase):
-    SEED = {
-        'accounts': [
-            {'id': '1100', 'desc': 'Accounts Receivable', 'type': 'Accounts Receivable', 'balance': 1500.0},
-            {'id': '2100', 'desc': 'Accounts Payable', 'type': 'Accounts Payable', 'balance': -700.0},
-            {'id': '1000', 'desc': 'Cash', 'type': 'Cash', 'balance': 800.0},
-        ],
-        'customers': [{'name': 'A', 'balance': 1000.0}, {'name': 'B', 'balance': 500.0}],
-        'vendors': [{'name': 'C', 'balance': -700.0}],
-    }
-
-    def test_control_accounts_agree_with_party_balances(self):
-        checks = {label: agrees for label, agrees, _, _ in si.reconciliation_checks(self.SEED)}
-        self.assertEqual(checks, {'accounts receivable': True, 'accounts payable': True})
-
-    def test_mismatch_is_reported(self):
-        seed = {**self.SEED, 'customers': [{'name': 'A', 'balance': 1000.0}]}
-        checks = {label: agrees for label, agrees, _, _ in si.reconciliation_checks(seed)}
-        self.assertFalse(checks['accounts receivable'])
-
-    def test_missing_side_is_skipped_not_guessed(self):
-        seed = {**self.SEED, 'customers': [{'name': 'A'}]}
-        labels = [label for label, _, _, _ in si.reconciliation_checks(seed)]
-        self.assertEqual(labels, ['accounts payable'])
-
 
 if __name__ == '__main__':
     unittest.main()

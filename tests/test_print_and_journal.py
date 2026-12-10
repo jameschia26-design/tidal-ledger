@@ -24,7 +24,7 @@ class _Quiet(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=DIST, **kw)
 
-    def log_message(self, *a):  # noqa: D401 - silence test server
+    def log_message(self, fmt, *args):  # noqa: D401 - silence test server
         pass
 
 

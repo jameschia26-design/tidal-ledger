@@ -50,7 +50,7 @@ class _Quiet(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=kw.pop('directory'), **kw)
 
-    def log_message(self, *a):
+    def log_message(self, fmt, *args):
         pass
 
 

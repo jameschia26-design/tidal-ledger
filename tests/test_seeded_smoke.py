@@ -30,7 +30,7 @@ class _Quiet(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=kw.pop('directory'), **kw)
 
-    def log_message(self, *a): pass
+    def log_message(self, fmt, *args): pass
 
 
 @unittest.skipUnless(os.path.isdir(DIST), 'dist/ not built')
