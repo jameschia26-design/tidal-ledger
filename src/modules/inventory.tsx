@@ -1,11 +1,11 @@
 /* Inventory & Services: item list, then the captured Maintain Inventory Items window.
-   Look, feel, placement and navigation only (capture p-14-maintain-item). Every value is
-   synthetic preview data; nothing is costed, posted or stored beyond this screen session. */
+   Look, feel, placement and navigation only (capture p-14-maintain-item). Saved companies
+   keep their items, stock adjustments, assembly builds and serials in the company file. */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  ASSEMBLY_COMPONENTS, EMPLOYEES, ITEM_CLASSES, ITEMS, VENDORS, deleteRecord, liveChart, referencesTo, renameReferences,
-  adjustmentCsv, buildCsv, download, fmtDate, itemCsv, serialCsv, setItemRecords,
+  ASSEMBLY_COMPONENTS, EMPLOYEES, ITEM_CLASSES, ITEMS, VENDORS, deleteRecord, inventoryRecords, liveChart, referencesTo, renameReferences,
+  adjustmentCsv, buildCsv, download, fmtDate, itemCsv, serialCsv, setInventoryRecords, setItemRecords,
 } from '../demo';
 import type { AssemblyBuild, Item, SerialEntry, StockAdjustment } from '../demo';
 import { FindBox } from '../ui/common';
@@ -72,21 +72,33 @@ export function ItemWorkspace({ initialTab }: { initialTab?: string } = {}) {
   // Keep the company document array in step with the screen so a save carries new rows.
   // Keep the company document array in step with the screen so a save carries new rows.
   useEffect(() => { setItemRecords(items); }, [items]);
-  const [adjustments, setAdjustments] = useState<StockAdjustment[]>([]);
-  const [builds, setBuilds] = useState<AssemblyBuild[]>([]);
-  const [serials, setSerials] = useState<SerialEntry[]>([]);
+  const [adjustments, setAdjustments] = useState<StockAdjustment[]>(() => inventoryRecords<StockAdjustment>('inventory.adjustments'));
+  const [builds, setBuilds] = useState<AssemblyBuild[]>(() => inventoryRecords<AssemblyBuild>('inventory.builds'));
+  const [serials, setSerials] = useState<SerialEntry[]>(() => inventoryRecords<SerialEntry>('inventory.serials'));
   const [sel, setSel] = useState(ITEMS[0]?.id ?? '');
   const [find, setFind] = useState('');
   const [draft, setDraft] = useState(false);
-  const eff = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const a of adjustments) m.set(a.item, (m.get(a.item) ?? 0) + a.change);
-    return m;
-  }, [adjustments]);
-  const effective = (id: string) => (items.find(i => i.id === id)?.onHand ?? 0) + (eff.get(id) ?? 0);
+  const effective = (id: string) => items.find(i => i.id === id)?.onHand ?? 0;
   const shown = items.filter(i => !find || `${i.id} ${i.desc} ${i.cls}`.toLowerCase().includes(find.toLowerCase()));
   const item = items.find(i => i.id === sel) ?? items[0];
   const idx = item ? items.findIndex(i => i.id === item.id) : -1;
+  function addAdjustment(a: StockAdjustment) {
+    // The item's on-hand is the ledger of effect; the adjustment list is its audit row.
+    const posted = postStockAdjustment(adjustments, items, a);
+    setAdjustments(posted.adjustments);
+    setInventoryRecords('inventory.adjustments', posted.adjustments);
+    setItems(posted.items);
+  }
+  function addBuild(b: AssemblyBuild) {
+    const next = [...builds, b];
+    setBuilds(next);
+    setInventoryRecords('inventory.builds', next);
+  }
+  function addSerial(s: SerialEntry) {
+    const next = [...serials, s];
+    setSerials(next);
+    setInventoryRecords('inventory.serials', next);
+  }
   function save(patch: Item, isNew: boolean, previousId?: string) {
     // Change ID renames the record in place; without the previous id the row would vanish.
     const prior = previousId ?? patch.id;
@@ -139,14 +151,24 @@ export function ItemWorkspace({ initialTab }: { initialTab?: string } = {}) {
             onNext={idx >= 0 && idx < items.length - 1 ? () => { setSel(items[idx + 1].id); setDraft(false); } : undefined} /> : <p className="muted">No inventory items in this company yet. Use New Item to add the first one.</p>}
         </div>
       )}
-      {tab === 'Adjustments' && <AdjustmentPane adjustments={adjustments} onAdd={a => setAdjustments(ls => [...ls, a])} />}
-      {tab === 'Build Assemblies' && <BuildPane builds={builds} onAdd={b => setBuilds(ls => [...ls, b])} />}
-      {tab === 'Serial Numbers' && <SerialPane serials={serials} onAdd={s => setSerials(ls => [...ls, s])} />}
+      {tab === 'Adjustments' && <AdjustmentPane adjustments={adjustments} onAdd={addAdjustment} />}
+      {tab === 'Build Assemblies' && <BuildPane builds={builds} onAdd={addBuild} />}
+      {tab === 'Serial Numbers' && <SerialPane serials={serials} onAdd={addSerial} />}
     </div>
   );
 }
 
-const SESSION_ONLY = 'Kept on this screen only; not saved with the company';
+const SESSION_ONLY = 'Kept on this form only; not saved with the company';
+
+/** One adjustment changes the item's on-hand and leaves an audit row beside it. */
+export function postStockAdjustment(adjustments: StockAdjustment[], items: Item[], entry: StockAdjustment): {
+  adjustments: StockAdjustment[]; items: Item[];
+} {
+  return {
+    adjustments: [...adjustments, entry],
+    items: items.map(i => (i.id === entry.item ? { ...i, onHand: i.onHand + entry.change } : i)),
+  };
+}
 
 function AdjustmentPane({ adjustments, onAdd, items = ITEMS }: {
   adjustments: StockAdjustment[]; onAdd: (a: StockAdjustment) => void; items?: Item[];
@@ -170,7 +192,7 @@ function AdjustmentPane({ adjustments, onAdd, items = ITEMS }: {
     const c = Number(change);
     if (!Number.isInteger(c) || c === 0) e.push('Quantity adjustment must be a nonzero whole number (negative counts down).');
     const r = ref.trim() || `ADJ-${String(adjustments.length + 1).padStart(3, '0')}`;
-    if (adjustments.some(a => a.id === r)) e.push('That reference is already used this session.');
+    if (adjustments.some(a => a.id === r)) e.push('That reference is already used in this company.');
     setErrs(e);
     if (e.length) return;
     onAdd({ id: r, date, item, change: c, reason: reason.trim() });
@@ -179,7 +201,7 @@ function AdjustmentPane({ adjustments, onAdd, items = ITEMS }: {
   return (
     <div>
       <div className="rtoolbar">
-        <span className="muted">{adjustments.length === 0 ? 'No adjustments yet this session.' : `${adjustments.length} adjustment${adjustments.length === 1 ? '' : 's'} this session.`} Effective on-hand = base on hand + adjustments.</span>
+        <span className="muted">{adjustments.length === 0 ? 'No adjustments in this company yet.' : `${adjustments.length} adjustment${adjustments.length === 1 ? '' : 's'} saved with this company.`} The on-hand quantity already includes every recorded adjustment.</span>
         <span className="spacer" />
         {adjustments.length > 0 && <button className="btn" onClick={() => download('stock-adjustments.csv', adjustmentCsv(adjustments))}>Export CSV</button>}
       </div>
@@ -187,12 +209,12 @@ function AdjustmentPane({ adjustments, onAdd, items = ITEMS }: {
         <TBtn icon="✕" label="Close" onClick={reset} title="Clear the adjustment form (nothing is recorded until Save)" />
         <TBtn icon="✚" label="New" onClick={reset} title="Start a blank adjustment" />
         <TBtn icon="☰" label="List" disabled title="Adjustment list window is not available yet; recorded adjustments are listed below" />
-        <TBtn icon="▣" label="Save" onClick={save} title="Record this adjustment for the session (validates item, date, quantity, reference)" />
-        <TBtn icon="✗" label="Delete" disabled title="Recorded adjustments cannot be deleted; they are kept on this screen only" />
+        <TBtn icon="▣" label="Save" onClick={save} title="Record this adjustment with the company (validates item, date, quantity, reference)" />
+        <TBtn icon="✗" label="Delete" disabled title="Recorded adjustments cannot be deleted; they stay with the company" />
         <TBtn icon="⇄" label="Serial No" disabled title="Serial tracking for adjustments is not available yet." />
         <TBtn icon="?" label="Help" onClick={() => openHelp('inventory-adjustments')} title="Help: how this window works" />
       </>}
-        foot={`${SESSION_ONLY}.`}>
+        foot="Saved with the company. No costing or G/L posting.">
         <div style={S.hdr}>
           <div style={{ display: 'grid', gridTemplateColumns: '108px 190px 110px 1fr', columnGap: 6, rowGap: 5, alignItems: 'center' }}>
             <L>Item ID:</L>
@@ -230,7 +252,7 @@ function AdjustmentPane({ adjustments, onAdd, items = ITEMS }: {
             <span /><span />
 
             <L>Quantity on-hand:</L>
-            <div><input id="inv-adjust-qty-on-hand" name="qtyOnHand" style={{ ...S.ro, width: 150, textAlign: 'right' }} readOnly value={onHand.toFixed(2)} aria-label="Quantity on-hand" title="Base on hand of the item; recorded adjustments below are not added to this figure" /></div>
+            <div><input id="inv-adjust-qty-on-hand" name="qtyOnHand" style={{ ...S.ro, width: 150, textAlign: 'right' }} readOnly value={onHand.toFixed(2)} aria-label="Quantity on-hand" title="On hand includes every recorded adjustment for this item" /></div>
             <L>Adjust quantity by:</L>
             <div><input id="inv-adjust-qty-change" name="change" style={{ ...S.inp, width: 150, textAlign: 'right' }} type="number" step="1" value={change} onChange={e => setChange(e.target.value)} placeholder="-2" aria-label="Adjust quantity by" /></div>
 
@@ -242,14 +264,14 @@ function AdjustmentPane({ adjustments, onAdd, items = ITEMS }: {
         </div>
         <div style={S.body}>
           {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
-          <p className="muted">Adjustments are kept on this screen only. No costing or G/L posting.</p>
+          <p className="muted">Adjustments are saved with the company. No costing or G/L posting.</p>
         </div>
       </Win>
       <table className="grid">
         <thead><tr><th scope="col">Reference</th><th scope="col">Date</th><th scope="col">Item ID</th><th scope="col" className="num">Quantity</th><th scope="col">Reason</th></tr></thead>
         <tbody>
           {adjustments.map(a => <tr key={a.id}><td>{a.id}</td><td>{fmtDate(a.date)}</td><td>{a.item}</td><td className="num">{a.change}</td><td>{a.reason}</td></tr>)}
-          {adjustments.length === 0 && <tr><td colSpan={5}>No adjustments yet this session. Record one above.</td></tr>}
+          {adjustments.length === 0 && <tr><td colSpan={5}>No adjustments in this company yet. Record one above.</td></tr>}
         </tbody>
       </table>
     </div>
@@ -288,7 +310,7 @@ function BuildPane({ builds, onAdd, items = ITEMS }: {
   return (
     <div>
       <div className="rtoolbar">
-        <span className="muted">{builds.length === 0 ? 'No builds yet this session.' : `${builds.length} build${builds.length === 1 ? '' : 's'} this session.`}</span>
+        <span className="muted">{builds.length === 0 ? 'No builds in this company yet.' : `${builds.length} build${builds.length === 1 ? '' : 's'} saved with this company.`}</span>
         <span className="spacer" />
         {builds.length > 0 && <button className="btn" onClick={() => download('assembly-builds.csv', buildCsv(builds))}>Export CSV</button>}
       </div>
@@ -296,13 +318,13 @@ function BuildPane({ builds, onAdd, items = ITEMS }: {
         <TBtn icon="✕" label="Close" onClick={reset} title="Clear the build form (nothing is recorded until Save)" />
         <TBtn icon="✚" label="New" onClick={reset} title="Start a blank build" />
         <TBtn icon="▤" label="Open" disabled title="Opening a build is not available yet; builds are listed below" />
-        <TBtn icon="▣" label="Save" onClick={save} title="Record this build for the session (validates assembly, date and quantity)" />
-        <TBtn icon="✗" label="Delete" disabled title="Recorded builds cannot be deleted; they are kept on this screen only" />
+        <TBtn icon="▣" label="Save" onClick={save} title="Record this build with the company (validates assembly, date and quantity)" />
+        <TBtn icon="✗" label="Delete" disabled title="Recorded builds cannot be deleted; they stay with the company" />
         <TBtn icon="⇄" label="Serial No" disabled title={`Serial numbers: ${SESSION_ONLY}`} />
         <TBtn icon="▤" label="Reports" caret disabled title="Assembly reports are not available yet." />
         <TBtn icon="?" label="Help" onClick={() => openHelp('assemblies')} title="Help: how this window works" />
       </>}
-        foot={`${SESSION_ONLY}. Components are shown, not relieved.`}>
+        foot="Saved with the company. Components are shown, not relieved.">
         <div style={S.hdr}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -332,11 +354,11 @@ function BuildPane({ builds, onAdd, items = ITEMS }: {
               <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                 <span style={S.label}>Action:</span>
                 <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                  <label style={S.chk}><input type="radio" name="build-action" checked readOnly title="Build is the recorded action this session" />Build</label>
+                  <label style={S.chk}><input type="radio" name="build-action" checked readOnly title="Build is the recorded action; the company save carries it" />Build</label>
                   <label style={{ ...S.chk, color: '#9a958a' }} title={`Unbuild: ${SESSION_ONLY}; a build record holds no direction, so Unbuild is disabled`}><input type="radio" name="build-action" disabled />Unbuild</label>
                 </div>
                 <span style={{ ...S.label, marginLeft: 12 }}>Reference:</span>
-                <input id="inv-build-reference" name="reference" style={{ ...S.ro, width: 132 }} readOnly value="" placeholder="BLD-###" aria-label="Reference" title="The session build number (BLD-001, BLD-002 …) is assigned on Save" />
+                <input id="inv-build-reference" name="reference" style={{ ...S.ro, width: 132 }} readOnly value="" placeholder="BLD-###" aria-label="Reference" title="The company build number (BLD-001, BLD-002 …) is assigned on Save" />
               </div>
 
               <L>Qty:</L>
@@ -362,7 +384,7 @@ function BuildPane({ builds, onAdd, items = ITEMS }: {
               })}</tbody>
             </table>
           ) : <p className="muted">No component list for this assembly.</p>}
-          <p className="muted">Builds are kept on this screen only. Components are not relieved; no costing or posting occurs.</p>
+          <p className="muted">Builds are saved with the company. Components are not relieved; no costing or posting occurs.</p>
         </div>
         <div style={{ ...S.foot, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '6px 12px' }}>
           <span>Supervisor:</span>
@@ -378,7 +400,7 @@ function BuildPane({ builds, onAdd, items = ITEMS }: {
         <thead><tr><th scope="col">Build</th><th scope="col">Date</th><th scope="col">Assembly</th><th scope="col" className="num">Qty</th></tr></thead>
         <tbody>
           {builds.map(b => <tr key={b.id}><td>{b.id}</td><td>{fmtDate(b.date)}</td><td>{b.assembly}</td><td className="num">{b.qty}</td></tr>)}
-          {builds.length === 0 && <tr><td colSpan={4}>No builds yet this session. Record one above.</td></tr>}
+          {builds.length === 0 && <tr><td colSpan={4}>No builds in this company yet. Record one above.</td></tr>}
         </tbody>
       </table>
     </div>
@@ -394,7 +416,7 @@ function SerialPane({ serials, onAdd }: { serials: SerialEntry[]; onAdd: (s: Ser
     const s = serial.trim();
     if (!ITEMS.some(i => i.id === item)) e.push('Pick an item.');
     if (!s) e.push('Serial number is required.');
-    else if (serials.some(x => x.item === item && x.serial.toLowerCase() === s.toLowerCase())) e.push('That serial is already listed for this item this session.');
+    else if (serials.some(x => x.item === item && x.serial.toLowerCase() === s.toLowerCase())) e.push('That serial is already listed for this item in this company.');
     setErrs(e);
     if (e.length) return;
     onAdd({ item, serial: s });
@@ -403,7 +425,7 @@ function SerialPane({ serials, onAdd }: { serials: SerialEntry[]; onAdd: (s: Ser
   return (
     <div>
       <div className="rtoolbar">
-        <span className="muted">{serials.length === 0 ? 'No serials yet this session.' : `${serials.length} serial${serials.length === 1 ? '' : 's'} this session.`}</span>
+        <span className="muted">{serials.length === 0 ? 'No serials in this company yet.' : `${serials.length} serial${serials.length === 1 ? '' : 's'} saved with this company.`}</span>
         <span className="spacer" />
         {serials.length > 0 && <button className="btn" onClick={() => download('serials.csv', serialCsv(serials))}>Export CSV</button>}
       </div>
@@ -415,13 +437,13 @@ function SerialPane({ serials, onAdd }: { serials: SerialEntry[]; onAdd: (s: Ser
           <label className="fld"><span>Serial number</span><input id="inv-serial-number" name="serial" value={serial} onChange={e => setSerial(e.target.value)} placeholder="SN-001" /></label>
         </div>
         <div className="row-end"><button className="btn primary" onClick={save}>Record serial</button></div>
-        <p className="muted">Serial numbers are kept on this screen only. No costing, warranty or transaction tracking.</p>
+        <p className="muted">Serial numbers are saved with the company. No costing, warranty or transaction tracking.</p>
       </div>
       <table className="grid">
         <thead><tr><th scope="col">Item</th><th scope="col">Serial</th></tr></thead>
         <tbody>
           {serials.map((s, i) => <tr key={`${s.item}-${s.serial}-${i}`}><td>{s.item}</td><td>{s.serial}</td></tr>)}
-          {serials.length === 0 && <tr><td colSpan={2}>No serials yet this session. Record one above.</td></tr>}
+          {serials.length === 0 && <tr><td colSpan={2}>No serials in this company yet. Record one above.</td></tr>}
         </tbody>
       </table>
     </div>
@@ -435,15 +457,25 @@ const COST_METHODS = ['FIFO', 'LIFO', 'Average Cost', 'Specific Unit'];
 const LOCATIONS = ['', 'Warehouse 1', 'Warehouse 2'];
 const STOCKING_UM = ['', 'Each', 'Case', 'Pound', 'Hour'];
 export const ITEM_TABS = ['General', 'Custom Fields', 'History', 'Bill of Materials', 'Item Attributes', 'Serial Numbers'];
-const CLASS_ALLOWS: Record<string, string[]> = {
-  'Bill of Materials': ['Assembly'],
-  'Item Attributes': ['Activity', 'Charge'],
-  'Serial Numbers': ['Stock'],
+// Conditional tabs are captured but their panes are not built yet. They stay
+// disabled for every class and say so in text a mouse can read, never a tooltip.
+export const ITEM_TAB_REASONS: Record<string, string> = {
+  'Bill of Materials': 'Bill of Materials is not available yet.',
+  'Item Attributes': 'Item Attributes is not available yet.',
+  'Serial Numbers': 'Serial Numbers is not available yet.',
 };
-/** A conditional tab is disabled only for an item class it does not allow. */
-export function itemTabDisabled(cls: string, tab: string) {
-  const allows = CLASS_ALLOWS[tab];
-  return Boolean(allows) && !allows.includes(cls);
+const ITEM_PANES = new Set(['General', 'Custom Fields', 'History']);
+/** A conditional tab has no pane, so it is disabled for every item class. */
+export function itemTabDisabled(_cls: string, tab: string) {
+  return Boolean(ITEM_TAB_REASONS[tab]);
+}
+/** The visible sentence beside the tab strip. Empty for a tab that works. */
+export function itemTabUnavailable(tab: string): string {
+  return ITEM_TAB_REASONS[tab] ?? '';
+}
+/** Whether this tab has a panel to show. An empty pane must never open. */
+export function itemTabHasPane(tab: string): boolean {
+  return ITEM_PANES.has(tab);
 }
 
 function L({ children }: { children: React.ReactNode }) { return <div style={S.label}>{children}</div>; }
@@ -646,6 +678,8 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
     </div>
   );
 
+  // A conditional tab can never leave an empty pane on screen.
+  const shownTab = itemTabDisabled(cls, tab) || !itemTabHasPane(tab) ? 'General' : tab;
   return (
     <Win
       title="Maintain Inventory Items"
@@ -728,29 +762,30 @@ export function ItemMaintain({ item, isNew, existingIds, onSave, onPrev, onNext,
 
       <div style={{ display: 'flex', gap: 1, padding: '8px 12px 0' }} role="tablist" aria-label="Item sections">
         {ITEM_TABS.map(t => {
-          const allows = CLASS_ALLOWS[t];
           const limit = itemTabDisabled(cls, t);
-          const active = t === tab;
+          const active = t === shownTab;
           return (
             <button key={t} type="button" role="tab" aria-selected={active} disabled={limit}
-              title={limit ? `${t} applies to ${allows.join(' / ')} items only and is disabled; this item's class is ${cls}.` : undefined}
               style={{
                 flex: 1, border: '1px solid #8b94a1', borderBottom: active ? '1px solid #f7f5ea' : '1px solid #8b94a1',
                 background: active ? '#f7f5ea' : '#e9e4d2', padding: '4px 6px', fontSize: 11, marginRight: 1,
                 fontWeight: active ? 700 : 400, color: limit ? '#9a958a' : '#1c2733', fontStyle: limit ? 'italic' : 'normal',
                 cursor: limit ? 'default' : 'pointer', position: 'relative', top: 1,
               }}
-              onClick={() => setTab(t)}>{t}</button>
+              onClick={() => { if (!limit) setTab(t); }}>{t}</button>
           );
         })}
       </div>
+      <p role="note" style={{ margin: '4px 12px 0', fontSize: 11, color: '#7a7666' }}>
+        {ITEM_TABS.filter(t => itemTabDisabled(cls, t)).map(t => <span key={t}>{ITEM_TAB_REASONS[t]} </span>)}
+      </p>
 
       <div style={{ padding: '0 12px 12px' }}>
-        <div style={S.panel} role="tabpanel" aria-label={`${tab} tab`}>
+        <div style={S.panel} role="tabpanel" aria-label={`${shownTab} tab`}>
           {errs.length > 0 && <div className="alert" role="alert"><ul>{errs.map(e => <li key={e}>{e}</li>)}</ul></div>}
-          {tab === 'General' && general}
-          {tab === 'Custom Fields' && customFields}
-          {tab === 'History' && history}
+          {shownTab === 'General' && general}
+          {shownTab === 'Custom Fields' && customFields}
+          {shownTab === 'History' && history}
         </div>
         {bb && (
           <div style={{ border: '1px solid #8b94a1', marginTop: 8, background: '#f4f1e6' }}>

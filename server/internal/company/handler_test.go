@@ -123,12 +123,27 @@ func (f *fakeStore) SaveRecords(_ context.Context, a Access, id string, in Recor
 		copied := *before.CompanyInfo
 		before.CompanyInfo = &copied
 	}
+	if before.Records != nil {
+		copied := make(map[string]json.RawMessage, len(before.Records))
+		for k, v := range before.Records {
+			copied[k] = v
+		}
+		before.Records = copied
+	}
 	applyRecords(&stored, in)
 	if reopenedPeriods(before.CompanyInfo, stored.CompanyInfo) && !a.IsAdmin(f.tenants[id]) {
 		return Summary{}, ErrForbiddenRole
 	}
 	stored.Rev++
 	if err := validateChange(stored, before.Entries); err != nil {
+		return Summary{}, err
+	}
+	updated, _ := json.Marshal(stored)
+	updated, err := normalizeStoredMoney(updated, &before)
+	if err != nil {
+		return Summary{}, err
+	}
+	if err := json.Unmarshal(updated, &stored); err != nil {
 		return Summary{}, err
 	}
 	f.docs[id] = stored

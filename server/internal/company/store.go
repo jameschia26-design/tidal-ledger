@@ -353,6 +353,7 @@ type Doc struct {
 var RecordKeys = map[string]bool{
 	"sales.quotes": true, "sales.orders": true, "sales.invoices": true, "sales.receipts": true,
 	"purchase.orders": true, "purchase.receipts": true, "purchase.bills": true, "purchase.payments": true,
+	"inventory.adjustments": true, "inventory.builds": true, "inventory.serials": true,
 }
 
 const maxRecordList = 100000
@@ -609,11 +610,18 @@ func (s *PG) SaveRecords(ctx context.Context, a Access, id string, in RecordsDoc
 			return ErrStale
 		}
 		before := stored
-		// applyRecords edits CompanyInfo in place, so keep its old value for the
-		// reopen check and the history row.
+		// applyRecords edits CompanyInfo and the Records map in place, so keep the
+		// old values for the reopen check, the history row and legacy money.
 		if before.CompanyInfo != nil {
 			copied := *before.CompanyInfo
 			before.CompanyInfo = &copied
+		}
+		if before.Records != nil {
+			copied := make(map[string]json.RawMessage, len(before.Records))
+			for k, v := range before.Records {
+				copied[k] = v
+			}
+			before.Records = copied
 		}
 		applyRecords(&stored, in)
 		if reopenedPeriods(before.CompanyInfo, stored.CompanyInfo) && !a.IsAdmin(tenant) {
@@ -624,6 +632,13 @@ func (s *PG) SaveRecords(ctx context.Context, a Access, id string, in RecordsDoc
 		// changed entries are validated on a records save. The marshal comes back
 		// from the same check, so the company is serialised once per save.
 		updated, err := validateChangeRaw(stored, before.Entries)
+		if err != nil {
+			return err
+		}
+		// Validation accepts whole cents carried with binary residue. Store the
+		// cent, not the residue, so GET and export agree; a legacy value that is
+		// already stored unchanged is left exactly as it was.
+		updated, err = normalizeStoredMoney(updated, &before)
 		if err != nil {
 			return err
 		}
@@ -690,6 +705,58 @@ func newID() (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(b[:]), nil
+}
+
+// normalizeStoredMoney rounds every money field in a document about to be
+// stored. Money values are keyed exactly as the export rounds them, so GET and
+// export agree. A value identical to the one already stored is kept as-is: a
+// legacy third decimal is grandfathered until that row is edited.
+func normalizeStoredMoney(raw []byte, before *Doc) ([]byte, error) {
+	var doc any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, errors.New("company data is not valid JSON")
+	}
+	var previous any
+	if before != nil {
+		if braw, err := json.Marshal(*before); err == nil {
+			_ = json.Unmarshal(braw, &previous)
+		}
+	}
+	out, err := json.Marshal(normalizeMoneyJSON(doc, previous, ""))
+	if err != nil {
+		return nil, errors.New("company data is not valid JSON")
+	}
+	return out, nil
+}
+
+func normalizeMoneyJSON(v, previous any, key string) any {
+	switch x := v.(type) {
+	case map[string]any:
+		prev, _ := previous.(map[string]any)
+		for k, child := range x {
+			x[k] = normalizeMoneyJSON(child, prev[k], k)
+		}
+		return x
+	case []any:
+		prev, _ := previous.([]any)
+		for i, child := range x {
+			var old any
+			if i < len(prev) {
+				old = prev[i]
+			}
+			x[i] = normalizeMoneyJSON(child, old, key)
+		}
+		return x
+	case float64:
+		if moneyKeys[key] {
+			if old, ok := previous.(float64); ok && old == x {
+				return x
+			}
+			return roundedCents(x)
+		}
+		return x
+	}
+	return v
 }
 
 func validate(doc Doc) error {
@@ -839,6 +906,10 @@ func (s *PG) Create(ctx context.Context, a Access, tenant string, doc Doc) (Summ
 	// A new company starts at revision 1, so its first records save is checkable.
 	doc.Rev = 1
 	raw, _ := json.Marshal(doc)
+	raw, err = normalizeStoredMoney(raw, nil)
+	if err != nil {
+		return Summary{}, err
+	}
 	var updated time.Time
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `INSERT INTO companies (id, owner_user_id, tenant_id, name, data) VALUES ($1,$2,$3,$4,$5) RETURNING updated_at`, id, a.UserID, tenant, doc.Company, raw).Scan(&updated); err != nil {
@@ -1145,6 +1216,13 @@ func (s *PG) Merge(ctx context.Context, a Access, id string, incoming Doc) (Doc,
 			return err
 		}
 		updated, _ := json.Marshal(merged)
+		updated, err := normalizeStoredMoney(updated, &before)
+		if err != nil {
+			return err
+		}
+		if err := json.Unmarshal(updated, &merged); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `UPDATE companies SET data = $2, updated_at = now() WHERE id = $1`, id, updated); err != nil {
 			return err
 		}

@@ -77,22 +77,19 @@ test('contact fields are announced with the caption on screen, not the key', () 
   assert.equal(ar.partyFieldLabel(undefined, 'jobTitle'), 'jobTitle', 'a missing caption falls back to the key');
 });
 
-const ALLOWED = {
-  'Bill of Materials': 'Assembly',
-  'Item Attributes': 'Activity',
-  'Serial Numbers': 'Stock',
-};
-const EXTRA_ALLOWED = { 'Item Attributes': ['Charge'] };
+const CONDITIONAL = ['Bill of Materials', 'Item Attributes', 'Serial Numbers'];
 
-test('an item tab is disabled only for an item class it does not allow', () => {
-  for (const [tab, allowed] of Object.entries(ALLOWED)) {
-    assert.equal(inventory.itemTabDisabled(allowed, tab), false, `${tab} is enabled for ${allowed} items`);
-    assert.equal(inventory.itemTabDisabled('Description Only', tab), true, `${tab} is disabled for an unrelated class`);
-    for (const also of EXTRA_ALLOWED[tab] ?? []) {
-      assert.equal(inventory.itemTabDisabled(also, tab), false, `${tab} is enabled for ${also} items`);
+// Card 316 follow-up: those conditional panes were never built, so they stay
+// disabled for every class instead of opening an empty panel.
+test('a conditional item tab is disabled for every item class', () => {
+  for (const cls of ['Stock', 'Non-stock', 'Service', 'Labor', 'Assembly', 'Activity', 'Charge', 'Description Only']) {
+    for (const tab of CONDITIONAL) {
+      assert.equal(inventory.itemTabDisabled(cls, tab), true, `${tab} must be disabled for ${cls}`);
+      assert.equal(inventory.itemTabUnavailable(tab), `${tab} is not available yet.`, `${tab} needs a visible reason`);
+      assert.equal(inventory.itemTabHasPane(tab), false, `${tab} must not open an empty pane`);
     }
+    assert.equal(inventory.itemTabDisabled(cls, 'General'), false, 'General is always enabled');
   }
-  assert.equal(inventory.itemTabDisabled('Assembly', 'General'), false, 'General is always enabled');
 });
 
 test('no class leaves every tab disabled', () => {

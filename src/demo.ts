@@ -1999,6 +1999,38 @@ export function setItemRecords(rows: Item[]): void {
   notifyRecordsChanged();
 }
 
+// Inventory lists travel in the company's records document, like the sales and
+// purchase documents. A company that never stored one reads it as empty.
+export const INVENTORY_RECORD_KEYS = ['inventory.adjustments', 'inventory.builds', 'inventory.serials'] as const;
+export type InventoryRecordKey = typeof INVENTORY_RECORD_KEYS[number];
+
+export function inventoryRecords<T>(key: InventoryRecordKey): T[] {
+  return sessionValue<T[]>(key, []);
+}
+
+export function setInventoryRecords<T>(key: InventoryRecordKey, rows: T[], notify = true): void {
+  setSessionValue(key, rows);
+  if (notify) notifyRecordsChanged();
+}
+
+/** What one save carries: only lists that hold a row, so an empty company sends nothing. */
+export function inventoryRecordRows(): Record<string, unknown[]> {
+  const out: Record<string, unknown[]> = {};
+  for (const key of INVENTORY_RECORD_KEYS) {
+    const rows = inventoryRecords<unknown>(key);
+    if (rows.length > 0) out[key] = rows;
+  }
+  return out;
+}
+
+/** Seed the lists from a saved company document. A missing list is empty, never stale. */
+export function loadInventoryRecords(records: Record<string, unknown[]> | undefined): void {
+  for (const key of INVENTORY_RECORD_KEYS) {
+    const rows = records?.[key];
+    setSessionValue(key, Array.isArray(rows) ? rows : []);
+  }
+}
+
 export function setParties(kind: 'customer' | 'vendor', rows: Party[]): void {
   const copy = rows.map(p => ({ ...p }));
   if (kind === 'customer') CUSTOMERS = copy; else VENDORS = copy;

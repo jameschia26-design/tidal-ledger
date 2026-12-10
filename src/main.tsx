@@ -5,7 +5,7 @@ import Inspector from './Inspector';
 import SignIn from './SignIn';
 import * as auth from './auth';
 import { sessionChecks } from './session-check';
-import { CUSTOMERS, EMPLOYEES, ITEMS, PERIODS, VENDORS, REPORT_GROUPS, SALES_TAXES, TAX_AGENCIES, applyCompanyPeriods, applyPayVoid, applySeed, balances, chartAccountsForSave, createBlankCompany, deleteChartAccount, documentEntry, fiscalSetup, liveChart, migrateLegacyPayVoids, onJournalAccountRename, onJournalRefRename, periodProblem, restoreSyntheticCompany, saveChartAccount, seedEntries, setCompanyInfo, setEmployeeRecords, setItemRecords, setParties, setTaxRecords, togglePosted, isPayrollRow, PAYROLL_OWNED } from './demo';
+import { CUSTOMERS, EMPLOYEES, INVENTORY_RECORD_KEYS, ITEMS, PERIODS, VENDORS, REPORT_GROUPS, SALES_TAXES, TAX_AGENCIES, applyCompanyPeriods, applyPayVoid, applySeed, balances, chartAccountsForSave, createBlankCompany, deleteChartAccount, documentEntry, fiscalSetup, inventoryRecordRows, liveChart, loadInventoryRecords, migrateLegacyPayVoids, onJournalAccountRename, onJournalRefRename, periodProblem, restoreSyntheticCompany, saveChartAccount, seedEntries, setCompanyInfo, setEmployeeRecords, setItemRecords, setParties, setTaxRecords, togglePosted, isPayrollRow, PAYROLL_OWNED } from './demo';
 import type { JEntry, JLine, LocalSeed, PayCheck, PostResult, ReportDef, ReportPreset } from './demo';
 import { BrandMark, HeroArtwork, ModuleHome, OpenDialog, StartupScreen, Wordmark } from './ui/common';
 import { NavIcon, TipIcon } from './ui/icons';
@@ -285,7 +285,7 @@ function App() {
   saveStatusRef.current = saveStatus;
   const buildEdit = (): RecordsEdit => {
     const snap = sessionSnapshot();
-    const records: Record<string, unknown[]> = {};
+    const records: Record<string, unknown[]> = inventoryRecordRows();
     for (const key of RECORD_KEYS) if (Array.isArray(snap[key])) records[key] = snap[key] as unknown[];
     return {
       rev: docRev.current,
@@ -403,6 +403,10 @@ function App() {
       if (edit.payrollTaxes) setSessionValue('payrollTaxes', edit.payrollTaxes);
       if (edit.payChecks) setSessionValue('payChecks', edit.payChecks);
       for (const key of RECORD_KEYS) {
+        const list = edit.records?.[key];
+        if (Array.isArray(list)) setSessionValue(key, list);
+      }
+      for (const key of INVENTORY_RECORD_KEYS) {
         const list = edit.records?.[key];
         if (Array.isArray(list)) setSessionValue(key, list);
       }
@@ -720,6 +724,7 @@ function App() {
       const list = doc.records?.[key];
       if (!['sales.credits', 'purchase.vendorCredits', 'memorized', 'fixedAssets', 'payrollTaxes', 'payChecks'].includes(key) && Array.isArray(list)) setSessionValue(key, list);
     }
+    loadInventoryRecords(doc.records);
     // applySeed resets the live company record; restore what this document carries.
     setCompanyInfo({
       name: doc.company, address: doc.companyInfo?.address ?? '', phone: doc.companyInfo?.phone ?? '', details: doc.companyInfo,
