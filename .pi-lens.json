@@ -1,0 +1,35 @@
+{
+  "$schema": "https://raw.githubusercontent.com/apmantza/pi-lens/master/docs/schema/pi-lens-config-v1.json",
+  "ignore": [
+    "dist/**",
+    "node_modules/**",
+    ".ruff_cache/**",
+    "package-lock.json"
+  ],
+  "lsp": {
+    "disabledServers": [
+      "pyright",
+      "typos"
+    ]
+  },
+  "rules": {
+    "no-unused-vars": {
+      "disable": true
+    },
+    "no-bare-object-param": {
+      "disable": true
+    },
+    "no-unknown-parameters": {
+      "disable": true
+    },
+    "no-unknown-returns": {
+      "disable": true
+    },
+    "require-safety-comment-for-as-unknown-as": {
+      "disable": true
+    },
+    "no-unsafe-dictionary-any": {
+      "disable": true
+    }
+  }
+}

@@ -1,0 +1,10 @@
+# Correctness-only lint baseline. Widen `select` when you want style debt back.
+[tool.ruff]
+line-length = 100
+exclude = ["dist", "node_modules", ".ruff_cache"]
+
+[tool.ruff.lint]
+select = ["E9", "F63", "F7", "F82"]
+
+[tool.bandit]
+skips = ["S106", "S108", "S110"]
