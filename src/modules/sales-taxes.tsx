@@ -296,7 +296,7 @@ export function SalesTaxWizard({ onClose, initialAction }: { onClose?: () => voi
           <div role="radiogroup" aria-label="Sales tax task" style={S.radios}>
             {CHOICES.map((label, i) => (
               <label key={label} style={S.radioRow}>
-                <input type="radio" name="sales-tax-task" checked={choice === i} onChange={() => choose(i)} />
+                <input type="radio" id={`sales-tax-task-${i}`} name="sales-tax-task" checked={choice === i} onChange={() => choose(i)} />
                 <span>{label}</span>
               </label>
             ))}

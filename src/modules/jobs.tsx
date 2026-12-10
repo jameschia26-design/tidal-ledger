@@ -241,8 +241,8 @@ function TicketPane({ onClose }: { onClose?: () => void } = {}) {
         <div className="form">
           <div className="fld">
             <div style={{ display: 'flex', gap: 12 }}>
-              <label className="check"><input type="radio" name="ticket-whose" checked={whose === 'Employee'} onChange={() => setWhose('Employee')} />Employee</label>
-              <label className="check" title="Vendor time tickets are not available yet; a ticket always records the employee"><input type="radio" name="ticket-whose" checked={whose === 'Vendor'} onChange={() => setWhose('Vendor')} />Vendor</label>
+              <label className="check"><input type="radio" id="ticket-whose-employee" name="ticket-whose" checked={whose === 'Employee'} onChange={() => setWhose('Employee')} />Employee</label>
+              <label className="check" title="Vendor time tickets are not available yet; a ticket always records the employee"><input type="radio" id="ticket-whose-vendor" name="ticket-whose" checked={whose === 'Vendor'} onChange={() => setWhose('Vendor')} />Vendor</label>
             </div>
           </div>
           <label className="fld"><span>*Employee ID</span><select id="ticket-employee" name="ticketEmployee" value={employee} onChange={e => setEmployee(e.target.value)}>{EMPLOYEES.map(x => <option key={x.id} value={x.id}>{x.id}</option>)}</select></label>
@@ -277,8 +277,8 @@ function TicketPane({ onClose }: { onClose?: () => void } = {}) {
           <label className="fld"><span>*Ticket date</span><input id="ticket-date" name="ticketDate" type="date" value={date} min="2026-01-01" max="2026-12-31" onChange={e => setDate(e.target.value)} /></label>
           <div className="fld">
             <div style={{ display: 'flex', gap: 12 }}>
-              <label className="check"><input type="radio" name="ticket-time" checked={timeMode === 'Enter time'} onChange={() => setTimeMode('Enter time')} />Enter time</label>
-              <label className="check"><input type="radio" name="ticket-time" checked={timeMode === 'Calculate time'} onChange={() => setTimeMode('Calculate time')} />Calculate time</label>
+              <label className="check"><input type="radio" id="ticket-time-enter" name="ticket-time" checked={timeMode === 'Enter time'} onChange={() => setTimeMode('Enter time')} />Enter time</label>
+              <label className="check"><input type="radio" id="ticket-time-calculate" name="ticket-time" checked={timeMode === 'Calculate time'} onChange={() => setTimeMode('Calculate time')} />Calculate time</label>
             </div>
           </div>
           <label className="fld"><span>Duration</span><input id="ticket-hours" name="ticketHours" className="num" type="number" min="0" max="24" step="0.25" value={hours} onChange={e => setHours(e.target.value)} /></label>
@@ -410,7 +410,6 @@ export function JobMaintain({ job, onSave, jobIds, onPick, onRename, onDelete }:
 
   return (
     <Win title="Maintain Jobs" caption="Maintain Jobs" onClose={() => setOpen(false)} bar={<>
-        <TBtn icon="✕" label="Close" onClick={() => setOpen(false)} title="Close this window; the job list above stays open" />
         <TBtn icon="✚" label="New" onClick={blank} title="Start a blank job record in this session" />
         <TBtn icon="▤" label="List" onClick={() => document.getElementById('job-list')?.scrollIntoView({ block: 'start' })} title="Scroll to the job list above" />
         <TBtn icon="💾" label="Save" onClick={() => save()} />

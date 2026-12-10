@@ -539,6 +539,39 @@ export function partyTermsProblem(terms: string): string {
     ? `${terms} is not one of the credit terms this build stores. Choose a listed term. Nothing changed.` : '';
 }
 
+/** A Luhn-valid 13-19 digit run (spaces/dashes ignored) anywhere in a party
+ *  detail value: a card number. Ordinary long references fail Luhn and pass.
+ *  Shared with the maintain form so the client and server refuse the same input. */
+export function hasCardNumber(v: string): boolean {
+  const digits: number[] = [];
+  const flush = (): boolean => {
+    const run = digits.splice(0, digits.length);
+    if (run.length < 13 || run.length > 19) return false;
+    let sum = 0;
+    for (let i = run.length - 1; i >= 0; i--) {
+      let d = run[i];
+      if ((run.length - 1 - i) % 2 === 1) { d *= 2; if (d > 9) d -= 9; }
+      sum += d;
+    }
+    return sum % 10 === 0;
+  };
+  let found = false;
+  let over = false;
+  const pushRun = (ch: string): void => {
+    if (ch >= '0' && ch <= '9') {
+      if (over) return;
+      digits.push(ch.charCodeAt(0) - 48);
+      if (digits.length > 19) { digits.splice(0, digits.length); over = true; }
+      return;
+    }
+    if (ch === ' ' || ch === '-' || ch === '\t') return;
+    if (over) { over = false; return; }
+    if (flush()) found = true;
+  };
+  for (const ch of v ?? '') pushRun(ch);
+  return flush() || found;
+}
+
 /** A credit limit is a non-negative amount with at most two decimal places, stored as whole cents. */
 export function parseCreditLimit(text: string): { cents: number } | { error: string } {
   const raw = text.trim().replace(/[$,]/g, '');
@@ -2016,12 +2049,16 @@ export function bankRegisterRows(input: {
       account, rowKey, source: 'check', checkId: c.id || rowKey, void: c.void, payee: c.payee, gl: c.expense,
     });
   }
+  // Deposit tickets are worksheets, not money: Receive Money already posted the
+  // cash, so a ticket row is informational and carries no cash amount. The posted
+  // journal cash lines above stay the sole money source, and every caller that
+  // sums deposit minus payment stays correct without changing.
   for (const d of deposits) {
     if (d.account && d.account !== account) continue;
     const rowKey = `dep:${d.id}`;
     rows.push({
       date: d.date, ref: d.id, desc: d.memo || 'Synthetic deposit', payment: 0,
-      deposit: fromCents(toCents(d.total)), cleared: cleared.has(rowKey),
+      deposit: 0, cleared: cleared.has(rowKey),
       account: d.account || account, rowKey, source: 'deposit',
     });
   }

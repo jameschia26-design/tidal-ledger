@@ -244,7 +244,6 @@ export function BankRegister({ entries, checks, deposits, sessionRows, recs, onT
           {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} title="Not available yet.">{m}</span>)}
         </div>
         <div style={BR.bar} role="toolbar" aria-label="Account Register toolbar">
-          <BankToolBtn icon="✕" label="Close" onClick={() => setClosed(true)} title="Close: hide this window on screen. Reopen it from the window body; nothing is stored." />
           <BankToolBtn icon="▤" label="New" onClick={newEntry} title="New: clear the register entry row on this screen. Nothing is stored until Save." />
           <BankToolBtn icon="📂" label="Select" disabled title="Select: selecting receipts for deposit is on the Select for Deposit tab." />
           <BankToolBtn icon="🔖" label="Memorize" disabled title="Not available yet." />
@@ -452,7 +451,6 @@ export function DepositList({ deposits, onAdd }: { deposits: DepositSlip[]; onAd
           {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} title="Not available yet.">{m}</span>)}
         </div>
         <div style={DP.bar} role="toolbar" aria-label="Select for Deposit toolbar">
-          <DepToolBtn icon="✕" label="Close" onClick={() => setClosed(true)} title="Close: hide this window on screen. Switch tabs to reopen; nothing is stored." />
           <DepToolBtn icon="▤" label="New" onClick={newTicket} title="New: clear the receipt selection and start the next ticket on this screen." />
           <DepToolBtn icon="📂" label="Open" onClick={() => setNote(`${deposits.length} saved deposit ticket(s) are listed under the window. Nothing is loaded or changed.`)} title="Open: saved tickets are listed under the window." />
           <DepToolBtn icon="💾" label="Save" onClick={save} title="Save this ticket with the company. A receipt already on another ticket is refused." />
@@ -785,7 +783,7 @@ export function ReconcilePane({ entries, checks, deposits, sessionRows, recs, on
       </div>
       <div style={RC.caption}>Account Reconciliation</div>
       <div style={RC.bar} role="toolbar" aria-label="Account Reconciliation toolbar">
-        <RecToolBtn icon="✕" label="Cancel" onClick={cancel} title="Cancel: discard this window's unsaved choices. Nothing was stored." />
+        <RecToolBtn icon="✕" label="Discard changes" onClick={cancel} title="Discard changes: throw away this window's unsaved choices. Nothing was stored." />
         <RecToolBtn icon="✔" label="OK" onClick={ok} title="OK: save this reconciliation with the company. Cleared marks and the statement balance survive reload." />
         <RecToolBtn icon="↔" label="Range" onClick={() => setRangeOpen(o => !o)} title="Range: clear checks and deposits by number on this screen only." />
         <RecToolBtn icon="⎙" label="Print" disabled title="Not available yet." />

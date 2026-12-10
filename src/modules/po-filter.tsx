@@ -24,7 +24,7 @@ const S: Record<string, CSSProperties> = {
 function Radio({ group, value, checked, onChange, wrap, children }: { group: string; value: string; checked: boolean; onChange: (v: string) => void; wrap?: boolean; children: ReactNode }) {
   return (
     <label style={wrap ? { ...S.radio, whiteSpace: 'normal' } : S.radio}>
-      <input type="radio" name={group} value={value} checked={checked} onChange={() => onChange(value)} />
+      <input type="radio" name={group} id={`${group}-${value}`} value={value} checked={checked} onChange={() => onChange(value)} />
       <span>{children}</span>
     </label>
   );

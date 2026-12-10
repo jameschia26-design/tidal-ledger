@@ -125,3 +125,29 @@ func TestHandlerPartyRefusalKeepsTheSentence(t *testing.T) {
 		})
 	}
 }
+
+func TestPartyDetailsLuhnRefusedInAnyField(t *testing.T) {
+	// 4111111111111111 passes Luhn; 1234567890123456 does not.
+	for _, tc := range []struct {
+		name   string
+		detail map[string]string
+		refuse bool
+	}{
+		{"cardAddr", map[string]string{"cardAddr": "4111 1111 1111 1111"}, true},
+		{"custom1 spaced", map[string]string{"custom1": "4111-1111-1111-1111"}, true},
+		{"notes compact", map[string]string{"notes": "4111111111111111"}, true},
+		{"non-Luhn reference allowed", map[string]string{"custom1": "1234567890123456"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := Doc{Company: "One", Customers: []Party{{ID: "C1", Name: "One", Details: tc.detail}}}
+			err := validate(doc)
+			if tc.refuse {
+				if err == nil || !strings.Contains(err.Error(), "card numbers are not stored") {
+					t.Fatalf("want Luhn refusal, got %v", err)
+				}
+			} else if err != nil {
+				t.Fatalf("non-Luhn reference refused: %v", err)
+			}
+		})
+	}
+}

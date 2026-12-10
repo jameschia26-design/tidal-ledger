@@ -206,7 +206,7 @@ class WorkflowParity(unittest.TestCase):
             self.assertIn(label, norm(text))
         for column in ('Status', 'Reference', 'Deposit/Bank Credit', 'Check/Bank Debit', 'Payee/Description'):
             self.assertIn(column, norm(text))
-        for action in ('Cancel', 'OK', 'Range', 'Print', 'Find', 'Row', 'Banking', 'Import', 'Detail', 'Adjust', 'Reports', 'Help'):
+        for action in ('Discard changes', 'OK', 'Range', 'Print', 'Find', 'Row', 'Banking', 'Import', 'Detail', 'Adjust', 'Reports', 'Help'):
             self.assertIn(action, norm(text))
         page.close()
 
@@ -544,10 +544,10 @@ class WorkflowParity(unittest.TestCase):
         page.get_by_role('button', name='Maintain', exact=True).click()
         page.get_by_role('menuitem', name='Default Information').hover()
         page.locator('li.menu-has-sub').filter(has_text='Default Information').get_by_role('menuitem', name='Customers…', exact=True).click()
-        page.get_by_label('netDays').wait_for()
-        self.assertEqual(page.get_by_label('netDays').input_value(), '')
-        self.assertEqual(page.get_by_label('creditLimit').input_value(), '')
-        self.assertEqual(page.get_by_label('glSales').locator('option').all_inner_texts(), ['<Undefined Account>'])
+        page.get_by_label('Net due in').wait_for()
+        self.assertEqual(page.get_by_label('Net due in').input_value(), '')
+        self.assertEqual(page.get_by_label('Credit Limit').input_value(), '')
+        self.assertEqual(page.get_by_label('GL Sales Account').locator('option').all_inner_texts(), ['<Undefined Account>'])
         self.assertEqual(errors, [])
         page.close()
 
@@ -746,7 +746,8 @@ class WorkflowParity(unittest.TestCase):
         page.get_by_role('button', name='Tasks', exact=True).click()
         page.get_by_role('menuitem', name='Action Items…', exact=True).click()
         items = self.work_text(page, 'Action Items')
-        for label in ('Action Items', 'Close', 'Print', 'Delete', 'Options',
+        self.assertEqual(page.locator('section[aria-label="Action Items"]').get_by_role('button', name='Close', exact=True).count(), 1)
+        for label in ('Action Items', 'Print', 'Delete', 'Options',
                       'Alert', 'Help', 'Alerts', 'To Do', 'Events',
                       'Date Entered', 'Alert For', 'Alert Condition',
                       "All To Do's and Events", 'Filtered to display event types'):

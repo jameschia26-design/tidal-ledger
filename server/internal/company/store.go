@@ -787,8 +787,15 @@ func (s *PG) SaveRecords(ctx context.Context, a Access, id string, in RecordsDoc
 		// A stored entry that predates the rule is grandfathered: only new or
 		// changed entries are validated on a records save. The marshal comes back
 		// from the same check, so the company is serialised once per save.
-		updated, err := validateChangeRaw(stored, before.Entries)
+		updated, err := validateChangeRaw(stored, before)
 		if err != nil {
+			return err
+		}
+		// A removed or renamed account must not strand a stored reference: only
+		// the final document is checked, so a rename that moves every reference
+		// passes, and a reference already missing before this save is
+		// grandfathered. Refused with a plain reason naming the account.
+		if err := validateAccountRefs(stored, &before); err != nil {
 			return err
 		}
 		// Validation accepts whole cents carried with binary residue. Store the
@@ -915,36 +922,251 @@ func normalizeMoneyJSON(v, previous any, key string) any {
 	return v
 }
 
+// Trimmed account id, upper-cased for comparison. Empty means no reference.
+func normAccountID(s string) string {
+	return strings.ToUpper(strings.TrimSpace(s))
+}
+
+// accountRefs collects every stored account reference in the final document,
+// keyed by upper-cased account id. Each id maps to the record types that name
+func accountRefs(doc Doc) map[string][]string {
+	seen := map[string]map[string]bool{}
+	add := func(id, where string) {
+		id = normAccountID(id)
+		if id == "" {
+			return
+		}
+		if seen[id] == nil {
+			seen[id] = map[string]bool{}
+		}
+		seen[id][where] = true
+	}
+	// Split "id · description" values the defaults dialogs store.
+	splitAccountID := func(v string) string {
+		for _, sep := range []string{" · ", " — "} {
+			if i := strings.Index(v, sep); i >= 0 {
+				return v[:i]
+			}
+		}
+		return v
+	}
+	for _, e := range doc.Entries {
+		for _, l := range e.Lines {
+			add(l.Account, "journal lines")
+		}
+	}
+	for _, r := range accountRows(doc.Records, "bank.checks") {
+		add(fieldString(r, "account"), "bank checks")
+		add(fieldString(r, "expense"), "bank checks")
+	}
+	for _, r := range accountRows(doc.Records, "bank.deposits") {
+		add(fieldString(r, "account"), "deposit tickets")
+	}
+	for _, r := range accountRows(doc.Records, "bank.reconciliations") {
+		add(fieldString(r, "account"), "bank reconciliations")
+	}
+	// Sales and purchase documents name GL accounts on PO, receipt, bill and
+	// credit-memo lines plus A/P display fields; stored as free JSON.
+	for _, key := range []string{"purchase.orders", "purchase.receipts", "purchase.bills", "purchase.vendorCredits"} {
+		for _, r := range accountRows(doc.Records, key) {
+			if key == "purchase.bills" || key == "purchase.vendorCredits" {
+				add(fieldString(r, "ap"), key)
+			}
+			if lines, ok := r["lines"].([]any); ok {
+				for _, item := range lines {
+					if m, ok := item.(map[string]any); ok {
+						add(fieldString(m, "gl"), key)
+					}
+				}
+			}
+		}
+	}
+	for _, a := range doc.FixedAssets {
+		add(a.AssetAccount, "fixed assets")
+		add(a.AccumDepAccount, "fixed assets")
+		add(a.ExpenseAccount, "fixed assets")
+	}
+	for _, t := range doc.PayrollTaxes {
+		add(t.LiabilityAccount, "payroll taxes")
+		add(t.ExpenseAccount, "payroll taxes")
+	}
+	for _, c := range doc.PayChecks {
+		add(c.Cash, "pay checks")
+		for _, t := range c.Taxes {
+			add(t.Liability, "pay checks")
+			add(t.Expense, "pay checks")
+		}
+	}
+	for _, t := range doc.TaxAgencies {
+		add(t.Account, "sales tax agencies")
+	}
+	for _, m := range doc.Memorized {
+		if len(m.Body) == 0 {
+			continue
+		}
+		var body map[string]any
+		if err := json.Unmarshal(m.Body, &body); err != nil {
+			continue
+		}
+		if kind := strings.ToLower(strings.TrimSpace(m.Kind)); kind == "journal" {
+			if lines, ok := body["lines"].([]any); ok {
+				for _, item := range lines {
+					if lm, ok := item.(map[string]any); ok {
+						add(fieldString(lm, "account"), "memorized journal templates")
+					}
+				}
+			}
+		}
+	}
+	if len(doc.Defaults) > 0 {
+		var d map[string]any
+		if err := json.Unmarshal(doc.Defaults, &d); err == nil {
+			walkJSON(d, func(v string) {
+				// Defaults store plain ids and "id · description" labels; only
+				// count values that look like chart ids, not names or terms.
+				if isLikelyAccountID(v) {
+					add(splitAccountID(v), "defaults")
+				}
+			})
+		}
+	}
+	out := make(map[string][]string, len(seen))
+	for id, wheres := range seen {
+		list := make([]string, 0, len(wheres))
+		for w := range wheres {
+			list = append(list, w)
+		}
+		sort.Strings(list)
+		out[id] = list
+	}
+	return out
+}
+
+// accountRows decodes one stored record list into row maps. A malformed row is
+// ignored here: validateStoredRecords already refuses a malformed list.
+func accountRows(records map[string]json.RawMessage, key string) []map[string]any {
+	raw, ok := records[key]
+	if len(raw) == 0 || !ok {
+		return nil
+	}
+	var rows []map[string]any
+	if err := json.Unmarshal(raw, &rows); err != nil {
+		return nil
+	}
+	return rows
+}
+
+func fieldString(m map[string]any, key string) string {
+	s, _ := m[key].(string)
+	return s
+}
+
+// walkJSON visits every string leaf of decoded JSON.
+func walkJSON(v any, fn func(string)) {
+	switch x := v.(type) {
+	case map[string]any:
+		for _, c := range x {
+			walkJSON(c, fn)
+		}
+	case []any:
+		for _, c := range x {
+			walkJSON(c, fn)
+		}
+	case string:
+		fn(x)
+	}
+}
+
+// isLikelyAccountID keeps defaults scanning narrow: chart ids are short digit
+// strings (1000, 2250, 7010), so names, terms and dates never count as refs.
+func isLikelyAccountID(s string) bool {
+	s = strings.TrimSpace(s)
+	if i := strings.Index(s, " · "); i >= 0 {
+		s = strings.TrimSpace(s[:i])
+	} else if i := strings.Index(s, " — "); i >= 0 {
+		s = strings.TrimSpace(s[:i])
+	}
+	if len(s) == 0 || len(s) > 16 {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// validateAccountRefs refuses a final document whose chart no longer carries an
+// account that stored records still reference. previous is the stored document:
+// a reference that was already missing there is grandfathered, so an unrelated
+// save never strands old data; only a newly stranded reference is refused.
+// A rename that moves every reference passes because only the final document
+// is checked.
+func validateAccountRefs(doc Doc, previous *Doc) error {
+	chart := make(map[string]bool, len(doc.Accounts))
+	for _, a := range doc.Accounts {
+		if id := normAccountID(a.ID); id != "" {
+			chart[id] = true
+		}
+	}
+	var oldMissing map[string]bool
+	if previous != nil {
+		oldChart := make(map[string]bool, len(previous.Accounts))
+		for _, a := range previous.Accounts {
+			if id := normAccountID(a.ID); id != "" {
+				oldChart[id] = true
+			}
+		}
+		oldMissing = map[string]bool{}
+		for id := range accountRefs(*previous) {
+			if !oldChart[id] {
+				oldMissing[id] = true
+			}
+		}
+	}
+	for id, wheres := range accountRefs(doc) {
+		if chart[id] || oldMissing[id] {
+			continue
+		}
+		return &EntryError{Code: "entry_unknown_account",
+			Message: fmt.Sprintf("Account %s cannot be removed: it is still used by %s. Move those references to another account first, or keep the account and mark it Inactive.", strings.TrimSpace(id), strings.Join(wheres, ", "))}
+	}
+	return nil
+}
+
 func validate(doc Doc) error {
-	return validateDoc(doc, nil, true)
+	return validateDoc(doc, Doc{}, true)
 }
 
 // validateChange validates a records save, skipping entries unchanged from the
 // stored document so legacy data is never blocked from being saved again.
-func validateChange(doc Doc, previous []Entry) error {
+// previous is the full stored document: closed-period checks for dated
+// records compare against it, not only against the journal.
+func validateChange(doc, previous Doc) error {
 	return validateDoc(doc, previous, true)
 }
 
 // validateChangeRaw is validateChange plus the document's JSON, so SaveRecords
 // does not marshal the same company a second time.
-func validateChangeRaw(doc Doc, previous []Entry) ([]byte, error) {
+func validateChangeRaw(doc, previous Doc) ([]byte, error) {
 	return validatedRaw(doc, previous, true)
 }
 
 // validateWithoutEntries checks the document shape for an import, which reports
 // legacy bad journal entries instead of refusing the whole file.
 func validateWithoutEntries(doc Doc) error {
-	return validateDoc(doc, nil, false)
+	return validateDoc(doc, Doc{}, false)
 }
 
 // validateDoc is the one shape check every write path runs. It returns the
 // marshalled document too, so a records save never marshals the company twice.
-func validateDoc(doc Doc, previous []Entry, checkEntries bool) error {
+func validateDoc(doc, previous Doc, checkEntries bool) error {
 	_, err := validatedRaw(doc, previous, checkEntries)
 	return err
 }
 
-func validatedRaw(doc Doc, previous []Entry, checkEntries bool) ([]byte, error) {
+func validatedRaw(doc, previous Doc, checkEntries bool) ([]byte, error) {
 	if strings.TrimSpace(doc.Company) == "" || len(doc.Company) > 200 {
 		return nil, errors.New("company name is required")
 	}
@@ -978,10 +1200,13 @@ func validatedRaw(doc Doc, previous []Entry, checkEntries bool) ([]byte, error) 
 		return nil, err
 	}
 	if checkEntries {
-		if err := validateEntriesAgainst(doc.Entries, previous, doc.Accounts); err != nil {
+		if err := validateEntriesAgainst(doc.Entries, previous.Entries, doc.Accounts); err != nil {
 			return nil, err
 		}
-		if err := validateClosedPeriods(doc.Entries, previous, doc.CompanyInfo); err != nil {
+		if err := validateClosedPeriods(doc.Entries, previous.Entries, doc.CompanyInfo); err != nil {
+			return nil, err
+		}
+		if err := validateClosedRecords(doc, previous); err != nil {
 			return nil, err
 		}
 	}
@@ -1061,6 +1286,11 @@ func (s *PG) Create(ctx context.Context, a Access, tenant string, doc Doc) (Summ
 	if err := validate(doc); err != nil {
 		return Summary{}, err
 	}
+	// A new company has no stored past, so nothing is grandfathered: every
+	// stored reference must name an account the chart carries.
+	if err := validateAccountRefs(doc, nil); err != nil {
+		return Summary{}, err
+	}
 	id, err := newID()
 	if err != nil {
 		return Summary{}, err
@@ -1133,6 +1363,59 @@ const (
 	maxPartyFlags       = 100
 )
 
+// hasCardNumber reports whether v holds a run of 13-19 digits (spaces and
+// dashes ignored) passing the Luhn check: a card number, not an ordinary
+// long reference (which fails Luhn and stays allowed).
+func hasCardNumber(v string) bool {
+	digits := make([]int, 0, 19)
+	flush := func() bool {
+		defer func() { digits = digits[:0] }()
+		if len(digits) < 13 || len(digits) > 19 {
+			return false
+		}
+		sum := 0
+		// ponytail: Luhn doubles from the right; parity of a 16-digit run differs from a 15-digit one.
+		for i := len(digits) - 1; i >= 0; i-- {
+			d := digits[i]
+			if (len(digits)-1-i)%2 == 1 {
+				d *= 2
+				if d > 9 {
+					d -= 9
+				}
+			}
+			sum += d
+		}
+		return sum%10 == 0
+	}
+	found := false
+	over := false
+	for _, r := range v {
+		switch {
+		case r >= '0' && r <= '9':
+			if over {
+				break
+			}
+			digits = append(digits, int(r-'0'))
+			if len(digits) > 19 {
+				// A longer run is a reference, not a card: skip the whole run.
+				digits = digits[:0]
+				over = true
+			}
+		case r == ' ' || r == '-' || r == '\t':
+			// Separators stay inside the run.
+		default:
+			if over {
+				over = false
+				break
+			}
+			if flush() {
+				found = true
+			}
+		}
+	}
+	return flush() || found
+}
+
 // validateParties is the one party check for every write path: required id and
 // name, unique ids, bounded detail values, stored terms from the allowed list and
 // a credit limit that is a non-negative whole number of cents.
@@ -1157,14 +1440,13 @@ func validateParties(label string, parties []Party) error {
 			}
 		}
 		// A full card number must never be stored; only the last four digits may be.
-		digits := 0
-		for _, r := range p.Details["cardNo"] {
-			if r >= '0' && r <= '9' {
-				digits++
+		// Every detail value is scanned: a run of 13-19 digits (spaces and
+		// dashes ignored) passing the Luhn check is refused with the same
+		// plain sentence; ordinary long reference numbers fail Luhn and pass.
+		for _, v := range p.Details {
+			if hasCardNumber(v) {
+				return fmt.Errorf("%s card numbers are not stored; keep only the last four digits", label)
 			}
-		}
-		if digits > 4 {
-			return fmt.Errorf("%s card numbers are not stored; keep only the last four digits", label)
 		}
 		if !partyTerms[p.Details["terms"]] {
 			return fmt.Errorf("%s terms must be one of the listed credit terms", label)
@@ -1426,9 +1708,17 @@ func (s *PG) Merge(ctx context.Context, a Access, id string, incoming Doc) (Doc,
 			return err
 		}
 		stats = merge(&merged, incoming)
+		// An import only adds accounts, so a stored reference can only gain new
+		// names; still check the final document with nothing grandfathered.
+		if err := validateAccountRefs(merged, nil); err != nil {
+			return err
+		}
 		// An import may only add rows, so validate the added ones against the
 		// calendar the company already has. A stored row is grandfathered.
 		if err := validateClosedPeriods(merged.Entries, before.Entries, merged.CompanyInfo); err != nil {
+			return err
+		}
+		if err := validateClosedRecords(merged, before); err != nil {
 			return err
 		}
 		// An import changes the document too, so a screen that loaded the old

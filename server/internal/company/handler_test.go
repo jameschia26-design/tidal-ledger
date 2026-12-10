@@ -135,7 +135,7 @@ func (f *fakeStore) SaveRecords(_ context.Context, a Access, id string, in Recor
 		return Summary{}, ErrForbiddenRole
 	}
 	stored.Rev++
-	if err := validateChange(stored, before.Entries); err != nil {
+	if err := validateChange(stored, before); err != nil {
 		return Summary{}, err
 	}
 	updated, _ := json.Marshal(stored)

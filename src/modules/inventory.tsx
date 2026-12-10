@@ -259,7 +259,6 @@ function AdjustmentPane({ adjustments, onAdd, items = ITEMS }: {
         {adjustments.length > 0 && <button className="btn" onClick={() => download('stock-adjustments.csv', adjustmentCsv(adjustments))}>Export CSV</button>}
       </div>
       <Win title="Inventory Adjustments" bar={<>
-        <TBtn icon="✕" label="Close" onClick={reset} title="Clear the adjustment form (nothing is recorded until Save)" />
         <TBtn icon="✚" label="New" onClick={reset} title="Start a blank adjustment" />
         <TBtn icon="☰" label="List" disabled title="Adjustment list window is not available yet; recorded adjustments are listed below" />
         <TBtn icon="▣" label="Save" onClick={save} title="Record this adjustment with the company (validates item, date, quantity, reference)" />
@@ -371,7 +370,6 @@ function BuildPane({ builds, onAdd, items = ITEMS }: {
         {builds.length > 0 && <button className="btn" onClick={() => download('assembly-builds.csv', buildCsv(builds))}>Export CSV</button>}
       </div>
       <Win title="Build/Unbuild Assemblies" bar={<>
-        <TBtn icon="✕" label="Close" onClick={reset} title="Clear the build form (nothing is recorded until Save)" />
         <TBtn icon="✚" label="New" onClick={reset} title="Start a blank build" />
         <TBtn icon="▤" label="Open" disabled title="Opening a build is not available yet; builds are listed below" />
         <TBtn icon="▣" label="Save" onClick={save} title="Record this build with the company (validates assembly, date and quantity)" />
@@ -410,8 +408,8 @@ function BuildPane({ builds, onAdd, items = ITEMS }: {
               <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                 <span style={S.label}>Action:</span>
                 <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                  <label style={S.chk}><input type="radio" name="build-action" checked={action === 'build'} onChange={() => setAction('build')} />Build</label>
-                  <label style={S.chk}><input type="radio" name="build-action" checked={action === 'unbuild'} onChange={() => setAction('unbuild')} />Unbuild</label>
+                  <label style={S.chk}><input type="radio" id="build-action-build" name="build-action" checked={action === 'build'} onChange={() => setAction('build')} />Build</label>
+                  <label style={S.chk}><input type="radio" id="build-action-unbuild" name="build-action" checked={action === 'unbuild'} onChange={() => setAction('unbuild')} />Unbuild</label>
                 </div>
                 <span style={{ ...S.label, marginLeft: 12 }}>Reference:</span>
                 <input id="inv-build-reference" name="reference" style={{ ...S.ro, width: 132 }} readOnly value="" placeholder="BLD-###" aria-label="Reference" title="The company build number (BLD-001, BLD-002 …) is assigned on Save" />
@@ -781,7 +779,6 @@ export function ItemMaintain({ item, isNew, existingIds, items, onSave, onPrev, 
     <Win
       title="Maintain Inventory Items"
       bar={<>
-        <TBtn icon="✕" label="Close" onClick={reset} title="Discard unsaved edits on this form" />
         <TBtn icon="☰" label="List" onClick={() => later('the List window')} />
         <TBtn icon="▣" label="Save" onClick={save} />
         <TBtn icon="✗" label="Delete" onClick={() => { setDelMsg(''); if (isNew) { reset(); return; } setConfirmDel(true); }} title="Delete this item if nothing refers to it" />

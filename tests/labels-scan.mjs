@@ -44,6 +44,7 @@ export function scanSource(source, fileName = 'inline.tsx') {
   const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const labelTargets = new Set();
   const controls = [];
+  const helpers = [];
 
   const visit = (node, ancestors) => {
     if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node)) {
@@ -53,7 +54,9 @@ export function scanSource(source, fileName = 'inline.tsx') {
         const htmlFor = attrValue(opening.attributes, 'htmlFor');
         if (htmlFor?.key) labelTargets.add(htmlFor.key);
       }
-      if (CONTROL_TAGS.has(tag)) controls.push({ opening, tag, ancestors: ancestors.slice() });
+      if (CONTROL_TAGS.has(tag)) controls.push({ opening, tag, ancestors: ancestors.slice(), parent: ancestors[ancestors.length - 1] });
+      // ar.tsx field helpers: <Text k="x" label="Caption" /> render the input.
+      if ((tag === 'text' || tag === 'pick') && attrValue(opening.attributes, 'k')) helpers.push({ opening, tag });
       if (ts.isJsxElement(node)) {
         ancestors.push(node);
         for (const child of node.children) visit(child, ancestors);
@@ -66,7 +69,24 @@ export function scanSource(source, fileName = 'inline.tsx') {
   visit(sf, []);
 
   const bare = [];
-  for (const { opening, tag, ancestors } of controls) {
+  const report = (opening, tag, reasons) => bare.push({
+    line: sf.getLineAndCharacterOfPosition(opening.getStart(sf)).line + 1,
+    tag,
+    reasons,
+    spread: hasSpread(opening.attributes),
+    snippet: source.slice(opening.getStart(sf), opening.end).replace(/\s+/g, ' ').slice(0, 160),
+  });
+  // A caption is human text; a bare camelCase/lowercase key is not one.
+  const isKey = (text, k) => !/\s/.test(text) && (text === k || /^[a-z]+[A-Z0-9][A-Za-z0-9]*$/.test(text));
+  for (const { opening, tag } of helpers) {
+    const k = attrValue(opening.attributes, 'k');
+    const label = attrValue(opening.attributes, 'label');
+    const kText = k.literal ?? k.key;
+    if (!label || (label.literal === null && !label.key) || (label.literal !== null && (label.literal.trim() === '' || isKey(label.literal, kText)))) {
+      report(opening, tag, ['caption mismatch: field helper has no visible-caption label (would fall back to the raw key)']);
+    }
+  }
+  for (const { opening, tag, ancestors, parent } of controls) {
     const attrs = opening.attributes;
     const ariaLabel = attrValue(attrs, 'aria-label');
     const ariaBy = attrValue(attrs, 'aria-labelledby');
@@ -90,19 +110,20 @@ export function scanSource(source, fileName = 'inline.tsx') {
       if (!named) reasons.push('no accessible name');
       if (check) {
         if (!name) reasons.push('checkbox/radio needs name');
+        if (type === 'radio' && !id) reasons.push('radio needs id');
       } else if (!id && !name) {
         reasons.push('no id/name');
       }
     }
-    if (reasons.length === 0) continue;
-    const snippet = source.slice(opening.getStart(sf), opening.end).replace(/\s+/g, ' ').slice(0, 160);
-    bare.push({
-      line: sf.getLineAndCharacterOfPosition(opening.getStart(sf)).line + 1,
-      tag,
-      reasons,
-      spread: hasSpread(attrs),
-      snippet,
-    });
+    // A literal aria-label that is a bare key sitting next to a visible caption.
+    const kProp = attrValue(attrs, 'k');
+    const idProp = attrValue(attrs, 'id');
+    if (ariaLabel?.literal && /^[a-z][a-z0-9]*([A-Z][A-Za-z0-9]*)*$/.test(ariaLabel.literal)
+      && (ariaLabel.literal === kProp?.literal || (ariaLabel.literal === idProp?.literal && /^[a-z]+-[a-z0-9]+/.test(idProp.literal)) || /[A-Z]/.test(ariaLabel.literal))
+      && parent?.children.some(c => ts.isJsxElement(c) && ['l', 'label'].includes(tagName(c.openingElement.tagName)))) {
+      reasons.push(`caption mismatch: aria-label "${ariaLabel.literal}" is a raw key, not the visible caption`);
+    }
+    if (reasons.length) report(opening, tag, reasons);
   }
   return { file: fileName, total: controls.length, bare };
 }

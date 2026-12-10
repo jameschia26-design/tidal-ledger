@@ -117,7 +117,7 @@ test('the register lists posted cash lines, saved checks and deposits with store
   assert.equal(check.source, 'check');
   const deposit = rows.find(r => r.rowKey === 'dep:DEP-1');
   assert.ok(deposit, 'the saved deposit is in the register');
-  assert.equal(deposit.deposit, 50);
+  assert.equal(deposit.deposit, 0, 'a non-posting deposit ticket cannot add cash twice');
   assert.equal(rows.some(r => r.account === '6500'), false, 'only the chosen cash account lists');
 
   // A server round trip: records are plain JSON and come back unchanged.

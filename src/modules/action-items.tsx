@@ -84,7 +84,6 @@ export function ActionItems() {
       </div>
       <div role="toolbar" aria-label="Action Items toolbar"
         style={{ display: 'flex', gap: 2, alignItems: 'flex-start', padding: '3px 6px', borderBottom: '1px solid #b9b3a0', flexWrap: 'wrap' }}>
-        <TBtn icon="✖" label="Close" onClick={() => setClosed(true)} title="Close: collapse this window on screen; nothing is stored" />
         <TBtn icon="🖨" label="Print" disabled title="Print: action items are not printable; no printer is connected" />
         <TBtn icon="🗑" label="Delete" disabled title="Delete: every row here is synthetic and read-only, so there is nothing to delete" />
         <TBtn icon="⚙" label="Options" disabled title="Options: action item and event log options are not available yet" />

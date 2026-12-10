@@ -138,7 +138,6 @@ function MaintainChart({ accounts, entries, initial, canDelete, onSave, onDelete
         {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m}>{m}</span>)}
       </div>
       <div style={S.bar} role="toolbar" aria-label="Maintain Chart of Accounts toolbar">
-        <TBtn icon="✕" label="Close" onClick={onClose} title="Close this dialog and return to the Account List" />
         <TBtn icon="✚" label="New" onClick={blank} title="Start a blank account" />
         <TBtn icon="▤" label="List" onClick={onClose} title="Return to the Account List" />
         <TBtn icon="💾" label="Save" onClick={() => save(false)} title={isPersisting() ? 'Validate and save this account with the company' : 'Validate and add or update this account for this session'} />
@@ -680,7 +679,6 @@ function JournalEntryForm({ entries, onSave, draft, onBack }: {
         <button data-window="close" style={S.tbBtn} aria-label="Close" >✕</button>
       </div>
       <div style={S.bar} role="toolbar" aria-label="General Journal Entry toolbar">
-        <TBtn icon="✕" label="Close" onClick={onBack} title="Close the entry form and return to the General Journal List" />
         <TBtn icon="✚" label="New" onClick={blank} title="Start a blank entry" />
         <TBtn icon="▤" label="List" onClick={onBack} title="Return to the General Journal List" />
         <TBtn icon="💾" label="Save" onClick={save} title="Check the entry and append it to this session's list" />

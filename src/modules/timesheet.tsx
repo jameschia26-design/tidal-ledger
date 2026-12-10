@@ -102,7 +102,6 @@ export function WeeklyTimesheetWindow({ onClose }: { onClose?: () => void } = {}
         {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} style={S.menu} title={`${m}: this in-window menu is inert; the app menu bar above carries the working commands`}>{m}</span>)}
       </div>
       <div style={S.bar} role="toolbar" aria-label="Weekly timesheet toolbar">
-        <TBtn icon="✖" label="Close" onClick={close} title="Close: leave the weekly timesheet; nothing is stored" />
         <TBtn icon="▤" label="New" disabled title="New: the timesheet is entered in the grid below and nothing is saved" />
         <TBtn icon="▦" label="List" disabled title="List: no time ticket has been saved in this session, so the list is empty" />
         <TBtn icon="▣" label="Save" disabled title="Save: saved time tickets are not available yet" />
@@ -120,11 +119,11 @@ export function WeeklyTimesheetWindow({ onClose }: { onClose?: () => void } = {}
           <legend style={S.legend}>Whose Time Is To Be Billed?</legend>
           <div style={{ display: 'flex', gap: 24, marginBottom: 4 }}>
             <label style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-              <input type="radio" name="ts-whose" checked={whose === 'employee'} onChange={() => setWhose('employee')}
+              <input type="radio" id="ts-whose-employee" name="ts-whose" checked={whose === 'employee'} onChange={() => setWhose('employee')}
                 title="Bill this weekly timesheet to an employee" /> Employee
             </label>
             <label style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-              <input type="radio" name="ts-whose" checked={whose === 'vendor'} onChange={() => setWhose('vendor')}
+              <input type="radio" id="ts-whose-vendor" name="ts-whose" checked={whose === 'vendor'} onChange={() => setWhose('vendor')}
                 title="Bill this weekly timesheet to a vendor instead of an employee" /> Vendor
             </label>
           </div>

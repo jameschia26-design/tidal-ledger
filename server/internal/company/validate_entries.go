@@ -1,6 +1,7 @@
 package company
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"strconv"
@@ -233,20 +234,185 @@ func validateClosedPeriods(entries, previous []Entry, info *CompanyInfo) error {
 
 func closedPeriodFailure(index int, e Entry, start, closed string) error {
 	date := strings.TrimSpace(e.Date)
-	if !validPeriodDate(date) {
+	sentence, refused := periodSentence(date, start, closed)
+	if !refused {
 		return nil
 	}
-	label := entryLabel(index, e.Ref)
+	return &EntryError{Code: "period_closed", Index: index, Ref: strings.TrimSpace(e.Ref), Date: date, ClosedThrough: closed,
+		Message: entryLabel(index, e.Ref) + ": " + sentence}
+}
+
+// datedRow is one stored row with an effective date, wherever it lives: a
+// free-JSON record list row, a typed section row, or a journal entry.
+type datedRow struct {
+	label string
+	date  string
+	key   string
+	raw   string
+}
+
+// recordRowID is the identity of a free-JSON record row. An id field wins;
+// rows without one (legacy deposits, reconciliations) are matched as a
+// multiset by content, like keyless journal entries.
+func recordRowID(m map[string]any) string {
+	if s, _ := m["id"].(string); strings.TrimSpace(s) != "" {
+		return "id:" + strings.ToLower(strings.TrimSpace(s))
+	}
+	if n, _ := m["number"].(string); strings.TrimSpace(n) != "" {
+		if a, _ := m["account"].(string); strings.TrimSpace(a) != "" {
+			return "check:" + strings.ToLower(strings.TrimSpace(a)) + "\x00" + strings.TrimSpace(normCheckNumber(n))
+		}
+	}
+	raw, _ := json.Marshal(m)
+	return "raw:" + string(raw)
+}
+
+// recordRows decodes one stored list into dated rows. A malformed row is
+// skipped: validateStoredRecords already refuses a malformed list.
+func recordRows(records map[string]json.RawMessage, key string) []datedRow {
+	raw, ok := records[key]
+	if len(raw) == 0 || !ok {
+		return nil
+	}
+	var rows []map[string]any
+	if err := json.Unmarshal(raw, &rows); err != nil {
+		return nil
+	}
+	out := make([]datedRow, 0, len(rows))
+	for i, m := range rows {
+		date, _ := m["date"].(string)
+		id := recordRowID(m)
+		rawRow, _ := json.Marshal(m)
+		label := fmt.Sprintf("%s row %d", key, i+1)
+		if s, _ := m["id"].(string); strings.TrimSpace(s) != "" {
+			label = fmt.Sprintf("%s %s", key, strings.TrimSpace(s))
+		}
+		out = append(out, datedRow{label: label, date: strings.TrimSpace(date), key: id, raw: string(rawRow)})
+	}
+	return out
+}
+
+// datedRecordRows lists every dated row the company stores outside the
+// journal: the twelve browser-owned record lists plus the typed sections
+// with an effective date. Memorized next dates are templates, not postings,
+// so they are not listed. Payroll tax rows carry no date and are not listed.
+func datedRecordRows(doc Doc) []datedRow {
+	var out []datedRow
+	for _, key := range []string{
+		"sales.quotes", "sales.orders", "sales.invoices", "sales.receipts",
+		"purchase.orders", "purchase.receipts", "purchase.bills", "purchase.payments",
+		"bank.deposits", "bank.checks", "bank.reconciliations",
+		"inventory.adjustments", "inventory.builds",
+	} {
+		out = append(out, recordRows(doc.Records, key)...)
+	}
+	for _, m := range doc.CreditMemos {
+		out = append(out, datedRow{label: "creditMemo " + strings.TrimSpace(m.ID), date: strings.TrimSpace(m.Date), key: "creditMemo:" + strings.ToLower(strings.TrimSpace(m.ID)), raw: fmt.Sprintf("%+v", m)})
+	}
+	for _, m := range doc.VendorCreditMemos {
+		out = append(out, datedRow{label: "vendorCreditMemo " + strings.TrimSpace(m.ID), date: strings.TrimSpace(m.Date), key: "vendorCreditMemo:" + strings.ToLower(strings.TrimSpace(m.ID)), raw: fmt.Sprintf("%+v", m)})
+	}
+	for _, c := range doc.PayChecks {
+		out = append(out, datedRow{label: "payCheck " + strings.TrimSpace(c.ID), date: strings.TrimSpace(c.Date), key: "payCheck:" + strings.ToLower(strings.TrimSpace(c.CheckNo)) + "\x00" + c.Date + "\x00" + strings.TrimSpace(c.ID), raw: fmt.Sprintf("%+v", c)})
+	}
+	for _, a := range doc.FixedAssets {
+		out = append(out, datedRow{label: "fixedAsset " + strings.TrimSpace(a.ID), date: strings.TrimSpace(a.DateAcquired), key: "fixedAsset:" + strings.ToLower(strings.TrimSpace(a.ID)), raw: fmt.Sprintf("%+v", a)})
+	}
+	return out
+}
+
+// validateClosedRecords refuses a new or changed dated row outside the journal
+// that falls on or before closedThrough (or before fiscalYearStart), through
+// the same periodSentence helper as validateClosedPeriods. previous is the
+// stored document, so an unchanged row is grandfathered; deleting one inside
+// the lock is refused.
+func validateClosedRecords(doc, previous Doc) error {
+	info := doc.CompanyInfo
+	if info == nil {
+		return nil
+	}
+	closed := strings.TrimSpace(info.ClosedThrough)
+	start := strings.TrimSpace(info.FiscalYearStart)
+	if closed == "" && start == "" {
+		return nil
+	}
+	before := datedRecordRows(previous)
+	byKey := map[string]string{}
+	byRaw := map[string]int{}
+	for _, r := range before {
+		if r.key != "" {
+			byKey[r.key] = r.raw
+		} else if r.raw != "" {
+			byRaw[r.raw]++
+		}
+	}
+	fail := func(r datedRow) error {
+		_, refused := periodSentence(r.date, start, closed)
+		if !refused {
+			return nil
+		}
+		return &EntryError{Code: "period_closed", Date: r.date, ClosedThrough: closed,
+			Message: fmt.Sprintf("%s: %s falls in a closed period (closed through %s), so nothing changed.", r.label, periodDay(r.date), periodDay(closed))}
+	}
+	for _, r := range datedRecordRows(doc) {
+		unchanged := false
+		if r.key != "" {
+			unchanged = byKey[r.key] == r.raw && r.raw != ""
+		} else if r.raw != "" && byRaw[r.raw] > 0 {
+			byRaw[r.raw]--
+			unchanged = true
+		}
+		if unchanged {
+			continue
+		}
+		if err := fail(r); err != nil {
+			return err
+		}
+	}
+	// A removed row is a change too: deleting one inside the lock is refused.
+	after := map[string]string{}
+	afterRaw := map[string]int{}
+	for _, r := range datedRecordRows(doc) {
+		if r.key != "" {
+			after[r.key] = r.raw
+		} else if r.raw != "" {
+			afterRaw[r.raw]++
+		}
+	}
+	for _, r := range before {
+		still := false
+		if r.key != "" {
+			still = after[r.key] == r.raw && r.raw != ""
+		} else if r.raw != "" && afterRaw[r.raw] > 0 {
+			afterRaw[r.raw]--
+			still = true
+		}
+		if still {
+			continue
+		}
+		if err := fail(r); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// periodSentence is the one calendar rule every dated row meets: a date before
+// the fiscal year start or on or before closedThrough is refused. It returns the
+// plain sentence, shared by journal entries and every other dated record.
+func periodSentence(date, start, closed string) (string, bool) {
+	if !validPeriodDate(date) || date == "" {
+		return "", false
+	}
 	if start != "" && date < start {
 		note := fmt.Sprintf("The fiscal year starts %s.", periodDay(start))
 		if closed != "" {
 			note = fmt.Sprintf("The fiscal year starts %s and periods are closed through %s.", periodDay(start), periodDay(closed))
 		}
-		return &EntryError{Code: "period_closed", Index: index, Ref: strings.TrimSpace(e.Ref), Date: date, ClosedThrough: closed,
-			Message: fmt.Sprintf("%s: %s falls outside the fiscal periods, so nothing changed. %s", label, periodDay(date), note)}
+		return fmt.Sprintf("%s falls outside the fiscal periods, so nothing changed. %s", periodDay(date), note), true
 	}
 	if closed == "" || date > closed {
-		return nil
+		return "", false
 	}
 	sentence := fmt.Sprintf("%s falls on or before the closed-through date %s, so nothing changed.", periodDay(date), periodDay(closed))
 	if start != "" {
@@ -254,8 +420,7 @@ func closedPeriodFailure(index int, e Entry, start, closed string) error {
 			sentence = fmt.Sprintf("%s falls in Closed period %d, so nothing changed. Periods are closed through %s.", periodDay(date), n, periodDay(closed))
 		}
 	}
-	return &EntryError{Code: "period_closed", Index: index, Ref: strings.TrimSpace(e.Ref), Date: date, ClosedThrough: closed,
-		Message: label + ": " + sentence}
+	return sentence, true
 }
 
 // periodDay prints a date the way the browser's fmtDate does: m/d/yy.

@@ -61,14 +61,14 @@ def set_1099(page, account, value):
 
 def set_customer_defaults(page):
     open_defaults(page, 'Customers…')
-    page.get_by_label('netDays').fill('20')
-    page.get_by_label('discDays').fill('2')
-    page.get_by_label('discPct').fill('2.00')
-    page.get_by_label('creditLimit').fill('8,000.00')
-    page.get_by_label('creditStatus').select_option('Hold Over Limit')
-    page.get_by_label('glSales').select_option('4000 · Synthetic Sales Income')
+    page.get_by_label('Net due in').fill('20')
+    page.get_by_label('Discount in').fill('2')
+    page.get_by_label('Discount Percent').fill('2.00')
+    page.get_by_label('Credit Limit').fill('8,000.00')
+    page.get_by_label('Credit Status').select_option('Hold Over Limit')
+    page.get_by_label('GL Sales Account').select_option('4000 · Synthetic Sales Income')
     page.get_by_role('tab', name='Custom Fields', exact=True).click()
-    page.get_by_label('cf1').fill('Project')
+    page.get_by_label('1. Field label').fill('Project')
     page.get_by_role('button', name='OK', exact=True).click()
     page.wait_for_timeout(150)
 
@@ -138,18 +138,18 @@ def main():
         check_vendor_record(page, 'vendor: window New (Maintain Vendors)')
 
         win = page.locator('section[aria-label="Maintain Vendors"]')
-        win.get_by_label('name', exact=True).fill('Synthetic Save New Vendor')
+        win.get_by_label('Name', exact=True).fill('Synthetic Save New Vendor')
         win.get_by_role('button', name='Save & New', exact=True).click()
         page.wait_for_timeout(200)
         check_vendor_record(page, 'vendor: window Save & New')
 
         # unsaved edits survive leaving the module and coming back
         win = page.locator('section[aria-label="Maintain Vendors"]')
-        win.get_by_label('name', exact=True).fill('Synthetic Draft Vendor')
+        win.get_by_label('Name', exact=True).fill('Synthetic Draft Vendor')
         page.get_by_role('button', name='Vendors & Purchases', exact=True).first.click()
         page.wait_for_timeout(200)
         open_module(page, 'Vendors & Purchases', 'Vendors')
-        kept = page.locator('section[aria-label="Maintain Vendors"]').get_by_label('name', exact=True).input_value()
+        kept = page.locator('section[aria-label="Maintain Vendors"]').get_by_label('Name', exact=True).input_value()
         check('vendor: unsaved name survives leaving the module', kept == 'Synthetic Draft Vendor', repr(kept))
 
         # a vendor record that existed before the 1099 default was set keeps its own None
@@ -185,16 +185,16 @@ def main():
         page.locator('section[aria-label="Customer List"]').get_by_role('button', name='New', exact=True).click()
         page.wait_for_timeout(200)
         cwin = page.locator('section[aria-label="Maintain Customers"]')
-        cwin.get_by_label('name', exact=True).wait_for()
+        cwin.get_by_label('Name', exact=True).wait_for()
         check('customer: no vendor expense account field', cwin.get_by_label('Expense Account', exact=True).count() == 0)
         check('customer: no vendor 1099 field', cwin.get_by_label('1099 Type', exact=True).count() == 0)
         check('customer: no vendor custom labels', 'Office Manager' not in cwin.inner_text())
         check('customer: saved custom label', 'Project' in cwin.inner_text())
         cwin.get_by_role('tab', name='Sales Info', exact=True).click()
-        check('customer: saved GL sales account', cwin.get_by_label('glSales', exact=True).input_value() == '4000 · Synthetic Sales Income')
+        check('customer: saved GL sales account', cwin.get_by_label('GL sales account', exact=True).input_value() == '4000 · Synthetic Sales Income')
         cwin.get_by_role('tab', name='Payment & Credit', exact=True).click()
         check('customer: terms select uses customer default',
-              cwin.get_by_label('terms', exact=True).input_value() == 'Due in number of days')
+              cwin.get_by_label('Terms', exact=True).input_value() == 'Due in number of days')
         ctext = cwin.inner_text()
         check('customer: saved terms numbers',
               'Net due in 20 days' in ctext and 'Discount in 2 days' in ctext

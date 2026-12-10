@@ -248,7 +248,6 @@ function PurchaseOrderList({ pos, grs, bills, entries, onOpenEntry, onReports, o
         {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} style={S.menu} title="In-window menus are not available; use the menu bar above">{m}</span>)}
       </div>
       <div style={S.bar} role="toolbar" aria-label="Purchase Orders toolbar">
-        <TBtn icon="✖" label="Close" onClick={() => setClosed(true)} title="Close the purchase order window; saved orders stay listed below" />
         <TBtn icon="▤" label="New" onClick={reset} title="Clear the form for a new purchase order" />
         <TBtn icon="▦" label="List" onClick={() => setListOpen(o => !o)} caret title={listOpen ? 'Hide the saved order list below the window' : 'Show the saved order list below the window'} />
         <TBtn icon="▣" label="Save" onClick={save} title="Record this purchase order in the session" />
@@ -530,7 +529,6 @@ function ReceiveGoodsList({ grs, pos, entries, onOpenEntry, onReports, onAdd, on
         {['File', 'Edit', 'Go To', 'Window', 'Help'].map(m => <span key={m} style={S.menu} title="In-window menus are not available; use the menu bar above">{m}</span>)}
       </div>
       <div style={S.bar} role="toolbar" aria-label="Purchases/Receive Inventory toolbar">
-        <TBtn icon="✖" label="Close" onClick={() => setClosed(true)} title="Close the purchase window; saved receipts stay listed below" />
         <TBtn icon="▤" label="New" onClick={() => { setInvoiceNo(''); setSoNo(''); setCustInvNo(''); setLines([blankRcv()]); setPaid('0'); setErrs([]); setWarn(''); }} title="Blank purchase form for the selected vendor" />
         <TBtn icon="▦" label="List" onClick={() => setListOpen(o => !o)} title={listOpen ? 'Hide the session receipt list below the window' : 'Show the session receipt list below the window'} />
         <TBtn icon="▣" label="Save" onClick={save} title="Record this receipt in the session" />
@@ -898,10 +896,10 @@ function VendorCreditPane({ credits, bills, payments, entries, onOpenEntry, onAd
           <div role="radiogroup" aria-label="Apply vendor credit to" style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
             <span>Apply to Invoice: {applied.toFixed(2)}</span>
             <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
-              <input type="radio" name="vendor-credit-apply" checked={mode === 'invoice'} onChange={() => setMode('invoice')} /> Apply to Invoice
+              <input type="radio" id="vendor-credit-apply-invoice" name="vendor-credit-apply" checked={mode === 'invoice'} onChange={() => setMode('invoice')} /> Apply to Invoice
             </label>
             <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
-              <input type="radio" name="vendor-credit-apply" checked={mode === 'purchases'} onChange={() => { setMode('purchases'); setBillId(''); }} /> Apply to Purchases
+              <input type="radio" id="vendor-credit-apply-purchases" name="vendor-credit-apply" checked={mode === 'purchases'} onChange={() => { setMode('purchases'); setBillId(''); }} /> Apply to Purchases
             </label>
             {mode === 'invoice' && (
               <label className="fld"><span>Bill</span>

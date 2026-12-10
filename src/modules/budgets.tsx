@@ -128,7 +128,6 @@ export function BudgetsWindow({ onClose, onReports }: { onClose?: () => void; on
         ))}
       </div>
       <div style={S.bar} role="toolbar" aria-label="Maintain Budgets toolbar">
-        <TBtn icon="✖" label="Close" onClick={close} title="Close the Maintain Budgets window; nothing is stored" />
         <TBtn icon="▤" label="New" onClick={reset} title="Clear the form to start a new budget; nothing is stored" />
         <TBtn icon="▣" label="Save" disabled title={`Save: ${NOT_SAVED}`} />
         <TBtn icon="▣" label="Save As" disabled title={`Save As: ${NOT_SAVED}`} />

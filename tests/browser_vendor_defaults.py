@@ -81,18 +81,18 @@ def main():
 
         # Path 3: Save & New on a named record, then the next blank record must also carry the defaults.
         win = page.locator('section[aria-label="Maintain Vendors"]')
-        win.get_by_label('name', exact=True).fill('Synthetic Save New Vendor')
+        win.get_by_label('Name', exact=True).fill('Synthetic Save New Vendor')
         win.get_by_role('button', name='Save & New', exact=True).click()
         page.wait_for_timeout(200)
         check_record(page, 'window Save & New')
 
         # Adversarial: an unsaved name typed on a record survives leaving the module and coming back.
         win = page.locator('section[aria-label="Maintain Vendors"]')
-        win.get_by_label('name', exact=True).fill('Synthetic Draft Vendor')
+        win.get_by_label('Name', exact=True).fill('Synthetic Draft Vendor')
         page.get_by_role('button', name='Vendors & Purchases').first.click()
         page.wait_for_timeout(200)
         open_vendor_list(page)
-        kept = page.locator('section[aria-label="Maintain Vendors"]').get_by_label('name', exact=True).input_value()
+        kept = page.locator('section[aria-label="Maintain Vendors"]').get_by_label('Name', exact=True).input_value()
         check('navigate away and back: unsaved name kept', kept == 'Synthetic Draft Vendor', repr(kept))
 
         browser.close()

@@ -200,7 +200,6 @@ export function CashFlowManager({ onClose, onReports }: { onClose?: () => void; 
         ))}
       </div>
       <div style={S.bar} role="toolbar" aria-label="Cash Flow Manager toolbar">
-        <TBtn icon="✖" label="Close" onClick={close} title={`Close the Cash Flow Manager window; ${NOT_STORED}`} />
         <TBtn icon="▣" label="Save" disabled title={`Save: ${NOT_STORED}`} />
         <TBtn icon="🖨" label="Print" caret onClick={() => window.print()} title="Print: opens the browser print dialog for this window" />
         <TBtn icon="↺" label="Reset" caret onClick={reset} title="Reset: clear the Include ticks and any rows you added; the derived rows come back" />

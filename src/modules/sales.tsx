@@ -786,10 +786,10 @@ function CreditMemoPane({ credits, invoices, receipts, entries, onOpenEntry, onA
           <div role="radiogroup" aria-label="Apply credit to" style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
             <span>Apply to Invoice: {applied.toFixed(2)}</span>
             <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
-              <input type="radio" name="credit-apply" checked={mode === 'invoice'} onChange={() => setMode('invoice')} /> Apply to Invoice
+              <input type="radio" id="credit-apply-invoice" name="credit-apply" checked={mode === 'invoice'} onChange={() => setMode('invoice')} /> Apply to Invoice
             </label>
             <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
-              <input type="radio" name="credit-apply" checked={mode === 'sales'} onChange={() => { setMode('sales'); setInvoiceId(''); }} /> Apply to Sales
+              <input type="radio" id="credit-apply-sales" name="credit-apply" checked={mode === 'sales'} onChange={() => { setMode('sales'); setInvoiceId(''); }} /> Apply to Sales
             </label>
             {mode === 'invoice' && (
               <label className="fld"><span>Invoice</span>

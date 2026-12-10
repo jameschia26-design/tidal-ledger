@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import {
   CUSTOMERS, VENDORS, setParties,
-  customerLedgerCsv, customerLedgerRows, deleteRecord, download, fmtDate, liveChart, partyDetailOf, partyIdProblem, partySaveChanged, partyTermsProblem, parseCreditLimit, referencesTo, renameReferences, vendorLedgerCsv, vendorLedgerRows, PARTY_TERMS,
+  customerLedgerCsv, customerLedgerRows, deleteRecord, download, fmtDate, hasCardNumber, liveChart, partyDetailOf, partyIdProblem, partySaveChanged, partyTermsProblem, parseCreditLimit, referencesTo, renameReferences, vendorLedgerCsv, vendorLedgerRows, PARTY_TERMS,
 } from '../demo';
 import type { DemoCompany, DemoUser, Party, Period, SalesPurchDocs } from '../demo';
 import { FindBox } from '../ui/common';
@@ -190,14 +190,17 @@ type PartyDraft = { base: Party; v: Record<string, string>; b: Record<string, bo
 function PartyWorkspace({ kind }: { kind: 'Customer' | 'Vendor' }) {
   const seed = kind === 'Customer' ? CUSTOMERS : VENDORS;
   const [drafts, setDrafts] = useSessionState<Record<string, PartyDraft>>(`party.drafts.${kind}`, {}, false);
-  // A brand-new unsaved record is kept in the list while its draft exists.
-  const [rows, setRows] = useState<Party[]>(() => [...seed, ...Object.values(drafts).map(d => d.base).filter(p => !seed.some(s => s.id === p.id))]);
+  // Rows are the stored seed only: an unsaved draft never joins the stored list.
+  const [rows, setRows] = useState<Party[]>(() => [...seed]);
+  // A draft left behind by navigating away reopens as the pending form, not a stored row.
+  const [pending, setPending] = useState<Party | null>(() => Object.values(drafts).find(d => !seed.some(s => s.id === d.base.id))?.base ?? null);
   // Selection is kept with the drafts so returning to the module reopens the same record.
   const [sel, setSel] = useSessionState<string | null>(`party.sel.${kind}`, seed[0]?.id ?? null, false);
   const [notice, setNotice] = useState('');
   const row = rows.find(p => p.id === sel) ?? rows[0];
-  // The only place a vendor or customer record is created: every New button and Save & New lands here.
-  const addNew = () => { const p: Party = { id: nextId(kind, rows), name: '', phone: '', balance: 0 }; setRows(ls => [...ls, p]); setSel(p.id); };
+  // New opens an unsaved draft form only: nothing is stored until a valid
+  // Save inserts the row once. Navigating away drops the draft with no revision bump.
+  const addNew = () => { setPending({ id: nextId(kind, [...rows, ...(pending ? [pending] : [])]), name: '', phone: '', balance: 0 }); setSel(null); setNotice(''); };
   // Mirror the on-screen list into the company document array so an autosave carries it.
   useEffect(() => { setParties(kind === 'Customer' ? 'customer' : 'vendor', rows); }, [rows, kind]);
   const kindKey = kind.toLowerCase() as 'customer' | 'vendor';
@@ -229,20 +232,29 @@ function PartyWorkspace({ kind }: { kind: 'Customer' | 'Vendor' }) {
     if (d) next[id] = d; else delete next[id];
     return next;
   });
-  const save = (p: Party) => { setRows(ls => ls.map(x => (x.id === p.id ? p : x))); setDraft(p.id, null); };
-  if (!row) return (
+  const save = (p: Party) => {
+    if (!rows.some(x => x.id === p.id)) {
+      // A new valid Save inserts the row once (existing updater assumes row exists).
+      setRows(ls => (ls.some(x => x.id === p.id) ? ls.map(x => (x.id === p.id ? p : x)) : [...ls, p]));
+    } else {
+      setRows(ls => ls.map(x => (x.id === p.id ? p : x)));
+    }
+    setDraft(p.id, null); setPending(null);
+  };
+  const shownBase = pending ?? row;
+  if (!row && !pending) return (
     <div>
-      <ListWindow kind={kind} rows={rows} sel={null} onOpen={setSel} onNew={addNew} />
+      <ListWindow kind={kind} rows={rows} sel={null} onOpen={(id) => { setPending(null); setSel(id); }} onNew={addNew} />
       <p className="muted">No {kind.toLowerCase()} records in this company yet. Use New to add the first one.</p>
     </div>
   );
-  const det = partyDetailOf(kind, row.id) as PartyDetail | undefined;
+  const det = partyDetailOf(kind, shownBase.id) as PartyDetail | undefined;
   return (
     <div>
-      <ListWindow kind={kind} rows={rows} sel={row.id} onOpen={setSel} onNew={addNew} />
+      <ListWindow kind={kind} rows={rows} sel={pending ? null : shownBase.id} onOpen={(id) => { setPending(null); setSel(id); }} onNew={addNew} />
       {notice && <p className="muted" role="status">{notice}</p>}
-      <MaintainTabs kind={kind.toLowerCase() as 'customer' | 'vendor'} key={row.id} base={row} detail={det}
-        onSave={save} onNew={addNew} draft={drafts[row.id]} onDraft={d => setDraft(row.id, d)}
+      <MaintainTabs kind={kind.toLowerCase() as 'customer' | 'vendor'} key={shownBase.id} base={shownBase} detail={det}
+        onSave={save} onNew={addNew} draft={drafts[shownBase.id]} onDraft={d => setDraft(shownBase.id, d)}
         onChangeId={changeId} onDelete={deleteParty} />
     </div>
   );
@@ -389,6 +401,9 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
     // Every value on every tab is stored with the company. A credit limit is kept
     // separately as whole cents, so it is the one field not copied into details.
     // A full card number is never stored: only the last four digits are kept (card 320).
+    // A Luhn-valid 13-19 digit run anywhere else is refused with the same sentence.
+    const cardProblem = Object.entries(v).find(([key, value]) => key !== 'cardNo' && hasCardNumber(value));
+    if (cardProblem) { setSaved('Customer and vendor card numbers are not stored; keep only the last four digits. Nothing changed.'); return; }
     const cardDigits = (v.cardNo ?? '').replace(/\D/g, '');
     const details = Object.fromEntries(Object.entries({ ...v, cardNo: cardDigits.length > 4 ? `•••• ${cardDigits.slice(-4)}` : v.cardNo }).filter(([key]) => key !== 'creditLimit'));
     const tooLong = Object.entries(details).find(([key, value]) => key.length > 80 || value.length > 500);
@@ -532,7 +547,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
           {labels.map((label, i) => (
             <div key={i}>
               <div style={{ fontSize: 12 }}>{i + 1}. {label}</div>
-              <Text k={keys[i]} v={v} set={set} width={187} readOnly={!label || on?.[i] === false} />
+              <Text k={keys[i]} v={v} set={set} width={187} readOnly={!label || on?.[i] === false} label={label ? `${i + 1}. ${label}` : `Custom field ${i + 1}`} />
             </div>
           ))}
         </div>
@@ -608,7 +623,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
       </div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '18px 0 6px' }}>
         <span>Copy billing address to:</span>
-        <Pick k="copyTo" v={v} set={set} options={['Ship to Address 1']} width={150} />
+        <Pick k="copyTo" v={v} set={set} options={['Ship to Address 1']} width={150} label="Copy billing address to" />
         <button className="btn sm" disabled title="Address 1 already mirrors the billing address here">Copy</button>
       </div>
       <table className="grid compact" aria-label="Ship-to addresses">
@@ -637,13 +652,13 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
   const historyTab = (
     <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1.1fr', gap: 26, marginTop: 6, alignItems: 'start' }}>
       <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '124px 1fr', columnGap: 6, rowGap: 10, alignItems: 'center' }}>
-        <L>{kind === 'customer' ? 'Customer' : 'Vendor'} since:</L><Pick k="since" v={v} set={set} options={['Dec 5, 2026', 'Nov 30, 2026']} width={98} />
-        <L>Last invoice date:</L><Pick k="lastInvDate" v={v} set={set} options={['', 'Dec 1, 2026', 'Nov 12, 2026']} width={98} />
-        <L>Last invoice amount:</L><Text k="lastInvAmt" v={v} set={set} width={98} readOnly />
-        <L>Last payment date:</L><Pick k="lastPayDate" v={v} set={set} options={['', 'Dec 3, 2026', 'Nov 20, 2026']} width={98} />
-        <L>Last payment amount:</L><Text k="lastPayAmt" v={v} set={set} width={98} readOnly />
-        {kind === 'customer' && <><L>Avg days to pay invoices:</L><Text k="avgDays" v={v} set={set} width={98} readOnly /></>}
-        {kind === 'customer' && <><L>Last statement date:</L><Pick k="lastStmt" v={v} set={set} options={['', 'Nov 30, 2026']} width={98} /></>}
+        <L>{kind === 'customer' ? 'Customer' : 'Vendor'} since:</L><Pick k="since" v={v} set={set} options={['Dec 5, 2026', 'Nov 30, 2026']} width={98} label={`${kind === 'customer' ? 'Customer' : 'Vendor'} since`} />
+        <L>Last invoice date:</L><Pick k="lastInvDate" v={v} set={set} options={['', 'Dec 1, 2026', 'Nov 12, 2026']} width={98} label="Last invoice date" />
+        <L>Last invoice amount:</L><Text k="lastInvAmt" v={v} set={set} width={98} readOnly label="Last invoice amount" />
+        <L>Last payment date:</L><Pick k="lastPayDate" v={v} set={set} options={['', 'Dec 3, 2026', 'Nov 20, 2026']} width={98} label="Last payment date" />
+        <L>Last payment amount:</L><Text k="lastPayAmt" v={v} set={set} width={98} readOnly label="Last payment amount" />
+        {kind === 'customer' && <><L>Avg days to pay invoices:</L><Text k="avgDays" v={v} set={set} width={98} readOnly label="Avg days to pay invoices" /></>}
+        {kind === 'customer' && <><L>Last statement date:</L><Pick k="lastStmt" v={v} set={set} options={['', 'Nov 30, 2026']} width={98} label="Last statement date" /></>}
       </div>
       <div>
         {historyGrid(kind === 'customer' ? ['Sales', 'Receipts'] : ['Payments', 'Purchases'])}
@@ -659,14 +674,14 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
       <div style={S.group}>
         <span style={S.legend}>Sales Defaults</span>
         <div style={{ display: 'grid', gridTemplateColumns: '104px 1fr auto', columnGap: 6, rowGap: 6, alignItems: 'center' }}>
-          <L>Sales rep:</L><Pick k="salRep" v={v} set={set} options={SALES_REPS} width={84} /><span />
-          <L>*GL sales account:</L><Pick k="glSales" v={v} set={set} options={accountChoices.map(o => o.label)} width={84} />
+          <L>Sales rep:</L><Pick k="salRep" v={v} set={set} options={SALES_REPS} width={84} label="Sales rep" /><span />
+          <L>*GL sales account:</L><Pick k="glSales" v={v} set={set} options={accountChoices.map(o => o.label)} width={84} label="GL sales account" />
           <span>{freshCustomer?.glSalesNote ? <span role="note">Default {freshCustomer.glSalesNote.toLowerCase()}</span> : null}</span>
-          <L>Open PO number:</L><Text k="openPO" v={v} set={set} width={175} /><span />
-          <L>Ship via:</L><Pick k="shipVia" v={v} set={set} options={SHIP_VIA} width={84} />
+          <L>Open PO number:</L><Text k="openPO" v={v} set={set} width={175} label="Open PO number" /><span />
+          <L>Ship via:</L><Pick k="shipVia" v={v} set={set} options={SHIP_VIA} width={84} label="Ship via" />
           <span style={{ color: '#2c4632', textDecoration: 'underline', fontSize: 11 }} title="Ship method editing is not available yet">Customize the ship methods</span>
-          <L>Resale number:</L><Text k="resale" v={v} set={set} width={175} /><span />
-          <L>Pricing level:</L><Pick k="priceLevel" v={v} set={set} options={PRICE_LEVELS} width={84} />
+          <L>Resale number:</L><Text k="resale" v={v} set={set} width={175} label="Resale number" /><span />
+          <L>Pricing level:</L><Pick k="priceLevel" v={v} set={set} options={PRICE_LEVELS} width={84} label="Pricing level" />
           <span style={{ color: '#2c4632', textDecoration: 'underline', fontSize: 11 }} title="Price level editing is not available yet">Customize the price levels</span>
         </div>
       </div>
@@ -676,7 +691,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
           <span style={{ color: '#2c4632', textDecoration: 'underline' }}>Batch delivery method:</span>
           {(['Paper form', 'E-mail'] as const).map(o => (
             <label key={o} style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-              <input type="radio" name={`batch-${kind}`} checked={batch === o} onChange={() => setBatch(o)} />{o}
+              <input type="radio" id={`batch-${kind}-${o}`} aria-label={`Batch delivery method: ${o}`} name={`batch-${kind}`} checked={batch === o} onChange={() => setBatch(o)} />{o}
             </label>
           ))}
         </div>
@@ -685,7 +700,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
           <Chk k="replaceItem" b={b} set={setb}>Replace item ID with:</Chk>
           {(['UPC/SKU', 'Part number'] as const).map(o => (
             <label key={o} style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 12 }}>
-              <input type="radio" name={`replace-${kind}`} checked={replaceWith === o} disabled={!b.replaceItem} onChange={() => setReplaceWith(o)} />{o}
+              <input type="radio" id={`replace-${kind}-${o}`} aria-label={`Replace item ID with: ${o}`} name={`replace-${kind}`} checked={replaceWith === o} disabled={!b.replaceItem} onChange={() => setReplaceWith(o)} />{o}
             </label>
           ))}
         </div>
@@ -699,23 +714,23 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
         <div style={S.group}>
           <span style={S.legend}>Credit Card Information</span>
           <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '106px 1fr', columnGap: 6, rowGap: 5, alignItems: 'center' }}>
-            <L>Cardholder's name:</L><Text k="cardName" v={v} set={set} width={195} />
-            <L>Address:</L><Text k="cardAddr" v={v} set={set} width={195} />
+            <L>Cardholder's name:</L><Text k="cardName" v={v} set={set} width={195} label="Cardholder's name" />
+            <L>Address:</L><Text k="cardAddr" v={v} set={set} width={195} label="Address" />
             <L>City, ST, Zip:</L>
             <div style={{ display: 'grid', gridTemplateColumns: '129px 25px 36px', gap: 3 }}>
-              <Text k="cardCity" v={v} set={set} /><Text k="cardSt" v={v} set={set} /><Text k="cardZip" v={v} set={set} />
+              <Text k="cardCity" v={v} set={set} label="City" /><Text k="cardSt" v={v} set={set} label="ST" /><Text k="cardZip" v={v} set={set} label="Zip" />
             </div>
-            <L>Country:</L><Text k="cardCountry" v={v} set={set} width={130} />
-            <L>Credit card number:</L><Text k="cardNo" v={v} set={set} width={135} />
+            <L>Country:</L><Text k="cardCountry" v={v} set={set} width={130} label="Country" />
+            <L>Credit card number:</L><Text k="cardNo" v={v} set={set} width={135} label="Credit card number" />
             <L>Expiration date:</L>
             <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
-              <Text k="expMonth" v={v} set={set} width={30} /><span>/</span><Text k="expYear" v={v} set={set} width={30} /><span style={{ fontSize: 11 }}>(MM/YY)</span>
+              <Text k="expMonth" v={v} set={set} width={30} label="Expiration month" /><span>/</span><Text k="expYear" v={v} set={set} width={30} label="Expiration year" /><span style={{ fontSize: 11 }}>(MM/YY)</span>
             </div>
           </div>
         </div>
         <div style={S.group}>
           <span style={S.legend}>Terms and Credit</span>
-          <Pick k="terms" v={v} set={set} options={termsOptions} width={160} />
+          <Pick k="terms" v={v} set={set} options={termsOptions} width={160} label="Terms" />
           <div style={{ marginTop: 14, fontSize: 12, lineHeight: '16px' }}>
             <div>Net due in {termsShown.netDays} days</div>
             <div>Discount in {termsShown.discDays} days</div>
@@ -731,8 +746,8 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
         <span style={S.legend}>Receipt Settings</span>
         <Chk k="useLastReceipt" b={b} set={setb}>Use payment method and cash account from last saved receipt.</Chk>
         <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '104px 1fr', columnGap: 6, rowGap: 6, alignItems: 'center', marginTop: 10 }}>
-          <L>Payment method:</L><Pick k="payMethod" v={v} set={set} options={['Check', 'Cash', 'Credit card']} width={140} />
-          <L>Cash account:</L><Pick k="cashAccount" v={v} set={set} options={['', '10100 · Checking']} width={140} />
+          <L>Payment method:</L><Pick k="payMethod" v={v} set={set} options={['Check', 'Cash', 'Credit card']} width={140} label="Payment method" />
+          <L>Cash account:</L><Pick k="cashAccount" v={v} set={set} options={['', '10100 · Checking']} width={140} label="Cash account" />
         </div>
       </div>
     </>
@@ -745,14 +760,14 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
         <span style={S.legend}>Address Defaults</span>
         <div style={{ fontSize: 12, marginBottom: 8 }}>Select default addresses for the following transactions:</div>
         <div className="ph-lbl" style={{ display: 'grid', gridTemplateColumns: '104px 1fr', columnGap: 6, rowGap: 5, alignItems: 'center' }}>
-          <L>Payments:</L><Pick k="defPay" v={v} set={set} options={['Mailing Address', 'Remit to Address 1']} width={160} />
-          <L>Purchase Orders:</L><Pick k="defPO" v={v} set={set} options={['Mailing Address', 'Remit to Address 1']} width={160} />
-          <L>Shipments:</L><Pick k="defShip" v={v} set={set} options={['Mailing Address', 'Remit to Address 1']} width={160} />
+          <L>Payments:</L><Pick k="defPay" v={v} set={set} options={['Mailing Address', 'Remit to Address 1']} width={160} label="Payments address" />
+          <L>Purchase Orders:</L><Pick k="defPO" v={v} set={set} options={['Mailing Address', 'Remit to Address 1']} width={160} label="Purchase Orders address" />
+          <L>Shipments:</L><Pick k="defShip" v={v} set={set} options={['Mailing Address', 'Remit to Address 1']} width={160} label="Shipments address" />
         </div>
       </div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '18px 0 6px' }}>
         <span>Copy Mailing Address to:</span>
-        <Pick k="copyTo" v={v} set={set} options={['Remit to Address 1']} width={150} />
+        <Pick k="copyTo" v={v} set={set} options={['Remit to Address 1']} width={150} label="Copy Mailing Address to" />
         <button className="btn sm" disabled title="Address 1 already mirrors the mailing address here">Copy</button>
       </div>
       <table className="grid compact" aria-label="Remit-to addresses">
@@ -778,9 +793,9 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
         <div style={S.group}>
           <span style={S.legend}>Purchase Defaults</span>
           <div style={{ display: 'grid', gridTemplateColumns: '96px 1fr auto', columnGap: 6, rowGap: 6, alignItems: 'center' }}>
-            <L>Purchase Rep:</L><Pick k="purchaseRep" v={v} set={set} options={['', 'Buyer A', 'Buyer B']} width={102} /><span />
-            <L>Tax ID Number:</L><Text k="taxId" v={v} set={set} width={130} /><span />
-            <L>Ship Via:</L><Pick k="shipVia" v={v} set={set} options={SHIP_VIA} width={102} />
+            <L>Purchase Rep:</L><Pick k="purchaseRep" v={v} set={set} options={['', 'Buyer A', 'Buyer B']} width={102} label="Purchase Rep" /><span />
+            <L>Tax ID Number:</L><Text k="taxId" v={v} set={set} width={130} label="Tax ID Number" /><span />
+            <L>Ship Via:</L><Pick k="shipVia" v={v} set={set} options={SHIP_VIA} width={102} label="Ship Via" />
             <span style={{ color: '#2c4632', textDecoration: 'underline', fontSize: 11 }} title="Ship method editing is not available yet">Customize the ship methods</span>
           </div>
         </div>
@@ -790,7 +805,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
             <span style={{ color: '#2c4632', textDecoration: 'underline' }}>Batch Delivery Method:</span>
             {(['Paper form', 'E-mail'] as const).map(o => (
               <label key={o} style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-                <input type="radio" name="batch-vendor" checked={batch === o} onChange={() => setBatch(o)} />{o}
+                <input type="radio" id={`batch-vendor-${o}`} aria-label={`Batch Delivery Method: ${o}`} name="batch-vendor" checked={batch === o} onChange={() => setBatch(o)} />{o}
               </label>
             ))}
           </div>
@@ -799,7 +814,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
             <Chk k="replaceItem" b={b} set={setb}>Replace Item ID with:</Chk>
             {(['UPC/SKU', 'Part number'] as const).map(o => (
               <label key={o} style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 12 }}>
-                <input type="radio" name="replace-vendor" checked={replaceWith === o} disabled={!b.replaceItem} onChange={() => setReplaceWith(o)} />{o}
+                <input type="radio" id={`replace-vendor-${o}`} aria-label={`Replace Item ID with: ${o}`} name="replace-vendor" checked={replaceWith === o} disabled={!b.replaceItem} onChange={() => setReplaceWith(o)} />{o}
               </label>
             ))}
           </div>
@@ -807,7 +822,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
       </div>
       <div style={S.group}>
         <span style={S.legend}>Terms and Credit</span>
-        <Pick k="terms" v={v} set={set} options={termsOptions} width={160} />
+        <Pick k="terms" v={v} set={set} options={termsOptions} width={160} label="Terms" />
         <div style={{ marginTop: 14, fontSize: 12, lineHeight: '16px' }}>
           <div>Net due in {termsShown.netDays} days</div>
           <div>Discount in {termsShown.discDays} days</div>
@@ -833,7 +848,7 @@ export function MaintainTabs({ kind, base, detail, onSave, onNew, draft, onDraft
       title={kind === 'customer' ? 'Maintain Customers' : 'Maintain Vendors'}
       caption={kind === 'customer' ? 'Maintain Customers/Prospects' : 'Maintain Vendors'}
       bar={<>
-        <TBtn icon="✕" label="Close" onClick={reset} />
+        <TBtn icon="✕" label="Discard changes" onClick={reset} title="Discard changes: throw away unsaved edits on this record. Nothing is stored." />
         <TBtn icon="✚" label="New" onClick={onNew} />
         <TBtn icon="▤" label="List" onClick={() => setTab('General')} title="The list window sits above this record" />
         <TBtn icon="💾" label="Save" onClick={() => save()} />
@@ -967,26 +982,26 @@ export function CustomerDefaultsDialog() {
         <div style={{ ...CD_MUTED, marginBottom: 6 }}>Sets Default Terms, Credit Limit, and Credit Status</div>
         {CD_TERMS.map(t => (
           <label key={t} style={{ display: 'flex', gap: 5, alignItems: 'center', fontSize: 12 }}>
-            <input type="radio" name="cd-terms" checked={draft.terms === t} onChange={() => set('terms', t)} />{t}
+            <input type="radio" id={`cd-terms-${t}`} name="cd-terms" aria-label={t} checked={draft.terms === t} onChange={() => set('terms', t)} />{t}
           </label>
         ))}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'auto 78px auto', columnGap: 6, rowGap: 6, alignItems: 'center', alignContent: 'start', marginTop: 12 }}>
-        <L>Net due in</L><Text k="netDays" v={draft} set={set} /><span>days</span>
-        <L>Discount in</L><Text k="discDays" v={draft} set={set} /><span>days</span>
-        <L>Discount Percent:</L><Text k="discPct" v={draft} set={set} /><span>%</span>
-        <L>Credit Limit:</L><Text k="creditLimit" v={draft} set={set} /><span />
-        <L>Credit Status:</L><Pick k="creditStatus" v={draft} set={set} options={CD_CREDIT} width={150} /><span />
+        <L>Net due in</L><Text k="netDays" v={draft} set={set} prefix="default" label="Net due in" /><span>days</span>
+        <L>Discount in</L><Text k="discDays" v={draft} set={set} prefix="default" label="Discount in" /><span>days</span>
+        <L>Discount Percent:</L><Text k="discPct" v={draft} set={set} prefix="default" label="Discount Percent" /><span>%</span>
+        <L>Credit Limit:</L><Text k="creditLimit" v={draft} set={set} prefix="default" label="Credit Limit" /><span />
+        <L>Credit Status:</L><Pick k="creditStatus" v={draft} set={set} prefix="default" options={CD_CREDIT} width={150} label="Credit Status" /><span />
       </div>
       <div style={{ ...S.group, gridColumn: '1 / -1', marginTop: 6 }}>
         <span style={S.legend}>GL Link Accounts</span>
         <div style={{ ...CD_MUTED, textAlign: 'center', marginBottom: 8 }}>Sets Default Accounts for new Customer Records; the Sales Account can also be changed in each Customer Record.</div>
         <div style={{ display: 'grid', gridTemplateColumns: '120px 200px', columnGap: 6, rowGap: 6, alignItems: 'center' }}>
           <L>GL Sales Account</L>
-          <Pick k="glSales" v={draft} set={set} options={accountChoices} />
+          <Pick k="glSales" v={draft} set={set} prefix="default" options={accountChoices} label="GL Sales Account" />
           {glSalesNote && <span role="note" style={CD_MUTED}>{glSalesNote}</span>}
           <L>Discount GL Account</L>
-          <Pick k="glDiscount" v={draft} set={set} options={accountChoices} />
+          <Pick k="glDiscount" v={draft} set={set} prefix="default" options={accountChoices} label="Discount GL Account" />
         </div>
         <div style={{ ...CD_MUTED, marginTop: 6 }}>This chart has no discount account, so Discount GL Account stays &lt;Undefined Account&gt;. GL Sales defaults to the chart's receivable account when one exists.</div>
       </div>
@@ -1001,16 +1016,16 @@ export function CustomerDefaultsDialog() {
           <span style={S.legend}>Age Invoices By</span>
           {['Invoice Date', 'Due Date'].map(o => (
             <label key={o} style={{ display: 'flex', gap: 5, alignItems: 'center', fontSize: 12 }}>
-              <input type="radio" name="cd-age" checked={draft.ageBy === o} onChange={() => set('ageBy', o)} />{o}
+              <input type="radio" id={`cd-age-${o}`} name="cd-age" aria-label={o} checked={draft.ageBy === o} onChange={() => set('ageBy', o)} />{o}
             </label>
           ))}
         </div>
         <div style={S.group}>
           <span style={S.legend}>Aging Categories</span>
           <div style={{ display: 'grid', gridTemplateColumns: 'auto 78px', columnGap: 6, rowGap: 6, alignItems: 'center' }}>
-            <L>1st column, # of Days</L><Text k="age1" v={draft} set={set} />
-            <L>2nd column, # of Days</L><Text k="age2" v={draft} set={set} />
-            <L>3rd column, # of Days</L><Text k="age3" v={draft} set={set} />
+            <L>1st column, # of Days</L><Text k="age1" v={draft} set={set} prefix="default" label="1st column, # of Days" />
+            <L>2nd column, # of Days</L><Text k="age2" v={draft} set={set} prefix="default" label="2nd column, # of Days" />
+            <L>3rd column, # of Days</L><Text k="age3" v={draft} set={set} prefix="default" label="3rd column, # of Days" />
           </div>
           <div style={{ ...CD_MUTED, marginTop: 6 }}>The fourth column shows anything older than the third. Statement-day settings are not available yet.</div>
         </div>
@@ -1026,7 +1041,7 @@ export function CustomerDefaultsDialog() {
         <div style={{ display: 'grid', gridTemplateColumns: 'auto 220px', columnGap: 8, rowGap: 6, alignItems: 'center' }}>
           {[1, 2, 3, 4, 5].map(n => (
             <Fragment key={n}>
-              <L>{n}. Field label</L><Text k={`cf${n}`} v={draft} set={set} />
+              <L>{n}. Field label</L><Text k={`cf${n}`} v={draft} set={set} prefix="default" label={`${n}. Field label`} />
             </Fragment>
           ))}
         </div>
@@ -1042,16 +1057,16 @@ export function CustomerDefaultsDialog() {
         <span style={S.legend}>Finance Charges</span>
         {chk('fcOn', 'Charge finance charges')}
         <div style={{ display: 'grid', gridTemplateColumns: 'auto 100px auto', columnGap: 6, rowGap: 6, alignItems: 'center', marginTop: 10 }}>
-          <L>On invoices</L><Text k="fcGrace" v={draft} set={set} /><span>days overdue</span>
-          <L>On invoices up to</L><Text k="fcUpTo" v={draft} set={set} /><span />
-          <L>Annual interest rate</L><Text k="fcRate" v={draft} set={set} /><span>%</span>
-          <L>Maximum annual interest rate</L><Text k="fcMaxRate" v={draft} set={set} /><span>%</span>
-          <L>Minimum finance charge</L><Text k="fcMin" v={draft} set={set} /><span />
+          <L>On invoices</L><Text k="fcGrace" v={draft} set={set} prefix="default" label="On invoices" /><span>days overdue</span>
+          <L>On invoices up to</L><Text k="fcUpTo" v={draft} set={set} prefix="default" label="On invoices up to" /><span />
+          <L>Annual interest rate</L><Text k="fcRate" v={draft} set={set} prefix="default" label="Annual interest rate" /><span>%</span>
+          <L>Maximum annual interest rate</L><Text k="fcMaxRate" v={draft} set={set} prefix="default" label="Maximum annual interest rate" /><span>%</span>
+          <L>Minimum finance charge</L><Text k="fcMin" v={draft} set={set} prefix="default" label="Minimum finance charge" /><span />
         </div>
         <div style={{ marginTop: 8 }}>{chk('fcCompound', 'Charge interest on finance charges')}</div>
         <div style={{ display: 'grid', gridTemplateColumns: 'auto 200px', columnGap: 6, rowGap: 6, alignItems: 'center', marginTop: 10 }}>
-          <L>Finance charge G/L account</L><Pick k="fcAccount" v={draft} set={set} options={accountChoices} />
-          <L>Appears on invoices and statements as</L><Text k="fcLabel" v={draft} set={set} />
+          <L>Finance charge G/L account</L><Pick k="fcAccount" v={draft} set={set} prefix="default" options={accountChoices} label="Finance charge G/L account" />
+          <L>Appears on invoices and statements as</L><Text k="fcLabel" v={draft} set={set} prefix="default" label="Appears on invoices and statements as" />
         </div>
       </div>
     </>
@@ -1066,7 +1081,7 @@ export function CustomerDefaultsDialog() {
         <div className="ph-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gridAutoFlow: 'column', gridTemplateRows: 'repeat(5, auto)', columnGap: 24, rowGap: 4 }}>
           {Array.from({ length: 10 }, (_, i) => (
             <div key={i} style={{ display: 'grid', gridTemplateColumns: '22px 1fr', gap: 6, alignItems: 'center' }}>
-              <span>{i + 1}.</span><Text k={`pm${i + 1}`} v={draft} set={set} />
+              <span>{i + 1}.</span><Text k={`pm${i + 1}`} v={draft} set={set} prefix="default" label={`Payment method ${i + 1}`} />
             </div>
           ))}
         </div>

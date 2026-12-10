@@ -56,7 +56,7 @@ function Chk({ checked, onChange, children, id }: { checked: boolean; onChange: 
   return <label style={S.chk}><input type="checkbox" id={key} name={key} checked={checked} onChange={e => onChange(e.target.checked)} />{children}</label>;
 }
 function Radios({ value, onChange, options, name }: { value: string; onChange: (v: string) => void; options: string[]; name: string }) {
-  return <>{options.map(o => <label key={o} style={S.chk}><input type="radio" name={name} checked={value === o} onChange={() => onChange(o)} />{o}</label>)}</>;
+  return <>{options.map((o, i) => <label key={o} style={S.chk}><input type="radio" id={`${name}-${i}`} name={name} checked={value === o} onChange={() => onChange(o)} />{o}</label>)}</>;
 }
 
 function CustomFields({ value, onChange }: { value: { labels: string[]; enabled: boolean[] }; onChange: (next: { labels: string[]; enabled: boolean[] }) => void }) {

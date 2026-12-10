@@ -138,3 +138,12 @@ test('a full card number is never kept: only the last four digits are stored', a
   const src = (await import('node:fs')).readFileSync(new URL('../src/modules/ar.tsx', import.meta.url), 'utf8');
   assert.match(src, /cardDigits\.slice\(-4\)/, 'ar.tsx must mask the card number before it is stored');
 });
+
+test('a Luhn-valid number anywhere in party details is refused with the sentence', async () => {
+  const demo = await load('src/demo.ts');
+  assert.equal(demo.hasCardNumber('4111 1111 1111 1111'), true);
+  assert.equal(demo.hasCardNumber('4111-1111-1111-1111'), true);
+  assert.equal(demo.hasCardNumber('4111111111111111'), true);
+  assert.equal(demo.hasCardNumber('1234567890123456'), false, 'ordinary long reference stays allowed');
+  assert.equal(demo.hasCardNumber('Route 1'), false);
+});

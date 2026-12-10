@@ -131,7 +131,7 @@ function Choice({ name, label, checked, onChange, order, learn, children }: {
   return (
     <div style={S.choice}>
       <div style={S.choiceHead}>
-        <input type="radio" name={name} aria-label={label} checked={checked} onChange={onChange}
+        <input type="radio" name={name} id={`${name}-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} aria-label={label} checked={checked} onChange={onChange}
           title={`${label}: entered on this screen only; nothing is stored or filed`} />
         <strong>{label}</strong>
         {order && <OrderNow service={order} />}
@@ -343,11 +343,11 @@ export function PayrollSetupWizard({ onClose }: { onClose?: () => void } = {}) {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '20px 0 0' }}>
                     <span>Do you want to record employee meals and tips?</span>
                     <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <input type="radio" name="meals-tips" checked={mealsTips === 'yes'} onChange={() => setMealsTips('yes')}
+                      <input type="radio" id="meals-tips-yes" name="meals-tips" checked={mealsTips === 'yes'} onChange={() => setMealsTips('yes')}
                         title="Yes: entered on this screen only; nothing is stored or filed" /> Yes
                     </label>
                     <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <input type="radio" name="meals-tips" checked={mealsTips === 'no'} onChange={() => setMealsTips('no')}
+                      <input type="radio" id="meals-tips-no" name="meals-tips" checked={mealsTips === 'no'} onChange={() => setMealsTips('no')}
                         title="No: entered on this screen only; nothing is stored or filed" /> No
                     </label>
                     <Link help title="What is this?: opens the Payroll Setup Wizard help">What is this?</Link>

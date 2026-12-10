@@ -489,7 +489,7 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
       title="Maintain Employees & Sales Reps"
       caption="Maintain Employees & Sales Reps"
       bar={<>
-        <TBtn icon="✕" label="Close" onClick={reset} title="Discard edits on this form and restore the last saved values" />
+        <TBtn icon="✕" label="Discard changes" onClick={reset} title="Discard changes: throw away unsaved edits on this form. Nothing is stored." />
         <TBtn icon="✚" label="New" onClick={onNew} disabled={!onNew} title={onNew ? 'Start a blank employee record' : 'New needs the employee list above to add the record'} />
         <TBtn icon="☰" label="List" onClick={() => document.getElementById('employee-list')?.scrollIntoView({ block: 'start' })} title="Jump to the employee list above; this record stays open" />
         <TBtn icon="▣" label="Save" onClick={() => save()} />
@@ -544,7 +544,7 @@ export function EmployeeMaintain({ emp, isNew, existingIds, onSave, onNew, onPre
         <div style={{ display: 'flex', gap: 18, alignItems: 'center', justifyContent: 'flex-start' }}>
           {(['Employee', 'Sales Rep', 'Both'] as const).map(k => (
             <label key={k} style={ES.chk} title="A sales rep is this employee record with a commission; there is no separate sales-rep list.">
-              <input type="radio" name="employee-kind" checked={kind === k} onChange={() => setKind(k)} />{k}
+              <input type="radio" id={`employee-kind-${k}`} name="employee-kind" checked={kind === k} onChange={() => setKind(k)} />{k}
             </label>
           ))}
           {kind !== 'Employee' && (

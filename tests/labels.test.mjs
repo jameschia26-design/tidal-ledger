@@ -34,6 +34,24 @@ const results = files.map(scanFile);
 
 // Markup the scanner must reject or accept, independent of the real screens.
 test('scanner fixtures', () => {
+  const keyHelper = scanSource('<Text k="salRep" v={{}} set={() => {}} />');
+  assert.equal(keyHelper.bare.length, 1, 'a field helper without a caption label is flagged');
+
+  const keyAria = scanSource('<><L>Sales rep:</L><input aria-label="salRep" /></>');
+  assert.equal(keyAria.bare.length, 1, 'a raw-key aria-label beside a caption is a mismatch');
+
+  const captionHelper = scanSource('<Text k="salRep" label="Sales rep" v={{}} set={() => {}} />');
+  assert.equal(captionHelper.bare.length, 0, 'a field helper with a caption label passes');
+
+  const captionAria = scanSource('<><L>Sales rep:</L><input id="x" name="x" aria-label="Sales rep" /></>');
+  assert.equal(captionAria.bare.length, 0, 'a caption aria-label beside a caption passes');
+
+  const noKeyRadio = scanSource('<label>A <input type="radio" name="g" /></label>');
+  assert.equal(noKeyRadio.bare.length, 1, 'a radio without an id is flagged');
+
+  const idRadio = scanSource('<label>B <input type="radio" id="g-b" name="g" /></label>');
+  assert.equal(idRadio.bare.length, 0, 'a radio with an id passes');
+
   const bare = scanSource('<form><input value="x" /></form>');
   assert.equal(bare.total, 1);
   assert.equal(bare.bare.length, 1, 'a bare input is flagged');
