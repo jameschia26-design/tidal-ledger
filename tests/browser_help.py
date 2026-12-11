@@ -203,7 +203,7 @@ def app_help_menu(page, label):
     n = topics.count()
     check(f'{label} Help Topics lists topics', n >= 30, f'{n} topics')
     dlg.locator('.help-list button', has_text='General Journal Entry').click()
-    check(f'{label} General Journal Entry topic has the moved coach sentence', any('Global Options changes the Line Item Entry Display' in t for t in dlg.locator('p').all_inner_texts()))
+    check(f'{label} General Journal Entry topic has the account-impact guidance', any('shows which accounts are affected and whether each is increased or decreased' in t for t in dlg.locator('p').all_inner_texts()))
     dlg.get_by_role('button', name='All topics').click()
     ok = True
     for i in range(n):

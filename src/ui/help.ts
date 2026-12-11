@@ -124,7 +124,7 @@ export const HELP: Record<string, HelpEntry> = {
   'journal-entry': {
     title: 'General Journal Entry',
     body: [
-      'Enter one journal entry: a date, a reference and at least two lines, each with an account and a debit or a credit. A 2-line entry shows which accounts are affected and whether each is increased or decreased; Global Options changes the Line Item Entry Display.',
+      'Enter one journal entry: a date, a reference and at least two lines, each with an account and a debit or a credit. A 2-line entry shows which accounts are affected and whether each is increased or decreased.',
       'Debits must equal credits and the total must be more than zero before Save accepts it; a blank reference gets the next number.',
       'A saved entry goes into the general journal and the reports read it; Memorize keeps a template and posts nothing.',
       SAVED,
