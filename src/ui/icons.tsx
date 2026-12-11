@@ -1,4 +1,4 @@
-/* Crisp inline SVG icons for navigation, task tiles, heroes, and coach tips.
+/* Crisp inline SVG icons for navigation, task tiles and heroes.
    Zero external asset dependencies so CSP (img-src 'self' data:) stays strict. */
 
 export function NavIcon({ id, size = 17 }: { id: string; size?: number }) {
@@ -47,16 +47,6 @@ export function TileIcon({ label, size = 18 }: { label: string; size?: number })
     return <svg {...p}><rect x="2" y="7" width="20" height="14" rx="2" /><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" /></svg>;
   }
   return <svg {...p}><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" /><polyline points="3.27 6.96 12 12.01 20.73 6.96" /><line x1="12" y1="22.08" x2="12" y2="12" /></svg>;
-}
-
-export function TipIcon({ size = 16 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M9 18h6" />
-      <path d="M10 22h4" />
-      <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14" />
-    </svg>
-  );
 }
 
 export function FolderIcon({ size = 18 }: { size?: number }) {

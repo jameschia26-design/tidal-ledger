@@ -597,12 +597,15 @@ class WorkflowParity(unittest.TestCase):
 
     def test_no_coach_tip_on_entry(self):
         # Card 338: the floating coach tip was removed; its sentence now lives in the journal-entry help topic.
-        for home in (None, 'Customers & Sales', 'Vendors & Purchases'):
+        for button, marker in ((None, None), ('Customers & Sales', 'Customers, jobs, taxes, quotes'),
+                               ('Vendors & Purchases', 'Vendors, purchase orders, receiving')):
             page = self.demo()
-            if home:
-                page.get_by_role('button', name=home).first.click()
-                page.wait_for_timeout(200)
-            self.assertEqual(page.locator('[aria-label="Coach tip"]').count(), 0, f'coach tip shown on {home or "business"} home')
+            if button:
+                page.get_by_role('button', name=button).first.click()
+                self.wait_text(page, marker)  # the home is confirmed open before absence is asserted
+            name = button or 'Business'
+            self.assertEqual(page.locator('[aria-label="Coach tip"]').count(), 0, f'coach tip shown on {name} home')
+            self.assertEqual(page.get_by_text('Which accounts are affected?').count(), 0, f'coach text shown on {name} home')
             page.close()
 
     def test_services_menu_matches_p85(self):
