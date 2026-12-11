@@ -45,7 +45,7 @@ test('document lookup matches plain and split receipt references only', () => {
 test('print stylesheet hides app chrome and Undo is gone from the menu', () => {
   const css = readFileSync('src/style.css', 'utf8');
   const print = css.slice(css.indexOf('@media print'));
-  for (const sel of ['.topmenu', '.navpane', '.statusbar', '.rtoolbar', '.coach-tip']) {
+  for (const sel of ['.topmenu', '.navpane', '.statusbar', '.rtoolbar']) {
     assert.ok(print.includes(sel), `${sel} must be hidden when printing`);
   }
   assert.match(css, /@page\s*\{\s*margin/);

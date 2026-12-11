@@ -595,16 +595,15 @@ class WorkflowParity(unittest.TestCase):
             self.assertIn(label, norm(text))
         page.close()
 
-    def test_coach_tip_matches_p77(self):
-        page = self.demo()
-        tip = page.locator('[aria-label="Coach tip"]')
-        self.assertIn('Which accounts are affected?', tip.inner_text())
-        self.assertIn('2-line entry', tip.inner_text())
-        self.assertIn('Tell me more', tip.inner_text())
-        tip.get_by_role('button', name='Close coach tip').click()
-        page.wait_for_timeout(200)
-        self.assertEqual(page.locator('[aria-label="Coach tip"]').count(), 0)
-        page.close()
+    def test_no_coach_tip_on_entry(self):
+        # Card 338: the floating coach tip was removed; its sentence now lives in the journal-entry help topic.
+        for home in (None, 'Customers & Sales', 'Vendors & Purchases'):
+            page = self.demo()
+            if home:
+                page.get_by_role('button', name=home).first.click()
+                page.wait_for_timeout(200)
+            self.assertEqual(page.locator('[aria-label="Coach tip"]').count(), 0, f'coach tip shown on {home or "business"} home')
+            page.close()
 
     def test_services_menu_matches_p85(self):
         page = self.demo()

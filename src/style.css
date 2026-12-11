@@ -346,20 +346,6 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .side-list{list-style:none;margin:0;padding:10px 12px;font-size:12.5px;display:grid;gap:7px}
 .taskmap.plain{border:0;padding:8px 0;min-height:0;box-shadow:none;background:transparent}
 
-/* ---------- Coach Tip ---------- */
-.coach-tip{position:fixed;right:18px;bottom:54px;width:336px;background:var(--surface);border:1px solid var(--line);
-  border-radius:var(--radius);box-shadow:var(--shadow-lg);z-index:40;pointer-events:none;overflow:hidden}
-.coach-head{display:flex;align-items:center;gap:6px;background:linear-gradient(135deg,#284f36,#1e3a28);
-  color:#fff;font-weight:600;font-size:12.5px;padding:9px 12px}
-.coach-close{border:1px solid rgba(255,255,255,.32);background:rgba(255,255,255,.16);color:#fff;width:22px;height:22px;
-  line-height:1;font-size:11px;padding:0;border-radius:6px;pointer-events:auto;cursor:pointer}
-.coach-body{display:flex;gap:11px;padding:13px 13px 9px}
-.coach-bulb{width:30px;height:30px;border-radius:9px;background:var(--green-soft);border:1px solid #c9dec9;color:var(--green);
-  display:grid;place-items:center;flex:none}
-.coach-body p{margin:0;line-height:1.5;font-size:12.5px;color:var(--ink-soft)}
-.coach-foot{text-align:right;padding:0 13px 12px;color:var(--green-mid);font-size:12px}
-.coach-foot .link{pointer-events:auto}
-
 /* ---------- Responsive Breakpoints ---------- */
 @media (max-width:920px){
   .auth-layout{grid-template-columns:1fr}
@@ -421,7 +407,6 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   .taskmap{padding:14px 10px}
   .taskmap .tile{min-width:0;max-width:none;flex:1 1 116px}
   .toolbar,.rtoolbar,.row-end,.entry-head{flex-wrap:wrap}
-  .coach-tip{left:10px;right:10px;width:auto}
   .auth-card{padding:24px 18px}
   .auth-hero-points{grid-template-columns:1fr}
   .btn,.startup-btn,.tile{min-height:42px}
@@ -433,7 +418,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 @page{margin:12mm}
 @media print{
   body{background:#fff}
-  .topmenu,.navpane,.statusbar,.session-bar,.coach-tip,.alert,.notice,
+  .topmenu,.navpane,.statusbar,.session-bar,.alert,.notice,
   .toolbar,.rtoolbar:not(.report-window),[role="toolbar"],[role="menubar"],
   .tabs,.taskmap,.home-side,.side-panel,.row-end,.report-window .btn.sm{display:none!important}
   .app-shell,.shell,.workarea{display:block;overflow:visible;min-height:0}

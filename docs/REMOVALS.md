@@ -39,6 +39,7 @@ Captured reference screens and the shipped state are recorded separately in
 | 249 | Options ▸ Default Information duplicate submenu; Default Information now has one home under Maintain, where every child opens a saved window | Options and Maintain menus | 9a7581d |
 | 253 | Maintain ▸ Users ▸ Change My Password and its stale emailed-code hint; Settings is now the one security home | Maintain menu, Settings | c2da9ca |
 | 257 | Internal Accounting Review, Daily Register and Report Styles hidden until built; Report Groups remains. Company home rows (disabled View, misleading Print) and the Account List / General Journal List placement shortcuts removed too | Reports & Forms menu, Company home, Account List, General Journal List | eb1b171, 04c1b24 |
+| 338 | Floating "Which accounts are affected?" coach tip on the Business, Customers & Sales and Vendors & Purchases homes; it reopened after reload. Its sentence moved to the General Journal Entry help topic | Business, Customers & Sales and Vendors & Purchases homes; Help > Help Topics > General Journal Entry | card-338 branch (not deployed) |
 
 Verified: full check chain green (`python3 -m unittest discover -s tests`,
 `node --test tests/auth-client.mjs tests/auth-preview.mjs

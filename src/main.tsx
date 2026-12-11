@@ -8,7 +8,7 @@ import { sessionChecks } from './session-check';
 import { CUSTOMERS, EMPLOYEES, INVENTORY_RECORD_KEYS, ITEMS, PERIODS, VENDORS, REPORT_GROUPS, SALES_TAXES, TAX_AGENCIES, applyCompanyPeriods, applyPayVoid, applySeed, balances, chartAccountsForSave, createBlankCompany, deleteChartAccount, documentEntry, fiscalSetup, inventoryRecordRows, liveChart, loadInventoryRecords, migrateLegacyPayVoids, onJournalAccountRename, onJournalRefRename, partyRowsForSave, periodProblem, restoreSyntheticCompany, saveChartAccount, seedEntries, setCompanyInfo, setEmployeeRecords, setItemRecords, setParties, setTaxRecords, togglePosted, isPayrollRow, PAYROLL_OWNED } from './demo';
 import type { JEntry, JLine, LocalSeed, PayCheck, PostResult, ReportDef, ReportPreset } from './demo';
 import { BrandMark, HeroArtwork, ModuleHome, OpenDialog, StartupScreen, Wordmark } from './ui/common';
-import { NavIcon, TipIcon } from './ui/icons';
+import { NavIcon } from './ui/icons';
 import { FORM_GROUPS } from './forms-meta';
 import { companyKind } from './company-kind';
 import { withAssetKeys, withEntryKeys, reattributeDepKeys, holdSharedHistory, newEntryKey } from './asset-keys';
@@ -220,7 +220,6 @@ function App() {
   const backupMode = useRef<'import' | 'restore'>('import');
   // Saved companies on the account, read when File opens; null while unknown.
   const [savedCount, setSavedCount] = useState<number | null>(null);
-  const [coach, setCoach] = useState(true);
   const [seed, setSeed] = useState<{ company: string; balances?: string; employees?: boolean; items?: boolean; entries?: number } | null>(null);
   const [seedVersion, setSeedVersion] = useState(0);
   const [periodVersion, setPeriodVersion] = useState(0);
@@ -1604,22 +1603,6 @@ function App() {
           <Suspense fallback={<p className="muted">Loading…</p>}>{body()}</Suspense>
         </div></main>
       </div>
-      {coach && (view.name === 'business' || view.name === 'customers-home' || view.name === 'vendors-home') && (
-        <aside aria-label="Coach tip" className="coach-tip">
-          <div className="coach-head">
-            <span>Which accounts are affected?</span><span style={{ flex: 1 }} />
-            <button type="button" onClick={() => setCoach(false)} aria-label="Close coach tip"
-              title="Close this help tip" className="coach-close">✕</button>
-          </div>
-          <div className="coach-body">
-            <span aria-hidden="true" className="coach-bulb"><TipIcon size={16} /></span>
-            <p>When you make General Journal entries, you can use a 2-line entry to show which accounts are affected and if they are increased or decreased by the entry. Use Global Options to change the Line Item Entry Display.</p>
-          </div>
-          <div className="coach-foot">
-            <button type="button" className="link" onClick={() => openHelp('journal-entry')} title="Help: how the General Journal Entry window works">Tell me more…</button>
-          </div>
-        </aside>
-      )}
       {openDlg && <OpenDialog binding={binding} email={accountEmail} memberships={typeof identity === 'object' ? identity.memberships : undefined} onPickSaved={(id, tenantId) => void openSavedCompany(id, tenantId)} onClose={() => setOpenDlg(false)} onPick={name => { if (!guardSwitch()) { setOpenDlg(false); return; } clearSessionState(); restoreSyntheticCompany(); setSessionValue(DEFAULTS_KEY, demoDefaults()); setSeed(null); setCompanyId(null); setCompanyTenant(null); setEntries(seedEntries()); setSeedVersion(v => v + 1); setCompany(name); setOpenDlg(false); }} />}
       {newCompany && <NewCompanyDialog onClose={() => setNewCompany(false)} onCreate={createCompany} binding={binding} memberships={typeof identity === 'object' ? identity.memberships : undefined} />}
       {deleteDlg && binding && <DeleteCompanyDialog binding={binding} memberships={typeof identity === 'object' ? identity.memberships : undefined} onClose={() => setDeleteDlg(false)} onDeleted={companyDeleted} />}

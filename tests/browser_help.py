@@ -184,7 +184,6 @@ def cases(page, label):
         dialog_ok(page, f'{label} Report window: Help menu > Help topics', 'Report window')
     except Exception as e:
         check(f'{label} Report window: Help menu > Help topics', False, str(e).splitlines()[0])
-    # Coach tip link on the main page.
     try:
         menu(page, 'File', 'Close Company')
         page.wait_for_timeout(100)
@@ -203,6 +202,9 @@ def app_help_menu(page, label):
     topics = dlg.locator('.help-list button')
     n = topics.count()
     check(f'{label} Help Topics lists topics', n >= 30, f'{n} topics')
+    dlg.locator('.help-list button', has_text='General Journal Entry').click()
+    check(f'{label} General Journal Entry topic has the moved coach sentence', any('Global Options changes the Line Item Entry Display' in t for t in dlg.locator('p').all_inner_texts()))
+    dlg.get_by_role('button', name='All topics').click()
     ok = True
     for i in range(n):
         dlg.locator('.help-list button').nth(i).click()
